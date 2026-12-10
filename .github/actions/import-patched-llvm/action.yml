@@ -73,6 +73,7 @@ runs:
         if [ "$CACHE_HIT" = true ]; then
           path=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package.outPath')
           test "$path" = "$(cat qualified-cache-evidence/roots.txt)"
+          echo "SHARED_HOST_TRANSPORT=hestia" >> "$GITHUB_ENV"
           echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
           echo "SHARED_LLVM_SOURCE_RUN=$EXPECTED_RUN" >> "$GITHUB_ENV"
           echo "SHARED_LLVM_SOURCE_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"
@@ -89,6 +90,7 @@ runs:
         test "$path" = "$(cat package/evidence/store-path.txt)"
         nix copy --no-check-sigs --from "file://$PWD/package/cache" "$path"
         sha256sum -c package/evidence/linker.sha256
+        echo "SHARED_HOST_TRANSPORT=artifact" >> "$GITHUB_ENV"
         echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
         echo "SHARED_LLVM_SOURCE_RUN=$EXPECTED_RUN" >> "$GITHUB_ENV"
         echo "SHARED_LLVM_SOURCE_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"

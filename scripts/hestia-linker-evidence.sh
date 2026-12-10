@@ -4,16 +4,17 @@ set -euo pipefail
 tool=$1 out=$2 mode=$3
 mkdir -p "$out"
 case "$tool" in
-  classic)
-    for attr in classic tapi dispatch; do
+  classic|current)
+    for attr in "$tool" tapi dispatch; do
       nix eval --impure --raw --file ci/cctools-packages.nix "$attr.outPath"; echo
     done > "$out/roots.txt"
-    for attr in classic tapi dispatch; do
+    for attr in "$tool" tapi dispatch; do
       nix eval --impure --raw --file ci/cctools-packages.nix "$attr.drvPath"; echo
     done > "$out/derivations.txt"
     ;;
-  llvm23)
-    expr='(import ./ci/patched-llvm.nix { tool = { kind = "patched-lld"; version = "23"; }; }).package'
+  llvm18|llvm22|llvm23)
+    export VERSION="${tool#llvm}"
+    expr='(import ./ci/patched-llvm.nix { tool = { kind = "patched-lld"; version = builtins.getEnv "VERSION"; }; }).package'
     { nix eval --impure --raw --expr "$expr.outPath"; echo; } > "$out/roots.txt"
     { nix eval --impure --raw --expr "$expr.drvPath"; echo; } > "$out/derivations.txt"
     ;;
@@ -39,7 +40,7 @@ jq -e 'length>0 and all(.[]; (.narHash|type)=="string" and (.narSize|type)=="num
 for path in "${roots[@]}"; do
   printf '%s %s\n' "$(nix hash path "$path")" "$path"
 done > "$out/root-nar-hashes.txt"
-if [ "$tool" = classic ]; then
+if [[ "$tool" = classic || "$tool" = current ]]; then
   linker=$(find -L "${roots[0]}/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
   sha256sum "$linker" "${roots[1]}/bin/tapi" > "$out/executables.sha256"
 else

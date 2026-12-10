@@ -10,15 +10,26 @@ concurrency:
   group: hestia-host-pilot
   cancel-in-progress: false
 jobs:
+  package:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        version: ['18', '22']
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm${{ matrix.version }}-layout
+      tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
   seed:
-    if: github.ref == 'refs/heads/main'
+    needs: package
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        tool: [classic, llvm23]
+        tool: [current, llvm18, llvm22]
     env:
       TOOL: ${{ matrix.tool }}
     steps:
@@ -37,12 +48,21 @@ jobs:
           source-run: ${{ fromJSON(steps.pins.outputs.classic).run }}
           source-commit: ${{ fromJSON(steps.pins.outputs.classic).commit }}
           regression-run: ${{ fromJSON(steps.pins.outputs.classic).regression }}
+          transport: artifact
       - if: matrix.tool == 'llvm23'
         uses: ./.github/actions/import-patched-llvm
         with:
           tool: '{"kind":"patched-lld","version":"23"}'
           source-run: ${{ fromJSON(steps.pins.outputs.llvm).run }}
           source-commit: ${{ fromJSON(steps.pins.outputs.llvm).commit }}
+          transport: artifact
+      - if: matrix.tool == 'current'
+        uses: ./.github/actions/import-current-cctools
+      - if: matrix.tool == 'llvm18' || matrix.tool == 'llvm22'
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.tool == 'llvm18' && '18' || '22') }}
+          transport: artifact
       - name: Record exact qualified host roots and enforce bounded cache footprint
         run: |
           bash scripts/hestia-linker-evidence.sh "$TOOL" evidence seed
@@ -63,6 +83,32 @@ jobs:
         with:
           name: hestia-host-seed-${{ matrix.tool }}
           path: evidence/
+  production-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [hestia, artifact]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"23"}'
+          source-run: '48647878558'
+          source-commit: '8ede4b3061a2d8b332b4c58da3818216884ced0b'
+          transport: ${{ matrix.transport }}
+      - name: Require requested verified transport and executable
+        env:
+          EXPECTED: ${{ matrix.transport }}
+        run: |
+          set -euo pipefail
+          test "$SHARED_HOST_TRANSPORT" = "$EXPECTED"
+          test -x "$SHARED_LLVM_PATH/bin/ld64.lld"
+          sha256sum "$SHARED_LLVM_PATH/bin/ld64.lld"
   consume:
     needs: seed
     if: ${{ !cancelled() }}
@@ -72,7 +118,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        tool: [classic, llvm23]
+        tool: [current, llvm18, llvm22]
     env:
       TOOL: ${{ matrix.tool }}
     steps:
