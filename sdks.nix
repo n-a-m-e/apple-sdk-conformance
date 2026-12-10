@@ -365,6 +365,33 @@ rec {
       blocker = "Not a standalone SDK; later ABI control only; do not change reference app or count a shimmed payload as original equality.";
       research = { scope = "abi-control"; family = "zig"; };
     };
+    apple-oss-libc = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/Libc/71bbe350ab79eef58113991d817ccc6165061a64";
+      provenance = "Apple public OSS Libc release, not an Xcode SDK; component shared by several SDK families.";
+      target = "Darwin C headers";
+      enabled = false;
+      blocker = "Raw header control only; missing XNU and generated dependencies are intentionally reported.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
+    gnustep-libobjc2 = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:gnustep/libobjc2/bc03621032b5515ed4181a1587014ea34e265342";
+      provenance = "Independent GNUstep Objective-C runtime and ABI headers.";
+      target = "Objective-C runtime";
+      enabled = false;
+      blocker = "Not Apple libobjc or a C SDK; future Objective-C ABI control.";
+      research = { scope = "abi-control"; family = "gnustep"; };
+    };
+    gnustep-base = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:gnustep/libs-base/079d06c3f997a613c24bfc3276855dda30b9d083";
+      provenance = "GNUstep open Foundation implementation and headers.";
+      target = "Foundation API/runtime";
+      enabled = false;
+      blocker = "Not an iOS SDK; future Foundation API control.";
+      research = { scope = "framework-control"; family = "gnustep"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

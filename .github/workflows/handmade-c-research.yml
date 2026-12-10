@@ -1,0 +1,207 @@
+name: Handmade C research component adapters
+on:
+  workflow_dispatch:
+  push:
+    paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: echo "matrix=$(nix eval --json --file handmade-c-research.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SDK: ${{ matrix.sdk }}
+      TARGET: ${{ matrix.target }}
+      MODE: ${{ matrix.mode }}
+      UPSTREAM: ${{ matrix.source }}
+      PATHS: ${{ toJSON(matrix.paths) }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch pinned upstream component paths only
+        run: |
+          set -euo pipefail
+          mkdir -p evidence source
+          printf '%s\n' "$UPSTREAM" > evidence/source.txt
+          printf '%s\n' "$MODE" > evidence/mode.txt
+          printf '%s\n' "$TARGET" > evidence/target.txt
+          url=${UPSTREAM#github:}
+          rev=${url##*/}
+          url=https://github.com/${url%/*}.git
+          git -C source init -q
+          git -C source remote add origin "$url"
+          git -C source sparse-checkout init --no-cone
+          jq -r '.[] | "/" + .' <<< "$PATHS" | git -C source sparse-checkout set --no-cone --stdin
+          git -C source fetch --depth=1 --filter=blob:none origin "$rev"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$rev"
+          git -C source ls-tree -r HEAD > evidence/source-tree.txt
+          git -C source ls-files | while IFS= read -r f; do if [ -f "source/$f" ] && [ ! -L "source/$f" ]; then sha256sum "source/$f"; fi; done > evidence/inputs.sha256
+          find source -path source/.git -prune -o -type f -print | sort > evidence/files.txt
+          if [ "$MODE" = audit ]; then
+            grep -RInE --exclude-dir=.git 'libSystem|apple-sdk|MacOSX.sdk|iPhoneOS.sdk|Xcode|libobjc|libsystem|sysroot' source > evidence/provenance-hits.txt || true
+            echo audit-only > evidence/result.txt
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.mode != 'audit'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506483952
+          name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
+          path: reference
+      - name: Reuse pinned compiler and unchanged reference
+        if: matrix.mode != 'audit'
+        run: |
+          set -euo pipefail
+          nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          for pkg in $(jq -er .llvm.clang evidence/profile.json) $(jq -er .llvm.lld evidence/profile.json) $(jq -er .llvm.llvm evidence/profile.json) coreutils gnutar python3; do
+            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+            echo "$p/bin" >> "$GITHUB_PATH"
+            printf '%s %s\n' "$pkg" "$p" >> evidence/tools.txt
+          done
+          nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > evidence/application.json
+          test "$(jq -er .hash evidence/application.json)" = "$(jq -er .hash reference/reference-source.json)"
+          (cd reference && sha256sum -c object.sha256)
+      - name: Probe original candidate headers without a fallback SDK
+        if: matrix.mode == 'headers'
+        run: |
+          set -euo pipefail
+          inc=source/$(jq -er '.[0]' <<< "$PATHS")
+          app=$(jq -er .storePath evidence/application.json)
+          args=(-target "$TARGET" -nostdinc -isystem "$inc")
+          while IFS= read -r f; do args+=("$f"); done < <(jq -r '.flags[], .metadataFlags[]' evidence/profile.json)
+          printf '%s\n' "${args[@]}" > evidence/flags.txt
+          rc=0
+          clang "${args[@]}" -c "$app/main.c" -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
+          echo "$rc" > evidence/compile.exit
+          cat evidence/compile.log
+          result=compile-failed
+          if [ "$rc" = 0 ]; then
+            llvm-nm -u evidence/main.o > evidence/imports.txt
+            sha256sum evidence/main.o > evidence/object.sha256
+            result=object-different
+            if cmp -s evidence/main.o reference/main.o; then result=object-identical; fi
+          fi
+          echo "$result" | tee evidence/result.txt
+      - name: Link identical upstream reference object with candidate's own stubs
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker'
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/stubs
+          if [ "$MODE" = silk-linker ]; then
+            # Serialize the pre-existing upstream fixed export table, NOT the
+            # reference object's imports. This is a port of the stub's data
+            # serialization, not execution of the Silk compiler.
+            python3 - <<'PY'
+          import re, pathlib
+          p=pathlib.Path("source/compiler/src/driver/DarwinLink.silk").read_text()
+          def names(n):
+              m=re.search(r"fn "+n+r"\(\).*?\breturn\s+\"\"\"(.*?)\"\"\"",p,re.S)
+              assert m, n
+              return m.group(1).split()
+          v=re.search(r"current-version: (\d+(?:\.\d+)*)",p).group(1)
+          groups=[("arm64-macos, x86_64-macos","shared"),("arm64-macos","appleSilicon"),("x86_64-macos","intel")]
+          out="--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos, x86_64-macos ]\ninstall-name: '/usr/lib/libSystem.B.dylib'\ncurrent-version: "+v+"\nexports:\n"
+          for target,key in groups: out+="  - targets: [ "+target+" ]\n    symbols: [ "+", ".join(names(key))+" ]\n"
+          pathlib.Path("evidence/stubs/libSystem.tbd").write_text(out+"...\n")
+          PY
+          else
+            cp -a source/lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib/. evidence/stubs/
+          fi
+          cp -a evidence/stubs evidence/retargeted
+          # Explicit platform-only diagnostic; do not add imports or alter the
+          # linked executable. Keep original and retargeted stubs distinct.
+          find evidence/retargeted -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
+            sed -i -E '/targets:/ {s/arm64-macos/arm64-ios/g;s/x86_64-macos/x86_64-ios-simulator/g;}' "$f"
+          done
+          lane=device; if [[ "$TARGET" == *simulator ]]; then lane=simulator; fi
+          args=(-target "$TARGET" -nostdlib -fuse-ld=lld --ld-path="$(command -v ld64.lld)")
+          while IFS= read -r f; do args+=("$f"); done < <(jq -r --arg lane "$lane" '.unsignedFlags[], .platformFlags[$lane][]' evidence/profile.json)
+          app=$(jq -er .storePath evidence/application.json)
+          for stage in stubs retargeted; do
+            d="evidence/$stage"
+            mkdir -p "$d/handmade-ios.app"
+            cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
+            rc=0
+            clang "${args[@]}" -L "$d" reference/main.o -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
+            echo "$rc" > "$d/link.exit"
+            cat "$d/link.log"
+            if [ "$rc" = 0 ]; then
+              chmod 755 "$d/handmade-ios.app/handmade-ios"
+              chmod 644 "$d/handmade-ios.app/Info.plist"
+              llvm-objdump --macho --private-headers "$d/handmade-ios.app/handmade-ios" > "$d/macho.txt"
+              if grep -q LC_CODE_SIGNATURE "$d/macho.txt"; then exit 1; fi
+              tarflags=()
+              while IFS= read -r f; do tarflags+=("$f"); done < <(jq -r '.tarFlags[]' evidence/profile.json)
+              tar "${tarflags[@]}" -cf "$d/payload.tar" -C "$d" handmade-ios.app
+              (cd "$d" && sha256sum payload.tar > SHA256SUMS)
+              if cmp -s "$d/payload.tar" reference/payload.tar; then echo identical-to-generated; else echo different-from-generated; fi > "$d/comparison.txt"
+            fi
+          done
+          echo shared-object-linker-diagnostic > evidence/result.txt
+      - name: Inspect original framework stubs and independently record exports
+        if: matrix.mode == 'framework'
+        run: |
+          set -euo pipefail
+          find source -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
+            printf '\n=== %s ===\n' "$f"
+            cat "$f"
+            llvm-nm --defined-only "$f" || true
+          done > evidence/frameworks.txt 2>&1
+          cat evidence/frameworks.txt
+          echo framework-inventory-only > evidence/result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: research-${{ matrix.sdk }}--${{ matrix.target }}-${{ matrix.replica }}
+          path: evidence/
+          if-no-files-found: error
+  compare:
+    needs: [plan, probe]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: research-*
+          path: evidence
+      - name: Report component stages, never full SDK qualification
+        run: |
+          set -euo pipefail
+          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\n' > report.tsv
+          readstatus() { if [ -f "$1" ]; then cat "$1"; else printf unavailable; fi; }
+          same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then printf unavailable; elif cmp -s "$1" "$2"; then printf identical; else printf different; fi; }
+          while IFS=$'\t' read -r sdk target mode; do
+            a="evidence/research-$sdk--$target-1"; b="evidence/research-$sdk--$target-2"
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" >> report.tsv
+          done < <(jq -r '.include[] | select(.replica==1) | [.sdk,.target,.mode] | @tsv' <<< "$MATRIX")
+          { echo 'Research-only component evidence; shared object and framework inventory are not independent SDK qualification.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: research-component-comparison
+          path: report.tsv
