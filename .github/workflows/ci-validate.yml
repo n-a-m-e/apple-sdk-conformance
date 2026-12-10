@@ -69,7 +69,7 @@ jobs:
           nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
           jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
-          jq -e 'length==23 and ([.[].id] | unique | length)==23' plans/dashboard-sources.json
+          jq -e 'length==24 and ([.[].id] | unique | length)==24' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
       - name: Validate focused linker retry pairs
@@ -85,6 +85,7 @@ jobs:
           python3 -m py_compile scripts/plan-assembly-retries.py
       - name: Evaluate additional release SDK derivations
         run: |
+          bash -n scripts/resolve-release-sdk.sh
           set -euo pipefail
           nix eval --json --file ci/release-sdk-sources.nix > plans/release-sdk-sources.json
           jq -e 'keys==["isim","ravynos","touchhle"] and all(.[]; .sha256|test("^[a-f0-9]{64}$"))' plans/release-sdk-sources.json
@@ -104,7 +105,7 @@ jobs:
       - name: Validate qualification run registry
         run: |
           nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
-          jq -e 'length==11 and ([.[].id]|unique|length)==11 and all(.[]; .run|test("^[0-9]+$"))' plans/qualification-runs.json
+          jq -e 'length==13 and ([.[].id]|unique|length)==13 and all(.[]; .run|test("^[0-9]+$"))' plans/qualification-runs.json
       - name: Test capability dependency gates with synthetic inputs (not evidence)
         run: |
           set -euo pipefail
@@ -178,7 +179,7 @@ jobs:
           nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml .github/workflows/conformance-dashboard.yml
           # Legacy inline shell bodies have their own existing warnings; validate
           # syntax and expression contracts of the three migrated launchers.
-          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml .github/workflows/reusable-clean-link.yml .github/workflows/reusable-clean-comparison.yml .github/workflows/handmade-c-classic-clean.yml .github/workflows/handmade-c-modern-clean.yml .github/workflows/handmade-c-zig-open-llvm.yml .github/workflows/clean-link-conformance.yml .github/workflows/sharded-sdk-retarget.yml .github/workflows/assembly-retries.yml .github/workflows/patched-llvm-pilot.yml .github/workflows/shared-ci-smoke.yml .github/workflows/reusable-shard-report.yml .github/workflows/reusable-patched-llvm.yml .github/workflows/minidarwin-native-linker.yml .github/workflows/sdk-preparation-parity.yml .github/workflows/minidarwin-sdk-adoption.yml .github/workflows/release-sdk-parity.yml .github/workflows/llvm-cross-run-pilot.yml
+          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml .github/workflows/reusable-clean-link.yml .github/workflows/reusable-clean-comparison.yml .github/workflows/handmade-c-classic-clean.yml .github/workflows/handmade-c-modern-clean.yml .github/workflows/handmade-c-zig-open-llvm.yml .github/workflows/clean-link-conformance.yml .github/workflows/sharded-sdk-retarget.yml .github/workflows/assembly-retries.yml .github/workflows/patched-llvm-pilot.yml .github/workflows/shared-ci-smoke.yml .github/workflows/reusable-shard-report.yml .github/workflows/reusable-patched-llvm.yml .github/workflows/minidarwin-native-linker.yml .github/workflows/sdk-preparation-parity.yml .github/workflows/minidarwin-sdk-adoption.yml .github/workflows/release-sdk-parity.yml .github/workflows/llvm-cross-run-pilot.yml .github/workflows/release-sdk-adoption.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

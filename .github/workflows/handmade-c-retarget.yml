@@ -127,31 +127,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          repo=$(nix eval --raw --file sdks.nix "candidates.$SDK.releaseRepository")
           tag=$(nix eval --raw --file sdks.nix "candidates.$SDK.release")
           arch=${TARGET%%-*}
-          name=$(nix eval --raw --file sdks.nix "candidates.$SDK.releaseAssets.$arch.name")
-          digest=$(nix eval --raw --file sdks.nix "candidates.$SDK.releaseAssets.$arch.sha256")
-          file="$RUNNER_TEMP/$name"
           if [ "$SDK" = minidarwin ]; then
             bash scripts/resolve-minidarwin-sdk.sh "$arch" "$EVIDENCE/release-asset.json"
           else
-            bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$file" "$EVIDENCE/release-asset.json"
+            bash scripts/resolve-release-sdk.sh ravynos "$EVIDENCE/release-asset.json"
           fi
           jq -r '.assets[] | [.name,.digest,.size] | @tsv' "$EVIDENCE/release-asset.json.release.json" | tee "$EVIDENCE/release-assets.tsv"
           jq -n --arg source "$SDK_SOURCE" --arg tag "$tag" --slurpfile asset "$EVIDENCE/release-asset.json" '{source:$source,release:$tag,asset:$asset[0],qualification:"pinned release; component provenance audit separate"}' > "$EVIDENCE/source.json"
-          if [ "$SDK" = minidarwin ]; then
-            sysroot=$(jq -er .original "$EVIDENCE/release-asset.json.sdk.json")
-            find "$sysroot" -name 'unistd.h' -o -name 'libSystem*' > "$EVIDENCE/sdk-layout.txt"
-            echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
-          else
-            mkdir "$RUNNER_TEMP/sysroot"
-            case "$file" in *.zip) unzip -q "$file" -d "$RUNNER_TEMP/sysroot";; *) tar -xf "$file" -C "$RUNNER_TEMP/sysroot";; esac
-            find "$RUNNER_TEMP/sysroot" -name 'unistd.h' -o -name 'libSystem*' > "$EVIDENCE/sdk-layout.txt"
-            header=$(find "$RUNNER_TEMP/sysroot" -path '*/usr/include/unistd.h' -print -quit)
-            test -n "$header"
-            echo "SYSROOT=${header%/usr/include/unistd.h}" >> "$GITHUB_ENV"
-          fi
+          sysroot=$(jq -er .original "$EVIDENCE/release-asset.json.sdk.json")
+          find "$sysroot" -name 'unistd.h' -o -name 'libSystem*' > "$EVIDENCE/sdk-layout.txt"
+          echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
       - name: Assemble Darling SDK using existing Nix packaging
         if: matrix.sdk == 'darling-nix'
         run: |

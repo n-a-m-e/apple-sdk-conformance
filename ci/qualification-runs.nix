@@ -11,4 +11,6 @@
   { id = "sdk-preparation-adoption"; run = "48652230824"; purpose = "fresh two-target MiniDarwin adoption smoke"; }
   { id = "historical-retry-review"; run = "48652471189"; purpose = "historical comparison review; no safe missing-replica retry selected"; }
   { id = "shared-llvm-consumer-validation"; run = "48651550484"; purpose = "new reusable package/import call sites passed configuration checks"; }
+  { id = "additional-sdk-parity"; run = "48653376059"; purpose = "RavynOS, iSim and touchHLE original SDK tree parity passed both replicas"; }
+  { id = "llvm-cross-run-pilot"; run = "48653651934"; purpose = "prior pinned LLVM23 host closure reuse and exact diagnostic replay"; }
 ]

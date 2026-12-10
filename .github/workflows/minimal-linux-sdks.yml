@@ -103,23 +103,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$ADAPTER" = isim ]; then
-            version=$(jq -er .release "$EVIDENCE/candidate.json")
-            tag=v$version
-            name="isim-$version-linux-x86_64.tar.gz"
-            repo=kolabs-dev/isim
-            digest=$(jq -er .releaseSha256 "$EVIDENCE/candidate.json")
-            sysroot="$ROOT/isim-$version-linux-x86_64/sdk"
-          else
-            tag=$(jq -er .release "$EVIDENCE/candidate.json")
-            name=common-3.0.sdk-linux-x86_64.tar.gz
-            repo=touchHLE/common-3.0-sdk
-            digest=b72fdbe2f9104ee4886fb76a977fd617cb5d5b168b4225e1b4fd582d99c65e9b
-            sysroot="$ROOT/common-3.0.sdk"
-          fi
-          bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$ROOT/$name" "$EVIDENCE/release-asset.json"
+          definition=$(nix eval --json --file ci/release-sdk-sources.nix "$ADAPTER")
+          repo=$(jq -er .repo <<< "$definition")
+          tag=$(jq -er .tag <<< "$definition")
+          digest=$(jq -er .sha256 <<< "$definition")
+          bash scripts/resolve-release-sdk.sh "$ADAPTER" "$EVIDENCE/release-asset.json"
           cp "$EVIDENCE/release-asset.json.release.json" "$ROOT/release.json"
-          tar -xzf "$ROOT/$name" -C "$ROOT"
+          sysroot=$(jq -er .original "$EVIDENCE/release-asset.json.sdk.json")
           test -d "$sysroot"
           echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
           printf '%s\n' "$repo $tag" "$digest" > "$EVIDENCE/release.txt"

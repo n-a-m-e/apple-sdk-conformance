@@ -25,6 +25,7 @@ in {
     { id = "sharded-research-smoke"; run = "48648615508"; artifact = "sharded-research-comparison"; schema = "component-comparison"; }
     { id = "sharded-retarget-smoke"; run = "48648615508"; artifact = "sharded-retarget-comparison"; schema = "retarget-comparison"; }
     { id = "minidarwin-nix-adoption"; run = "48652230824"; artifact = "retarget-comparison"; schema = "retarget-comparison"; }
+    { id = "release-sdk-tree-parity"; run = "48653376059"; artifact = "release-sdk-parity-report"; schema = "sdk-preparation-parity"; }
   ];
   inherit (classic) nativeRun openRun;
 }
