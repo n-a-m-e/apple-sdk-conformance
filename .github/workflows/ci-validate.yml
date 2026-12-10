@@ -83,6 +83,14 @@ jobs:
           nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
           jq -e 'length==1 and .[0].active and (.[0].jobs|length)==2' plans/retry-holds.json
           python3 -m py_compile scripts/plan-assembly-retries.py
+      - name: Evaluate additional release SDK derivations
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/release-sdk-sources.nix > plans/release-sdk-sources.json
+          jq -e 'keys==["isim","ravynos","touchhle"] and all(.[]; .sha256|test("^[a-f0-9]{64}$"))' plans/release-sdk-sources.json
+          for sdk in ravynos isim touchhle; do
+            SDK="$sdk" nix eval --impure --raw --expr '(import ./ci/release-sdk.nix { sdk = builtins.getEnv "SDK"; }).original.drvPath' > "plans/release-$sdk.drv"
+          done
       - name: Evaluate pinned SDK preparation definitions
         run: |
           bash -n scripts/retarget-sdk-stubs.sh
@@ -170,7 +178,7 @@ jobs:
           nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml .github/workflows/conformance-dashboard.yml
           # Legacy inline shell bodies have their own existing warnings; validate
           # syntax and expression contracts of the three migrated launchers.
-          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml .github/workflows/reusable-clean-link.yml .github/workflows/reusable-clean-comparison.yml .github/workflows/handmade-c-classic-clean.yml .github/workflows/handmade-c-modern-clean.yml .github/workflows/handmade-c-zig-open-llvm.yml .github/workflows/clean-link-conformance.yml .github/workflows/sharded-sdk-retarget.yml .github/workflows/assembly-retries.yml .github/workflows/patched-llvm-pilot.yml .github/workflows/shared-ci-smoke.yml .github/workflows/reusable-shard-report.yml .github/workflows/reusable-patched-llvm.yml .github/workflows/minidarwin-native-linker.yml .github/workflows/sdk-preparation-parity.yml .github/workflows/minidarwin-sdk-adoption.yml
+          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml .github/workflows/reusable-clean-link.yml .github/workflows/reusable-clean-comparison.yml .github/workflows/handmade-c-classic-clean.yml .github/workflows/handmade-c-modern-clean.yml .github/workflows/handmade-c-zig-open-llvm.yml .github/workflows/clean-link-conformance.yml .github/workflows/sharded-sdk-retarget.yml .github/workflows/assembly-retries.yml .github/workflows/patched-llvm-pilot.yml .github/workflows/shared-ci-smoke.yml .github/workflows/reusable-shard-report.yml .github/workflows/reusable-patched-llvm.yml .github/workflows/minidarwin-native-linker.yml .github/workflows/sdk-preparation-parity.yml .github/workflows/minidarwin-sdk-adoption.yml .github/workflows/release-sdk-parity.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

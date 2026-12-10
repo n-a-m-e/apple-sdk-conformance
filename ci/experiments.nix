@@ -2,6 +2,8 @@
 {
   references = import ../minimal-references.nix;
   incremental = import ../incremental-references.nix;
+  releaseSdkPreparation = import ./release-sdk.nix;
+  releaseSdkSources = import ./release-sdk-sources.nix;
   sdkPreparation = import ./minidarwin-sdk.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;
