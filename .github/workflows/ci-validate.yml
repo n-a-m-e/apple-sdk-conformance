@@ -158,6 +158,12 @@ jobs:
           printf 'synthetic only\n' > plans/diagnostic-input
           bash scripts/diagnose-payload-difference.sh plans/diagnostic-input plans/diagnostic-input plans/diagnostic-smoke
           grep -Fx identical plans/diagnostic-smoke/status.txt
+      - name: Validate canonical case manifest and independent replica coverage
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --file ci/case-manifest.nix > plans/case-manifest.json
+          jq -e '.total==(.cases|length) and .total==([.counts[].jobs]|add) and ([.cases[].id]|unique|length)==.total and all(.cases[]; .definitionSha256|test("^[0-9a-f]{64}$")) and ([.cases[]|select(.scope=="isim-device")]|length)==2' plans/case-manifest.json
+          jq '{total,cohorts,counts}' plans/case-manifest.json
       - name: Verify actual workflow graph and local references
         run: |
           set -euo pipefail
@@ -350,7 +356,7 @@ jobs:
       - name: Verify retired recovery aliases have no executable callers
         run: |
           set -euo pipefail
-          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml; do
+          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml; do
             if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
               echo "Live reference to $alias"; exit 1
             fi

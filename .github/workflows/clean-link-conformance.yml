@@ -1,6 +1,12 @@
-name: Combined clean classic and modern Handmade C conformance
+name: Clean Handmade C linker conformance
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Choose classic, modern, or both clean linker routes
+        type: choice
+        options: [classic, modern, both]
+        default: both
 permissions:
   contents: read
   actions: read
@@ -8,4 +14,4 @@ jobs:
   qualification:
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
-      scope: both
+      scope: ${{ inputs.scope }}

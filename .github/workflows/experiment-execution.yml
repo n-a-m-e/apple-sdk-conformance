@@ -79,6 +79,11 @@ jobs:
             sed 's/^/- /' inventory/workflows.txt
           } > inventory/README.md
           cat inventory/README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate canonical case manifest from existing full matrices
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --file ci/case-manifest.nix > inventory/case-manifest.json
+          jq '{total,cohorts,counts}' inventory/case-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Evaluate affected Nix derivations (report-only pilot)
         env:
           BEFORE: ${{ github.event.before }}
