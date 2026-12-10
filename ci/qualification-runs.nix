@@ -39,4 +39,10 @@
   { id = "current-cctools-packaged-baseline"; run = "48666103085"; purpose = "957.1 diagnostic 26 attempted, 20 reproducible, zero native matches; old build failed before comparison"; }
   { id = "isim-device-packaged-adoption"; run = "48665979240"; purpose = "Both original iSim device link replicas reproduced upstream incompatible stub failure; not qualification"; }
   { id = "full-clean-classic-packaged-adoption"; run = "48665979312"; purpose = "Full fresh candidate comparison and prior exact match preservation gate"; }
+
+  { id = "classic-adoption-registry-replay"; run = "48667558749"; purpose = "Three verified historical cohorts replayed; ten exact rows and RavynOS all-row parity; no fresh qualification"; }
+  { id = "workflow-graph-validation"; run = "48669850794"; purpose = "Actual YAML local dependency graph, 86 workflows and 209 edges, no missing local references"; }
+  { id = "derivation-inventory-comparison"; run = "48670133647"; purpose = "Ten unchanged exact derivation identities, report only"; }
+  { id = "minimal-junit-smoke"; run = "48669997878"; purpose = "Independent iSim simulator build and classified replica report pilot"; }
+  { id = "zig-adoption-retirement-check"; run = "48670384135"; purpose = "Caller check and diagnostic/classification helper validation passed"; }
 ]
