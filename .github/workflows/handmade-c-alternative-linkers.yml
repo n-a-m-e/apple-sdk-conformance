@@ -1,5 +1,10 @@
 name: Handmade C independent Mach-O linker and SDK cross-matrix
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:

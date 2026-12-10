@@ -1,0 +1,13 @@
+name: Patched LLVM closure sharing pilot
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/patched-llvm-pilot.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pilot:
+    uses: ./.github/workflows/handmade-c-alternative-linkers.yml
+    with:
+      scope: tinygo
