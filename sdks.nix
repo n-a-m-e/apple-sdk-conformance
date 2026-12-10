@@ -644,6 +644,33 @@ rec {
       blocker = "Independent header dependency probe, not a complete SDK.";
       research = { scope = "header-control"; family = "apple-oss"; };
     };
+    poopterm-tcc = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:poopware-laboratories/poopterm/b828165735586d3c001e1776923f77351aa26f1a";
+      provenance = "AGPL-3.0 iOS terminal project with a self-contained TCC header tree; original Darwin types and POSIX sleep/write declarations inspected.";
+      target = "ARM64 iOS";
+      enabled = false;
+      blocker = "Header-only compilation; do not run iOS terminal or its compiler. No standalone linker library established.";
+      research = { scope = "header-control"; family = "poopterm"; };
+    };
+    darwinator = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:pearOS-bsd/darwinator/540c26b6cac2b3592ee20218afb938ff39cf1806";
+      provenance = "BSD-2-Clause project, fixed Mach-O timer test libSystem stub includes write, sleep, dispatch and XPC symbols.";
+      target = "x86_64 Darwin";
+      enabled = false;
+      blocker = "Retargeted linker-only fixture; no runtime execution and no application-derived symbol additions.";
+      research = { scope = "linker-control"; family = "darwinator"; };
+    };
+    xnuwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:xnuwin/xnuwin/338a62d9fc5d6d0d139317a98d0e22c1fe617244";
+      provenance = "MIT project with explicitly SDK-free libSystem link-time stand-in for existing upstream tests.";
+      target = "x86_64 Darwin";
+      enabled = false;
+      blocker = "Fixed upstream export subset; linker-only diagnostic, not independent C SDK or runtime qualification.";
+      research = { scope = "linker-control"; family = "xnuwin"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

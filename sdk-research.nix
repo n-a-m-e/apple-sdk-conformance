@@ -4,6 +4,11 @@ let
 in {
   registered = builtins.filter (id: candidates.${id} ? research) (builtins.attrNames candidates);
   leads = {
+    c2wasm = {
+      documentation = "https://github.com/dominictarr/c2wasm/tree/2451ff1def64fdaf27e818a5eef735ab783a0ed8/darwin/sysroot/include";
+      scope = "Musl-like WASM target headers distributed in a Darwin-host directory";
+      blocker = "Darwin describes the host, not the target; not an iOS SDK. Component licence provenance unresolved; no CI download.";
+    };
     orduuid7 = {
       documentation = "https://github.com/josephcopenhaver/orduuid7/blob/5f025a1efde34b6af5608a8094b588112011bfe0/src/libSystem.tbd";
       scope = "Three-symbol SDK-free libSystem stub";
@@ -47,7 +52,8 @@ in {
     cider = {
       documentation = "https://tangled.org/overby.me/cider";
       scope = "Darling fork with Nix SDK output and Buck2 assembly; same SDK family.";
-      blocker = "Pin upstream revision and audit SDK derivation; do not use proprietary apple-sdk inputs.";
+      blocker = "Current upstream explicitly uses Nixpkgs official apple-sdk headers and stubs; exclude that build path. Pinned open runtime components may be studied separately.";
+      evidence = "https://tangled.org/overby.me/cider/blob/51d2b3c1827c817f8b34fa09b40c2250d061a1f3/PLAN.md";
     };
     iron = {
       documentation = "https://www.ironlang.dev/docs/";

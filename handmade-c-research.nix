@@ -6,6 +6,12 @@ let
   adapters = {
     # Compilation recovery lanes retain the original reference and profile.
     zig-darwin-headers = { candidate = "zig-darwin"; mode = "zig-headers"; paths = [ "LICENSE" ]; };
+    zig-darwin-full = { candidate = "zig-darwin"; mode = "zig-sdk"; paths = [ "LICENSE" ]; };
+    poopterm-tcc = { mode = "headers"; paths = [ "ios/packages/tcc/include" "LICENSE" "THIRD_PARTY_NOTICES" ]; deviceOnly = true; };
+    darwinator = { mode = "stub-directory"; paths = [ "tests/macho-toolchain/timer/libSystem.tbd" "LICENSE" "NOTICE" ]; simulatorOnly = true; };
+    xnuwin = { mode = "stub-directory"; paths = [ "test/libSystem.tbd" "LICENSE" ]; simulatorOnly = true; };
+    darling-resolved = { candidate = "darling"; mode = "darling-headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
+    vibedarling-resolved = { candidate = "vibedarling"; mode = "darling-headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     padmint-headers = { candidate = "padmint"; mode = "padmint-headers"; paths = [ "padmint" "LICENSE" ]; deviceOnly = true; };
     noai-darling-resolved = { candidate = "noai-darling"; mode = "darling-headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     # The stand-alone Darwin Nix package is blocked at evaluation. Probe
@@ -77,7 +83,7 @@ let
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "rocosmo-darwin" "wintosh-darwin" "apple-oss-libpthread" "darwinbuild" "historical-nixpkgs-darwin" "kova-darwin" ];
+  recent = [ "poopterm-tcc" "darwinator" "xnuwin" "darling-resolved" "vibedarling-resolved" "zig-darwin-full" "padmint-headers" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

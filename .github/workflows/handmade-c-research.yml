@@ -24,7 +24,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'compile-recovery' }}
+          SCOPE: ${{ inputs.scope || 'recent' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
@@ -164,7 +164,7 @@ jobs:
           fi
           echo "$result" | tee evidence/result.txt
       - name: Repair candidate header assembly using only its own inputs
-        if: matrix.mode == 'zig-headers' || matrix.mode == 'padmint-headers' || matrix.mode == 'darling-headers' || matrix.mode == 'declaration-control'
+        if: matrix.mode == 'zig-headers' || matrix.mode == 'zig-sdk' || matrix.mode == 'padmint-headers' || matrix.mode == 'darling-headers' || matrix.mode == 'declaration-control'
         run: |
           set -euo pipefail
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
@@ -173,7 +173,7 @@ jobs:
           args=(-target "$TARGET" -nostdlibinc)
           while IFS= read -r f; do args+=("$f"); done < <(jq -r '.flags[], .metadataFlags[]' evidence/profile.json)
           case "$MODE" in
-            zig-headers)
+            zig-headers|zig-sdk)
               # The Nixpkgs Zig package (not the unbuilt registry revision)
               # supplies the Darwin headers. No graphics.gd inputs are used.
               pkg=$(nix build --no-link --print-out-paths "$nixpkgs#zig")
@@ -183,6 +183,12 @@ jobs:
               test -n "$h"
               inc=$(dirname "$h")
               nix hash path "$inc" > evidence/header-tree-hash.txt
+              if [ "$MODE" = zig-sdk ]; then
+                stub=$(find -L "$pkg" -path '*/libc/darwin/libSystem.tbd' -print -quit)
+                test -n "$stub"
+                cp "$stub" evidence/zig-libSystem.tbd
+                sha256sum evidence/zig-libSystem.tbd > evidence/zig-stub.sha256
+              fi
               ;;
             padmint-headers)
               # The upstream assembler omits public XNU headers needed by
@@ -190,9 +196,13 @@ jobs:
               # PadMint's original digest-locked source archives are reused.
               root="$GITHUB_WORKSPACE/source"
               out="$GITHUB_WORKSPACE/evidence"
+              # Same XNU commit as the PadMint tools lock; its trimmed archive
+              # omits the wrapper and UUID directories. Fetch only public source.
+              nix flake prefetch --json github:apple-oss-distributions/xnu/ac9718fb1af618d5ce8678d0dc6e8a58f252216f > evidence/padmint-xnu.json
+              full_xnu=$(jq -er .storePath evidence/padmint-xnu.json)
               (
                 cd "$root"
-                python3 - "$GITHUB_WORKSPACE/repaired-sdk" "$out" <<'PY'
+                python3 - "$GITHUB_WORKSPACE/repaired-sdk" "$out" "$full_xnu" <<'PY'
           import sys,json
           from pathlib import Path
           from padmint import ios_module, tools
@@ -202,9 +212,14 @@ jobs:
           env=tools.environment(["libcxx","cmake","ninja"],host,any_host=True)
           roots=ios_module.source_roots(env)
           original=ios_module.HEADERS
-          extra=("xnu","bsd/sys","sys","unistd.h select.h _select.h")
-          assert all((roots["xnu"]/"bsd/sys"/name).is_file() for name in extra[3].split())
-          ios_module.HEADERS=original+(extra,)
+          full=Path(sys.argv[3])
+          assert (full/"bsd/sys/cdefs.h").read_bytes()==(roots["xnu"]/"bsd/sys/cdefs.h").read_bytes()
+          roots["xnu"]=full
+          extra=(("xnu","bsd/sys","sys","unistd.h select.h _select.h"),
+                 ("xnu","libsyscall/wrappers","","gethostuuid.h"),
+                 ("xnu","bsd/uuid","uuid","uuid.h"))
+          assert all((roots[name]/folder/file).is_file() for name,folder,dest,files in extra for file in files.split())
+          ios_module.HEADERS=original+extra
           ios_module.assemble(Path(sys.argv[1]),roots)
           Path(sys.argv[2],"header-manifest-extension.json").write_text(json.dumps(extra)+"\n")
           PY
@@ -276,7 +291,7 @@ jobs:
           test -s source/build/sdk/libSystem.tbd
           sha256sum source/build/sdk/libSystem.tbd > evidence/upstream-stub.sha256
       - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk'
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk' || matrix.mode == 'zig-sdk'
         run: |
           set -euo pipefail
           mkdir -p evidence/stubs
@@ -308,6 +323,8 @@ jobs:
           assert len(stubs)==1, len(stubs)
           pathlib.Path("evidence/stubs/libSystem.tbd").write_text(stubs[0])
           PY
+          elif [ "$MODE" = zig-sdk ]; then
+            cp evidence/zig-libSystem.tbd evidence/stubs/libSystem.tbd
           elif [ "$MODE" = bitten-sdk ]; then
             cp source/build/sdk/libSystem.tbd evidence/stubs/libSystem.tbd
           elif [ "$MODE" = stub-directory ]; then
@@ -321,17 +338,27 @@ jobs:
           else
             cp -a source/lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib/. evidence/stubs/
           fi
-          cp -a evidence/stubs evidence/retargeted
-          # Explicit platform-only diagnostic; do not add imports or alter the
-          # linked executable. Keep original and retargeted stubs distinct.
-          find evidence/retargeted -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
-            sed -i -E '/targets:/ {s/arm64-macos/arm64-ios/g;s/x86_64-macos/x86_64-ios-simulator/g;}' "$f"
-          done
+          if [ "$MODE" != zig-sdk ]; then
+            cp -a evidence/stubs evidence/retargeted
+            # Explicit platform-only diagnostic; keep original stub distinct.
+            find evidence/retargeted -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
+              sed -i -E '/targets:/ {s/arm64-macos/arm64-ios/g;s/x86_64-macos/x86_64-ios-simulator/g;}' "$f"
+            done
+          fi
           lane=device; if [[ "$TARGET" == *simulator ]]; then lane=simulator; fi
           args=(-target "$TARGET" -nostdlib -fuse-ld=lld --ld-path="$(command -v ld64.lld)")
           while IFS= read -r f; do args+=("$f"); done < <(jq -r --arg lane "$lane" '.unsignedFlags[], .platformFlags[$lane][]' evidence/profile.json)
           app=$(jq -er .storePath evidence/application.json)
           stages=(stubs retargeted)
+          if [ "$MODE" = zig-sdk ]; then
+            # Zig's bundled stub already carries iOS declarations; test
+            # exactly that input rather than duplicating target entries.
+            stages=(stubs)
+            if [ -f evidence/main.o ]; then
+              cp -a evidence/stubs evidence/own-stubs
+              stages+=(own-stubs)
+            fi
+          fi
           if [ "$MODE" = bitten-sdk ] && [ -f evidence/main.o ]; then
             cp -a evidence/stubs evidence/own-stubs
             cp -a evidence/retargeted evidence/own-retargeted
@@ -361,8 +388,14 @@ jobs:
             fi
           done
           original=$(cat evidence/stubs/link.exit)
-          retargeted=$(cat evidence/retargeted/link.exit)
-          if [ "$MODE" = bitten-sdk ]; then
+          retargeted=not-attempted
+          if [ -f evidence/retargeted/link.exit ]; then retargeted=$(cat evidence/retargeted/link.exit); fi
+          if [ "$MODE" = zig-sdk ]; then
+            cp evidence/result.txt evidence/header-result.txt
+            own=not-compiled
+            if [ -f evidence/own-stubs/link.exit ]; then own=$(cat evidence/own-stubs/link.exit); fi
+            printf 'own-header:%s,own-original-link:%s,shared-object-original-link:%s\n' "$(cat evidence/header-result.txt)" "$own" "$original" | tee evidence/result.txt
+          elif [ "$MODE" = bitten-sdk ]; then
             cp evidence/result.txt evidence/header-result.txt
             own=not-compiled
             if [ -f evidence/own-retargeted/link.exit ]; then own=$(cat evidence/own-retargeted/link.exit); fi
@@ -513,12 +546,12 @@ jobs:
       - name: Report component stages, never full SDK qualification
         run: |
           set -euo pipefail
-          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\town-retargeted-link\n' > report.tsv
+          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\town-retargeted-link\town-original-link\n' > report.tsv
           readstatus() { if [ -f "$1" ]; then cat "$1"; else printf unavailable; fi; }
           same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then printf unavailable; elif cmp -s "$1" "$2"; then printf identical; else printf different; fi; }
           while IFS=$'\t' read -r sdk target mode; do
             a="evidence/research-$sdk--$target-1"; b="evidence/research-$sdk--$target-2"
-            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" "$(same "$a/own-retargeted/payload.tar" "$b/own-retargeted/payload.tar")" >> report.tsv
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" "$(same "$a/own-retargeted/payload.tar" "$b/own-retargeted/payload.tar")" "$(same "$a/own-stubs/payload.tar" "$b/own-stubs/payload.tar")" >> report.tsv
           done < <(jq -r '.include[] | select(.replica==1) | [.sdk,.target,.mode] | @tsv' <<< "$MATRIX")
           { echo 'Research-only component evidence; shared object and framework inventory are not independent SDK qualification.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
