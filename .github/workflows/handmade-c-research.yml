@@ -24,7 +24,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'hash-recovery' }}
+          SCOPE: ${{ inputs.scope || 'source-recovery' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
@@ -193,7 +193,9 @@ jobs:
               nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libc.source)" > evidence/libc-source.json
               nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-xnu.source)" > evidence/xnu-source.json
               nix flake prefetch --json github:apple-oss-distributions/AvailabilityVersions/149b1777f3e8c2133042d8e188f72e3adf6a7110 > evidence/availability-source.json
+              nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libpthread.source)" > evidence/pthread-source.json
               libc=$(jq -er .storePath evidence/libc-source.json)
+              pthread=$(jq -er .storePath evidence/pthread-source.json)
               xnu=$(jq -er .storePath evidence/xnu-source.json)
               availability=$(jq -er .storePath evidence/availability-source.json)
               # The candidate Libc source is used directly, not the output of
@@ -208,6 +210,9 @@ jobs:
                 cp -a "$xnu/bsd/$d/." "$base/$d/"
                 chmod -R u+w "$base/$d"
               done
+              # XNU sys/_types.h requires the public pthread opaque types.
+              mkdir -p "$base/sys/_pthread"
+              cp -a "$pthread/include/sys/_pthread/." "$base/sys/_pthread/"
               mkdir -p "$base/mach" "$base/os"
               cp -a "$xnu/osfmk/mach/." "$base/mach/"
               cp -a "$xnu/libkern/os/." "$base/os/"
@@ -335,9 +340,37 @@ jobs:
               if [ "$MODE" = darling-libc-overlay ]; then
                 nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.darling-libc.source)" > evidence/libc-source.json
                 libc=$(jq -er .storePath evidence/libc-source.json)
-                # Probe the standalone revision on its own family's
-                # resolved public headers; include_next uses this base.
-                args+=(-isystem "$libc/include")
+                # The raw Libc include/sys/cdefs.h explicitly says it must
+                # not be installed in /usr/include. Use the public install
+                # manifest in upstream xcodescripts/headers.sh instead of
+                # placing its private build-only wrapper ahead of XNU.
+                # Copy only manifest-listed public headers; the original
+                # header files and all declarations remain unchanged.
+                public="$GITHUB_WORKSPACE/darling-libc-public"
+                python3 - "$libc" "$public" <<'PY'
+          import pathlib, re, shutil, sys
+          root, dst = map(pathlib.Path, sys.argv[1:])
+          script = (root / "xcodescripts/headers.sh").read_text()
+          match = re.search(r"(?m)^INC_INSTHDRS=\(\s*\n(.*?)^\)", script, re.S | re.M)
+          assert match, "public install manifest not found"
+          files = [line.strip() for line in match.group(1).splitlines()
+                   if re.fullmatch(r"[A-Za-z0-9_.-]+\.h", line.strip())]
+          assert "unistd.h" in files and "cdefs.h" not in files
+          dst.mkdir(parents=True, exist_ok=True)
+          for name in files:
+              src = root / "include" / name
+              if src.is_file():
+                  shutil.copyfile(src, dst / name)
+          for folder in ("_types", "secure", "xlocale"):
+              src = root / "include" / folder
+              if src.is_dir():
+                  shutil.copytree(src, dst / folder, dirs_exist_ok=True)
+          assert (dst / "unistd.h").is_file()
+          assert not (dst / "sys/cdefs.h").exists()
+          PY
+                nix hash path "$public" > evidence/libc-public-header-hash.txt
+                find "$public" -type f | sort > evidence/libc-public-headers.txt
+                args+=(-DPLATFORM_iPhoneSimulator -isystem "$public")
               fi
               ;;
             declaration-control)

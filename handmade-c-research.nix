@@ -100,6 +100,6 @@ in {
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   hashRecovery = [ "noai-darling-platform-c" "darling-nix-platform-c" ];
-  sourceRecovery = [ "apple-oss-libc-assembled" "finch-oss-overlay" "darling-libc-resolved" "librecompat-scion-overlay" ];
+  sourceRecovery = [ "apple-oss-libc-assembled" "finch-oss-overlay" "darling-libc-resolved" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
