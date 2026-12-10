@@ -15,7 +15,26 @@ let
     CODE_SIGNING_ALLOWED = "NO";
     CODE_SIGNING_REQUIRED = "NO";
     COMPILER_INDEX_STORE_ENABLE = "NO";
+    LD_DETERMINISTIC_MODE = "YES";
+    LD_GENERATE_MAP_FILE = "YES";
   };
+  # Separate profiles because these upstream flags change generated code.
+  profiles = {
+    controlled = settings;
+    day-flags = settings // {
+      OTHER_CFLAGS = "$(inherited) -fno-objc-msgsend-selector-stubs -ffile-prefix-map=/private/tmp/apple-sdk-conformance/reference=.";
+      OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -fno-objc-msgsend-selector-stubs -debug-prefix-map /private/tmp/apple-sdk-conformance/reference=.";
+      OTHER_LDFLAGS = "$(inherited) -Wl,-oso_prefix,/private/tmp/apple-sdk-conformance/reference/ -Wl,-objc_stubs_small";
+    };
+    link-diagnostics = settings // {
+      OTHER_LDFLAGS = "$(inherited) -Wl,-debug_snapshot";
+    };
+  };
+  render = values: builtins.concatStringsSep "\n" (
+    [ "// Generated from xcode-policy.nix; experimental unsigned device builds only." ]
+    ++ map (key: "${key} = ${values.${key}}") (builtins.attrNames values)
+    ++ [ "" ]
+  );
   environment = {
     LANG = "C";
     LC_ALL = "C";
@@ -28,7 +47,9 @@ let
     GRADLE_OPTS = "-Dorg.gradle.caching=false";
   };
 in {
-  inherit settings environment;
+  inherit settings environment profiles;
+  configurations = builtins.mapAttrs (_: render) profiles;
+  utilities = [ "git" "python3" "zip" "unzip" "gnutar" "coreutils" "findutils" "diffutils" "file" "libarchive" ];
   references = builtins.attrNames lock.nodes.root.inputs;
   toolchain = {
     xcodePath = "/Applications/Xcode_26.3.app/Contents/Developer";
@@ -44,9 +65,5 @@ in {
   };
   buildRoot = "/private/tmp/apple-sdk-conformance";
   umask = "022";
-  xcconfig = builtins.concatStringsSep "\n" (
-    [ "// Generated from xcode-policy.nix; experimental unsigned device builds only." ]
-    ++ map (key: "${key} = ${settings.${key}}") (builtins.attrNames settings)
-    ++ [ "" ]
-  );
+  xcconfig = render settings;
 }

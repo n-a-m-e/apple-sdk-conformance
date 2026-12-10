@@ -6,7 +6,7 @@ on:
         description: "Controlled profile scope, or historical baseline"
         type: choice
         default: controlled-padmint
-        options: [controlled-padmint, controlled-all, baseline-all]
+        options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics]
   push:
     paths:
       - flake.nix
@@ -36,7 +36,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'controlled-padmint' }}
         run: |
           case "$SCOPE" in
-            controlled-padmint) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
+            controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
             controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
             *) exit 1 ;;
           esac
@@ -45,7 +45,7 @@ jobs:
             echo "javaKmp=21" >> "$GITHUB_OUTPUT"
             echo "javaPeople=17" >> "$GITHUB_OUTPUT"
           else
-            echo "profile=controlled" >> "$GITHUB_OUTPUT"
+            case "$SCOPE" in day-flags|link-diagnostics) echo "profile=$SCOPE" >> "$GITHUB_OUTPUT" ;; *) echo "profile=controlled" >> "$GITHUB_OUTPUT" ;; esac
             echo "javaKmp=$(nix eval --raw --file xcode-policy.nix toolchain.zuluKmp)" >> "$GITHUB_OUTPUT"
             echo "javaPeople=$(nix eval --raw --file xcode-policy.nix toolchain.zuluPeople)" >> "$GITHUB_OUTPUT"
           fi
@@ -72,13 +72,13 @@ jobs:
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP"
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             root=$(nix eval --raw --file xcode-policy.nix buildRoot)
             test ! -e "$root"
             mkdir -p "$root" "$root/tmp" "$root/evidence"
             echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
             echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
-            nix eval --raw --file xcode-policy.nix xcconfig > "$root/reproducible.xcconfig"
+            nix eval --raw --file xcode-policy.nix "configurations.$PROFILE" > "$root/reproducible.xcconfig"
             nix eval --json --file xcode-policy.nix toolchain > "$root/toolchain.json"
             nix eval --json --file xcode-policy.nix environment | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
             epoch=$(jq -er --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked.lastModified' flake.lock)
@@ -129,7 +129,7 @@ jobs:
             xcrun --sdk iphoneos --show-sdk-build-version
           } > "$EVIDENCE/environment.txt"
           cat "$EVIDENCE/environment.txt"
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             test "$(xcodebuild -version | head -1)" = "Xcode $(jq -r .xcodeVersion "$BUILD_ROOT/toolchain.json")"
             test "$(xcodebuild -version | tail -1)" = "Build version $(jq -r .xcodeBuild "$BUILD_ROOT/toolchain.json")"
             test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$(jq -r .iosSDKVersion "$BUILD_ROOT/toolchain.json")"
@@ -142,7 +142,7 @@ jobs:
               jq -r --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked | .rev, .narHash' flake.lock
             } >> "$EVIDENCE/declared-inputs.txt"
             # Pin external command-line tools, while leaving Apple's own tools untouched.
-            for pkg in git python3 zip unzip gnutar; do
+            for pkg in $(nix eval --json --file xcode-policy.nix utilities | jq -r '.[]'); do
               path=$(nix build --no-link --print-out-paths "$NIXPKGS#$pkg")
               echo "$path/bin" >> "$GITHUB_PATH"
               echo "$pkg=$path" >> "$EVIDENCE/declared-inputs.txt"
@@ -168,7 +168,7 @@ jobs:
           xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
           export PATH="$xcodegen/bin:$PATH"
           xcodegen --version >> "$EVIDENCE/environment.txt"
-          if [ "$PROFILE" = controlled ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
+          if [ "$PROFILE" != baseline ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
           cd "$SOURCE_DIR"
           # The upstream script checks git status of two generated files.
           # Nix fetches a source snapshot without .git; record the unchanged
@@ -178,11 +178,11 @@ jobs:
           git -c user.name=Conformance -c user.email=conformance@example.invalid commit -qm 'Pinned source snapshot'
           bash ios/scripts/package-release.sh "$EVIDENCE"
           test -f "$EVIDENCE/PadMint-ios-unsigned.ipa"
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             xcodebuild -project ios/PadMintLibrary.xcodeproj -target PadMintLibrary -configuration Release -sdk iphoneos -arch arm64 -showBuildSettings > "$BUILD_ROOT/effective-settings.txt"
-            grep -E '^[[:space:]]+(MAC_OS_X_PRODUCT_BUILD_VERSION|MAC_OS_X_VERSION_ACTUAL|MAC_OS_X_VERSION_MAJOR|MAC_OS_X_VERSION_MINOR|ARCHS|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|COMPILER_INDEX_STORE_ENABLE|ONLY_ACTIVE_ARCH) = ' "$BUILD_ROOT/effective-settings.txt" | LC_ALL=C sort -u > "$EVIDENCE/effective-settings.txt"
+            grep -E '^[[:space:]]+(MAC_OS_X_PRODUCT_BUILD_VERSION|MAC_OS_X_VERSION_ACTUAL|MAC_OS_X_VERSION_MAJOR|MAC_OS_X_VERSION_MINOR|ARCHS|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|COMPILER_INDEX_STORE_ENABLE|ONLY_ACTIVE_ARCH|LD_DETERMINISTIC_MODE|LD_GENERATE_MAP_FILE) = ' "$BUILD_ROOT/effective-settings.txt" | LC_ALL=C sort -u > "$EVIDENCE/effective-settings.txt"
             cat "$EVIDENCE/effective-settings.txt"
-            for key in MAC_OS_X_PRODUCT_BUILD_VERSION MAC_OS_X_VERSION_ACTUAL MAC_OS_X_VERSION_MAJOR MAC_OS_X_VERSION_MINOR; do
+            for key in MAC_OS_X_PRODUCT_BUILD_VERSION MAC_OS_X_VERSION_ACTUAL MAC_OS_X_VERSION_MAJOR MAC_OS_X_VERSION_MINOR LD_DETERMINISTIC_MODE LD_GENERATE_MAP_FILE; do
               expected=$(nix eval --raw --file "$GITHUB_WORKSPACE/xcode-policy.nix" "settings.$key")
               grep -Eq "^[[:space:]]+$key = $expected$" "$EVIDENCE/effective-settings.txt"
             done
@@ -193,7 +193,7 @@ jobs:
         if: matrix.reference == 'kmp-app-template'
         run: |
           java -version >> "$EVIDENCE/environment.txt" 2>&1
-          if [ "$PROFILE" = controlled ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
+          if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
             -configuration Release -sdk iphoneos \
@@ -203,7 +203,7 @@ jobs:
         if: matrix.reference == 'people-in-space'
         run: |
           java -version >> "$EVIDENCE/environment.txt" 2>&1
-          if [ "$PROFILE" = controlled ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
+          if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
           xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
             -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
@@ -224,11 +224,11 @@ jobs:
           cargo -V >> "$EVIDENCE/environment.txt"
           cargo metadata --locked --format-version 1 > /dev/null
           day_version=0.7.20
-          if [ "$PROFILE" = controlled ]; then day_version=$(jq -r .dayCli "$BUILD_ROOT/toolchain.json"); fi
+          if [ "$PROFILE" != baseline ]; then day_version=$(jq -r .dayCli "$BUILD_ROOT/toolchain.json"); fi
           cargo install day-cli --version "=$day_version" --locked --root "$BUILD_ROOT/day-cli"
           day="$BUILD_ROOT/day-cli/bin/day"
           "$day" version >> "$EVIDENCE/environment.txt"
-          if [ "$PROFILE" = controlled ]; then { rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"; fi
+          if [ "$PROFILE" != baseline ]; then { rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"; fi
           "$day" pack --target ios-uikit --no-version-in-name --format json --no-sign
           cmp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"
           shopt -s nullglob
@@ -245,7 +245,7 @@ jobs:
         run: |
           xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
           "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
-          if [ "$PROFILE" = controlled ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
+          if [ "$PROFILE" != baseline ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
           cd "$SOURCE_DIR"
           cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
           "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
@@ -271,12 +271,12 @@ jobs:
           go_root=$(nix build --no-link --print-out-paths "$NIXPKGS#go")
           export PATH="$go_root/bin:$PATH"
           export GOTOOLCHAIN=go1.27.0
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             export GOTOOLCHAIN="go$(jq -r .go "$BUILD_ROOT/toolchain.json")"
             echo "go-launcher=$go_root" >> "$EVIDENCE/declared-inputs.txt"
           fi
           go version >> "$EVIDENCE/environment.txt"
-          if [ "$PROFILE" = controlled ]; then go version >> "$EVIDENCE/declared-inputs.txt"; fi
+          if [ "$PROFILE" != baseline ]; then go version >> "$EVIDENCE/declared-inputs.txt"; fi
           go tool gd version || true
           cd 1d/helloworld
           GOOS=ios GOARCH=arm64 go tool gd build
@@ -289,6 +289,36 @@ jobs:
             -configuration Release -sdk iphoneos -arch arm64 \
             SYMROOT="$BUILD_ROOT/derived/Build/Products" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Record dependency inputs from the actual build
+        if: always() && env.EVIDENCE != ''
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE/dependencies"
+          nix eval --json --file dependency-policy.nix "$REFERENCE" > "$EVIDENCE/dependencies/policy.json"
+          cd "$SOURCE_DIR"
+          # Original source locks are already covered by the immutable Nix source hash.
+          # Record the actual downloaded artifacts as candidate locks, not as a trusted lock.
+          find . -type f \( -name Cargo.lock -o -name go.sum -o -name go.mod -o -name Package.resolved -o -name gradle-wrapper.properties -o -name libs.versions.toml -o -name verification-metadata.xml -o -name gradle.lockfile \) -not -path '*/build/*' -print0 | sort -z | xargs -0 shasum -a 256 > "$EVIDENCE/dependencies/source-locks.sha256"
+          if [ -d "$GRADLE_USER_HOME/caches/modules-2/files-2.1" ]; then
+            (cd "$GRADLE_USER_HOME/caches/modules-2/files-2.1" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256) > "$EVIDENCE/dependencies/gradle-artifacts.sha256"
+          fi
+          if [ -d "$KONAN_DATA_DIR/dependencies" ]; then
+            nix hash path "$KONAN_DATA_DIR/dependencies" > "$EVIDENCE/dependencies/konan-dependencies.narHash"
+          fi
+          if [ -f "$BUILD_ROOT/samples/go.sum" ]; then
+            (cd "$BUILD_ROOT/samples" && shasum -a 256 go.mod go.sum) > "$EVIDENCE/dependencies/go-sample.sha256"
+          fi
+      - name: Collect link maps and optional upstream linker snapshots
+        if: always() && env.EVIDENCE != '' && env.PROFILE != 'baseline'
+        run: |
+          mkdir -p "$EVIDENCE/link-diagnostics"
+          # Maps are diagnostics only. They are never inserted into the app.
+          find "$BUILD_ROOT" -type f -name '*LinkMap*.txt' -not -path "$EVIDENCE/*" -print0 | tar --null -T - -cf "$EVIDENCE/link-diagnostics/maps.tar"
+          if [ "$PROFILE" = link-diagnostics ]; then
+            find "$BUILD_ROOT" -type d \( -name '*.ld-snapshot' -o -name '*.ld_snapshot' \) -prune -print > "$EVIDENCE/link-diagnostics/snapshot-paths.txt"
+            # Preserve snapshots only on manual diagnostic runs. They may contain SDK inputs;
+            # do not upload them, just record paths and the linker output in CI.
+          fi
       - name: Archive complete unsigned payload without changing its bytes
         run: |
           if [ -z "${APP_PATH:-}" ]; then
@@ -300,7 +330,7 @@ jobs:
           fi
           test -d "$APP_PATH"
           test -f "$APP_PATH/Info.plist"
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             # Inspect the original output, never mutate it.
             /usr/bin/plutil -p "$APP_PATH/Info.plist" > "$EVIDENCE/generated-info-plist.txt"
             expected=$(nix eval --raw --file xcode-policy.nix settings.MAC_OS_X_PRODUCT_BUILD_VERSION)
@@ -361,7 +391,7 @@ jobs:
           # require identical declared inputs and untouched payloads; host
           # variation is recorded separately as the variable under test.
           scope=environment.txt
-          if [ "$PROFILE" = controlled ]; then
+          if [ "$PROFILE" != baseline ]; then
             scope=declared-inputs.txt
             for d in "$a" "$b"; do
               test -s "$d/metadata-check.txt"
