@@ -63,6 +63,19 @@ jobs:
           jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/assembly-retarget-ravynos-recovery.json
           jq -e '.count==2 and .order==["handmade-c"]' plans/assembly-minimal-isim-device.json
           jq -s 'map({family,scope,count})' plans/assembly-*.json
+      - name: Verify central execution planner preserves existing matrices
+        run: |
+          set -euo pipefail
+          for spec in research:zig-history retarget:scalino-arm minimal:isim-device minimal:all; do
+            FAMILY="${spec%:*}" SCOPE="${spec#*:}" nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = builtins.getEnv "FAMILY"; scope = builtins.getEnv "SCOPE"; }' > plans/execution.json
+            cmp plans/execution.json "plans/assembly-${spec/:/-}.json"
+          done
+          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "linker"; scope = "tinygo"; }' > plans/execution-linker.json
+          cmp plans/execution-linker.json plans/tinygo.json
+          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "clean-link"; scope = "both"; }' > plans/execution-clean.json
+          cmp plans/execution-clean.json plans/clean-both.json
+          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "research"; scope = "zig-history"; shard = 0; maxJobs = 4; }' > plans/execution-shard.json
+          jq -e '.count==4 and .shard==0' plans/execution-shard.json
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail

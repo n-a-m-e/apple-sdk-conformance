@@ -43,7 +43,7 @@ jobs:
           FOCUS: ${{ inputs.focus || '[]' }}
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > plan.json
+          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "linker"; scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > plan.json
           {
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'

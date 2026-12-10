@@ -26,7 +26,7 @@ jobs:
           SCOPE: ${{ inputs.scope }}
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > plan.json
+          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "clean-link"; scope = builtins.getEnv "SCOPE"; }' > plan.json
           {
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.compare' plan.json | sed 's/^/compare=/'
