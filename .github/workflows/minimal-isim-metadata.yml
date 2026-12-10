@@ -10,6 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         replica: [1, 2]
     steps:
@@ -90,8 +91,18 @@ jobs:
             stub="$sdk/usr/lib/libSystem.tbd"
             test -f "$stub"
             cp -L "$stub" "$out/original.tbd"
-            test "$(grep -c '^current-version:' "$out/original.tbd")" = 1
-            sed "s/^current-version:.*/current-version: $current/" "$out/original.tbd" > "$out/libSystem.tbd"
+            # iSim omits current-version (TBD default 1.0.0). Add an explicit
+            # declaration if absent; otherwise replace the single existing field.
+            count=$(grep -c '^current-version:' "$out/original.tbd" || true)
+            case "$count" in
+              0)
+                test "$(grep -c '^install-name:' "$out/original.tbd")" = 1
+                awk -v version="$current" '{print} /^install-name:/{print "current-version: " version}' "$out/original.tbd" > "$out/libSystem.tbd"
+                ;;
+              1) sed "s/^current-version:.*/current-version: $current/" "$out/original.tbd" > "$out/libSystem.tbd";;
+              *) echo "Ambiguous version declaration" >&2; exit 1;;
+            esac
+            test "$(grep -c '^current-version:' "$out/libSystem.tbd")" = 1
             diff -u "$out/original.tbd" "$out/libSystem.tbd" > "$out/input-version.diff" || true
             sha256sum "$out/original.tbd" "$out/libSystem.tbd" > "$out/stubs.sha256"
             clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -Wl,-platform_version,ios-simulator,17.0,26.2 -L "$PWD/$out" -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
