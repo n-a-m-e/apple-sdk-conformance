@@ -1,0 +1,226 @@
+name: Apple resource and toolchain probes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tool-probes.nix
+      - .github/workflows/tool-probes.yml
+permissions:
+  contents: read
+env:
+  NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: echo "matrix=$(nix eval --json --file tool-probes.nix resourceMatrix | jq -c .)" >> "$GITHUB_OUTPUT"
+  resources:
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: actool / ${{ matrix.tool }} / ${{ matrix.replica }}
+    env:
+      TOOL: ${{ matrix.tool }}
+      TZ: UTC
+      LC_ALL: C
+      SOURCE_DATE_EPOCH: 1672560000
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch pinned upstream resource fixture and tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/output"
+          nix flake prefetch --json "$(nix eval --raw --file tool-probes.nix sources.applecross)" > "$RUNNER_TEMP/evidence/fixture-source.json"
+          fixture="$(jq -er .storePath "$RUNNER_TEMP/evidence/fixture-source.json")/$(nix eval --raw --file tool-probes.nix assetFixture)"
+          test -d "$fixture/AppIcon.appiconset"
+          echo "FIXTURE=$fixture" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          echo "OUTPUT=$RUNNER_TEMP/output" >> "$GITHUB_ENV"
+          echo "PLATFORM=$(nix eval --raw --file tool-probes.nix platform)" >> "$GITHUB_ENV"
+          echo "MIN_OS=$(nix eval --raw --file tool-probes.nix deploymentTarget)" >> "$GITHUB_ENV"
+          if [ "$TOOL" != apple ]; then
+            nix flake prefetch --json "$(nix eval --raw --file tool-probes.nix "sources.$TOOL")" > "$RUNNER_TEMP/evidence/tool-source.json"
+            mkdir "$RUNNER_TEMP/tool"
+            cp -R "$(jq -er .storePath "$RUNNER_TEMP/evidence/tool-source.json")/." "$RUNNER_TEMP/tool/"
+            chmod -R u+w "$RUNNER_TEMP/tool"
+          fi
+      - name: Official Apple asset compiler
+        if: matrix.tool == 'apple'
+        run: |
+          sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
+          xcodebuild -version > "$EVIDENCE/toolchain.txt"
+          test "$(xcodebuild -version | tail -1)" = "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)"
+          test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(nix eval --raw --file xcode-policy.nix toolchain.iosSDKBuild)"
+          sw_vers > "$EVIDENCE/host.txt"
+          echo "ACTOOL=$(xcrun --find actool)" >> "$GITHUB_ENV"
+      - name: Build upstream alternative tools with Cargo lock
+        if: matrix.tool != 'apple'
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/tool"
+          if [ "$TOOL" = applecross ]; then root="$root/tools/apple_tools"; fi
+          cd "$root"
+          export CARGO_HOME="$RUNNER_TEMP/cargo"
+          nix shell "$NIXPKGS#cargo" "$NIXPKGS#rustc" "$NIXPKGS#gcc" "$NIXPKGS#pkg-config" "$NIXPKGS#cmake" "$NIXPKGS#zlib" -c bash -euc '
+            rustc -Vv > "$EVIDENCE/toolchain.txt"
+            cargo -V >> "$EVIDENCE/toolchain.txt"
+            cargo fetch --locked
+            cargo vendor --locked "$RUNNER_TEMP/vendor" > "$EVIDENCE/cargo-vendor.toml"
+            nix hash path "$RUNNER_TEMP/vendor" > "$EVIDENCE/vendor.narHash"
+            cargo build --frozen --release -p actool
+          '
+          echo "ACTOOL=$root/target/release/actool" >> "$GITHUB_ENV"
+          sha256sum Cargo.lock > "$EVIDENCE/cargo-lock.sha256"
+      - name: Compile identical upstream iOS resource fixture
+        run: |
+          "$ACTOOL" --version > "$EVIDENCE/actool-version.txt"
+          "$ACTOOL" --compile "$OUTPUT" --platform "$PLATFORM" --minimum-deployment-target "$MIN_OS" --app-icon AppIcon --target-device iphone --target-device ipad --compress-pngs --output-partial-info-plist "$OUTPUT/partial.plist" "$FIXTURE"
+          test -s "$OUTPUT/Assets.car"
+          test -s "$OUTPUT/partial.plist"
+          gnu=$(nix build --no-link --print-out-paths "$NIXPKGS#gnutar")
+          "$gnu/bin/tar" --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$EVIDENCE/resources.tar" -C "$OUTPUT" .
+          (cd "$EVIDENCE" && shasum -a 256 resources.tar > SHA256SUMS)
+      - name: Build additional upstream AppleCross tools
+        if: matrix.tool == 'applecross'
+        run: |
+          cd "$RUNNER_TEMP/tool/tools/apple_tools"
+          export CARGO_HOME="$RUNNER_TEMP/cargo"
+          nix shell "$NIXPKGS#cargo" "$NIXPKGS#rustc" "$NIXPKGS#gcc" "$NIXPKGS#pkg-config" "$NIXPKGS#cmake" "$NIXPKGS#zlib" -c cargo build --frozen --release -p ibtool -p pngcrush
+          for tool in ibtool pngcrush; do
+            test -x "target/release/$tool"
+            sha256sum "target/release/$tool" >> "$EVIDENCE/additional-tools.sha256"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: resources-${{ matrix.tool }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
+  compare:
+    needs: resources
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: resources-*
+          path: evidence
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Compare full original resource outputs
+        run: |
+          mkdir report
+          status=0
+          for tool in apple viraptor applecross; do
+            a="evidence/resources-$tool-1"
+            b="evidence/resources-$tool-2"
+            if (cd "$a" && sha256sum -c SHA256SUMS) && (cd "$b" && sha256sum -c SHA256SUMS) && cmp -s "$a/fixture-source.json" "$b/fixture-source.json" && cmp -s "$a/resources.tar" "$b/resources.tar"; then
+              echo "$tool: independent resource outputs match" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$tool: missing or different independent outputs" | tee -a "$GITHUB_STEP_SUMMARY"
+              status=1
+            fi
+            if [ "$tool" != apple ] && ! cmp -s evidence/resources-apple-1/resources.tar "$a/resources.tar"; then
+              echo "$tool: not byte-identical to Apple" | tee -a "$GITHUB_STEP_SUMMARY"
+              status=1
+              if [ -f evidence/resources-apple-1/resources.tar ] && [ -f "$a/resources.tar" ]; then
+                nix shell "$NIXPKGS#diffoscopeMinimal" -c diffoscope --timeout 120 --text "report/$tool.txt" evidence/resources-apple-1/resources.tar "$a/resources.tar" || true
+              fi
+            fi
+          done
+          test "$status" = 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: resource-differences
+          path: report/
+  linker:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Compare Apple ld with LLD on identical upstream object
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
+          test "$(xcodebuild -version | tail -1)" = "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)"
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(nix eval --raw --file xcode-policy.nix toolchain.iosSDKBuild)"
+          mkdir "$RUNNER_TEMP/evidence"
+          nix flake archive --json --no-update-lock-file > "$RUNNER_TEMP/sources.json"
+          fixture="$(jq -er '.inputs.padmint.path' "$RUNNER_TEMP/sources.json")/tests/ios-module-probe/probe_c.c"
+          cd "$RUNNER_TEMP/evidence"
+          xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$sdk" -std=c23 -O2 -c "$fixture" -o probe.o
+          lld=$(nix build --no-link --print-out-paths "$NIXPKGS#llvmPackages_22.lld")
+          xcrun --sdk iphoneos ld -v > apple-linker.txt 2>&1
+          "$lld/bin/ld64.lld" --version > lld.txt
+          for linker in apple lld; do
+            mkdir "$linker"
+            if [ "$linker" = apple ]; then ld=$(xcrun --find ld); else ld="$lld/bin/ld64.lld"; fi
+            "$ld" -dylib -arch arm64 -platform_version ios 16.0 26.2 -syslibroot "$sdk" -install_name /usr/lib/libprobe.dylib -lSystem probe.o -o "$linker/libprobe.dylib"
+            xcrun otool -l "$linker/libprobe.dylib" > "$linker/load-commands.txt"
+          done
+          shasum -a 256 apple/libprobe.dylib lld/libprobe.dylib | tee "$GITHUB_STEP_SUMMARY"
+          cmp apple/libprobe.dylib lld/libprobe.dylib
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linker-comparison
+          path: ${{ runner.temp }}/evidence/
+  environment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Reprotest upstream LLVM-compatible native fixture
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          nix flake archive --json --no-update-lock-file > "$RUNNER_TEMP/sources.json"
+          fixture="$(jq -er '.inputs.padmint.path' "$RUNNER_TEMP/sources.json")/tests/ios-module-probe"
+          mkdir "$RUNNER_TEMP/fixture"
+          cp "$fixture/probe_c.c" "$RUNNER_TEMP/fixture/"
+          # Use the upstream C source as a Linux object control. It is NOT an iOS app.
+          nix shell "$NIXPKGS#reprotest" "$NIXPKGS#llvmPackages_22.clang" "$NIXPKGS#diffoscopeMinimal" -c reprotest --variations=-all,build_path,timezone,umask -c 'clang -std=c23 -O2 -D MAP_ANON=MAP_ANONYMOUS -D_DEFAULT_SOURCE -c probe_c.c -o probe.o' "$RUNNER_TEMP/fixture" probe.o -- null 2>&1 | tee "$RUNNER_TEMP/evidence/reprotest.txt"
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: reprotest-evidence
+          path: ${{ runner.temp }}/evidence/
+  signing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Inspect pinned rcodesign capabilities
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          nix shell "$NIXPKGS#rcodesign" -c rcodesign --version > "$RUNNER_TEMP/evidence/version.txt"
+          nix shell "$NIXPKGS#rcodesign" -c rcodesign sign --help > "$RUNNER_TEMP/evidence/sign.txt"
+          nix shell "$NIXPKGS#rcodesign" -c rcodesign verify --help > "$RUNNER_TEMP/evidence/verify.txt"
+          nix shell "$NIXPKGS#rcodesign" -c rcodesign diff-signatures --help > "$RUNNER_TEMP/evidence/diff-signatures.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rcodesign-capabilities
+          path: ${{ runner.temp }}/evidence/
