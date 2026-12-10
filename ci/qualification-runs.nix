@@ -52,4 +52,11 @@
   { id = "canonical-native-executor-adoption"; run = "48671749306"; purpose = "Fresh two-target independent canonical Apple build under unified executor; reference pins unchanged"; }
   { id = "historical-linker-junit-dashboard"; run = "48671974549"; purpose = "Historical linker replica classification and JUnit export, no new native qualification"; }
   { id = "full-classic-exact-row-regression-detail"; run = "48672280994"; purpose = "45 prior exact rows, nine current exact rows, 36 missing cases; retain legacy path"; }
+
+  { id = "all-sixteen-derivations"; run = "48672631655"; purpose = "16 evaluated outputs, fourteen unchanged and two added MiniDarwin retargeted outputs"; }
+  { id = "classic-readonly-extraction-fix"; run = "48673582677"; purpose = "Read-only archive reuse and twelve-lane focused recovery plan validated"; }
+  { id = "classic-focused-retarget-recovery"; run = "48673582663"; purpose = "Fresh six-family retarget exact-row recovery gate, not full classic qualification"; }
+  { id = "hestia-qualified-linker-closures"; run = "48673797976"; purpose = "Both complete qualified host closures restored without builds; full NAR and executable parity"; }
+  { id = "automatic-timing-refresh"; run = "48674187840"; purpose = "Bounded successful-main historical timing refresh and validation passed"; }
+  { id = "measured-weighted-shard-smoke"; run = "48673929631"; purpose = "Measured weighted research and retarget shard smoke; no inferred native qualification"; }
 ]
