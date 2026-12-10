@@ -57,6 +57,37 @@ jobs:
             done
           done
           python3 scripts/handmade-classic-clean-compare.py
+      - name: Select one verified fresh native mismatch for diagnostics
+        id: mismatch
+        env:
+          CLEAN_PREFIX: ${{ inputs.prefix }}
+          FIRST_ROUTE: ${{ inputs.first-route }}
+        run: |
+          set -euo pipefail
+          row=$(awk -F '\t' 'NR>1 && $4=="fresh-candidate-object" && $5=="identical" && $6=="different" {print $1"\t"$2"\t"$3; exit}' report.tsv)
+          if [ -n "$row" ]; then
+            IFS=$'\t' read -r target sdk stage <<< "$row"
+            for part in "$target" "$sdk" "$stage"; do [[ "$part" =~ ^[A-Za-z0-9._-]+$ && "$part" != "." && "$part" != ".." ]]; done
+            d="evidence/$CLEAN_PREFIX-$target-1"
+            echo "candidate=$d/fresh/$sdk/$stage/payload.tar" >> "$GITHUB_OUTPUT"
+            echo "reference=$d/native-$FIRST_ROUTE.tar" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.mismatch.outputs.candidate != ''
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        continue-on-error: true
+      - name: Explain one raw payload mismatch with diffoscope
+        if: steps.mismatch.outputs.candidate != ''
+        continue-on-error: true
+        env:
+          CANDIDATE: ${{ steps.mismatch.outputs.candidate }}
+          REFERENCE: ${{ steps.mismatch.outputs.reference }}
+        run: bash scripts/diagnose-payload-difference.sh "$CANDIDATE" "$REFERENCE" diffoscope-report
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.mismatch.outputs.candidate != ''
+        with:
+          name: diagnostic-diffoscope-${{ inputs.report-name }}
+          path: diffoscope-report/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

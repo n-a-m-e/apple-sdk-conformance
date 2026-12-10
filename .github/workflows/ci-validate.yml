@@ -132,6 +132,13 @@ jobs:
           assert classify("missing-or-failed",False,["HTTP 429",""])=="INFRA-FAIL"
           assert classify("different",False,["",""])=="FAIL"
           PY
+      - name: Check diagnostic helper syntax and identical input shortcut
+        run: |
+          set -euo pipefail
+          bash -n scripts/diagnose-payload-difference.sh
+          printf 'synthetic only\n' > plans/diagnostic-input
+          bash scripts/diagnose-payload-difference.sh plans/diagnostic-input plans/diagnostic-input plans/diagnostic-smoke
+          grep -Fx identical plans/diagnostic-smoke/status.txt
       - name: Verify actual workflow graph and local references
         run: |
           set -euo pipefail
