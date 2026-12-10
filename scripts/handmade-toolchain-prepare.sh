@@ -37,10 +37,7 @@ prepare_one() (
     mkdir -p "$d/sysroot/usr"
     cp -a "$root/usr/lib" "$d/sysroot/usr/"
     chmod -R u+w "$d/sysroot"
-    find "$d/sysroot/usr/lib" -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
-      sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$f" > "$f.tmp"
-      mv "$f.tmp" "$f"
-    done
+    bash "${GITHUB_WORKSPACE:-$PWD}/scripts/retarget-sdk-stubs.sh" "$d/sysroot/usr/lib"
     # Preserve the earlier original (binder absent) alternative too.
     cp "$src/apple-aligned.tbd" "$d/no-binder.tbd"
     printf '%s\n' "$digest" > "$d/release.sha256"

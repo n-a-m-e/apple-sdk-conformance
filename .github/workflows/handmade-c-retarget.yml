@@ -382,10 +382,7 @@ jobs:
             retarget_root="$RUNNER_TEMP/retargeted-sdk"
             cp -a "$SYSROOT" "$retarget_root"
             chmod -R u+w "$retarget_root"
-            find "$retarget_root/usr/lib" -type f -name '*.tbd' -print0 | while IFS= read -r -d '' stub; do
-              sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$stub" > "$stub.tmp"
-              mv "$stub.tmp" "$stub"
-            done
+            bash "${GITHUB_WORKSPACE:-$PWD}/scripts/retarget-sdk-stubs.sh" "$retarget_root/usr/lib"
             common[3]="$retarget_root"
             diff -ru "$SYSROOT/usr/lib" "$retarget_root/usr/lib" > "$EVIDENCE/retargeted-dependencies.diff" || test "$?" = 1
             nix hash path "$retarget_root" > "$EVIDENCE/retargeted-dependencies-hash.txt"

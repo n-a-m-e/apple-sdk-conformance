@@ -72,10 +72,7 @@ else
   cp -a "$root" "$RUNNER_TEMP/retargeted-sdk"
   root="$RUNNER_TEMP/retargeted-sdk"
   chmod -R u+w "$root"
-  find "$root/usr/lib" -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
-    sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$f" > "$f.tmp"
-    mv "$f.tmp" "$f"
-  done
+  bash "${GITHUB_WORKSPACE:-$PWD}/scripts/retarget-sdk-stubs.sh" "$root/usr/lib"
   nix hash path "$root" > "$out/retargeted-sdk.hash"
   mkdir -p "$out/library"
   stub="$root/usr/lib/libSystem.tbd"

@@ -1,0 +1,84 @@
+name: Nix SDK preparation parity
+on:
+  workflow_dispatch:
+  push:
+    paths: [ci/minidarwin-sdk.nix, .github/workflows/sdk-preparation-parity.yml]
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+        replica: [1, 2]
+    env:
+      ARCH: ${{ matrix.arch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Compare original and retargeted SDK trees to legacy extraction
+        run: |
+          set -euo pipefail
+          mkdir -p evidence legacy
+          repo=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseRepository)
+          tag=$(nix eval --raw --file sdks.nix candidates.minidarwin.release)
+          name=$(nix eval --raw --file sdks.nix "candidates.minidarwin.releaseAssets.$ARCH.name")
+          digest=$(nix eval --raw --file sdks.nix "candidates.minidarwin.releaseAssets.$ARCH.sha256")
+          bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$RUNNER_TEMP/$name" evidence/release.json
+          tar -xf "$RUNNER_TEMP/$name" -C legacy
+          h=$(find legacy -path '*/usr/include/unistd.h' -print -quit); test -n "$h"
+          root="${h%/usr/include/unistd.h}"
+          original=$(nix build --impure --no-link --print-out-paths --expr "(import ./ci/minidarwin-sdk.nix { arch = \"$ARCH\"; }).original")
+          retargeted=$(nix build --impure --no-link --print-out-paths --expr "(import ./ci/minidarwin-sdk.nix { arch = \"$ARCH\"; }).retargeted")
+          cp -a "$root" "$RUNNER_TEMP/retargeted"
+          chmod -R u+w "$RUNNER_TEMP/retargeted"
+          # Original independent legacy transformation, intentionally not using
+          # the new shared script on this side of the parity comparison.
+          find "$RUNNER_TEMP/retargeted/usr/lib" -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
+            sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$f" > "$f.tmp"
+            mv "$f.tmp" "$f"
+          done
+          nix hash path "$root" > evidence/legacy-original.hash
+          nix hash path "$original" > evidence/nix-original.hash
+          nix hash path "$RUNNER_TEMP/retargeted" > evidence/legacy-retargeted.hash
+          nix hash path "$retargeted" > evidence/nix-retargeted.hash
+          printf '%s\n' "$original" > evidence/original.path
+          printf '%s\n' "$retargeted" > evidence/retargeted.path
+          cat evidence/*.hash
+          cmp evidence/legacy-original.hash evidence/nix-original.hash
+          cmp evidence/legacy-retargeted.hash evidence/nix-retargeted.hash
+      - uses: ./.github/actions/record-evidence
+        if: always()
+        with:
+          root: evidence
+          schema: sdk-preparation-parity-v1
+          config: ${{ toJSON(matrix) }}
+          replica: ${{ matrix.replica }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minidarwin-sdk-parity-${{ matrix.arch }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: parity
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minidarwin-sdk-parity-*
+          path: evidence
+      - name: Require both independent SDK tree pairs
+        run: |
+          set -euo pipefail
+          for arch in arm64 x86_64; do
+            a="evidence/minidarwin-sdk-parity-$arch-1"; b="evidence/minidarwin-sdk-parity-$arch-2"
+            for d in "$a" "$b"; do (cd "$d" && sha256sum -c evidence.sha256); done
+            for f in legacy-original.hash nix-original.hash legacy-retargeted.hash nix-retargeted.hash original.path retargeted.path; do cmp "$a/$f" "$b/$f"; done
+            echo "$arch original and retargeted trees identical across both independent replicas" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
