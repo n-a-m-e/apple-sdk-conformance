@@ -1,0 +1,83 @@
+name: Classic recovery evidence dashboard
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/classic-recovery-dashboard.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          nix eval --json --file ci/classic-recovery.nix experiments | jq -c '{include: [to_entries[] | {id:.key,run:.value.historicalRun}]}' > plan.json
+          echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+  collect:
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          name: clean-classic-comparison
+          path: evidence
+      - name: Preserve exact source report and run identity
+        env:
+          SOURCE_RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          test -s evidence/report.tsv
+          printf '%s\n' "$SOURCE_RUN" > evidence/source-run.txt
+          (cd evidence && sha256sum report.tsv source-run.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: classic-evidence-${{ matrix.id }}
+          path: evidence/
+  report:
+    needs: [plan, collect]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: classic-evidence-*
+          path: evidence
+      - name: Aggregate reports without changing their classifications
+        run: |
+          set -euo pipefail
+          mkdir -p dashboard
+          printf 'cohort\tsource-run\ttarget\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2\n' > dashboard/results.tsv
+          printf 'cohort\tsource-run\tstatus\n' > dashboard/coverage.tsv
+          while IFS=$'\t' read -r id run; do
+            d="evidence/classic-evidence-$id"
+            if [ -f "$d/SHA256SUMS" ] && (cd "$d" && sha256sum -c SHA256SUMS) && [ "$(cat "$d/source-run.txt")" = "$run" ]; then
+              expected=$(printf 'target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2')
+              if [ "$(head -n1 "$d/report.tsv")" = "$expected" ]; then
+                awk -F '\t' -v id="$id" -v run="$run" 'BEGIN{OFS="\t"} NR>1 {print id,run,$0}' "$d/report.tsv" >> dashboard/results.tsv
+                printf '%s\t%s\treported\n' "$id" "$run" >> dashboard/coverage.tsv
+                continue
+              fi
+            fi
+            printf '%s\t%s\tmissing-or-incompatible\n' "$id" "$run" >> dashboard/coverage.tsv
+          done < <(jq -r '.include[]|[.id,.run]|@tsv' <<< "$MATRIX")
+          { echo '## Classic recovery evidence (historical, not fresh qualification)'; echo '~~~'; cat dashboard/coverage.tsv; echo '~~~'; echo '## Reproduced complete payloads matching classic'; echo '~~~'; awk -F '\t' 'NR==1 || ($7=="identical" && $8=="identical")' dashboard/results.tsv; echo '~~~'; echo 'Original stage classifications are retained. Missing results are not matches.'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: classic-recovery-dashboard
+          path: dashboard/

@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p plans
-          nix eval --json --expr '((import ./ci/alternative-plan.nix) {}).scopes' | jq -r '.[]' | while read -r scope; do
+          nix eval --impure --json --expr '((import ./ci/alternative-plan.nix) {}).scopes' | jq -r '.[]' | while read -r scope; do
             SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/$scope.json"
             jq '{scope,counts,sdkFilter}' "plans/$scope.json"
           done
