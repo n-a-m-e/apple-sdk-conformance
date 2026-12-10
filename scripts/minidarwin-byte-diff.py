@@ -91,89 +91,90 @@ def compare(label,a,b):
             if d["region"] in ("data:LC_80000033","data:LC_80000034","symbol-table","string-table","section:__TEXT/__unwind_info","LC_32","LC_c","LC_1b"):
                 lines.append(f"{d['region']} native={d['native_hex']} candidate={d['candidate_hex']}")
     return "\n".join(lines)
-if os.environ.get("MULTI_VERSION") == "1":
-    lines=[]
-    baseline=None
-    candidates={}
-    for version in range(17,24):
-        a=Path(f"modified/minidarwin-native-experiment-llvm{version}-1")
-        b=Path(f"modified/minidarwin-native-experiment-llvm{version}-2")
-        if not (a/"report.tsv").is_file() or not (b/"report.tsv").is_file():
-            lines.append(f"LLVM {version}: missing report");continue
-        for f in ("inputs.sha256","profile.json","source-hash.txt","linker-version.txt","native.tar"):
-            assert (a/f).read_bytes()==(b/f).read_bytes(),(version,f)
-        native=pair(a/"native.tar",b/"native.tar")
-        if baseline is None:baseline=native
-        assert native==baseline
-        variant=os.environ.get("DIFF_VARIANT","modern-unwind-symbols")
-        p=a/variant/"payload.tar";q=b/variant/"payload.tar"
-        if not p.is_file() or not q.is_file():
-            for root in (a,b):
-                log=root/"baseline/link.log"
-                lines.append(f"LLVM {version} {root.name}: no baseline payload; "+(log.read_text()[:3000] if log.is_file() else "missing log"))
-            continue
-        candidate=pair(p,q)
-        for root in (a,b):
-            for f in ("main.o","original.tbd","linked-input.tbd","sysroot.hash"):
+if __name__ == "__main__":
+    if os.environ.get("MULTI_VERSION") == "1":
+        lines=[]
+        baseline=None
+        candidates={}
+        for version in range(17,24):
+            a=Path(f"modified/minidarwin-native-experiment-llvm{version}-1")
+            b=Path(f"modified/minidarwin-native-experiment-llvm{version}-2")
+            if not (a/"report.tsv").is_file() or not (b/"report.tsv").is_file():
+                lines.append(f"LLVM {version}: missing report");continue
+            for f in ("inputs.sha256","profile.json","source-hash.txt","linker-version.txt","native.tar"):
                 assert (a/f).read_bytes()==(b/f).read_bytes(),(version,f)
-            expected=(root/variant/"SHA256SUMS").read_text().split()[0]
-            assert hashlib.sha256((root/variant/"payload.tar").read_bytes()).hexdigest()==expected
-        candidates[version]=candidate
-        lines.append(compare(f"modern-llvm{version}",native,candidate))
-        # Report which absolute differences remain outside the two metadata fields.
-        nr,_=parse(native); cr,_=parse(candidate)
-        metadata=[nr["LC_1b"],nr["LC_32"]]
-        assert len(native)==len(candidate)
-        remaining=[i for i,(x,y) in enumerate(zip(native,candidate)) if x!=y and not any(lo<=i<hi for lo,hi in metadata)]
-        lines.append(f"LLVM {version}: differences outside UUID/build-version commands: {len(remaining)}")
-        # Verify that the entire application archive differs only inside its
-        # executable member, not in the plist or deterministic archive headers.
-        with tarfile.open(a/"native.tar") as nt, tarfile.open(p) as ct:
-            nm=nt.getmembers(); cm=ct.getmembers()
-            assert [(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in nm]==[(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in cm]
-            ex=nt.getmember("handmade-ios.app/handmade-ios")
-            offset=ex.offset_data
-            na=(a/"native.tar").read_bytes(); ca=p.read_bytes()
-            outside=sum(x!=y for x,y in zip(na[:offset],ca[:offset]))+sum(x!=y for x,y in zip(na[offset+ex.size:],ca[offset+ex.size:]))+abs(len(na)-len(ca))
-            lines.append(f"LLVM {version}: archive differences outside executable: {outside}")
-        # A read-only hash test of the reference itself. Do not copy reference
-        # UUID/version into a candidate or produce a normalized payload.
-        if version==17:
-            u0,u1=nr["LC_1b"]; u0+=8
-            uid=native[u0:u1]
-            for domain,data in (("whole-file",native),("header-and-sections",native[:nr["LC_19/__LINKEDIT"][0]])):
-                if domain!="whole-file": continue
-                matches=[]
-                for alg in ("md5","sha1","sha256","sha384","sha512"):
-                    for prefix in (b"",b"/handmade-ios",b"handmade-ios",b"handmade-ios\\0",b"/handmade-ios\\0"):
-                        for field in (b"",bytes(16)):
-                            for suffix in (b"",b"handmade-ios",b"/handmade-ios"):
-                                h=hashlib.new(alg)
-                                for piece in (prefix,data[:u0],field,data[u1:],suffix): h.update(piece)
-                                digest=h.digest()
-                                for offset in (0,len(digest)-16):
-                                    d=bytearray(digest[offset:offset+16])
-                                    for mode in ("raw","rfc4122-v3","rfc4122-v5"):
-                                        v=bytearray(d)
-                                        if mode!="raw":
-                                            v[6]=(v[6]&15)|(0x30 if mode.endswith("3") else 0x50)
-                                            v[8]=(v[8]&63)|128
-                                        if v==uid:matches.append((alg,prefix.hex(),len(field),suffix.hex(),offset,mode))
-                lines.append("Native modern UUID reference-only digest matches: "+json.dumps(matches))
-    for v,a in candidates.items():
-        for w,b in candidates.items():
-            if v<w:
-                n=sum(x!=y for x,y in zip(a,b))+abs(len(a)-len(b))
-                lines.append(f"LLVM {v} vs {w}: {n} raw differing bytes")
-else:
-    a=Path("modified/minidarwin-native-experiment-1"); b=Path("modified/minidarwin-native-experiment-2")
-    native=pair(a/"native.tar",b/"native.tar")
-    candidate=pair(a/"combined32/payload.tar",b/"combined32/payload.tar")
-    lines=[compare("modern-combined32",native,candidate)]
-    c=Path("classic/current-cctools-1");d=Path("classic/current-cctools-2")
-    classic=pair(c/"native-classic.tar",d/"native-classic.tar")
-    for sdk in ("apple-sdk-gen","puredarwin","minidarwin"):
-        p=Path("direct")/sdk/"direct-default/payload.tar"
-        if (c/p).exists() and (d/p).exists():lines.append(compare("classic-"+sdk,classic,pair(c/p,d/p)))
-msg="\n\n".join(lines);print(msg);(out/"summary.txt").write_text(msg)
-with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("~~~\n"+msg+"\n~~~\n")
+            native=pair(a/"native.tar",b/"native.tar")
+            if baseline is None:baseline=native
+            assert native==baseline
+            variant=os.environ.get("DIFF_VARIANT","modern-unwind-symbols")
+            p=a/variant/"payload.tar";q=b/variant/"payload.tar"
+            if not p.is_file() or not q.is_file():
+                for root in (a,b):
+                    log=root/"baseline/link.log"
+                    lines.append(f"LLVM {version} {root.name}: no baseline payload; "+(log.read_text()[:3000] if log.is_file() else "missing log"))
+                continue
+            candidate=pair(p,q)
+            for root in (a,b):
+                for f in ("main.o","original.tbd","linked-input.tbd","sysroot.hash"):
+                    assert (a/f).read_bytes()==(b/f).read_bytes(),(version,f)
+                expected=(root/variant/"SHA256SUMS").read_text().split()[0]
+                assert hashlib.sha256((root/variant/"payload.tar").read_bytes()).hexdigest()==expected
+            candidates[version]=candidate
+            lines.append(compare(f"modern-llvm{version}",native,candidate))
+            # Report which absolute differences remain outside the two metadata fields.
+            nr,_=parse(native); cr,_=parse(candidate)
+            metadata=[nr["LC_1b"],nr["LC_32"]]
+            assert len(native)==len(candidate)
+            remaining=[i for i,(x,y) in enumerate(zip(native,candidate)) if x!=y and not any(lo<=i<hi for lo,hi in metadata)]
+            lines.append(f"LLVM {version}: differences outside UUID/build-version commands: {len(remaining)}")
+            # Verify that the entire application archive differs only inside its
+            # executable member, not in the plist or deterministic archive headers.
+            with tarfile.open(a/"native.tar") as nt, tarfile.open(p) as ct:
+                nm=nt.getmembers(); cm=ct.getmembers()
+                assert [(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in nm]==[(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in cm]
+                ex=nt.getmember("handmade-ios.app/handmade-ios")
+                offset=ex.offset_data
+                na=(a/"native.tar").read_bytes(); ca=p.read_bytes()
+                outside=sum(x!=y for x,y in zip(na[:offset],ca[:offset]))+sum(x!=y for x,y in zip(na[offset+ex.size:],ca[offset+ex.size:]))+abs(len(na)-len(ca))
+                lines.append(f"LLVM {version}: archive differences outside executable: {outside}")
+            # A read-only hash test of the reference itself. Do not copy reference
+            # UUID/version into a candidate or produce a normalized payload.
+            if version==17:
+                u0,u1=nr["LC_1b"]; u0+=8
+                uid=native[u0:u1]
+                for domain,data in (("whole-file",native),("header-and-sections",native[:nr["LC_19/__LINKEDIT"][0]])):
+                    if domain!="whole-file": continue
+                    matches=[]
+                    for alg in ("md5","sha1","sha256","sha384","sha512"):
+                        for prefix in (b"",b"/handmade-ios",b"handmade-ios",b"handmade-ios\\0",b"/handmade-ios\\0"):
+                            for field in (b"",bytes(16)):
+                                for suffix in (b"",b"handmade-ios",b"/handmade-ios"):
+                                    h=hashlib.new(alg)
+                                    for piece in (prefix,data[:u0],field,data[u1:],suffix): h.update(piece)
+                                    digest=h.digest()
+                                    for offset in (0,len(digest)-16):
+                                        d=bytearray(digest[offset:offset+16])
+                                        for mode in ("raw","rfc4122-v3","rfc4122-v5"):
+                                            v=bytearray(d)
+                                            if mode!="raw":
+                                                v[6]=(v[6]&15)|(0x30 if mode.endswith("3") else 0x50)
+                                                v[8]=(v[8]&63)|128
+                                            if v==uid:matches.append((alg,prefix.hex(),len(field),suffix.hex(),offset,mode))
+                    lines.append("Native modern UUID reference-only digest matches: "+json.dumps(matches))
+        for v,a in candidates.items():
+            for w,b in candidates.items():
+                if v<w:
+                    n=sum(x!=y for x,y in zip(a,b))+abs(len(a)-len(b))
+                    lines.append(f"LLVM {v} vs {w}: {n} raw differing bytes")
+    else:
+        a=Path("modified/minidarwin-native-experiment-1"); b=Path("modified/minidarwin-native-experiment-2")
+        native=pair(a/"native.tar",b/"native.tar")
+        candidate=pair(a/"combined32/payload.tar",b/"combined32/payload.tar")
+        lines=[compare("modern-combined32",native,candidate)]
+        c=Path("classic/current-cctools-1");d=Path("classic/current-cctools-2")
+        classic=pair(c/"native-classic.tar",d/"native-classic.tar")
+        for sdk in ("apple-sdk-gen","puredarwin","minidarwin"):
+            p=Path("direct")/sdk/"direct-default/payload.tar"
+            if (c/p).exists() and (d/p).exists():lines.append(compare("classic-"+sdk,classic,pair(c/p,d/p)))
+    msg="\n\n".join(lines);print(msg);(out/"summary.txt").write_text(msg)
+    with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("~~~\n"+msg+"\n~~~\n")

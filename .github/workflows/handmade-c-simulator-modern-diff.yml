@@ -1,0 +1,59 @@
+name: Handmade C simulator modern layout region diagnostics
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-simulator-modern-diff.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48615443603
+          pattern: alternative-llvm18-modern-layout--x86_64-*
+          path: results
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          pattern: native-tools-x86_64-*
+          path: native
+      - name: Decode simulator layout differences and verify pair hashes
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python3 - <<'PY' | tee simulator-diff.txt
+          from pathlib import Path
+          import hashlib, importlib
+          m=importlib.import_module('minidarwin-byte-diff')
+          target='x86_64-apple-ios17.0-simulator'
+          a,b=(Path(f'native/native-tools-{target}-{i}/default') for i in (1,2))
+          def checked(p,q):
+              for d in (p,q):
+                  h=(d/'SHA256SUMS').read_text().split()[0]
+                  assert hashlib.sha256((d/'payload.tar').read_bytes()).hexdigest()==h
+              return m.pair(p/'payload.tar',q/'payload.tar')
+          ref=checked(a,b)
+          a,b=(Path(f'results/alternative-llvm18-modern-layout--{target}-{i}') for i in (1,2))
+          for f in ('profile.json','source-hash.txt','tool.json','compiler.txt','linker-version.txt','switches.txt'):
+              assert (a/f).read_bytes()==(b/f).read_bytes(),f
+          for variant in ('binder-absent','metadata-aligned'):
+              p,q=(d/'minidarwin'/variant for d in (a,b))
+              assert (p/'inputs.sha256').read_bytes()==(q/'inputs.sha256').read_bytes()
+              candidate=checked(p,q)
+              print(m.compare(f'modern-simulator-{variant}',ref,candidate))
+          PY
+          cat simulator-diff.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: simulator-modern-region-differences
+          path: |
+            report/
+            simulator-diff.txt

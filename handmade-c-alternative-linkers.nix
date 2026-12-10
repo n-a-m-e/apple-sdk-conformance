@@ -17,6 +17,7 @@ let
     ((upstream "mink" "github:briar-systems/mink/fc70b45dc21cd845b70fa61f6f284b386beac5c9" "audit") // { reason = "Independent Mach-O writer; pinned compiler bootstrap and iOS target acceptance not yet verified."; })
     ((upstream "salam-native" "github:SalamLang/Salam/2780c89400856e9625ade1177442224899497785" "audit") // { reason = "Integrated native Mach-O linker documents macOS; standalone external-object invocation and unsigned iOS target not verified."; })
   ];
+  binder = map (t: t // { id = "llvm" + t.version + "-modern-no-opportunistic-binder"; skipOpportunisticBinder = true; }) (builtins.filter (t: builtins.elem t.version [ "18" "23" ]) modern);
   tools = [
     (upstream "mold-rust" "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825" "cargo")
     (upstream "mold-macho" "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98" "cargo")
@@ -33,7 +34,7 @@ let
     (upstream "apple-zld" "github:michaeleisel/zld/519197a3bf4dbe47ea5a3bbce609df166f6f976d" "xcode-required")
     (upstream "llvm23" current "lld")
     (upstream "cctools-port" "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5" "cctools")
-  ] ++ modern ++ new;
+  ] ++ modern ++ new ++ binder;
 in {
   inherit tools research;
   newIds = map (t: t.id) new;
