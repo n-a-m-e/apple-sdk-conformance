@@ -102,6 +102,23 @@ jobs:
               -ffreestanding -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/freestanding-compile.txt" 2>&1 || diagnostic=$?
             echo "$diagnostic" > "$EVIDENCE/freestanding-compile.exit"
             cat "$EVIDENCE/freestanding-compile.txt"
+            # Separate compatibility diagnostic: use the existing pinned Zig
+            # Darwin headers, not an Apple SDK or newly authored header.
+            # Retain the original hosted failure and generated SDK unchanged.
+            zig_root=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
+            header=$(find -L "$zig_root" -path '*/any-darwin-any/sys/_symbol_aliasing.h' -print -quit)
+            test -n "$header"
+            overlay="$RUNNER_TEMP/zig-header-overlay"
+            mkdir -p "$overlay/sys"
+            cp "$header" "$overlay/sys/_symbol_aliasing.h"
+            printf '%s\n' "$zig_root" > "$EVIDENCE/zig-package.txt"
+            (cd "$overlay" && sha256sum sys/_symbol_aliasing.h) > "$EVIDENCE/zig-header.sha256"
+            diagnostic=0
+            nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
+              -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
+              -isystem "$overlay" -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/zig-single-header-compile.txt" 2>&1 || diagnostic=$?
+            echo "$diagnostic" > "$EVIDENCE/zig-single-header-compile.exit"
+            cat "$EVIDENCE/zig-single-header-compile.txt"
             exit "$rc"
           fi
           cp "$EVIDENCE/generated-sdk.narHash" "$EVIDENCE/result.sha256"
