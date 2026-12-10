@@ -2,6 +2,27 @@
 
 Independent, GitHub-hosted comparisons of official Apple builds and open-source SDK candidates. No CommonGround-specific code, vendored applications or SDKs. Prefer declarative Nix inputs and upstream build commands. No App Store, paid infrastructure or self-hosted runners.
 
+## Permanent architectural rules
+
+This repository is a declarative orchestration and verification project, not an SDK, compiler, application collection or build-system implementation. These constraints apply to all future development.
+
+1. No vendored applications.
+2. No vendored SDKs.
+3. No Git submodules unless absolutely necessary.
+4. No custom compiler or SDK implementations.
+5. No custom binary comparison engine.
+6. No manually maintained compatibility matrix.
+7. No unnecessary Python or shell scripts.
+8. No Docker.
+9. No self-hosted runners.
+10. No paid infrastructure.
+
+Prefer declarative Nix definitions, pinned upstream sources and packages, existing upstream build systems and standard GitHub Actions workflows. Reference applications and SDKs are fetched by runners from their original repositories, not committed here. Pin immutable revisions and integrity hashes; resolve updates explicitly. Use existing comparison tools such as cmp, SHA-256, diffoscope and LLVM. Generate compatibility results from actual CI evidence, not manually assigned success statuses. Prefer a single declarative reference/SDK registry and derive job matrices from it rather than duplicate lists. Use only standard free GitHub-hosted runners for this public repository; do not enable paid runner capacity or external paid services.
+
+Minimal shell glue within workflows is permissible when an existing declarative interface or upstream action cannot do the work; keep it small, explain why it is required, and remove it when upstream functionality replaces it. Submodule exceptions require demonstrated necessity and an explicit recorded rationale; fetching a separately pinned upstream repository is preferred. Do not circumvent any rule by introducing a fork, generated source committed to this repository, or another paid or self-hosted service.
+
+Exact reproducibility gates remain mandatory. A reference qualifies only when independent builds and comparison evidence satisfy the declared scope; mixed-toolchain probes, incomplete builds and unexplained mismatches do not qualify. Do not weaken the gate to make CI pass. Preserve historical evidence separately from automatically generated current results.
+
 ## First milestone: source retrieval
 
 All active sources in `flake.nix` are pinned to upstream commit IDs inspected through the GitHub API. They are source-only inputs, not locally maintained forks. The root licence files were inspected; this is not a comprehensive audit of dependencies, embedded assets or individual examples.
