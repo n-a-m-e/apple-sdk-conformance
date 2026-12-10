@@ -41,3 +41,6 @@ jq -n --slurpfile previous "$out/previous.json" --slurpfile current "$out/curren
    changes: [ (($p+$c)|keys[]) as $k | {id:$k, previous:$p[$k], current:$c[$k],
      state:(if $ps!="evaluated\n" or $cs!="evaluated\n" then "unresolved" elif $p[$k]==null then "added" elif $c[$k]==null then "removed" elif $p[$k]==$c[$k] then "unchanged" else "changed" end)} ]}' > "$out/changes.json"
 jq '{complete, counts:(.changes|group_by(.state)|map({key:.[0].state,value:length})|from_entries)}' "$out/changes.json"
+
+COMPARISON="$out/changes.json" nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = builtins.fromJSON (builtins.readFile (builtins.getEnv "COMPARISON")); }' > "$out/recommended-tests.json"
+jq '{mode,complete,recommended,retainExistingSelection}' "$out/recommended-tests.json"

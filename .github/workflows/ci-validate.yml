@@ -114,6 +114,11 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix {}' | jq -e '(.matrix.include|length)==3 and ([.matrix.include[]|select(.mode=="exact")|.expected]|add)==10 and all(.matrix.include[]; .verifiedRun!=null)'
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix { scope = "isim-device"; }' | jq -e '(.matrix.include|length)==1 and .matrix.include[0].verifiedRun==null and .matrix.include[0].mode=="all-rows"'
+      - name: Verify changed derivations map to bounded existing test scopes
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = { complete = true; changes = [{ id = "sdk.ravynos"; state = "changed"; } { id = "host.llvm23-layout"; state = "unchanged"; }]; }; }' | jq -e '.complete and .retainExistingSelection and .recommended==[{family:"retarget",scope:"ravynos-recovery"}]'
+          nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = { complete = false; changes = [{ id = "sdk.ravynos"; state = "unresolved"; }]; }; }' | jq -e '(.complete|not) and .retainExistingSelection and .recommended==[]'
       - name: Check derivation selection pilot syntax
         run: |
           bash -n scripts/compare-derivation-inventory.sh
