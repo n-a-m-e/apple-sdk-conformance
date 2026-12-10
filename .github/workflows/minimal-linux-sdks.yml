@@ -270,6 +270,27 @@ jobs:
                   llvm-objdump --macho --disassemble "$OUT/aligned.o" > "$OUT/aligned-disassembly.txt"
                   llvm-nm -u "$OUT/aligned.o" > "$OUT/aligned-imports.txt"
                 fi
+                # Capture IR and preprocessed inputs to explain optimizer decisions.
+                # Additional objects are diagnostics, never the qualification payload.
+                if [ "$APP" = handmade-c ]; then
+                  "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" -E "$fixture" > "$OUT/preprocessed.i" 2> "$OUT/preprocess.log" || true
+                  "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" -S -emit-llvm "$fixture" -o "$OUT/optimized.ll" > "$OUT/ir.log" 2>&1 || true
+                  for profile in unoptimized-strong optimized-all unoptimized-all; do
+                    case "$profile" in
+                      unoptimized-strong) extra=(-O0 -fstack-protector-strong);;
+                      optimized-all) extra=(-O2 -fstack-protector-all);;
+                      unoptimized-all) extra=(-O0 -fstack-protector-all);;
+                    esac
+                    diagnostic=0
+                    "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" "${extra[@]}" -c "$fixture" -o "$OUT/$profile.o" > "$OUT/$profile.log" 2>&1 || diagnostic=$?
+                    echo "$diagnostic" > "$OUT/$profile.exit"
+                    if [ "$diagnostic" = 0 ]; then
+                      (cd "$OUT" && sha256sum "$profile.o" > "$profile.sha256")
+                      llvm-objdump --macho --disassemble "$OUT/$profile.o" > "$OUT/$profile-disassembly.txt"
+                      llvm-nm -u "$OUT/$profile.o" > "$OUT/$profile-imports.txt"
+                    fi
+                  done
+                fi
               fi
               if [ "$SCOPE" = compile-only ]; then
                 echo "No standalone link: upstream supplies headers/module controls only."
@@ -367,7 +388,9 @@ jobs:
           # Report original and aligned object comparisons separately from bundle qualification.
           printf 'app\tprofile\tgraphics-pair\tomarchy-pair\tcross-sdk\n' > report/object-controls.tsv
           while IFS= read -r app; do
-            for file in main.o aligned.o; do
+            profiles=(main.o aligned.o)
+            if [ "$app" = handmade-c ]; then profiles+=(unoptimized-strong.o optimized-all.o unoptimized-all.o); fi
+            for file in "${profiles[@]}"; do
               g1="evidence/linux-minimal-graphics-gd--arm64-apple-ios17.0-1/$app"
               g2="evidence/linux-minimal-graphics-gd--arm64-apple-ios17.0-2/$app"
               o1="evidence/linux-minimal-omarchy--arm64-apple-ios17.0-1/$app"
