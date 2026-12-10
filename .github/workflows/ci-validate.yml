@@ -32,6 +32,15 @@ jobs:
           jq -s 'map({scope,counts,sdkFilter})' plans/*.json
           nix eval --json --file ci/classic-recovery.nix > plans/classic-recovery.json
           jq -e '(.ids | length)==4 and all(.experiments[]; (.adapter=="research" or .adapter=="retarget" or .adapter=="minimal") and (.target | startswith("arm64") or startswith("x86_64")))' plans/classic-recovery.json
+      - name: Verify consolidated clean link matrix
+        run: |
+          set -euo pipefail
+          nix eval --json --expr '(import ./ci/clean-link-plan.nix) {}' > plans/clean-both.json
+          jq -e '(.matrix.include|length)==8 and (.compare.include|length)==2 and ([.matrix.include[]|[.route,.target,.replica]]|unique|length)==8' plans/clean-both.json
+          for scope in classic modern; do
+            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/clean-$scope.json"
+            jq -e '(.matrix.include|length)==4 and (.compare.include|length)==1' "plans/clean-$scope.json"
+          done
       - name: Validate shared assembly plans
         run: |
           set -euo pipefail
@@ -88,7 +97,7 @@ jobs:
           nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml .github/workflows/conformance-dashboard.yml
           # Legacy inline shell bodies have their own existing warnings; validate
           # syntax and expression contracts of the three migrated launchers.
-          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml
+          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml .github/workflows/sharded-sdk-research.yml .github/workflows/cctools-nix.yml .github/workflows/official-xcode.yml .github/workflows/handmade-c-apple-reference.yml .github/workflows/minimal-conformance.yml .github/workflows/reusable-cctools-diagnostic.yml .github/workflows/handmade-c-current-cctools.yml .github/workflows/handmade-c-classic-956.yml .github/workflows/cctools-nix-regression.yml .github/workflows/handmade-c-tinygo-classic.yml .github/workflows/reusable-clean-link.yml .github/workflows/reusable-clean-comparison.yml .github/workflows/handmade-c-classic-clean.yml .github/workflows/handmade-c-modern-clean.yml .github/workflows/handmade-c-zig-open-llvm.yml .github/workflows/clean-link-conformance.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

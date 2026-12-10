@@ -12,7 +12,7 @@ env:
   TOOL_COMMIT: '736cc734cb3f2ea088065abd1b0b58776872e742'
 jobs:
   replay:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.id == 48641997113 && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch' || (format('{0}', github.event.workflow_run.id) == '48641997113' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

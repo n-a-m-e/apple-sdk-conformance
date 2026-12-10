@@ -1,0 +1,11 @@
+name: Combined clean classic and modern Handmade C conformance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualification:
+    uses: ./.github/workflows/reusable-clean-link.yml
+    with:
+      scope: both

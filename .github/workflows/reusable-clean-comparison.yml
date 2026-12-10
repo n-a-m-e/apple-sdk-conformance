@@ -1,0 +1,55 @@
+name: Reusable complete-payload comparison
+on:
+  workflow_call:
+    inputs:
+      prefix:
+        type: string
+        required: true
+      targets:
+        type: string
+        required: true
+      first-route:
+        type: string
+        default: classic
+      report-name:
+        type: string
+        required: true
+      schema:
+        type: string
+        default: clean-link-v1
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ${{ inputs.prefix }}-*
+          path: evidence
+      - name: Verify run identity and replica evidence before comparing original payloads
+        env:
+          CLEAN_PREFIX: ${{ inputs.prefix }}
+          CLEAN_TARGETS: ${{ inputs.targets }}
+          CLEAN_FIRST_ROUTE: ${{ inputs.first-route }}
+          SCHEMA: ${{ inputs.schema }}
+        run: |
+          set -euo pipefail
+          for target in $CLEAN_TARGETS; do
+            for replica in 1 2; do
+              d="evidence/$CLEAN_PREFIX-$target-$replica"
+              if [ ! -d "$d" ]; then echo "Missing $target replica $replica"; continue; fi
+              (cd "$d" && sha256sum -c evidence.sha256)
+              jq -e --arg schema "$SCHEMA" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" --arg target "$target" --arg prefix "$CLEAN_PREFIX" '.schema==$schema and .run==$run and .commit==$commit and .replica==$replica and .config.target==$target and .config.prefix==$prefix' "$d/evidence.json"
+            done
+          done
+          python3 scripts/handmade-classic-clean-compare.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ inputs.report-name }}
+          path: report.tsv

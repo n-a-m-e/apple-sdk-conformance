@@ -4,6 +4,7 @@
   incremental = import ../incremental-references.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;
+  cleanLink = import ./clean-link-plan.nix;
   classic = import ./classic-recovery.nix;
   evidence = import ./reference-evidence.nix;
   dashboard = import ./dashboard-sources.nix;

@@ -1,8 +1,6 @@
 name: Historical Zig SDK exact Apple open LLVM comparison
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/handmade-c-zig-open-llvm.yml]
 permissions:
   contents: read
   actions: read
@@ -75,6 +73,14 @@ jobs:
           sha256sum "$linker" | cut -d' ' -f1 > results/linker.sha256
           jq -n --arg nixpkgs "$nixpkgs" --arg attr "$attr" '{nixpkgs:$nixpkgs,linker:$attr,reference:"open-llvm",candidateRun:48614899740}' > results/source-inputs.json
           bash scripts/handmade-classic-clean.sh
+      - name: Record link evidence
+        if: always()
+        uses: ./.github/actions/record-evidence
+        with:
+          root: results
+          schema: clean-link-v1
+          config: '{"target":"arm64-apple-ios17.0","prefix":"clean-open-llvm","route":"open-llvm"}'
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -83,23 +89,9 @@ jobs:
   compare:
     needs: link
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: clean-open-llvm-*
-          path: evidence
-      - name: Compare complete original unsigned payloads separately for each reference
-        env:
-          CLEAN_PREFIX: clean-open-llvm
-          CLEAN_TARGETS: arm64-apple-ios17.0
-          CLEAN_FIRST_ROUTE: open-llvm
-        run: python3 scripts/handmade-classic-clean-compare.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: zig-open-llvm-comparison
-          path: report.tsv
+    uses: ./.github/workflows/reusable-clean-comparison.yml
+    with:
+      prefix: clean-open-llvm
+      targets: arm64-apple-ios17.0
+      first-route: open-llvm
+      report-name: zig-open-llvm-comparison
