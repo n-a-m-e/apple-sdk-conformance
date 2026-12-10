@@ -1,0 +1,193 @@
+name: Official Xcode payload conformance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - flake.nix
+      - flake.lock
+      - .github/workflows/official-xcode.yml
+permissions:
+  contents: read
+env:
+  XCODE_PATH: /Applications/Xcode_26.3.app/Contents/Developer
+  NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
+jobs:
+  build:
+    name: ${{ matrix.reference }} / replica ${{ matrix.replica }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: [padmint, kmp-app-template, people-in-space]
+        replica: [1, 2]
+    env:
+      REFERENCE: ${{ matrix.reference }}
+      GRADLE_OPTS: -Dorg.gradle.caching=false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch and verify immutable reference source
+        run: |
+          test -f flake.lock
+          nix flake archive --json --no-update-lock-file > "$RUNNER_TEMP/sources.json"
+          source=$(jq -er --arg ref "$REFERENCE" '.inputs[$ref].path' "$RUNNER_TEMP/sources.json")
+          mkdir -p "$RUNNER_TEMP/reference" "$RUNNER_TEMP/evidence"
+          cp -R "$source/." "$RUNNER_TEMP/reference/"
+          chmod -R u+w "$RUNNER_TEMP/reference"
+          echo "SOURCE_DIR=$RUNNER_TEMP/reference" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
+          echo "KONAN_DATA_DIR=$RUNNER_TEMP/konan" >> "$GITHUB_ENV"
+      - name: Select official Xcode and record build environment
+        run: |
+          test -d "$XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH"
+          {
+            echo "reference=$REFERENCE"
+            jq -r --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked | .rev, .narHash' flake.lock
+            echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"
+            uname -m
+            sw_vers
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+            xcrun --sdk iphoneos --show-sdk-build-version
+          } > "$EVIDENCE/environment.txt"
+          cat "$EVIDENCE/environment.txt"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        if: matrix.reference != 'padmint'
+        with:
+          distribution: zulu
+          java-version: ${{ matrix.reference == 'people-in-space' && '17' || '21' }}
+      - name: Build PadMint using its existing unsigned IPA script
+        if: matrix.reference == 'padmint'
+        run: |
+          xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
+          export PATH="$xcodegen/bin:$PATH"
+          xcodegen --version >> "$EVIDENCE/environment.txt"
+          cd "$SOURCE_DIR"
+          # The upstream script checks git status of two generated files.
+          # Nix fetches a source snapshot without .git; record the unchanged
+          # snapshot locally solely for this upstream consistency check.
+          git init -q
+          git add ios/library.json ios/Sources/Info.plist
+          git -c user.name=Conformance -c user.email=conformance@example.invalid commit -qm 'Pinned source snapshot'
+          bash ios/scripts/package-release.sh "$EVIDENCE"
+          test -f "$EVIDENCE/PadMint-ios-unsigned.ipa"
+          echo "APP_PATH=$SOURCE_DIR/ios/build/release/Payload/PadMint.app" >> "$GITHUB_ENV"
+      - name: Build Kotlin Compose reference with official Xcode
+        if: matrix.reference == 'kmp-app-template'
+        run: |
+          java -version >> "$EVIDENCE/environment.txt" 2>&1
+          cd "$SOURCE_DIR"
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+            -configuration Release -sdk iphoneos -arch arm64 \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Build PeopleInSpace using official Xcode
+        if: matrix.reference == 'people-in-space'
+        run: |
+          java -version >> "$EVIDENCE/environment.txt" 2>&1
+          cd "$SOURCE_DIR"
+          xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
+            -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos -arch arm64 \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Archive complete unsigned payload without changing its bytes
+        run: |
+          if [ "$REFERENCE" != padmint ]; then
+            products="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos"
+            shopt -s nullglob
+            apps=("$products"/*.app)
+            test "${#apps[@]}" -eq 1
+            APP_PATH="${apps[0]}"
+          fi
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_PATH/Info.plist")
+          test -f "$APP_PATH/$executable"
+          test ! -e "$APP_PATH/embedded.mobileprovision"
+          test ! -d "$APP_PATH/_CodeSignature"
+          xcrun lipo -archs "$APP_PATH/$executable" | grep -x arm64
+          # Only archive ordering, uid/gid and timestamps are canonicalised.
+          # All app files, paths, modes, symlinks and Mach-O bytes are retained.
+          gnu=$(nix build --no-link --print-out-paths "$NIXPKGS#gnutar")
+          "$gnu/bin/tar" --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -cf "$EVIDENCE/payload.tar" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+          "$gnu/bin/tar" --numeric-owner -tvf "$EVIDENCE/payload.tar" > "$EVIDENCE/payload-list.txt"
+          cd "$EVIDENCE"
+          shasum -a 256 payload.tar > SHA256SUMS
+          if [ -f PadMint-ios-unsigned.ipa ]; then
+            shasum -a 256 PadMint-ios-unsigned.ipa >> SHA256SUMS
+          fi
+          cat SHA256SUMS
+      - name: Upload complete payload and evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: official-${{ matrix.reference }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
+  compare:
+    name: Compare complete payloads / ${{ matrix.reference }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: [padmint, kmp-app-template, people-in-space]
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: official-${{ matrix.reference }}-*
+          path: evidence
+      - name: Verify and compare both independent payloads
+        env:
+          REFERENCE: ${{ matrix.reference }}
+        run: |
+          set -euo pipefail
+          a="evidence/official-$REFERENCE-1"
+          b="evidence/official-$REFERENCE-2"
+          (cd "$a" && sha256sum -c SHA256SUMS)
+          (cd "$b" && sha256sum -c SHA256SUMS)
+          status=0
+          {
+            echo "## $REFERENCE — official Xcode"
+            echo '### Independent SHA-256 digests'
+            echo '~~~'
+            cat "$a/SHA256SUMS" "$b/SHA256SUMS"
+            echo '~~~'
+            if cmp -s "$a/environment.txt" "$b/environment.txt"; then
+              echo 'Recorded toolchain and environment: identical.'
+            else
+              echo 'Recorded toolchain/environment differs; reference not qualified.'
+              diff -u "$a/environment.txt" "$b/environment.txt" || true
+              status=1
+            fi
+            if cmp -s "$a/payload.tar" "$b/payload.tar"; then
+              echo 'Complete canonical unsigned application payload: BYTE-IDENTICAL.'
+            else
+              echo 'Complete canonical unsigned application payload: DIFFERENT.'
+              status=1
+            fi
+            if [ "$REFERENCE" = padmint ]; then
+              if cmp -s "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa"; then
+                echo 'Original upstream unsigned IPA: BYTE-IDENTICAL.'
+              else
+                echo 'Original upstream unsigned IPA: DIFFERENT.'
+                status=1
+              fi
+            fi
+          } | tee "$GITHUB_STEP_SUMMARY"
+          # The pipeline above runs in a subshell; independently enforce all gates.
+          cmp "$a/environment.txt" "$b/environment.txt"
+          if ! cmp "$a/payload.tar" "$b/payload.tar"; then
+            diff -u "$a/payload-list.txt" "$b/payload-list.txt" || true
+            exit 1
+          fi
+          if [ "$REFERENCE" = padmint ]; then
+            cmp "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa"
+          fi
