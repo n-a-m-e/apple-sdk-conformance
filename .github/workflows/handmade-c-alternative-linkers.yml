@@ -60,9 +60,9 @@ jobs:
           else
             test -z "$SOURCE_COMMIT"
           fi
-          echo "source-run=$SOURCE_RUN" >> "$GITHUB_OUTPUT"
-          echo "source-commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
           {
+            echo "source-run=$SOURCE_RUN"
+            echo "source-commit=$SOURCE_COMMIT"
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
             jq -c '.compare' plan.json | sed 's/^/compare=/'
