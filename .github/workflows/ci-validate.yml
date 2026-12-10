@@ -2,9 +2,9 @@ name: CI configuration validation
 on:
   workflow_dispatch:
   push:
-    paths: [ci/**, .github/workflows/cctools-nix-regression.yml, scripts/handmade-tinygo-classic-compare.sh, .github/actions/**, .github/workflows/reusable-native-reference.yml, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, scripts/verify-assembly-evidence.sh, .github/workflows/conformance-dashboard.yml, .github/workflows/cctools-nix-regression.yml, scripts/handmade-tinygo-classic-compare.sh, .github/actions/**, .github/workflows/reusable-native-reference.yml, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
   pull_request:
-    paths: [ci/**, .github/workflows/cctools-nix-regression.yml, scripts/handmade-tinygo-classic-compare.sh, .github/actions/**, .github/workflows/reusable-native-reference.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, scripts/verify-assembly-evidence.sh, .github/workflows/conformance-dashboard.yml, .github/workflows/cctools-nix-regression.yml, scripts/handmade-tinygo-classic-compare.sh, .github/actions/**, .github/workflows/reusable-native-reference.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
 permissions:
   contents: read
 jobs:
