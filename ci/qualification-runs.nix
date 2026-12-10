@@ -45,4 +45,11 @@
   { id = "derivation-inventory-comparison"; run = "48670133647"; purpose = "Ten unchanged exact derivation identities, report only"; }
   { id = "minimal-junit-smoke"; run = "48669997878"; purpose = "Independent iSim simulator build and classified replica report pilot"; }
   { id = "zig-adoption-retirement-check"; run = "48670384135"; purpose = "Caller check and diagnostic/classification helper validation passed"; }
+
+  { id = "hestia-host-dependency-pilot"; run = "48671339432"; purpose = "Host-only libdispatch cache seed and no-local-build consumer with exact NAR hash parity"; }
+  { id = "extended-sdk-derivation-inventory"; run = "48671605317"; purpose = "14 host and SDK derivation identities evaluated, report-only"; }
+  { id = "weighted-shard-planner-validation"; run = "48671605169"; purpose = "Synthetic deterministic timing-weighted shard test preserves all replica pairs"; }
+  { id = "canonical-native-executor-adoption"; run = "48671749306"; purpose = "Fresh two-target independent canonical Apple build under unified executor; reference pins unchanged"; }
+  { id = "historical-linker-junit-dashboard"; run = "48671974549"; purpose = "Historical linker replica classification and JUnit export, no new native qualification"; }
+  { id = "full-classic-exact-row-regression-detail"; run = "48672280994"; purpose = "45 prior exact rows, nine current exact rows, 36 missing cases; retain legacy path"; }
 ]

@@ -60,6 +60,24 @@ jobs:
         run: |
           set -euo pipefail
           cat retarget-observed/report.tsv
+      - name: Record original fresh-link job input coverage
+        if: "!inputs.fresh"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p source-coverage
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/48665979312/jobs?per_page=100" > source-coverage/jobs.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/48665979312/artifacts?per_page=100" > source-coverage/artifacts.json
+          jq -r '.[] .artifacts[] | select(.name|startswith("retarget-")) | [.name,.created_at]|@tsv' source-coverage/artifacts.json | sort > source-coverage/retarget-artifacts.tsv
+          jq -r '.[] .jobs[] | select(.name|startswith("fresh / link"))| [.id,.name,.started_at,.completed_at,.conclusion]|@tsv' source-coverage/jobs.json | tee source-coverage/link-jobs.tsv
+          while IFS=$'\t' read -r id name rest; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "source-coverage/$id.log"; then
+              grep -E 'Verified retarget-|Artifact .*retarget-|Downloading artifact.*retarget-' "source-coverage/$id.log" > "source-coverage/$id.inputs.txt" || true
+              cat "source-coverage/$id.inputs.txt"
+              rm "source-coverage/$id.log"
+            fi
+          done < source-coverage/link-jobs.tsv
       - name: Preserve all previously exact fresh candidate payloads
         run: |
           set -euo pipefail
@@ -127,3 +145,4 @@ jobs:
             regressions.tsv
             regression-detail.tsv
             retarget-observed/
+            source-coverage/
