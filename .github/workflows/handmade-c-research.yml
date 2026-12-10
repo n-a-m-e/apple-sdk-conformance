@@ -5,7 +5,7 @@ on:
       scope:
         description: Research cohort
         type: choice
-        options: [all, new, recent]
+        options: [all, new, recent, bitten]
         default: all
   push:
     paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
@@ -24,11 +24,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'recent' }}
+          SCOPE: ${{ inputs.scope || 'bitten' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
@@ -128,7 +128,11 @@ jobs:
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           # Compile the upstream runtime, then use only its list-exports
           # command via the existing generator. No guest application is run.
-          nix shell "$nixpkgs#llvmPackages_22.clang" "$nixpkgs#gnumake" "$nixpkgs#coreutils" "$nixpkgs#gnused" "$nixpkgs#gnugrep" --command bash -c 'cd source && make -j2 CC=clang CLANG=clang build/sdk/libSystem.tbd' 2>&1 | tee evidence/assembly.log
+          # Upstream's default host C compiler is cc (GCC on Linux).
+          # Use GCC for the host runtime's GNU atomic builtins, and Clang
+          # for its special swiftasync translation unit. The guest app
+          # remains pinned LLVM 22 with the shared Handmade flags.
+          nix shell "$nixpkgs#gcc" "$nixpkgs#llvmPackages_22.clang" "$nixpkgs#gnumake" "$nixpkgs#coreutils" "$nixpkgs#gnused" "$nixpkgs#gnugrep" --command bash -c 'gcc --version; clang --version; cd source && make -j2 CC=gcc CLANG=clang build/sdk/libSystem.tbd' 2>&1 | tee evidence/assembly.log
           test -s source/build/sdk/libSystem.tbd
           sha256sum source/build/sdk/libSystem.tbd > evidence/upstream-stub.sha256
       - name: Link identical upstream reference object with candidate's own stubs
