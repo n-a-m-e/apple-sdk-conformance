@@ -72,6 +72,10 @@ jobs:
           jq -e 'length==18 and ([.[].id] | unique | length)==18' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
+      - name: Validate qualification run registry
+        run: |
+          nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
+          jq -e 'length==5 and ([.[].id]|unique|length)==5 and all(.[]; .run|test("^[0-9]+$"))' plans/qualification-runs.json
       - name: Test capability dependency gates with synthetic inputs (not evidence)
         run: |
           set -euo pipefail

@@ -2,7 +2,7 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
   push:
-    paths: [application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -107,6 +107,21 @@ jobs:
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) { qualified = builtins.fromJSON (builtins.readFile ./dashboard/original-modern-matches.json); }' > dashboard/capability-plan.json
           jq -r '["reference","parents","status"], (.progression[]|[.id,(.parents|join(",")),.status])|@tsv' dashboard/capability-plan.json > dashboard/capability-progression.tsv
           { echo '## Unified historical evidence coverage'; echo '~~~'; cat dashboard/coverage.tsv; echo '~~~'; echo '## Capability eligibility'; echo '~~~'; jq '{counts,status,next,scope}' dashboard/capability-plan.json; cat dashboard/capability-progression.tsv; echo '~~~'; echo '## Closest modern diagnostic executables (not fresh qualification)'; echo '~~~'; tail -n +2 dashboard/modern-diagnostics.tsv | sort -t $'\t' -k8,8n | head -n 20 || true; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record qualification execution status separately from comparison evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/qualification-runs.nix > dashboard/qualification-runs.json
+          printf 'experiment\trun\tworkflow-status\tconclusion\tpurpose\n' > dashboard/qualification-execution.tsv
+          while IFS=$'\t' read -r id run purpose; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "dashboard/$id.run.json" && jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo' "dashboard/$id.run.json" >/dev/null; then
+              jq -r --arg id "$id" --arg purpose "$purpose" --arg run "$run" '[$id,$run,.status,(.conclusion // "pending"),$purpose]|@tsv' "dashboard/$id.run.json" >> dashboard/qualification-execution.tsv
+            else
+              printf '%s\t%s\tunavailable\tunknown\t%s\n' "$id" "$run" "$purpose" >> dashboard/qualification-execution.tsv
+            fi
+          done < <(jq -r '.[]|[.id,.run,.purpose]|@tsv' dashboard/qualification-runs.json)
+          { echo '## Execution status (not payload qualification)'; echo '~~~'; cat dashboard/qualification-execution.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
