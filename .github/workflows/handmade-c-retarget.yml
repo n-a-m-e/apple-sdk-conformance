@@ -24,7 +24,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'darling' }}
+          SCOPE: ${{ inputs.scope || 'new-releases' }}
         run: |
           set -euo pipefail
           nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix")))' > matrix.json
@@ -96,15 +96,10 @@ jobs:
           gh api "repos/$repo/releases/tags/$tag" > "$RUNNER_TEMP/sdk-release.json"
           jq -r '.assets[] | [.name,.digest,.size] | @tsv' "$RUNNER_TEMP/sdk-release.json" | tee "$EVIDENCE/release-assets.tsv"
           arch=${TARGET%%-*}
-          if [ "$SDK" = minidarwin ]; then
-            pattern="^minidarwin-sdk-$arch-.*[.]tar[.]gz$"
-            if [ "$arch" = arm64 ]; then pattern='^minidarwin-sdk-(arm64|aarch64)-.*[.]tar[.]gz$'; fi
-          else
-            pattern='(?i)ravyn.*sdk.*[.](tar[.]gz|tar[.]xz|tar[.]bz2|tgz|zip|tar[.]zst)$'
-          fi
-          jq -e --arg pattern "$pattern" '[.assets[] | select(.name|test($pattern))] | if length==1 then .[0] else error("expected exactly one SDK archive") end | {id,name,digest,size,browser_download_url}' "$RUNNER_TEMP/sdk-release.json" > "$EVIDENCE/release-asset.json"
-          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:";"")' "$EVIDENCE/release-asset.json")
-          jq -n --arg source "$SDK_SOURCE" --arg tag "$tag" --slurpfile asset "$EVIDENCE/release-asset.json" '{source:$source,release:$tag,asset:$asset[0],qualification:"exploratory until digest is permanently pinned"}' > "$EVIDENCE/source.json"
+          name=$(nix eval --raw --file sdks.nix "candidates.$SDK.releaseAssets.$arch.name")
+          digest=$(nix eval --raw --file sdks.nix "candidates.$SDK.releaseAssets.$arch.sha256")
+          jq -e --arg name "$name" --arg digest "sha256:$digest" '[.assets[] | select(.name==$name and .digest==$digest)] | if length==1 then .[0] else error("pinned SDK release asset missing or digest differs") end | {id,name,digest,size,browser_download_url}' "$RUNNER_TEMP/sdk-release.json" > "$EVIDENCE/release-asset.json"
+          jq -n --arg source "$SDK_SOURCE" --arg tag "$tag" --slurpfile asset "$EVIDENCE/release-asset.json" '{source:$source,release:$tag,asset:$asset[0],qualification:"pinned release; component provenance audit separate"}' > "$EVIDENCE/source.json"
           file="$RUNNER_TEMP/$(jq -er .name "$EVIDENCE/release-asset.json")"
           curl -fL --retry 3 "$(jq -er .browser_download_url "$EVIDENCE/release-asset.json")" -o "$file"
           printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
@@ -293,7 +288,23 @@ jobs:
             cp "$overlay/libSystem.tbd" "$EVIDENCE/retargeted.tbd"
             diff -u "$EVIDENCE/original.tbd" "$EVIDENCE/retargeted.tbd" > "$EVIDENCE/retarget.diff" || true
           fi
+          # MiniDarwin's umbrella reexports its own separately declared library
+          # stubs. Retarget that original dependency closure, not just the umbrella.
+          # The original SDK, original object and original-link evidence remain intact.
+          if [ "$SDK" = minidarwin ]; then
+            retarget_root="$RUNNER_TEMP/retargeted-sdk"
+            cp -a "$SYSROOT" "$retarget_root"
+            chmod -R u+w "$retarget_root"
+            find "$retarget_root/usr/lib" -type f -name '*.tbd' -print0 | while IFS= read -r -d '' stub; do
+              sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$stub" > "$stub.tmp"
+              mv "$stub.tmp" "$stub"
+            done
+            common[3]="$retarget_root"
+            diff -ru "$SYSROOT/usr/lib" "$retarget_root/usr/lib" > "$EVIDENCE/retargeted-dependencies.diff" || test "$?" = 1
+            nix hash path "$retarget_root" > "$EVIDENCE/retargeted-dependencies-hash.txt"
+          fi
           nix hash path "$overlay" > "$EVIDENCE/retargeted-input-hash.txt"
+          if [ -f "$EVIDENCE/retargeted-dependencies-hash.txt" ]; then cat "$EVIDENCE/retargeted-dependencies-hash.txt" >> "$EVIDENCE/retargeted-input-hash.txt"; fi
           rc=0
           clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/retarget-link.log" 2>&1 || rc=$?
           echo "$rc" > "$EVIDENCE/retarget-link.exit"
@@ -314,6 +325,7 @@ jobs:
               cp "$overlay/libSystem.tbd" "$EVIDENCE/$stage.tbd"
             fi
             nix hash path "$overlay" > "$EVIDENCE/$stage-input-hash.txt"
+            if [ -f "$EVIDENCE/retargeted-dependencies-hash.txt" ]; then cat "$EVIDENCE/retargeted-dependencies-hash.txt" >> "$EVIDENCE/$stage-input-hash.txt"; fi
             clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/$stage-link.log" 2>&1
             package "$EVIDENCE/$stage"
           }

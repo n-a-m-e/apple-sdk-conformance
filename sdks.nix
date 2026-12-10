@@ -217,6 +217,7 @@ rec {
       source = "github:ravynsoft/ravynos/04d903b97e3d6a13792a2701c284d99441803ec8";
       release = "SDK_0.7.0.1";
       releaseRepository = "ravynsoft/ravynos";
+      releaseAssets.x86_64 = { name = "SDK_0.7.0.1.tar.xz"; sha256 = "9d6cd47b156c5cda0e2333814d0b267703ec5980fcbd700607747d3c08fbb7d8"; };
       provenance = "Upstream publishes an explicitly open SDK/KDK, including incomplete libSystem; release digest and contents must be recorded before qualification.";
       target = "x86_64-apple-darwin";
       enabled = false;
@@ -228,6 +229,10 @@ rec {
       source = "github:microlift/minidarwin/53f1e23cd4ab3a49d926e3dd9a06f7e66b4385af";
       release = "v21.0.0";
       releaseRepository = "microlift/minidarwin";
+      releaseAssets = {
+        arm64 = { name = "minidarwin-sdk-aarch64-r21.tar.gz"; sha256 = "a01922e617075558f5f0f609e6a4fba68a334fd8eef442256cbe8c3c80d6d30f"; };
+        x86_64 = { name = "minidarwin-sdk-x86_64-r21.tar.gz"; sha256 = "0e43735673b3dfaecea82bda1627d9bff89ba6c00f930620760b3ac081331745"; };
+      };
       provenance = "Upstream reproducible Nix build of Apple OSS sources; SDK headers and TBDs emitted from the built rootfs. Published SDK can be consumed from Linux.";
       target = "Darwin/macOS 26";
       enabled = false;
