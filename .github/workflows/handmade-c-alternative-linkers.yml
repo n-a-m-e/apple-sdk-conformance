@@ -32,6 +32,8 @@ jobs:
       compare: ${{ steps.plan.outputs.compare }}
       sdk-filter: ${{ steps.plan.outputs.sdk-filter }}
       packages: ${{ steps.plan.outputs.packages }}
+      source-run: ${{ steps.plan.outputs.source-run }}
+      source-commit: ${{ steps.plan.outputs.source-commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -41,9 +43,25 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope || 'simulator-alignment' }}
           FOCUS: ${{ inputs.focus || '[]' }}
+          SOURCE_RUN: ${{ inputs.package-source-run }}
+          SOURCE_COMMIT: ${{ inputs.package-source-commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "linker"; scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > plan.json
+          if [ -n "$SOURCE_RUN" ]; then
+            [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml")'
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > available.json
+            if ! jq -e --slurpfile available available.json 'all(.packageMatrix.include[]|select(.key!="none"); .key as $key | any($available[0].artifacts[]; .name==("patched-llvm-"+$key) and (.expired|not)))' plan.json; then
+              echo "Pinned host closure expired or missing; rebuilding exact requested package set once in this run."
+              SOURCE_RUN=""; SOURCE_COMMIT=""
+            fi
+          else
+            test -z "$SOURCE_COMMIT"
+          fi
+          echo "source-run=$SOURCE_RUN" >> "$GITHUB_OUTPUT"
+          echo "source-commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
           {
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
@@ -57,7 +75,7 @@ jobs:
           path: plan.json
   package:
     needs: plan
-    if: inputs.package-source-run == ''
+    if: needs.plan.outputs.source-run == ''
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -104,8 +122,8 @@ jobs:
         with:
           tool: ${{ toJSON(matrix.tool) }}
           allow-missing: 'true'
-          source-run: ${{ inputs.package-source-run }}
-          source-commit: ${{ inputs.package-source-commit }}
+          source-run: ${{ needs.plan.outputs.source-run }}
+          source-commit: ${{ needs.plan.outputs.source-commit }}
       - name: Reuse independently prepared SDK inputs; test selected linker configuration
         run: |
           set -euo pipefail

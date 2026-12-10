@@ -167,7 +167,7 @@ jobs:
           done < <(jq -r '[.matrix.include[]|select(.sourceRun!="")|{key,sourceRun}]|unique[]|[.key,.sourceRun]|@tsv' plan.json)
           export UNAVAILABLE_KEYS=$(jq -Rsc 'split("\n")|map(select(length>0))' unavailable.txt)
           nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = builtins.getEnv "SCOPE"; reuseQualified = builtins.getEnv "REUSE" == "true"; unavailableKeys = builtins.fromJSON (builtins.getEnv "UNAVAILABLE_KEYS"); }' > plan.json
-          jq -c '{packageCount, unavailable: input}' plan.json <<< "$UNAVAILABLE_KEYS" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -c --argjson unavailable "$UNAVAILABLE_KEYS" '{packageCount, unavailable: $unavailable}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
           {
             jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
