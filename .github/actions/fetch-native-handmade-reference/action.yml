@@ -1,0 +1,39 @@
+name: Fetch pinned native Handmade reference
+description: Fetch exact target and replica of native reference from the central registry and verify original bytes
+inputs:
+  target:
+    description: Exact target triple
+    required: true
+  replica:
+    description: Independent replica number
+    required: true
+  native-run:
+    description: Optional explicit run, must agree with central registry
+    default: ''
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        REPLICA: ${{ inputs.replica }}
+        REQUESTED: ${{ inputs.native-run }}
+      run: |
+        set -euo pipefail
+        case "$TARGET" in arm64-apple-ios17.0|x86_64-apple-ios17.0-simulator) ;; *) exit 1;; esac
+        case "$REPLICA" in 1|2) ;; *) exit 1;; esac
+        run=$(nix eval --raw --file ci/reference-evidence.nix handmade-c.native.run)
+        test -z "$REQUESTED" || test "$REQUESTED" = "$run"
+        echo "run=$run" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.resolve.outputs.run }}
+        name: native-tools-${{ inputs.target }}-${{ inputs.replica }}
+        path: native
+    - shell: bash
+      run: |
+        set -euo pipefail
+        (cd native && sha256sum -c object.sha256)
+        for route in default classic; do (cd "native/$route" && sha256sum -c SHA256SUMS); done

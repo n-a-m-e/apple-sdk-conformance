@@ -88,12 +88,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: ./.github/actions/fetch-native-handmade-reference
         with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
-          path: native
+          target: ${{ matrix.target }}
+          replica: ${{ matrix.replica }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}

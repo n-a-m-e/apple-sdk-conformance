@@ -70,12 +70,10 @@ jobs:
           test "$tapi" = "$(cat tool-evidence/tapi.path)"
           nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$tapi"
           sha256sum -c tool-evidence/classic.linker.sha256
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: ./.github/actions/fetch-native-handmade-reference
         with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
-          path: native
+          target: ${{ matrix.target }}
+          replica: ${{ matrix.replica }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
