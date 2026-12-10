@@ -30,8 +30,9 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        case "$TOOL" in classic) key=cctools-classic;; llvm23) key=llvm23-layout;; *) exit 0;; esac
-        pin=$(nix eval --json --file ci/qualified-host-closures.nix "$key")
+        case "$TOOL" in classic|current) key="cctools-$TOOL";; llvm18|llvm22|llvm23) key="$TOOL-layout";; *) exit 0;; esac
+        pin=$(nix eval --json --file ci/qualified-host-closures.nix | jq -c --arg key "$key" '.[$key] // null')
+        if ! jq -e '.cacheRun and .cacheCommit' <<< "$pin" >/dev/null; then exit 0; fi
         if ! jq -e --arg run "$SOURCE_RUN" --arg commit "$SOURCE_COMMIT" '.run==$run and .commit==$commit' <<< "$pin" >/dev/null; then exit 0; fi
         run=$(jq -er .cacheRun <<< "$pin")
         commit=$(jq -er .cacheCommit <<< "$pin")
@@ -78,9 +79,6 @@ runs:
         TOOL: ${{ inputs.tool }}
       run: |
         set -euo pipefail
-        bash scripts/hestia-linker-evidence.sh "$TOOL" qualified-cache-restored seed
-        for file in roots.txt derivations.txt closure.json executables.sha256 root-nar-hashes.txt; do
-          cmp "qualified-cache-evidence/$file" "qualified-cache-restored/$file"
-        done
+        bash scripts/hestia-linker-evidence.sh "$TOOL" qualified-cache-restored seed qualified-cache-evidence
         echo 'hit=true' >> "$GITHUB_OUTPUT"
         echo "Verified qualified host cache transport: $TOOL" | tee -a "$GITHUB_STEP_SUMMARY"

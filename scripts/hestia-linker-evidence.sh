@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only host tools are eligible; evaluate identical roots in both jobs.
 set -euo pipefail
-tool=$1 out=$2 mode=$3
+tool=$1 out=$2 mode=$3 expected=${4:-}
 mkdir -p "$out"
 case "$tool" in
   classic|current)
@@ -47,3 +47,8 @@ else
   sha256sum "${roots[0]}/bin/ld64.lld" > "$out/executables.sha256"
 fi
 jq '{paths:length,rawNarBytes:([.[].narSize]|add)}' "$out/closure.json" | tee -a "$GITHUB_STEP_SUMMARY"
+if [ -n "$expected" ]; then
+  for file in roots.txt derivations.txt closure.json executables.sha256 root-nar-hashes.txt; do
+    cmp "$expected/$file" "$out/$file"
+  done
+fi

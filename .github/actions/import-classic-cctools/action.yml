@@ -116,11 +116,8 @@ runs:
           nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$tapi"
           echo "Qualified classic transport: artifact" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
-        if [ -f qualified-cache-evidence/closure.json ]; then
-          bash scripts/hestia-linker-evidence.sh classic qualified-cache-restored seed
-          for file in roots.txt derivations.txt closure.json executables.sha256 root-nar-hashes.txt; do
-            cmp "qualified-cache-evidence/$file" "qualified-cache-restored/$file"
-          done
+        if [ "$CACHE_HIT" != true ] && [ -f qualified-cache-evidence/closure.json ]; then
+          bash scripts/hestia-linker-evidence.sh classic qualified-cache-restored seed qualified-cache-evidence
         fi
         sha256sum -c tool-evidence/classic.linker.sha256
         if [ "$CACHE_HIT" = true ]; then transport=hestia; else transport=artifact; fi

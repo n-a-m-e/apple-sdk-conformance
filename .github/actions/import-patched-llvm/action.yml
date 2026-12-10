@@ -38,10 +38,10 @@ runs:
         echo "key=$key" >> "$GITHUB_OUTPUT"
         echo "REQUIRE_SHARED_LLVM=1" >> "$GITHUB_ENV"
     - id: cache
-      if: steps.resolve.outputs.key == 'llvm23-layout' && inputs.source-run != ''
+      if: endsWith(steps.resolve.outputs.key, '-layout') && inputs.source-run != ''
       uses: ./.github/actions/restore-qualified-host-cache
       with:
-        tool: llvm23
+        tool: ${{ format('llvm{0}', fromJSON(inputs.tool).version) }}
         source-run: ${{ inputs.source-run }}
         source-commit: ${{ inputs.source-commit }}
         enabled: ${{ inputs.transport == 'hestia' && 'true' || 'false' }}
