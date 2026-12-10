@@ -3,8 +3,9 @@
 # in this workflow run. Shared-object controls are separately labelled.
 source scripts/handmade-toolchain-common.sh
 out=results
+reference_route=${REFERENCE_ROUTE:-classic}
 linker=$(cat "$out/linker-path.txt"); test -x "$linker"
-export LD_LIBRARY_PATH="$RUNNER_TEMP/current-cctools/lib:$RUNNER_TEMP/current-cctools/lib64:${LD_LIBRARY_PATH:-}"
+if [ "$reference_route" = classic ]; then export LD_LIBRARY_PATH="$RUNNER_TEMP/current-cctools/lib:$RUNNER_TEMP/current-cctools/lib64:${LD_LIBRARY_PATH:-}"; fi
 inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 objdump="$inspect/bin/llvm-objdump"; nm="$inspect/bin/llvm-nm"
 (cd shared-open-reference && sha256sum -c object.sha256)
@@ -12,8 +13,8 @@ test "$sourcehash" = "$(jq -er .hash shared-open-reference/reference-source.json
 (cd native && sha256sum -c object.sha256)
 cp native/main.o "$out/native.o"
 printf '%s\n' "$sourcehash" > "$out/source-hash.txt"
-current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/classic/macho.txt)
-compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/classic/macho.txt)
+current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "native/$reference_route/macho.txt")
+compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "native/$reference_route/macho.txt")
 printf 'candidate\tstage\tclassification\tstatus\tobject-vs-native\n' > "$out/report.tsv"
 shopt -s nullglob
 for src in fresh/*; do
@@ -103,9 +104,9 @@ for src in fresh/*; do
       else
         (cd "$dest" && sha256sum main.o "$lib" sysroot.hash > inputs.sha256)
       fi
-      if "$linker" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${root[@]}" -L "$dest" "$dest/main.o" -lSystem -o "$dest/handmade-ios.app/handmade-ios" > "$dest/link.log" 2>&1 && package "$dest"; then
-        diagnose "$dest"; status=$(same "$dest/payload.tar" native/classic/payload.tar)
-      else status=link-failed; head -n 10 "$dest/link.log"; fi
+      if "$linker" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${root[@]}" -L "$dest" "$dest/main.o" -lSystem -o "$dest/handmade-ios.app/handmade-ios" > "$dest/link.log" 2>&1 && "$objdump" --macho --private-headers "$dest/handmade-ios.app/handmade-ios" > "$dest/macho.txt" && grep -Eq 'MH_EXECUTE|[[:space:]]EXECUTE[[:space:]]' "$dest/macho.txt" && package "$dest"; then
+        diagnose "$dest"; status=$(same "$dest/payload.tar" "native/$reference_route/payload.tar")
+      else status=link-failed; rm -f "$dest/payload.tar" "$dest/SHA256SUMS"; head -n 10 "$dest/link.log"; fi
       printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$v" "$classification" "$status" "$objmatch" >> "$out/report.tsv"
     done
   done

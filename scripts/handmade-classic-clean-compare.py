@@ -16,8 +16,8 @@ def verify(root,manifest):
 
 lines=["target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"]
 for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator").split():
-    a=Path("evidence")/f"clean-classic-{target}-1"
-    b=Path("evidence")/f"clean-classic-{target}-2"
+    a=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-1"
+    b=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-2"
     aa,bb=rows(a),rows(b)
     refs=all(equal(a/f,b/f) for f in ("native-classic.tar","native-modern.tar","native.o","profile.json","source-hash.txt","source-inputs.json","linker-version.txt"))
     if not aa and not bb:
@@ -29,7 +29,7 @@ for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-i
         pair="missing"; classic=modern="not-comparable"
         da,db=a/"fresh"/sdk,b/"fresh"/sdk
         p,q=da/stage,db/stage
-        if (p/"payload.tar").exists() and (q/"payload.tar").exists():
+        if x.get("status") in ("identical","different") and y.get("status") in ("identical","different") and (p/"payload.tar").exists() and (q/"payload.tar").exists():
             for d in (p,q):
                 verify(d,"SHA256SUMS");verify(d,"inputs.sha256")
             verify(da,"provenance.sha256");verify(db,"provenance.sha256")
