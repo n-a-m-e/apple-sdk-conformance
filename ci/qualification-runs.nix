@@ -59,4 +59,9 @@
   { id = "hestia-qualified-linker-closures"; run = "48673797976"; purpose = "Both complete qualified host closures restored without builds; full NAR and executable parity"; }
   { id = "automatic-timing-refresh"; run = "48674187840"; purpose = "Bounded successful-main historical timing refresh and validation passed"; }
   { id = "measured-weighted-shard-smoke"; run = "48673929631"; purpose = "Measured weighted research and retarget shard smoke; no inferred native qualification"; }
+
+  { id = "focused-classic-recovery-verified"; run = "48673582663"; purpose = "Scoped fresh retarget historical exact-row gate passed, original 45-row full gate remains independent"; }
+  { id = "full-classic-parity-transport"; run = "48675708761"; purpose = "Fresh complete 45-row historical parity with Hestia preferred, pending outcome"; }
+  { id = "extended-hestia-linker-pilots"; run = "48675276140"; purpose = "Production LLVM23 Hestia and forced artifact transport jobs passed; additional current and LLVM18/22 pilots pending"; }
+  { id = "unweighted-shard-control"; run = "48675368479"; purpose = "Same-lane sequential control and observational timing comparison against 48673929631"; }
 ]

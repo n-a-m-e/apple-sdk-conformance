@@ -242,6 +242,10 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/48673582663" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="3c8376f34ac814e70e12391a989dd511277298cd" and .conclusion=="success"'
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/48673582663/artifacts?per_page=100" | jq -e 'any(.artifacts[]; .name=="clean-classic-adoption-report" and (.expired|not))' >/dev/null; then
+            echo 'Pinned historical focused report unavailable; no new replay verification claimed.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           mkdir -p plans/focused-recovery
           gh run download 48673582663 -n clean-classic-adoption-report -D plans/focused-recovery
           d=plans/focused-recovery
