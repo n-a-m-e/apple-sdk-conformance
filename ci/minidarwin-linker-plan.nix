@@ -1,8 +1,7 @@
 # Derive versions once from the shared toolchain registry.
 { scope ? "all", reuseQualified ? false }:
 let
-  versions = map (t: t.version) (builtins.filter (t: t.kind == "lld") (import ../handmade-c-toolchains.nix).toolchains);
-  selected = if scope == "all" then versions else builtins.filter (v: v == scope) versions;
+  selected = import ./llvm-versions.nix { inherit scope; };
   known = import ./qualified-host-closures.nix;
   rows = map (version: let
     tool = { kind = "patched-lld"; inherit version; };

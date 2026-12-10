@@ -1,19 +1,51 @@
 name: Handmade C LLVM compiler version recovery
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: All LLVM versions or one registered version
+        type: string
+        default: all
+      packaged:
+        description: Use qualified classic host closure
+        type: boolean
+        default: false
   push:
     paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh, scripts/handmade-llvm-classic-relink.sh]
 permissions:
   contents: read
   actions: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+      host: ${{ steps.plan.outputs.host }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || '23' }}
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/llvm-versions.nix { scope = builtins.getEnv "SCOPE"; }' > versions.json
+          echo "versions=$(jq -c . versions.json)" >> "$GITHUB_OUTPUT"
+          echo "host=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: compiler-version-plan
+          path: versions.json
   compile:
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        version: ['17', '18', '19', '20', '21', '22', '23']
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
         replica: [1, 2]
     env:
       TARGET: arm64-apple-ios17.0
@@ -39,13 +71,13 @@ jobs:
           name: compiler-recovery-llvm${{ matrix.version }}-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: compile
-    if: ${{ !cancelled() }}
+    needs: [plan, compile]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        version: ['17', '18', '19', '20', '21', '22', '23']
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
     env:
       VERSION: ${{ matrix.version }}
     steps:
@@ -82,8 +114,8 @@ jobs:
           name: compiler-recovery-comparison-llvm${{ matrix.version }}
           path: report.tsv
   classic-link:
-    needs: compile
-    if: ${{ !cancelled() }}
+    needs: [plan, compile]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     strategy:
@@ -94,6 +126,7 @@ jobs:
       TARGET: arm64-apple-ios17.0
       REPLICA: ${{ matrix.replica }}
       CCTOOLS_SOURCE_ATTR: classicSources
+      LLVM_VERSIONS_JSON: ${{ needs.plan.outputs.versions }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -118,7 +151,14 @@ jobs:
         with:
           pattern: compiler-recovery-llvm*-${{ matrix.replica }}
           path: compiler-inputs
-      - name: Build verified classic ld64 release and link fresh compiler objects
+      - name: Import verified classic host linker
+        if: github.event_name == 'push' || inputs.packaged
+        uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(needs.plan.outputs.host).run }}
+          source-commit: ${{ fromJSON(needs.plan.outputs.host).commit }}
+          regression-run: ${{ fromJSON(needs.plan.outputs.host).regression }}
+      - name: Link fresh compiler objects with the selected classic ld64
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-llvm-classic-relink.sh'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -127,8 +167,8 @@ jobs:
           name: compiler-classic-relink-${{ matrix.replica }}
           path: classic-evidence/
   classic-compare:
-    needs: classic-link
-    if: ${{ !cancelled() }}
+    needs: [plan, classic-link]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

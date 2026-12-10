@@ -12,7 +12,10 @@ printf '%s\n' "$sourcehash" > "$out/source-hash.txt"
 lib=results/minidarwin/original-binder-absent/library
 cp "$lib/libSystem.tbd" "$out/library.tbd"
 printf 'llvm\tvariant\tstatus\n' > "$out/report.tsv"
-for version in 17 18 19 20 21 22 23; do
+# The caller's pinned plan is authoritative. Direct legacy invocations retain the full registry.
+versions=${LLVM_VERSIONS_JSON:-$(nix eval --impure --json --expr 'import ./ci/llvm-versions.nix {}')}
+jq -e 'type=="array" and length>0 and all(.[]; test("^[0-9]+$"))' <<< "$versions" >/dev/null
+while IFS= read -r version; do
   p="compiler-inputs/compiler-recovery-llvm$version-$REPLICA"
   if [ ! -f "$p/report.tsv" ]; then
     printf '%s\tmissing-compiler-evidence\tmissing\n' "$version" >> "$out/report.tsv"; continue
@@ -37,5 +40,5 @@ for version in 17 18 19 20 21 22 23; do
       printf '%s\t%s\tlink-failed\n' "$version" "$variant" >> "$out/report.tsv"
     fi
   done < <(tail -n +2 "$p/report.tsv")
-done
+done < <(jq -r '.[]' <<< "$versions")
 cat "$out/report.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
