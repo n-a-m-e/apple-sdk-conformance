@@ -5,6 +5,10 @@ on:
       scope:
         type: string
         required: true
+      focused-retarget:
+        description: Fresh retarget-only recovery for the six affected SDK families
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -17,6 +21,8 @@ jobs:
       native-run: ${{ steps.plan.outputs.native-run }}
       open-run: ${{ steps.plan.outputs.open-run }}
       host: ${{ steps.plan.outputs.host }}
+      assembly: ${{ steps.plan.outputs.assembly }}
+      lanes: ${{ steps.plan.outputs.lanes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -25,10 +31,21 @@ jobs:
       - id: plan
         env:
           SCOPE: ${{ inputs.scope }}
+          FOCUSED: ${{ inputs.focused-retarget && 'true' || 'false' }}
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "clean-link"; scope = builtins.getEnv "SCOPE"; }' > plan.json
+          if [ "$FOCUSED" = true ]; then
+            test "$SCOPE" = classic
+            families='["retarget"]'
+            lanes=$(nix eval --json --file ci/classic-retarget-recovery.nix keys | jq -c .)
+          else
+            families='["retarget","research","minimal"]'
+            lanes='[]'
+          fi
           {
+            echo "assembly=$families"
+            echo "lanes=$lanes"
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.compare' plan.json | sed 's/^/compare=/'
             jq -r '.nativeRun' plan.json | sed 's/^/native-run=/'
@@ -40,14 +57,16 @@ jobs:
           name: clean-link-plan
           path: plan.json
   assembly:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        family: [retarget, research, minimal]
+        family: ${{ fromJSON(needs.plan.outputs.assembly) }}
     uses: ./.github/workflows/reusable-sdk-assembly.yml
     with:
       family: ${{ matrix.family }}
       scope: classic-clean
+      lane-keys: ${{ needs.plan.outputs.lanes }}
   package:
     if: inputs.scope != 'classic'
     uses: ./.github/workflows/reusable-patched-llvm.yml
@@ -86,10 +105,12 @@ jobs:
           pattern: retarget-*--${{ matrix.target }}-${{ matrix.replica }}
           path: fresh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: '!inputs.focused-retarget'
         with:
           pattern: research-*--${{ matrix.target }}-${{ matrix.replica }}
           path: fresh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: '!inputs.focused-retarget'
         with:
           pattern: linux-minimal-*--${{ matrix.target }}-${{ matrix.replica }}
           path: fresh

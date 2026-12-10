@@ -2,6 +2,7 @@
 # Fresh build artifacts only, produced by independent upstream assembly jobs
 # in this workflow run. Shared-object controls are separately labelled.
 source scripts/handmade-toolchain-common.sh
+source scripts/extract-library-root.sh
 out=results
 reference_route=${REFERENCE_ROUTE:-classic}
 linker=$(cat "$out/linker-path.txt"); test -x "$linker"
@@ -87,9 +88,9 @@ for src in fresh/*; do
   for f in "${candidates[@]}"; do
     stage=${f//\//-}; root=()
     if [[ "$f" = original.tbd && -f "$src/original-libs.tar" ]]; then
-      mkdir -p "$d/original-root"; tar -xf "$src/original-libs.tar" -C "$d/original-root"; root=(-syslibroot "$PWD/$d/original-root")
+      extract_library_root "$src/original-libs.tar" "$d/original-root"; root=(-syslibroot "$PWD/$d/original-root")
     elif [ -f "$src/retargeted-libs.tar" ]; then
-      mkdir -p "$d/retargeted-root"; tar -xf "$src/retargeted-libs.tar" -C "$d/retargeted-root"; root=(-syslibroot "$PWD/$d/retargeted-root")
+      extract_library_root "$src/retargeted-libs.tar" "$d/retargeted-root"; root=(-syslibroot "$PWD/$d/retargeted-root")
     fi
     for alignment in unchanged metadata-aligned; do
       [[ "$f" != *.dylib || "$alignment" = unchanged ]] || continue

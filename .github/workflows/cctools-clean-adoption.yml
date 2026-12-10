@@ -2,6 +2,10 @@ name: Full clean classic packaged adoption
 on:
   workflow_dispatch:
     inputs:
+      focused:
+        description: Fresh recovery of the six affected retarget SDK families
+        type: boolean
+        default: false
       fresh:
         description: Execute a fresh full classic matrix rather than inspect the pinned completed run
         type: boolean
@@ -13,30 +17,31 @@ permissions:
   actions: read
 jobs:
   fresh:
-    if: inputs.fresh
+    if: inputs.fresh || inputs.focused || github.event_name == 'push'
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
       scope: classic
+      focused-retarget: ${{ !inputs.fresh && (inputs.focused || github.event_name == 'push') }}
   parity:
     needs: fresh
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - name: Verify exact completed source run for report replay
-        if: "!inputs.fresh"
+        if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/48665979312" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="56b63a585f9ad86670bed414efa5a3c65794eda2" and .path==".github/workflows/cctools-clean-adoption.yml" and .status=="completed"'
-      - if: "!inputs.fresh"
+      - if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           run-id: 48665979312
           name: clean-classic-comparison
           path: current
-      - if: inputs.fresh
+      - if: inputs.fresh || inputs.focused || github.event_name == 'push'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: clean-classic-comparison
@@ -48,7 +53,7 @@ jobs:
           name: clean-classic-comparison
           path: previous
       - name: Inspect original retarget assembly report for missing stages
-        if: "!inputs.fresh"
+        if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -56,12 +61,12 @@ jobs:
           name: retarget-comparison
           path: retarget-observed
       - name: Record original retarget stage outcomes
-        if: "!inputs.fresh"
+        if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         run: |
           set -euo pipefail
           cat retarget-observed/report.tsv
       - name: Record original fresh-link job input coverage
-        if: "!inputs.fresh"
+        if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -79,8 +84,15 @@ jobs:
             fi
           done < source-coverage/link-jobs.tsv
       - name: Preserve all previously exact fresh candidate payloads
+        env:
+          FOCUSED: ${{ !inputs.fresh && (inputs.focused || github.event_name == 'push') && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          if [ "$FOCUSED" = true ]; then
+            cp previous/report.tsv previous/full-report.tsv
+            awk -F '\t' 'NR==1 || $2 ~ /^retarget-(minidarwin|osxcross-open|puredarwin|tinygo-macos|xenolith-open|scalino)$/' previous/full-report.tsv > previous/report.tsv
+            echo 'Focused gate only: six retarget families, not full classic qualification.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           cmp <(head -n1 previous/report.tsv) <(head -n1 current/report.tsv)
           for d in previous current; do
             test "$(wc -l < "$d/report.tsv")" -gt 1

@@ -232,6 +232,20 @@ jobs:
           nix eval --impure --json --expr 'let rows = builtins.concatLists (map (sdk: map (replica: { inherit sdk replica; target = "t"; }) [1 2]) ["a" "b" "c" "d"]); in import ./ci/shard-matrix.nix { inherit rows; maxJobs = 4; weights = { "a--t" = 100; "b--t" = 90; "c--t" = 20; "d--t" = 10; }; }' > plans/weighted-shards.json
           jq -e 'length==2 and all(.[]; .count==4) and ([.[].matrix.include[]|[.sdk,.replica]]|unique|length)==8 and ([.[].matrix.include|map(.sdk)|unique|sort]|sort)==[["a","d"],["b","c"]]' plans/weighted-shards.json
           python3 -m py_compile scripts/assembly-timing-weights.py
+      - name: Verify single extraction of read-only SDK library trees
+        run: |
+          set -euo pipefail
+          source scripts/extract-library-root.sh
+          mkdir -p library-test/input/usr/lib
+          echo original > library-test/input/usr/lib/libSystem.tbd
+          ln -s libSystem.tbd library-test/input/usr/lib/libc.tbd
+          chmod -R a-w library-test/input/usr
+          tar -cf library-test/libs.tar -C library-test/input usr
+          extract_library_root library-test/libs.tar library-test/root
+          extract_library_root library-test/libs.tar library-test/root
+          cmp library-test/input/usr/lib/libSystem.tbd library-test/root/usr/lib/libSystem.tbd
+          test "$(readlink library-test/root/usr/lib/libc.tbd)" = libSystem.tbd
+          nix eval --json --file ci/classic-retarget-recovery.nix keys | jq -e 'length==12'
       - name: Validate retarget sharding and explicit lane selection
         run: |
           set -euo pipefail
