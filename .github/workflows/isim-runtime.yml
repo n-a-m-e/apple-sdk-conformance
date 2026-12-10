@@ -25,9 +25,12 @@ jobs:
     name: ${{ matrix.sdk }} payload / replica ${{ matrix.replica }} on Linux
     env:
       SOURCE_RUN: ${{ inputs.source_run || '48486677131' }}
-      ISIM_DATA: ${{ runner.temp }}/isim-data
-      EVIDENCE: ${{ runner.temp }}/runtime-evidence
     steps:
+      - name: Set runner-local evidence and device paths
+        run: |
+          echo "ISIM_DATA=$RUNNER_TEMP/isim-data" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/runtime-evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/runtime-evidence"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
