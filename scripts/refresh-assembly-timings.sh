@@ -6,6 +6,12 @@ family=$1
 explicit=$2
 case "$family" in research|retarget) ;; *) exit 1;; esac
 mkdir -p timing
+if [ "$explicit" = none ]; then
+  : > timing/run-ids.txt
+  echo '{}' > weights.json
+  echo 'Explicit sequential (unweighted) control.' | tee -a "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
 if [ -n "$explicit" ]; then
   [[ "$explicit" =~ ^[0-9]+$ ]]
   printf '%s\n' "$explicit" > timing/run-ids.txt

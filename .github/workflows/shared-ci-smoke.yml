@@ -1,6 +1,11 @@
 name: Shared CI execution smoke tests
 on:
   workflow_dispatch:
+    inputs:
+      unweighted:
+        description: Run sequential control and compare against the completed measured weighted smoke
+        type: boolean
+        default: false
   push:
     paths: [.github/workflows/shared-ci-smoke.yml]
 permissions:
@@ -37,13 +42,13 @@ jobs:
     with:
       scope: zig-history
       max-jobs: 4
-      timing-run: '48671974611'
+      timing-run: ${{ (github.event_name == 'push' || inputs.unweighted) && 'none' || '48671974611' }}
   retarget:
     uses: ./.github/workflows/sharded-sdk-retarget.yml
     with:
       scope: scalino-arm
       max-jobs: 2
-      timing-run: '48671974611'
+      timing-run: ${{ (github.event_name == 'push' || inputs.unweighted) && 'none' || '48671974611' }}
   retries:
     uses: ./.github/workflows/assembly-retries.yml
     with:
@@ -56,3 +61,28 @@ jobs:
       family: minimal
       scope: handmade-c
       lane-keys: '["isim--x86_64-apple-ios17.0-simulator"]'
+
+  timing-comparison:
+    needs: [research, retarget]
+    if: github.event_name == 'push' || inputs.unweighted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare actual successful SDK job durations and complete lane sets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p timing-comparison
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48673929631" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="df188f247c0c687d3b7467ed85950b1fbd801902" and .conclusion=="success"'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/48673929631/jobs?per_page=100" > timing-comparison/weighted-jobs.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > timing-comparison/unweighted-jobs.json
+          python3 scripts/compare-shard-timings.py timing-comparison/weighted-jobs.json timing-comparison/unweighted-jobs.json | tee timing-comparison/report.json
+          cat timing-comparison/report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: weighted-unweighted-shard-timings
+          path: timing-comparison/
