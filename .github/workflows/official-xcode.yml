@@ -83,7 +83,7 @@ jobs:
           java -version >> "$EVIDENCE/environment.txt" 2>&1
           cd "$SOURCE_DIR"
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
-            -configuration Release -sdk iphoneos -arch arm64 \
+            -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Build PeopleInSpace using official Xcode
@@ -92,7 +92,7 @@ jobs:
           java -version >> "$EVIDENCE/environment.txt" 2>&1
           cd "$SOURCE_DIR"
           xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
-            -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos -arch arm64 \
+            -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Archive complete unsigned payload without changing its bytes
