@@ -1,5 +1,8 @@
 name: Minimal Linux all-build hash comparison
 on:
+  push:
+    paths:
+      - .github/workflows/minimal-linux-all-hashes.yml
   workflow_run:
     workflows: ["Minimal applications across Linux SDKs"]
     types: [completed]
@@ -16,12 +19,12 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - name: Retrieve completed matrix runs, including focused retests
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '48497332279' }}
         run: |
           set -euo pipefail
           mkdir -p evidence
@@ -36,7 +39,7 @@ jobs:
           done < runs.txt
       - name: Compare every available original application build, even non-reproducible replicas
         env:
-          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '48497332279' }}
         run: |
           set -euo pipefail
           mkdir report
