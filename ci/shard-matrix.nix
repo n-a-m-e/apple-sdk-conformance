@@ -1,8 +1,8 @@
 # Partition by SDK + target, preserving each independent replica in its cohort.
-{ rows, maxJobs ? 64 }:
+{ rows, maxJobs ? 64, groupKey ? (r: r.sdk + "--" + r.target) }:
 let
-  keys = builtins.attrNames (builtins.listToAttrs (map (r: { name = r.sdk + "--" + r.target; value = true; }) rows));
-  groups = map (k: builtins.filter (r: r.sdk + "--" + r.target == k) rows) keys;
+  keys = builtins.attrNames (builtins.listToAttrs (map (r: { name = groupKey r; value = true; }) rows));
+  groups = map (k: builtins.filter (r: groupKey r == k) rows) keys;
   pack = acc: group:
     let current = acc.current; in
     if builtins.length current + builtins.length group <= maxJobs then acc // { current = current ++ group; }

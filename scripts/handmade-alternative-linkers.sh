@@ -87,7 +87,16 @@ setup() {
       definition=minidarwin-native-linker.nix
       if [ "$(jq -r '.skipOpportunisticBinder // false' <<< "$TOOL_JSON")" = true ]; then definition=handmade-modern-binder.nix; fi
       if [ "$(jq -r '.alignX86Stubs // false' <<< "$TOOL_JSON")" = true ]; then definition=handmade-modern-x86-stubs.nix; fi
-      pkg=$(nix build --impure --file "$definition" --argstr version "$version" --no-link --print-out-paths -L) || return 1
+      if [ "${REQUIRE_SHARED_LLVM:-0}" = 1 ]; then
+        if [ -z "${SHARED_LLVM_PATH:-}" ]; then
+          echo "Shared host linker package unavailable; not recompiling per runner."
+          return 1
+        fi
+        pkg="$SHARED_LLVM_PATH"
+        printf '%s\n' "$pkg" > "$out/shared-linker-store-path.txt"
+      else
+        pkg=$(nix build --impure --file "$definition" --argstr version "$version" --no-link --print-out-paths -L) || return 1
+      fi
       linker="$pkg/bin/ld64.lld"
       export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1;;
     cctools)

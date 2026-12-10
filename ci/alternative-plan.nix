@@ -20,6 +20,10 @@ let
   };
   selected = scopes.${scope} or (throw "Unknown linker experiment scope: " + scope);
   matrix.include = builtins.filter (r: selected.select r.tool) registry.matrix.include;
+  packageRows = map (r: { key = (import ./patched-llvm.nix { tool = r.tool; }).key; inherit (r) tool; }) (builtins.filter (r: r.tool.kind == "patched-lld") matrix.include);
+  packages = builtins.attrValues (builtins.listToAttrs (map (r: { name = r.key; value = r; }) packageRows));
+  # Keep an inexpensive sentinel for non-LLVM-only scopes (no empty matrix).
+  packageMatrix.include = if packages == [] then [ { key = "none"; } ] else packages;
   compare.include = builtins.filter (r: selected.select r.tool) registry.comparisonMatrix.include;
   ids = map (r: r.tool.id) compare.include;
   jobKeys = map (r: r.tool.id + "--" + r.target + "--" + toString r.replica) matrix.include;
@@ -33,7 +37,8 @@ assert builtins.length compare.include <= 256;
 assert builtins.all (r: builtins.elem r.tool.id ids) matrix.include;
 assert builtins.all (r: builtins.length (builtins.filter (b: b.tool.id == r.tool.id && b.target == r.target) matrix.include) == 2) matrix.include;
 {
-  inherit scope matrix compare;
+  inherit scope matrix compare packageMatrix;
+  packageCount = builtins.length packages;
   sdkFilter = selected.sdkFilter or "";
   scopes = builtins.attrNames scopes;
   counts = { builds = builtins.length matrix.include; comparisons = builtins.length compare.include; };

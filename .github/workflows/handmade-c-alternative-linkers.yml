@@ -7,8 +7,6 @@ on:
         type: choice
         options: [all, repair, modern-multi, new, tinygo, binder, simulator-padding, simulator-combined, simulator-alignment]
         default: all
-  push:
-    paths: [handmade-c-alternative-linkers.nix, handmade-modern-binder.nix, scripts/handmade-alternative-linkers.sh]
 permissions:
   contents: read
   actions: read
@@ -19,6 +17,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       compare: ${{ steps.plan.outputs.compare }}
       sdk-filter: ${{ steps.plan.outputs.sdk-filter }}
+      packages: ${{ steps.plan.outputs.packages }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -32,6 +31,7 @@ jobs:
           nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > plan.json
           {
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
+            jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
             jq -c '.compare' plan.json | sed 's/^/compare=/'
             jq -r '.sdkFilter' plan.json | sed 's/^/sdk-filter=/'
           } >> "$GITHUB_OUTPUT"
@@ -40,8 +40,48 @@ jobs:
         with:
           name: alternative-linker-plan
           path: plan.json
-  sweep:
+  package:
     needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.packages) }}
+    steps:
+      - if: matrix.key != 'none'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - if: matrix.key != 'none'
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Realise and export the exact host linker closure
+        if: matrix.key != 'none'
+        env:
+          TOOL_JSON: ${{ toJSON(matrix.tool) }}
+          KEY: ${{ matrix.key }}
+        run: |
+          set -euo pipefail
+          mkdir -p package/evidence
+          expr='(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package'
+          test "$KEY" = "$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).key')"
+          path=$(nix build --impure --no-link --print-out-paths -L --expr "$expr")
+          printf '%s\n' "$path" > package/evidence/store-path.txt
+          sha256sum "$path/bin/ld64.lld" > package/evidence/linker.sha256
+          nix path-info -r "$path" > package/evidence/closure.txt
+          printf '%s\n' "$GITHUB_SHA" > package/evidence/commit.txt
+          printf '%s\n' "$GITHUB_RUN_ID" > package/evidence/run.txt
+          nix copy --to "file://$PWD/package/cache" "$path"
+      - if: matrix.key != 'none'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: patched-llvm-${{ matrix.key }}
+          path: package/
+          compression-level: 0
+          retention-days: 7
+  sweep:
+    needs: [plan, package]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -73,6 +113,33 @@ jobs:
           run-id: 48550211021
           name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
           path: inputs
+      - name: Resolve package identity for the patched linker
+        if: matrix.tool.kind == 'patched-lld'
+        id: llvm
+        run: |
+          set -euo pipefail
+          key=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).key')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "REQUIRE_SHARED_LLVM=1" >> "$GITHUB_ENV"
+      - name: Download same-run host tool closure
+        if: matrix.tool.kind == 'patched-lld'
+        id: closure
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: patched-llvm-${{ steps.llvm.outputs.key }}
+          path: package
+      - name: Import and verify exact expected host linker
+        if: matrix.tool.kind == 'patched-lld' && steps.closure.outcome == 'success'
+        run: |
+          set -euo pipefail
+          test "$(cat package/evidence/commit.txt)" = "$GITHUB_SHA"
+          test "$(cat package/evidence/run.txt)" = "$GITHUB_RUN_ID"
+          path=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package.outPath')
+          test "$path" = "$(cat package/evidence/store-path.txt)"
+          nix copy --no-check-sigs --from "file://$PWD/package/cache" "$path"
+          sha256sum -c package/evidence/linker.sha256
+          echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
       - name: Reuse independently prepared SDK inputs; test selected linker configuration
         run: bash scripts/handmade-alternative-linkers.sh
       - name: Record immutable diagnostic evidence

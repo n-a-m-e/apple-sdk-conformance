@@ -41,6 +41,18 @@ jobs:
             SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/clean-$scope.json"
             jq -e '(.matrix.include|length)==4 and (.compare.include|length)==1' "plans/clean-$scope.json"
           done
+      - name: Validate patched linker package deduplication
+        run: |
+          set -euo pipefail
+          for scope in modern-multi simulator-padding simulator-combined simulator-alignment repair; do
+            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/packages-$scope.json"
+          done
+          jq -e '.packageCount==7' plans/packages-modern-multi.json
+          jq -e '.packageCount==2 and .counts.builds==20' plans/packages-simulator-padding.json
+          jq -e '.packageCount==2' plans/packages-simulator-combined.json
+          jq -e '.packageCount==2' plans/packages-simulator-alignment.json
+          jq -e '.packageCount==0 and .packageMatrix.include==[{key:"none"}]' plans/packages-repair.json
+          bash -n scripts/handmade-alternative-linkers.sh
       - name: Validate shared assembly plans
         run: |
           set -euo pipefail
