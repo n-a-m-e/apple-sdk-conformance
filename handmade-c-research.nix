@@ -5,6 +5,11 @@ let
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
     morpheus = { mode = "headers"; paths = [ "darwin-libs/libmorpheussys/include/sdk" ]; };
+    morpheus-library = { candidate = "morpheus"; mode = "library-objects"; paths = [ "darwin-libs/libmorpheussys/src" "darwin-libs/libmorpheussys/include" "scripts/build-darwin-libs.sh" ]; deviceOnly = true; };
+    pli-darwin = { mode = "stub-directory"; paths = [ "platform/darwin-sdk/usr/lib/libSystem.tbd" "LICENSE" ]; };
+    zero-csharp-darwin = { mode = "stub-directory"; paths = [ "mac/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
+    scion-darwin = { mode = "headers"; paths = [ "sdk/darwin/usr/include" "README.md" "LICENSE" "licenses" ]; };
+    kova-darwin = { mode = "audit"; paths = [ "README.md" "LICENSE" "toolchain-sdk.lock.json" ]; };
     apple-oss-libc = { mode = "headers"; paths = [ "include" ]; };
     llvm-test-sdks = { mode = "linker"; paths = [ "lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib" ]; simulatorOnly = true; };
     silk-darwin = { mode = "silk-linker"; paths = [ "compiler/src/driver/DarwinLink.silk" ]; };
@@ -34,8 +39,8 @@ let
     darnix = { mode = "audit"; paths = [ "nix/default.nix" "flake.nix" "README.md" ]; };
     openosx = { mode = "audit"; paths = [ "README.md" ]; };
     rosemary = { mode = "audit"; paths = [ "README.md" "crates/darwin/src/syscall/xnu" ]; };
-    librecompat = { mode = "audit"; paths = [ "README.md" "LICENSE" "install-include" ]; };
-    rasmalai-darwin = { mode = "audit"; paths = [ "compiler/sysroot" "compiler/linker/tests/macho_link.rs" ]; };
+    librecompat = { mode = "headers"; paths = [ "install-include" "README.md" "LICENSE" ]; };
+    rasmalai-darwin = { mode = "rust-fixture-linker"; paths = [ "compiler/linker/tests/macho_link.rs" "LICENSE" ]; };
     arcan-darwin = { mode = "audit"; paths = [ "src/platform/darwin/libc_darwin.zig" "COPYING" ]; };
     gnustep-libobjc2 = { mode = "audit"; paths = [ "objc" "ABIDoc" "COPYING" ]; };
     gnustep-base = { mode = "audit"; paths = [ "Headers/Foundation" "COPYING.LIB" ]; };
@@ -48,6 +53,6 @@ let
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "kakehashi" "finch" "asteros" "noai-darling" "dyn-ios" "neverd-ios" "omxcode-ios" "streamside-ios" "vinix-calculator" "refract-headers" ];
+  recent = [ "pli-darwin" "zero-csharp-darwin" "scion-darwin" "kova-darwin" "librecompat" "rasmalai-darwin" "morpheus-library" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

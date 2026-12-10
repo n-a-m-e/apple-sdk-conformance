@@ -4,6 +4,16 @@ let
 in {
   registered = builtins.filter (id: candidates.${id} ? research) (builtins.attrNames candidates);
   leads = {
+    nixos-darwin-stubs = {
+      documentation = "https://github.com/NixOS/darwin-stubs/blob/d3df483ed81e6bea42aff9dcd04a1bc2c440f805/README.md";
+      scope = "Historical detached Darwin linker stubs";
+      blocker = "Upstream generation starts from a macOS SDK. Do not execute or count as independent until original inputs are established.";
+    };
+    zan-lang = {
+      documentation = "https://github.com/joyspinch/zan-lang";
+      scope = "iOS toolchain libSystem stub";
+      blocker = "Large Apple-style multi-document TBD with reexports; independent source lineage not established. No CI download.";
+    };
     compis = {
       documentation = "https://github.com/rsms/compis/blob/6e9921abfd5eb2836e54689de0a0386a57689d64/lib/README.md";
       scope = "Bundled Darwin C headers and library stubs";

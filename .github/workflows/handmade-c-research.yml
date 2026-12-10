@@ -120,7 +120,7 @@ jobs:
           fi
           echo "$result" | tee evidence/result.txt
       - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory'
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker'
         run: |
           set -euo pipefail
           mkdir -p evidence/stubs
@@ -140,6 +140,17 @@ jobs:
           out="--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos, x86_64-macos ]\ninstall-name: '/usr/lib/libSystem.B.dylib'\ncurrent-version: "+v+"\nexports:\n"
           for target,key in groups: out+="  - targets: [ "+target+" ]\n    symbols: [ "+", ".join(names(key))+" ]\n"
           pathlib.Path("evidence/stubs/libSystem.tbd").write_text(out+"...\n")
+          PY
+          elif [ "$MODE" = rust-fixture-linker ]; then
+            # Extract the fixed literal from the upstream Rust test fixture,
+            # never generate the symbol list from our application's imports.
+            python3 - <<'PY'
+          import json, pathlib, re
+          p=pathlib.Path("source/compiler/linker/tests/macho_link.rs").read_text()
+          literals=re.findall(r'"(?:[^"\\]|\\.)*"',p)
+          stubs=[json.loads(s) for s in literals if s.startswith('"--- !tapi-tbd') and 'libSystem.B.dylib' in s]
+          assert len(stubs)==1, len(stubs)
+          pathlib.Path("evidence/stubs/libSystem.tbd").write_text(stubs[0])
           PY
           elif [ "$MODE" = stub-directory ]; then
             d="source/$(jq -er '.[0]' <<< "$PATHS")"
@@ -182,7 +193,35 @@ jobs:
               if cmp -s "$d/payload.tar" reference/payload.tar; then echo identical-to-generated; else echo different-from-generated; fi > "$d/comparison.txt"
             fi
           done
-          echo shared-object-linker-diagnostic > evidence/result.txt
+          original=$(cat evidence/stubs/link.exit)
+          retargeted=$(cat evidence/retargeted/link.exit)
+          printf 'shared-object-linker:original=%s,retargeted=%s\n' "$original" "$retargeted" | tee evidence/result.txt
+      - name: Compile upstream freestanding Darwin library objects without SDK
+        if: matrix.mode == 'library-objects'
+        run: |
+          set -euo pipefail
+          # Reuse only the freestanding compilation stage of Morpheus's
+          # upstream script. The native final link depends on Apple SDK
+          # inputs and is intentionally not executed.
+          # Library build flags follow upstream, not the Handmade app flags:
+          # the implementation itself defines the stack-protector functions.
+          mkdir -p evidence/library-objects
+          lib=source/darwin-libs/libmorpheussys/src
+          rc=0
+          for f in "$lib"/*.c "$lib"/*.s; do
+            name=$(basename "$f")
+            flags=(-target "$TARGET" -nostdlibinc)
+            if [[ "$f" = *.c ]]; then flags+=(-ffreestanding -fno-builtin -fno-stack-protector -O2 -Wall -Werror); fi
+            clang "${flags[@]}" -c "$f" -o "evidence/library-objects/$name.o" > "evidence/library-objects/$name.log" 2>&1 || rc=1
+          done
+          echo "$rc" > evidence/library-compile.exit
+          find evidence/library-objects -name '*.o' -print0 | sort -z | xargs -0 -r llvm-nm --defined-only --extern-only > evidence/library-exports.txt
+          llvm-nm -u reference/main.o > evidence/imports.txt
+          awk 'NF==3 && $2 ~ /^[A-Z]$/ {print $NF}' evidence/library-exports.txt | sort -u > evidence/exports.sorted
+          awk '{print $NF}' evidence/imports.txt | sort -u > evidence/imports.sorted
+          comm -23 evidence/imports.sorted evidence/exports.sorted > evidence/missing-symbols.txt
+          cat evidence/missing-symbols.txt
+          if [ "$rc" = 0 ]; then echo library-objects-compiled; else echo library-objects-partial; fi | tee evidence/result.txt
       - name: Inspect existing upstream Mach-O library without executing it
         if: matrix.mode == 'dylib-inspect'
         run: |

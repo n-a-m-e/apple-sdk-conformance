@@ -518,6 +518,42 @@ rec {
       blocker = "Partial link-only control; audit provenance; no upstream app execution.";
       research = { scope = "linker-control"; family = "streamside"; };
     };
+    pli-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:ross-shk/pli-llvm/bbcf0269a9b9521aa8b44f2a1b342634a5ccf610";
+      provenance = "Upstream explicitly hand-authored libSystem stub, not copied from Apple SDK; fixed POSIX and compiler-runtime export table; Apache-2.0 project.";
+      target = "macOS arm64 and x86_64";
+      enabled = false;
+      blocker = "Original macOS and explicit iOS platform retargeting linker-only experiments; no symbol additions.";
+      research = { scope = "linker-control"; family = "pli"; };
+    };
+    zero-csharp-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:OnurGumus/zero-csharp/ed420b6a109d6e2b3c996551ec8283ed3e0a5e52";
+      provenance = "Upstream own libSystem stand-in for SDK-free builds; fixed table includes sleep, write and stack guards; MIT project.";
+      target = "macOS arm64 and arm64 iOS simulator";
+      enabled = false;
+      blocker = "Current shared profile has ARM64 device, not ARM64 simulator. Device retarget diagnostic only; preserve original targets.";
+      research = { scope = "linker-control"; family = "zero-csharp"; };
+    };
+    scion-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:inigo99/scion/364787adb42c22da20ba3a2f76780ec1fa9b136d";
+      provenance = "Upstream documents use of Apple open-source headers and no closed-source Apple SDK. Inspected unistd.h and sys/cdefs.h carry APSL notices.";
+      target = "Darwin headers";
+      enabled = false;
+      blocker = "Header-only; verify individual component provenance before qualification; no emulator or proprietary inputs.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
+    kova-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:kova-pl/kova/e0cf60a8e42f75fb9dc2382da387735837fd710d";
+      provenance = "Minimal Darwin libSystem table and cross toolchain SDK packaging.";
+      target = "macOS ARM64";
+      enabled = false;
+      blocker = "Source origin of the stub not established; audit source recipe and license without fetching toolchain binary or SDK stub.";
+      research = { scope = "component-audit"; family = "kova"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
