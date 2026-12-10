@@ -185,3 +185,62 @@ edit("MachO/SyntheticSections.cpp",[
   if (std::getenv("CG_CHAINED_EMPTY_STRING"))
     ++symtabSize;""")
 ])
+
+# Apple publishes the root-reservation/postorder layout algorithm in dyld
+# mach_o_writer/ExportsTrieWriter.cpp (GenericTrieWriter::buildNodes).
+# Reuse LLD's existing nodes, edge labels and terminal serialization.
+# https://github.com/apple-oss-distributions/dyld/blob/main/mach_o_writer/ExportsTrieWriter.cpp
+edit("MachO/ExportTrie.cpp",[
+    ('#include "ExportTrie.h"', '#include "ExportTrie.h"\n#include <cstdlib>\n#include <limits>'),
+    ("  sortAndBuild(exported, root, 0, 0);",
+     """  sortAndBuild(exported, root, 0, 0);
+  if (std::getenv("CG_POSTORDER_TRIE")) {
+    for (TrieNode *node : nodes)
+      llvm::sort(node->edges, [](const Edge &a, const Edge &b) {
+        return a.substring < b.substring;
+      });
+    size_t offset = 0;
+    for (const Edge &edge : root->edges)
+      edge.child->offset = std::numeric_limits<uint32_t>::max();
+    root->updateOffset(offset);
+    auto visit = [&](auto &&self, TrieNode *node) -> void {
+      for (const Edge &edge : node->edges)
+        self(self, edge.child);
+      node->updateOffset(offset);
+    };
+    for (const Edge &edge : root->edges)
+      visit(visit, edge.child);
+    return offset;
+  }""")
+])
+
+# DYLD_CHAINED_PTR_64 and DYLD_CHAINED_PTR_64_OFFSET share the bind
+# representation but not the rebase representation. Only test the latter
+# when the linker has recorded no rebases anywhere in the image.
+edit("MachO/SyntheticSections.h",[
+    ("""  void addRebase(const InputSection *isec, uint64_t offset) {
+    locations.emplace_back(isec, offset);
+  }""",
+     """  bool hasRebaseLocations = false;
+  void addRebase(const InputSection *isec, uint64_t offset) {
+    hasRebaseLocations = true;
+    locations.emplace_back(isec, offset);
+  }""")
+])
+edit("MachO/SyntheticSections.cpp",[
+    ("  segInfo->pointer_format = DYLD_CHAINED_PTR_64;",
+     """  segInfo->pointer_format =
+      std::getenv("CG_BIND_ONLY_OFFSET_POINTERS") &&
+              !in.chainedFixups->hasRebaseLocations
+          ? DYLD_CHAINED_PTR_64_OFFSET
+          : DYLD_CHAINED_PTR_64;""")
+])
+
+# Test the observed modern load-command timestamp convention independently.
+# This field is not the actual wall-clock build time.
+edit("MachO/Writer.cpp",[
+    ("    c->dylib.timestamp = 0;",
+     """    c->dylib.timestamp =
+        std::getenv("CG_MODERN_DYLIB_TIMESTAMP") && type == LC_LOAD_DYLIB
+            ? 2 : 0;""")
+])

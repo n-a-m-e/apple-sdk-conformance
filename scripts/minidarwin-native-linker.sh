@@ -27,10 +27,10 @@ mkdir -p evidence/native
 tar -xf evidence/native.tar -C evidence/native
 native_exe=evidence/native/handmade-ios.app/handmade-ios
 printf 'variant\tstatus\tbyte-differences\tunwind-size\tload-commands-match\tlinkedit-vmsize\tindirect-table-match\n' > evidence/report.tsv
-for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-first commands source-version combined4 combined8 combined16 combined32 local-encoding aligned-unwind sorted-symbols modern-unwind modern-unwind-symbols chained-empty-string modern-unwind-symbols-chained-empty-string; do
+for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-first commands source-version combined4 combined8 combined16 combined32 local-encoding aligned-unwind sorted-symbols modern-unwind modern-unwind-symbols chained-empty-string modern-unwind-symbols-chained-empty-string postorder-trie bind-only-offset-pointers dylib-timestamp modern-plus-trie modern-plus-pointer modern-plus-timestamp modern-all-layout; do
   d="evidence/$variant"; mkdir -p "$d/handmade-ios.app"
   cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
-  unset CG_COMPACT_LAST_UNWIND CG_PAGE_LINKEDIT CG_STUBS_FIRST CG_MODERN_COMMAND_ORDER CG_SOURCE_VERSION CG_LOCAL_SINGLETON_ENCODINGS CG_ALIGN_UNWIND_PAGE CG_SORT_SYMBOL_STRINGS CG_CHAINED_EMPTY_STRING
+  unset CG_COMPACT_LAST_UNWIND CG_PAGE_LINKEDIT CG_STUBS_FIRST CG_MODERN_COMMAND_ORDER CG_SOURCE_VERSION CG_LOCAL_SINGLETON_ENCODINGS CG_ALIGN_UNWIND_PAGE CG_SORT_SYMBOL_STRINGS CG_CHAINED_EMPTY_STRING CG_POSTORDER_TRIE CG_BIND_ONLY_OFFSET_POINTERS CG_MODERN_DYLIB_TIMESTAMP
   case "$variant" in
     unwind*) export CG_COMPACT_LAST_UNWIND="${variant#unwind}";;
     page-linkedit) export CG_PAGE_LINKEDIT=1;;
@@ -39,6 +39,17 @@ for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-fi
     source-version) export CG_SOURCE_VERSION=1;;
     combined*) export CG_COMPACT_LAST_UNWIND="${variant#combined}" CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1;;
     chained-empty-string) export CG_CHAINED_EMPTY_STRING=1;;
+    postorder-trie) export CG_POSTORDER_TRIE=1;;
+    bind-only-offset-pointers) export CG_BIND_ONLY_OFFSET_POINTERS=1;;
+    dylib-timestamp) export CG_MODERN_DYLIB_TIMESTAMP=1;;
+    modern-plus-*|modern-all-layout)
+      export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1
+      case "$variant" in
+        modern-plus-trie) export CG_POSTORDER_TRIE=1;;
+        modern-plus-pointer) export CG_BIND_ONLY_OFFSET_POINTERS=1;;
+        modern-plus-timestamp) export CG_MODERN_DYLIB_TIMESTAMP=1;;
+        modern-all-layout) export CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1;;
+      esac;;
     local-encoding|aligned-unwind|sorted-symbols|modern-unwind|modern-unwind-symbols|modern-unwind-symbols-chained-empty-string)
       export CG_COMPACT_LAST_UNWIND=32 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1
       case "$variant" in

@@ -1,4 +1,4 @@
-name: MiniDarwin multi-version LLVM chained import and linker recovery
+name: MiniDarwin multi-version LLVM export trie and fixup layout recovery
 on:
   workflow_dispatch:
   push:
