@@ -12,6 +12,17 @@ cp native/classic/payload.tar "$out/native-classic.tar"
 source_attr="${CCTOOLS_SOURCE_ATTR:-sources}"
 case "$source_attr" in sources|classicSources) ;; *) exit 1;; esac
 nix eval --json --file handmade-c-current-cctools.nix "$source_attr" > "$out/source-inputs.json"
+if [ "${CCTOOLS_NIX:-0}" = 1 ]; then
+  attr=current; if [ "$source_attr" = classicSources ]; then attr=classic; fi
+  prefix=$(nix build --impure --file ci/cctools-packages.nix "$attr" --no-link --print-out-paths -L)
+  printf '%s\n' "$prefix" > "$out/toolchain-store-path.txt"
+  tapi=$(nix build --impure --file ci/cctools-packages.nix tapi --no-link --print-out-paths)
+  printf '%s\n' "$tapi/bin/tapi" > "$out/tapi-path.txt"
+  nix path-info -r "$prefix" > "$out/toolchain-closure.txt"
+  linker=$(find -L "$prefix/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
+  test -x "$linker"
+  sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
+else
 for part in cctools tapi dispatch; do
   source=$(jq -er --arg p "$part" '.[$p]' "$out/source-inputs.json")
   nix flake prefetch --json "$source" > "$out/$part-source.json"
@@ -37,6 +48,7 @@ cmake --build "$RUNNER_TEMP/dispatch-build" --target install --parallel "$JOBS" 
 ) 2>&1 | tee "$out/cctools-build.log"
 linker=$(find -L "$prefix/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
 test -x "$linker"
+fi
 printf '%s\n' "$linker" > "$out/linker-path.txt"
 "$linker" -v > "$out/linker-version.txt" 2>&1 || true
 cat "$out/linker-version.txt"

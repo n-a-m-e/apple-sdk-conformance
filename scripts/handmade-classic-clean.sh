@@ -60,6 +60,7 @@ for src in fresh/*; do
     # Use the upstream TAPI converter on the complete candidate library.
     # It must not derive its export list from Handmade C or the Apple reference.
     tapi="$RUNNER_TEMP/current-cctools/bin/tapi"
+    if [ -f "$out/tapi-path.txt" ]; then tapi=$(cat "$out/tapi-path.txt"); fi
     if [ -x "$tapi" ]; then
       sha256sum "$src/original.dylib" | cut -d' ' -f1 > "$d/original-library-hash.txt"
       if "$tapi" stubify -filetype tbd-v4 -o "$src/stubified-original.tbd" "$src/original.dylib" > "$d/stubify.log" 2>&1; then
