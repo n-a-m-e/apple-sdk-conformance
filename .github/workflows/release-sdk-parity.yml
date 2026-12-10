@@ -6,13 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      sdks: ${{ steps.plan.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/release-sdk-sources.nix > release-sdk-plan.json
+          jq -e 'length>0 and length<=128 and all(keys[]; test("^[a-z0-9-]+$"))' release-sdk-plan.json
+          echo "sdks=$(jq -c 'keys' release-sdk-plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-sdk-plan
+          path: release-sdk-plan.json
   parity:
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        sdk: [ravynos, isim, touchhle]
+        sdk: ${{ fromJSON(needs.plan.outputs.sdks) }}
         replica: [1, 2]
     env:
       SDK: ${{ matrix.sdk }}
@@ -34,7 +54,7 @@ jobs:
           layout=$(jq -er .layout evidence/source.json)
           bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$RUNNER_TEMP/$name" evidence/release.json
           tar -xf "$RUNNER_TEMP/$name" -C legacy
-          if [ "$SDK" = ravynos ]; then
+          if [ "$layout" = find-unistd ]; then
             h=$(find legacy -path '*/usr/include/unistd.h' -print -quit)
             test -n "$h"
             root="${h%/usr/include/unistd.h}"
@@ -61,19 +81,22 @@ jobs:
           name: release-sdk-parity-${{ matrix.sdk }}-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: parity
-    if: ${{ !cancelled() }}
+    needs: [plan, parity]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: release-sdk-parity-*
           path: evidence
-      - name: Report all three SDK pairs without dropping failures
+      - name: Report every planned SDK pair without dropping failures
+        env:
+          SDKS: ${{ needs.plan.outputs.sdks }}
         run: |
           set -euo pipefail
           printf 'sdk\tlegacy-vs-nix\treplicas\n' > report.tsv
-          for sdk in ravynos isim touchhle; do
+          jq -e 'type=="array" and length>0 and all(.[]; test("^[a-z0-9-]+$"))' <<< "$SDKS" >/dev/null
+          while IFS= read -r sdk; do
             a="evidence/release-sdk-parity-$sdk-1"; b="evidence/release-sdk-parity-$sdk-2"
             pair=missing
             parity=not-comparable
@@ -85,7 +108,8 @@ jobs:
               if cmp -s "$a/legacy-original.hash" "$a/nix-original.hash" && cmp -s "$b/legacy-original.hash" "$b/nix-original.hash"; then parity=identical; fi
             fi
             printf '%s\t%s\t%s\n' "$sdk" "$parity" "$pair" >> report.tsv
-          done
+          done < <(jq -r '.[]' <<< "$SDKS")
+          test "$(wc -l < report.tsv)" -eq "$((1 + $(jq length <<< "$SDKS")))"
           cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
           awk -F '\t' 'NR>1 && ($2!="identical" || $3!="identical") {bad=1} END{exit bad}' report.tsv
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
