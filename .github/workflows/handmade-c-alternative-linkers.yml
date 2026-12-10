@@ -5,6 +5,9 @@ on:
       scope:
         type: string
         required: true
+      focus:
+        type: string
+        default: '[]'
   workflow_dispatch:
     inputs:
       scope:
@@ -31,9 +34,10 @@ jobs:
       - id: plan
         env:
           SCOPE: ${{ inputs.scope || 'simulator-alignment' }}
+          FOCUS: ${{ inputs.focus || '[]' }}
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > plan.json
+          nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > plan.json
           {
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
@@ -119,6 +123,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
     env:
       TOOL: ${{ matrix.tool.id }}
+      COMPARE_TARGETS: ${{ matrix.targets }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

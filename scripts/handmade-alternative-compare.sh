@@ -4,7 +4,7 @@ set -euo pipefail
 mkdir -p report
 printf 'tool\ttarget\tsdk\tclassification\tvariant\treplica1\treplica2\treproducible\tvs-native-modern\tvs-native-classic\tsha256\tqualification\n' > report/results.tsv
 same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
-for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
+for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator}; do
   a="results/alternative-$TOOL--$target-1"; b="results/alternative-$TOOL--$target-2"
   x="native/native-tools-$target-1"; y="native/native-tools-$target-2"
   native_ok=yes

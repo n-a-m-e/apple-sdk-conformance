@@ -72,6 +72,12 @@ jobs:
           jq -e 'length==22 and ([.[].id] | unique | length)==22' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
+      - name: Validate focused linker retry pairs
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/alternative-plan.nix { scope = "focused"; focus = [ "llvm23-modern-layout--arm64-apple-ios17.0" ]; }' > plans/focused-linker.json
+          jq -e '.counts.builds==2 and .packageCount==1 and .compare.include[0].targets=="arm64-apple-ios17.0"' plans/focused-linker.json
+          python3 -m py_compile scripts/plan-historical-retries.py
       - name: Validate deterministic retry hold against exact SDK release
         run: |
           nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
@@ -90,7 +96,7 @@ jobs:
       - name: Validate qualification run registry
         run: |
           nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
-          jq -e 'length==7 and ([.[].id]|unique|length)==7 and all(.[]; .run|test("^[0-9]+$"))' plans/qualification-runs.json
+          jq -e 'length==9 and ([.[].id]|unique|length)==9 and all(.[]; .run|test("^[0-9]+$"))' plans/qualification-runs.json
       - name: Test capability dependency gates with synthetic inputs (not evidence)
         run: |
           set -euo pipefail

@@ -7,4 +7,6 @@
   { id = "configuration-validation"; run = "48648614954"; purpose = "configuration and synthetic checks only"; }
   { id = "packaged-cctools-repair"; run = "48649629603"; purpose = "explicit Clang and separately exported dependency closure"; }
   { id = "focused-retry-hold"; run = "48649629412"; purpose = "deterministic iSim device failure review-only"; }
+  { id = "sdk-preparation-parity"; run = "48651788993"; purpose = "complete original/retargeted NAR tree equality on two architectures and replicas"; }
+  { id = "sdk-preparation-adoption"; run = "48652230824"; purpose = "fresh two-target MiniDarwin adoption smoke"; }
 ]
