@@ -83,6 +83,13 @@ jobs:
           jq -e '.affected==["clean-link","retarget"] and .selected==null and (.qualification|not)' plans/impacted.json
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ]; profile = "smoke"; family = "linker"; }' > plans/profile-smoke.json
           jq -e '(.affected|length)==5 and .selected.scope=="tinygo" and .selected.jobs==4' plans/profile-smoke.json
+      - name: Validate shared LLVM version matrix and exact closure selection
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix {}' > plans/minidarwin-full.json
+          jq -e '.packageCount==7 and (.matrix.include|length)==14 and (.compare.include|length)==7 and all(.matrix.include[]; .sourceRun=="")' plans/minidarwin-full.json
+          nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = "23"; reuseQualified = true; }' > plans/minidarwin-reuse.json
+          jq -e '.packageCount==0 and (.matrix.include|length)==2 and all(.matrix.include[]; .sourceRun=="48647878558" and .key=="llvm23-layout")' plans/minidarwin-reuse.json
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail

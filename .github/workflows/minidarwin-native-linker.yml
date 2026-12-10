@@ -1,29 +1,66 @@
 name: MiniDarwin multi-version LLVM export trie and fixup layout recovery
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: All registered LLVM versions or one exact version
+        type: string
+        default: all
+      reuse-qualified:
+        description: Import previously qualified matching host closure if registered
+        type: boolean
+        default: false
+  push:
+    paths: [.github/workflows/minidarwin-native-linker.yml]
 permissions:
   contents: read
   actions: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      compare: ${{ steps.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || '23' }}
+          REUSE: ${{ (github.event_name == 'push' || inputs.reuse-qualified) && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = builtins.getEnv "SCOPE"; reuseQualified = builtins.getEnv "REUSE" == "true"; }' > plan.json
+          {
+            jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
+            jq -c '.matrix' plan.json | sed 's/^/matrix=/'
+            jq -c '.compare' plan.json | sed 's/^/compare=/'
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: minidarwin-linker-plan
+          path: plan.json
   package:
+    needs: plan
     strategy:
       fail-fast: false
       max-parallel: 3
-      matrix:
-        version: ['17', '18', '19', '20', '21', '22', '23']
+      matrix: ${{ fromJSON(needs.plan.outputs.packages) }}
     uses: ./.github/workflows/reusable-patched-llvm.yml
     with:
-      key: llvm${{ matrix.version }}-layout
-      tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
+      key: ${{ matrix.key }}
+      tool: ${{ toJSON(matrix.tool) }}
   test:
-    needs: package
+    needs: [plan, package]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.package.result == 'success' || needs.package.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix:
-        replica: [1, 2]
-        version: ['17', '18', '19', '20', '21', '22', '23']
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       TARGET: arm64-apple-ios17.0
       REPLICA: ${{ matrix.replica }}
@@ -57,11 +94,14 @@ jobs:
       - name: Import shared host linker
         uses: ./.github/actions/import-patched-llvm
         with:
-          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
+          tool: ${{ toJSON(matrix.tool) }}
+          source-run: ${{ matrix.sourceRun }}
+          source-commit: ${{ matrix.sourceCommit }}
       - name: Record shared linker identity
         run: |
           mkdir -p evidence
           printf '%s\n' "$SHARED_LLVM_PATH" > evidence/linker-store.txt
+          printf '%s\n' "$SHARED_LLVM_SOURCE_RUN" "$SHARED_LLVM_SOURCE_COMMIT" > evidence/linker-source.txt
           sha256sum "$SHARED_LLVM_PATH/bin/ld64.lld" > evidence/linker.sha256
       - name: Link original MiniDarwin inputs without post-processing
         run: bash scripts/minidarwin-native-linker.sh
@@ -71,13 +111,12 @@ jobs:
           name: minidarwin-native-experiment-llvm${{ matrix.version }}-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: test
-    if: ${{ !cancelled() }}
+    needs: [plan, test]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      matrix:
-        version: ['17', '18', '19', '20', '21', '22', '23']
+      matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
     env:
       LLD_VERSION: ${{ matrix.version }}
     steps:
@@ -94,7 +133,7 @@ jobs:
             echo "Linker build or probe incomplete" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          for f in inputs.sha256 profile.json source-hash.txt linker-version.txt linker-store.txt linker.sha256 native.tar; do cmp "$a/$f" "$b/$f"; done
+          for f in inputs.sha256 profile.json source-hash.txt linker-version.txt linker-store.txt linker-source.txt linker.sha256 native.tar; do cmp "$a/$f" "$b/$f"; done
           for d in "$a" "$b"; do (cd "$d" && sha256sum -c inputs.sha256); done
           printf 'variant\treplicas\tvs-native\tbyte-differences\tunwind-size\tload-commands-match\tlinkedit-vmsize\tindirect-table-match\n' > report.tsv
           tail -n +2 "$a/report.tsv" | while IFS=$'\t' read -r variant status bytes unwind commands vm indirect; do

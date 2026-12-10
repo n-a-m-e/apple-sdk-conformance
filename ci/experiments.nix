@@ -9,6 +9,8 @@
   profiles = import ./execution-profiles.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;
+  minidarwinLinker = import ./minidarwin-linker-plan.nix;
+  hostClosures = import ./qualified-host-closures.nix;
   cleanLink = import ./clean-link-plan.nix;
   classic = import ./classic-recovery.nix;
   evidence = import ./reference-evidence.nix;

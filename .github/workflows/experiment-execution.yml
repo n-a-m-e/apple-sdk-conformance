@@ -62,7 +62,7 @@ jobs:
             echo '## Planned family coverage (not results)'
             echo '| Family | Build jobs in full family scope | Smoke scope |'
             echo '|---|---:|---|'
-            jq -r '.inventory[]| "| \(.family) | \(.jobs) | \(.smoke) |"' inventory/plan.json
+            jq -r '.inventory[]| "| \(.family) | \(.jobs) | \(.smoke // "not bounded") |"' inventory/plan.json
             echo 'Minimal full scope excludes the separate experimental iSim device scope.'
             echo '## Affected families (conservative report only)'
             jq -r '.affected[]| "- "+.' inventory/plan.json

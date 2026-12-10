@@ -4,9 +4,9 @@ let
   families = {
     research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
     retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
-    minimal = { smoke = "isim-device"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" ".github/workflows/minimal-linux-sdks.yml" ]; };
-    linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "handmade-c-toolchains.nix" "scripts/handmade-alternative" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
-    clean-link = { smoke = "classic"; full = "both"; dependencies = [ ".github/workflows/reusable-clean-link.yml" "ci/clean-link-plan.nix" ]; };
+    minimal = { smoke = "isim"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" ".github/workflows/minimal-linux-sdks.yml" ]; };
+    linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "scripts/handmade-alternative" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
+    clean-link = { smoke = null; full = "both"; dependencies = [ ".github/workflows/reusable-clean-link.yml" "ci/clean-link-plan.nix" ]; };
   };
   ids = builtins.attrNames families;
   prefix = p: s: builtins.substring 0 (builtins.stringLength p) s == p;
@@ -46,4 +46,5 @@ in
 assert builtins.elem profile [ "report" "smoke" "focused" "full" ];
 assert builtins.hasAttr family families;
 assert profile != "focused" || scope != "";
+assert profile != "smoke" || selectedScope != null;
 { inherit profile affected inventory selected graph; qualification = false; }
