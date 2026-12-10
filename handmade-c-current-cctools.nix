@@ -10,7 +10,7 @@ in {
   shell = pkgs.mkShell {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config
-      autoconf automake libtool bison flex perl git file which
+      autoconf automake libtool bison flex perl git file which bash
     ];
     buildInputs = with pkgs; [ libuuid openssl zlib libxml2 libbsd ];
   };

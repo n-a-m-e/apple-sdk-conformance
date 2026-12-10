@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 source scripts/handmade-toolchain-common.sh
+# Preserve the last failing command even for upstream scripts with silent errors.
+trap 'rc=$?; printf "Failed at %s:%s (exit %s): %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$rc" "$BASH_COMMAND" >&2' ERR
+set -E
 out=results; mkdir -p "$out" "$RUNNER_TEMP/port-source"
 printf '%s\n' "$profile" > "$out/profile.json"
 test "$sourcehash" = "$(cat native/source-hash.txt)"
@@ -17,7 +20,7 @@ prefix="$RUNNER_TEMP/current-cctools"; mkdir -p "$prefix"
 export INSTALLPREFIX="$prefix" CC=clang CXX=clang++ JOBS=2 NINJA=1 CMAKE_POLICY_VERSION_MINIMUM=3.5
 export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64:${LD_LIBRARY_PATH:-}"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-( cd "$RUNNER_TEMP/port-source/tapi"; bash build.sh; bash install.sh ) 2>&1 | tee "$out/tapi-build.log"
+( cd "$RUNNER_TEMP/port-source/tapi"; bash -x ./build.sh; bash -x ./install.sh ) 2>&1 | tee "$out/tapi-build.log"
 cmake -G Ninja -S "$RUNNER_TEMP/port-source/dispatch" -B "$RUNNER_TEMP/dispatch-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" 2>&1 | tee "$out/dispatch-configure.log"
 cmake --build "$RUNNER_TEMP/dispatch-build" --target install --parallel "$JOBS" 2>&1 | tee "$out/dispatch-build.log"
 (
