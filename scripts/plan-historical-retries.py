@@ -49,7 +49,8 @@ for c in coverage:
             if p.name not in ("report.tsv","results.tsv"): continue
             for r in csv.DictReader(p.open(),delimiter="\t"):
                 if "replicas" not in r: continue
-                lane=(r.get("candidate") or r.get("sdk") or "tinygo-macos")+"--"+(r.get("target") or source.rsplit("-",1)[-1])
+                target=r.get("target") or ({"arm":"arm64-apple-ios17.0","x86":"x86_64-apple-ios17.0-simulator"}.get(source.rsplit("-",1)[-1],"unknown-target"))
+                lane=(r.get("candidate") or r.get("sdk") or "tinygo-macos")+"--"+target
                 variant=r.get("stage") or r.get("variant") or "-"
                 expected="vs-modern" if source=="fresh-modern" else "vs-open-llvm" if schema=="open-llvm-comparison" else "vs-classic"
                 match=r.get(expected,r.get("vs-native-classic","not-comparable"))

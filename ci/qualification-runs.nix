@@ -9,4 +9,6 @@
   { id = "focused-retry-hold"; run = "48649629412"; purpose = "deterministic iSim device failure review-only"; }
   { id = "sdk-preparation-parity"; run = "48651788993"; purpose = "complete original/retargeted NAR tree equality on two architectures and replicas"; }
   { id = "sdk-preparation-adoption"; run = "48652230824"; purpose = "fresh two-target MiniDarwin adoption smoke"; }
+  { id = "historical-retry-review"; run = "48652471189"; purpose = "historical comparison review; no safe missing-replica retry selected"; }
+  { id = "shared-llvm-consumer-validation"; run = "48651550484"; purpose = "new reusable package/import call sites passed configuration checks"; }
 ]

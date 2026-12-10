@@ -24,6 +24,7 @@ in {
     { id = "shared-llvm23-pilot"; run = "48647878558"; artifact = "handmade-alternative-linkers-matrix"; schema = "relink-diagnostic"; }
     { id = "sharded-research-smoke"; run = "48648615508"; artifact = "sharded-research-comparison"; schema = "component-comparison"; }
     { id = "sharded-retarget-smoke"; run = "48648615508"; artifact = "sharded-retarget-comparison"; schema = "retarget-comparison"; }
+    { id = "minidarwin-nix-adoption"; run = "48652230824"; artifact = "retarget-comparison"; schema = "retarget-comparison"; }
   ];
   inherit (classic) nativeRun openRun;
 }
