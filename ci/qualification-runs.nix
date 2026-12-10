@@ -28,4 +28,10 @@
   { id = "fresh-zig-adoption"; run = "48663680744"; purpose = "Fresh packaged classic linker gate for six Zig matching variants"; }
   { id = "focused-compiler-llvm23"; run = "48663782651"; purpose = "Shared version selection and packaged classic linker focused diagnostic"; }
   { id = "shared-standard-comparator-parity"; run = "48663980911"; purpose = "Replay previous packaged classic reports through common strict comparator"; }
+  { id = "zig-fresh-adoption-verified"; run = "48663680744"; purpose = "All six historical Zig fresh variants preserved using packaged classic cctools"; }
+  { id = "llvm23-compiler-adoption-verified"; run = "48663782651"; purpose = "25 reproducible compiler/relink diagnostic variants; no native classic match"; }
+  { id = "canonical-packaging-parity"; run = "48664803992"; purpose = "Synthetic archive and SHA256SUMS byte parity for shared packaging"; }
+  { id = "scalino-mirror-recovery"; run = "48664721156"; purpose = "Fresh automatic smoke of declarative upstream sysroot and hash-locked Maven mirrors"; }
+  { id = "remaining-classic-adoption"; run = "48665038742"; purpose = "Fresh RavynOS complete report parity gate; no new qualification implied"; }
+  { id = "retired-recovery-alias-check"; run = "48665222401"; purpose = "Validation and live-caller check passed before retiring two redundant dispatch aliases"; }
 ]
