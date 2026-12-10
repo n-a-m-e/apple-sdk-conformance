@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Full matrix, focused Sold/Forged repair, or all LLVM modern layouts
+        description: Full matrix, repairs, all LLVM modern layouts, or newly added linkers
         type: choice
-        options: [all, repair, modern-multi]
+        options: [all, repair, modern-multi, new]
         default: all
   push:
     paths: [handmade-c-alternative-linkers.nix, scripts/handmade-alternative-linkers.sh, .github/workflows/handmade-c-alternative-linkers.yml]
@@ -25,10 +25,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'modern-multi' }}
+          SCOPE: ${{ inputs.scope || 'new' }}
         run: |
-          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld")))')" >> "$GITHUB_OUTPUT"
-          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld")))')" >> "$GITHUB_OUTPUT"
+          new=$(nix eval --json --file handmade-c-alternative-linkers.nix newIds)
+          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld") or ($s=="new" and (.tool.id as $id | $new | index($id)!=null))))')" >> "$GITHUB_OUTPUT"
+          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld") or ($s=="new" and (.tool.id as $id | $new | index($id)!=null))))')" >> "$GITHUB_OUTPUT"
   sweep:
     needs: plan
     runs-on: ubuntu-24.04

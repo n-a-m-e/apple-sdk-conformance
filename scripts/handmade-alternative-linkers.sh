@@ -32,8 +32,14 @@ setup() {
         if [ "$tool" = mold-macho ]; then pkg=mold-macho-cli; fi
         if [ "$tool" = wild ]; then pkg=wild-linker; features=macho; fi
         rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
-        (cd "$src" && nix shell "${rustenv[@]}" -c bash -euc 'rustc -Vv; cargo -V; cargo build --locked --release -p "$1" --no-default-features --features "$2"' _ "$pkg" "$features") || return 1
-        if [ "$tool" = wild ]; then
+        if [ "$tool" = qld ]; then
+          (cd "$src" && nix shell "${rustenv[@]}" -c bash -euc 'rustc -Vv; cargo -V; cargo build --locked --release --bin qld') || return 1
+        else
+          (cd "$src" && nix shell "${rustenv[@]}" -c bash -euc 'rustc -Vv; cargo -V; cargo build --locked --release -p "$1" --no-default-features --features "$2"' _ "$pkg" "$features") || return 1
+        fi
+        if [ "$tool" = qld ]; then
+          ln -s "$src/target/release/qld" "$bin/ld64.qld"; linker="$bin/ld64.qld"
+        elif [ "$tool" = wild ]; then
           ln -s "$src/target/release/wild" "$bin/ld64.wild"
           linker="$bin/ld64.wild"
         else
@@ -49,7 +55,12 @@ setup() {
         # Sold's Mach-O mode is selected by argv[0].
         built=$(find "$src/build" -maxdepth 2 -type f \( -name mold -o -name sold \) -perm -111 -print -quit)
         test -n "$built" || return 1
-        ln -s "$built" "$bin/ld64.sold"; linker="$bin/ld64.sold"
+        if [ "$tool" = mold-cpp-historical ]; then
+          # The historic C++ mold dispatches only ld64/ld64.mold to Mach-O.
+          ln -s "$built" "$bin/ld64.mold"; linker="$bin/ld64.mold"
+        else
+          ln -s "$built" "$bin/ld64.sold"; linker="$bin/ld64.sold"
+        fi
       else
         # Old Zig APIs vary by revision. Preserve real build errors; never
         # substitute LLVM for a failing standalone native linker.
