@@ -98,12 +98,12 @@ jobs:
             actool=$(cat "$EVIDENCE/actool-path.txt")
             test -x "$actool"
             echo "ACTOOL=$(realpath "$actool")" >> "$GITHUB_ENV"
-            sha256sum Cargo.lock MODULE.bazel > "$EVIDENCE/upstream-locks.sha256"
+            /usr/bin/sha256sum Cargo.lock MODULE.bazel > "$EVIDENCE/upstream-locks.sha256"
             if [ -f MODULE.bazel.lock ]; then cp MODULE.bazel.lock "$EVIDENCE/"; fi
             for tool in ibtool pngcrush; do
               binary=$(bazel cquery -c opt --output=files "//crates/$tool:$tool")
               test -x "$binary"
-              sha256sum "$binary" >> "$EVIDENCE/additional-tools.sha256"
+              /usr/bin/sha256sum "$binary" >> "$EVIDENCE/additional-tools.sha256"
             done
           '
       - name: Compile identical upstream iOS resource fixture
@@ -254,7 +254,9 @@ jobs:
             mkdir "$RUNNER_TEMP/signed-$replica"
             tar -xf payload.tar -C "$RUNNER_TEMP/signed-$replica"
             nix shell "$NIXPKGS#rcodesign" -c rcodesign sign "$RUNNER_TEMP/signed-$replica/PadMint.app"
-            nix shell "$NIXPKGS#rcodesign" -c rcodesign verify "$RUNNER_TEMP/signed-$replica/PadMint.app/PadMint"
+            rc=0
+            nix shell "$NIXPKGS#rcodesign" -c rcodesign verify "$RUNNER_TEMP/signed-$replica/PadMint.app/PadMint" > "$RUNNER_TEMP/evidence/verify-$replica.txt" 2>&1 || rc=$?
+            echo "$rc" > "$RUNNER_TEMP/evidence/verify-$replica.exit"
             tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$RUNNER_TEMP/evidence/signed-$replica.tar" -C "$RUNNER_TEMP/signed-$replica" PadMint.app
           done
           cd "$RUNNER_TEMP/evidence"
@@ -265,3 +267,23 @@ jobs:
         with:
           name: rcodesign-capabilities
           path: ${{ runner.temp }}/evidence/
+  verify-signatures:
+    needs: signing
+    if: ${{ !cancelled() }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rcodesign-capabilities
+          path: evidence
+      - name: Independently verify Linux-generated ad-hoc signatures with Apple
+        run: |
+          cd evidence
+          shasum -a 256 -c signed.sha256
+          for replica in 1 2; do
+            mkdir "$RUNNER_TEMP/signed-$replica"
+            tar -xf "signed-$replica.tar" -C "$RUNNER_TEMP/signed-$replica"
+            /usr/bin/codesign --verify --deep --strict --verbose=4 "$RUNNER_TEMP/signed-$replica/PadMint.app"
+          done
+          cmp signed-1.tar signed-2.tar

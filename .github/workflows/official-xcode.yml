@@ -6,7 +6,7 @@ on:
         description: "Controlled profile scope, or historical baseline"
         type: choice
         default: controlled-padmint
-        options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics]
+        options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics, remaining]
   push:
     paths:
       - flake.nix
@@ -33,10 +33,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'controlled-all' }}
+          SCOPE: ${{ inputs.scope || 'remaining' }}
         run: |
           case "$SCOPE" in
             controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
+            remaining) echo 'references=["people-in-space","day-showcase","graphics-gd"]' >> "$GITHUB_OUTPUT" ;;
             controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
             *) exit 1 ;;
           esac
@@ -52,7 +53,7 @@ jobs:
   build:
     needs: plan
     name: ${{ matrix.reference }} / replica ${{ matrix.replica }}
-    runs-on: macos-26
+    runs-on: ${{ matrix.reference == 'day-showcase' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -80,6 +81,11 @@ jobs:
             echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
             nix eval --raw --file xcode-policy.nix "configurations.$PROFILE" > "$root/reproducible.xcconfig"
             nix eval --json --file xcode-policy.nix toolchain > "$root/toolchain.json"
+            if [ "$REFERENCE" = day-showcase ]; then
+              nix eval --json --file xcode-policy.nix dayToolchain | jq -s '.[0] * (.[1] | del(.iosSDKBuild)) | del(.iosSDKBuild)' "$root/toolchain.json" - > "$root/day-toolchain.json"
+              mv "$root/day-toolchain.json" "$root/toolchain.json"
+            fi
+            touch "$root/gitconfig"
             nix eval --json --file xcode-policy.nix environment | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
             epoch=$(jq -er --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked.lastModified' flake.lock)
             echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
@@ -133,7 +139,9 @@ jobs:
             test "$(xcodebuild -version | head -1)" = "Xcode $(jq -r .xcodeVersion "$BUILD_ROOT/toolchain.json")"
             test "$(xcodebuild -version | tail -1)" = "Build version $(jq -r .xcodeBuild "$BUILD_ROOT/toolchain.json")"
             test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$(jq -r .iosSDKVersion "$BUILD_ROOT/toolchain.json")"
-            test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(jq -r .iosSDKBuild "$BUILD_ROOT/toolchain.json")"
+            if jq -e '.iosSDKBuild != null' "$BUILD_ROOT/toolchain.json" >/dev/null; then
+              test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(jq -r .iosSDKBuild "$BUILD_ROOT/toolchain.json")"
+            fi
             {
               xcodebuild -version
               xcrun --sdk iphoneos --show-sdk-version
@@ -279,7 +287,9 @@ jobs:
           if [ "$PROFILE" != baseline ]; then go version >> "$EVIDENCE/declared-inputs.txt"; fi
           go tool gd version || true
           cd 1d/helloworld
-          GOOS=ios GOARCH=arm64 go tool gd build
+          # Build the build tool for the host before setting target GOOS.
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -o "$BUILD_ROOT/gd" graphics.gd/cmd/gd
+          GOOS=ios GOARCH=arm64 CGO_ENABLED=1 "$BUILD_ROOT/gd" build
           cmp ../../go.mod "$BUILD_ROOT/sample-go.mod"
           cmp ../../go.sum "$BUILD_ROOT/sample-go.sum"
           project=$(find "$BUILD_ROOT/samples" -name '*.xcodeproj' -type d -print | head -n1)
@@ -308,6 +318,17 @@ jobs:
           if [ -f "$BUILD_ROOT/samples/go.sum" ]; then
             (cd "$BUILD_ROOT/samples" && shasum -a 256 go.mod go.sum) > "$EVIDENCE/dependencies/go-sample.sha256"
           fi
+      - name: Record PeopleInSpace Kotlin and Swift intermediate evidence
+        if: always() && matrix.reference == 'people-in-space' && env.EVIDENCE != ''
+        run: |
+          mkdir -p "$EVIDENCE/intermediates"
+          cd "$BUILD_ROOT"
+          find reference derived -type f \( -name '*.a' -o -name '*.klib' -o -name '*.swiftinterface' -o -name '*.o' \) -print0 | sort -z | xargs -0 shasum -a 256 > "$EVIDENCE/intermediates/sha256.txt"
+          # Symbol tables for Kotlin static archives can identify changed function order.
+          find reference -type f -name '*.a' -path '*/build/*' -print0 | while IFS= read -r -d '' archive; do
+            printf '\n### %s\n' "$archive"
+            xcrun nm -n "$archive" || true
+          done > "$EVIDENCE/intermediates/kotlin-symbols.txt"
       - name: Collect link maps and optional upstream linker snapshots
         if: always() && env.EVIDENCE != '' && env.PROFILE != 'baseline'
         run: |
@@ -357,7 +378,7 @@ jobs:
           cat SHA256SUMS
       - name: Restore Git configuration for action cleanup
         if: always()
-        run: echo 'GIT_CONFIG_GLOBAL=' >> "$GITHUB_ENV"
+        run: echo "GIT_CONFIG_GLOBAL=$HOME/.gitconfig" >> "$GITHUB_ENV"
       - name: Upload complete payload and evidence
         if: always() && env.EVIDENCE != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

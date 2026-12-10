@@ -42,7 +42,7 @@ let
     ZERO_AR_DATE = "1";
     PYTHONHASHSEED = "0";
     SWIFT_DETERMINISTIC_HASHING = "1";
-    GIT_CONFIG_GLOBAL = "/dev/null";
+    GIT_CONFIG_GLOBAL = "/private/tmp/apple-sdk-conformance/gitconfig";
     GIT_CONFIG_NOSYSTEM = "1";
     GRADLE_OPTS = "-Dorg.gradle.caching=false";
   };
@@ -51,6 +51,13 @@ in {
   configurations = builtins.mapAttrs (_: render) profiles;
   utilities = [ "git" "python3" "zip" "unzip" "gnutar" "coreutils" "findutils" "diffutils" "file" "libarchive" ];
   references = builtins.attrNames lock.nodes.root.inputs;
+  dayToolchain = {
+    xcodePath = "/Applications/Xcode_27.app/Contents/Developer";
+    xcodeVersion = "27.0";
+    xcodeBuild = "27A266a";
+    iosSDKVersion = "27.0";
+    # Record the actual SDK build and compare between replicas; exact Xcode build pinned.
+  };
   toolchain = {
     xcodePath = "/Applications/Xcode_26.3.app/Contents/Developer";
     xcodeVersion = "26.3";
