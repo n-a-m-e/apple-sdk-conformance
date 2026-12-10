@@ -1,0 +1,124 @@
+name: Handmade C focused ARM64 linker experiments
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-arm64-linkers.yml, scripts/handmade-native-link-probe.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      pairs: ${{ steps.plan.outputs.pairs }}
+      sweep: ${{ steps.plan.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          echo "pairs=$(nix eval --json --file handmade-c-toolchains.nix pairMatrix)" >> "$GITHUB_OUTPUT"
+          echo "sweep=$(nix eval --json --file handmade-c-toolchains.nix sweepMatrix | jq -c '{include:[.include[]|select(.target=="arm64-apple-ios17.0")]}')" >> "$GITHUB_OUTPUT"
+  sweep:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.sweep) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      REPLICA: ${{ matrix.replica }}
+      TOOL: ${{ matrix.tool.id }}
+      VERSION: ${{ matrix.tool.version }}
+      TOOL_NIXPKGS: ${{ matrix.tool.nixpkgs }}
+      KIND: ${{ matrix.tool.kind }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
+          path: inputs
+      - name: Run existing compiler/linker sweep against verified ARM64 inputs
+        run: bash scripts/handmade-toolchain-sweep.sh
+      - name: Direct linker and native-driver reproduction probes
+        if: always()
+        run: bash scripts/handmade-native-link-probe.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sweep-${{ matrix.tool.id }}--${{ matrix.target }}-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: [plan, sweep]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      verification: ${{ steps.report.outputs.verification }}
+      has_winner: ${{ steps.report.outputs.has_winner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: sweep-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          pattern: native-tools-arm64-apple-ios17.0-*
+          path: evidence
+      - id: report
+        env:
+          SWEEP_MATRIX: ${{ needs.plan.outputs.sweep }}
+        run: |
+          bash scripts/handmade-toolchain-compare.sh
+          printf 'tool\tsdk\tvariant\treplicas\tvs-modern\tvs-classic\n' > report/direct.tsv
+          same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
+          target=arm64-apple-ios17.0
+          x="evidence/native-tools-$target-1"; y="evidence/native-tools-$target-2"
+          for a in evidence/sweep-*--"$target"-1; do
+            [ -f "$a/direct/report.tsv" ] || continue
+            b="${a%-1}-2"
+            tool="${a#evidence/sweep-}"; tool="${tool%%--*}"
+            tail -n +2 "$a/direct/report.tsv" | while IFS=$'\t' read -r sdk variant status; do
+              p="$a/direct/$sdk/$variant"; q="$b/direct/$sdk/$variant"
+              pair=$(same "$p/payload.tar" "$q/payload.tar"); modern=not-comparable; classic=not-comparable
+              if [ "$pair" = identical ]; then
+                for d in "$p" "$q"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+                if cmp -s "$p/inputs.sha256" "$q/inputs.sha256" && cmp -s "$a/linker.txt" "$b/linker.txt" && cmp -s "$a/profile.json" "$b/profile.json" && cmp -s "$a/source-hash.txt" "$b/source-hash.txt" && cmp -s "$x/default/payload.tar" "$y/default/payload.tar" && cmp -s "$x/classic/payload.tar" "$y/classic/payload.tar"; then
+                  modern=$(same "$p/payload.tar" "$x/default/payload.tar")
+                  classic=$(same "$p/payload.tar" "$x/classic/payload.tar")
+                else pair=inputs-differ; fi
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$tool" "$sdk" "$variant" "$pair" "$modern" "$classic" >> report/direct.tsv
+            done
+          done
+          { echo '## Direct linker controls'; echo '~~~'; cat report/direct.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -E $'\tidentical\t(identical|different)\tidentical$|\tidentical\tidentical\t' report/direct.tsv || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: toolchain-comparison
+          path: report/
