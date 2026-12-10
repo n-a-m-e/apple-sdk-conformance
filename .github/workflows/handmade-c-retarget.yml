@@ -5,7 +5,7 @@ on:
       scope:
         description: Run all retargeting SDKs or a focused cohort
         type: choice
-        options: [all, unresolved, apple-pending, new-releases, darling, apple-arm]
+        options: [all, unresolved, apple-pending, new-releases, darling, apple-arm, hash-recovery]
         default: all
   push:
     paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
@@ -24,10 +24,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'apple-arm' }}
+          SCOPE: ${{ inputs.scope || 'hash-recovery' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -269,6 +269,9 @@ jobs:
             cat "$out/SHA256SUMS"
             echo "Mach-O differences from generated reference:"
             cat "$out/macho.diff"
+            llvm-nm -m "$bundle/handmade-ios" > "$out/symbols.txt"
+            llvm-objdump --macho --bind --lazy-bind --indirect-symbols "$bundle/handmade-ios" > "$out/bindings.txt"
+            cat "$out/symbols.txt"
             if [ -f apple/handmade-c/macho.txt ]; then
               diff -u apple/handmade-c/macho.txt "$out/macho.txt" > "$out/apple-macho.diff" || true
             fi
@@ -346,6 +349,63 @@ jobs:
             test "$(cat apple-device/source-hash.txt)" = "$(jq -er .hash "$EVIDENCE/application.json")"
             cmp apple-device/profile.json "$PROFILE_JSON"
             align apple-device/open-llvm apple-aligned
+          fi
+          # Compare the actual Apple executable's undefined symbols and
+          # binding records, without modifying either application.
+          if [[ "$TARGET" == *simulator ]]; then apple_ref=apple/handmade-c; else apple_ref=apple-device/open-llvm; fi
+          mkdir -p "$RUNNER_TEMP/apple-payload"
+          tar -xf "$apple_ref/payload.tar" -C "$RUNNER_TEMP/apple-payload"
+          apple_exe="$RUNNER_TEMP/apple-payload/handmade-ios.app/handmade-ios"
+          llvm-nm -m "$apple_exe" > "$EVIDENCE/apple-symbols.txt"
+          llvm-objdump --macho --bind --lazy-bind --indirect-symbols "$apple_exe" > "$EVIDENCE/apple-bindings.txt"
+          diff -u "$EVIDENCE/apple-symbols.txt" "$EVIDENCE/apple-aligned/symbols.txt" > "$EVIDENCE/apple-symbols.diff" || test "$?" = 1
+          cat "$EVIDENCE/apple-symbols.diff"
+          if [ "$SDK" = minidarwin ]; then
+            # Upstream rootfs.nix at the pinned revision explicitly lists
+            # dyld_stub_binder as runtime-provided, not a library export.
+            # First try forcing the existing linker symbol; then test a
+            # separately labelled declaration of that documented runtime
+            # contract, ONLY if it is absent from MiniDarwin's stubs.
+            grep -Rnw --include='*.tbd' "$retarget_root/usr/lib" -e dyld_stub_binder > "$EVIDENCE/binder-providers.txt" || true
+            cat "$EVIDENCE/binder-providers.txt"
+            d="$EVIDENCE/binder-force"
+            mkdir -p "$d"
+            rc=0
+            clang "${common[@]}" "${link[@]}" -L "$overlay" -Wl,-u,dyld_stub_binder "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
+            echo "$rc" > "$d/link.exit"
+            cat "$d/link.log"
+            if [ "$rc" = 0 ]; then package "$d"; fi
+            if [ ! -s "$EVIDENCE/binder-providers.txt" ] && grep -q 'dyld_stub_binder' "$EVIDENCE/apple-symbols.txt" && ! grep -q 'dyld_stub_binder' "$EVIDENCE/apple-aligned/symbols.txt"; then
+              d="$EVIDENCE/runtime-binder-declared"
+              mkdir -p "$d"
+              python3 "$GITHUB_WORKSPACE/scripts/declare-runtime-binder.py" "$EVIDENCE/apple-aligned.tbd" "$overlay/libSystem.tbd" "$TARGET"
+              cp "$overlay/libSystem.tbd" "$d/libSystem.tbd"
+              diff -u "$EVIDENCE/apple-aligned.tbd" "$d/libSystem.tbd" > "$d/input.diff" || test "$?" = 1
+              nix hash path "$overlay" > "$d/input-hash.txt"
+              rc=0
+              clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
+              echo "$rc" > "$d/link.exit"
+              cat "$d/link.log"
+              if [ "$rc" = 0 ]; then package "$d"; fi
+              cp "$EVIDENCE/apple-aligned.tbd" "$overlay/libSystem.tbd"
+            fi
+          fi
+          if [ "$SDK" = osxcross-open ]; then
+            d="$EVIDENCE/corrected-executable-export"
+            mkdir -p "$d"
+            python3 - "$EVIDENCE/apple-aligned.tbd" "$overlay/libSystem.tbd" <<'PY'
+          import pathlib,re,sys
+          text=pathlib.Path(sys.argv[1]).read_text()
+          text,n=re.subn(r'(?<![A-Za-z0-9_])__mh_execute_header[ \t]*,[ \t]*','',text)
+          assert n==1, n
+          pathlib.Path(sys.argv[2]).write_text(text)
+          PY
+            cp "$overlay/libSystem.tbd" "$d/libSystem.tbd"
+            diff -u "$EVIDENCE/apple-aligned.tbd" "$d/libSystem.tbd" > "$d/input.diff" || test "$?" = 1
+            nix hash path "$overlay" > "$d/input-hash.txt"
+            clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$d/link.log" 2>&1
+            package "$d"
+            cp "$EVIDENCE/apple-aligned.tbd" "$overlay/libSystem.tbd"
           fi
           # Diagnostic only: explicit undefined-symbol insertion can change
           # LLD's symbol table order. Do not count this as shared-profile equality.
@@ -428,7 +488,8 @@ jobs:
               test "$(cat "$aa/../source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
             fi
             stages+=(apple-aligned)
-            if [ "$sdk" = osxcross-open ]; then stages+=(order-dyld_stub_binder order-_mh_execute_header); fi
+            if [ "$sdk" = osxcross-open ]; then stages+=(order-dyld_stub_binder order-_mh_execute_header corrected-executable-export); fi
+            if [ "$sdk" = minidarwin ]; then stages+=(binder-force runtime-binder-declared); fi
             for stage in "${stages[@]}"; do
               file="$stage/payload.tar"; ref=payload.tar
               if [ "$stage" = object ]; then file=main.o; ref=main.o; fi
@@ -441,7 +502,8 @@ jobs:
                   case "$stage" in
                     retargeted) input=retargeted-input-hash.txt;;
                     aligned|apple-aligned) input="$stage-input-hash.txt";;
-                    order-*) input=apple-aligned-input-hash.txt;;
+                    order-*|binder-force) input=apple-aligned-input-hash.txt;;
+                    runtime-binder-declared|corrected-executable-export) input="$stage/input-hash.txt";;
                     *) input=original-sdk-hash.txt;;
                   esac
                   if cmp -s "$a/$input" "$b/$input"; then
