@@ -1,6 +1,8 @@
 name: Handmade C alternative toolchain conformance
 on:
   workflow_dispatch:
+  push:
+    paths: [handmade-c-toolchains.nix, .github/workflows/handmade-c-toolchains.yml, 'scripts/handmade-toolchain-*.sh']
 permissions:
   contents: read
   actions: read
