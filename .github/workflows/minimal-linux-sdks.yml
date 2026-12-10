@@ -5,14 +5,15 @@ on:
       scope:
         description: Full catalog, focused Graphics-GD retest or aligned object diagnostics
         type: choice
-        options: [all, graphics-gd, object-controls]
-        default: all
+        options: [all, graphics-gd, object-controls, handmade-c]
+        default: handmade-c
   push:
     paths:
       - minimal-linux-matrix.nix
       - .github/workflows/minimal-linux-sdks.yml
 permissions:
   contents: read
+  actions: read
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -25,9 +26,9 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SELECTED: ${{ inputs.scope || 'object-controls' }}
+          SELECTED: ${{ inputs.scope || 'handmade-c' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: $scope=="all" or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected))' > plan.json
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" then .order=["handmade-c"] else . end' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -47,6 +48,7 @@ jobs:
       ADAPTER: ${{ matrix.adapter }}
       TARGET: ${{ matrix.target }}
       SCOPE: ${{ matrix.scope }}
+      TEST_SCOPE: ${{ inputs.scope || 'handmade-c' }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -65,7 +67,7 @@ jobs:
           echo "SOURCE=$root/sdk-source" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
-          nix eval --json --file minimal-linux-matrix.nix > "$root/plan.json"
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" then .order=["handmade-c"] else . end' > "$root/plan.json"
           echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
@@ -249,11 +251,18 @@ jobs:
                   common+=(-isysroot "$SYSROOT")
                   ;;
               esac
+              if [ "$TEST_SCOPE" = handmade-c ]; then
+                common+=(-O0 -fstack-protector-strong)
+                if [ "$ADAPTER" != zig ]; then common+=(-Xclang -target-sdk-version=26.2); fi
+                printf "%s\n" "${common[@]}" > "$OUT/actual-flags.txt"
+              fi
               # Framework link options are excluded from the compile-only stage.
               for flag in "${flags[@]}"; do case "$flag" in -fobjc-*|-fblocks) compile+=("$flag");; esac; done
               "${driver[@]}" "${common[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
               (cd "$OUT" && sha256sum main.o > object.sha256)
               echo 0 > "$OUT/compile.exit"
+              llvm-nm -u "$OUT/main.o" > "$OUT/imports.txt"
+              llvm-objdump --macho --private-headers "$OUT/main.o" > "$OUT/object-headers.txt"
               # Diagnostics only: explicitly align SDK metadata and stack protection
               # at compile time, without rewriting objects or changing the baseline.
               if [[ "$ADAPTER" = graphics || "$ADAPTER" = omarchy-headers ]]; then
@@ -295,6 +304,11 @@ jobs:
               if [ "$SCOPE" = compile-only ]; then
                 echo "No standalone link: upstream supplies headers/module controls only."
                 exit 0
+              fi
+              if [ "$TEST_SCOPE" = handmade-c ] && [[ "$ADAPTER" == isim || "$ADAPTER" == graphics || "$ADAPTER" == padmint ]]; then
+                platform=ios
+                if [[ "$target" == *simulator ]]; then platform=ios-simulator; fi
+                link+=("-Wl,-platform_version,$platform,17.0,26.2")
               fi
               # Link directly from source, matching the existing cross-host baseline.
               "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
