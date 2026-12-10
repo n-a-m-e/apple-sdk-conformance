@@ -379,6 +379,14 @@ jobs:
             if [ "$rc" != 0 ]; then status=1; fi
           done < <(jq -r '.order[]' "$PLAN")
           exit "$status"
+      - name: Record SDK assembly evidence
+        if: always()
+        uses: ./.github/actions/record-evidence
+        with:
+          root: ${{ runner.temp }}/minimal-linux/evidence
+          schema: sdk-assembly-v1
+          config: ${{ toJSON(matrix) }}
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -391,10 +399,15 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: '*minimal-*'
           path: evidence
+      - name: Verify SDK assembly evidence
+        run: bash scripts/verify-assembly-evidence.sh evidence linux-minimal '' ''
       - name: Generate all pairwise target-matched SDK comparisons
         run: |
           set -euo pipefail

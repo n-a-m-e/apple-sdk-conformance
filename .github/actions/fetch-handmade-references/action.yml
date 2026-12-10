@@ -1,0 +1,49 @@
+name: Fetch paired Handmade C reference evidence
+description: Retrieve only the native and shared-open reference corresponding to the requested target and replica
+inputs:
+  target:
+    description: Exact target triple
+    required: true
+  replica:
+    description: Independent replica number
+    required: true
+  native-run:
+    description: Pinned native reference run
+    required: true
+  open-run:
+    description: Pinned shared-object reference run
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        REPLICA: ${{ inputs.replica }}
+        NATIVE_RUN: ${{ inputs.native-run }}
+        OPEN_RUN: ${{ inputs.open-run }}
+      run: |
+        set -euo pipefail
+        case "$TARGET" in arm64-apple-ios17.0|x86_64-apple-ios17.0-simulator) ;; *) exit 1;; esac
+        case "$REPLICA" in 1|2) ;; *) exit 1;; esac
+        test "$NATIVE_RUN" = "$(nix eval --raw --file ci/reference-evidence.nix handmade-c.native.run)"
+        test "$OPEN_RUN" = "$(nix eval --raw --file ci/reference-evidence.nix handmade-c.sharedOpen.run)"
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.native-run }}
+        name: native-tools-${{ inputs.target }}-${{ inputs.replica }}
+        path: native
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.open-run }}
+        name: generated-c-${{ inputs.target }}-${{ inputs.replica }}
+        path: shared-open-reference
+    - shell: bash
+      run: |
+        set -euo pipefail
+        (cd native && sha256sum -c object.sha256)
+        for route in default classic; do (cd "native/$route" && sha256sum -c SHA256SUMS); done
+        (cd shared-open-reference && sha256sum -c object.sha256)
+        test "$(cat native/source-hash.txt)" = "$(jq -er .hash shared-open-reference/reference-source.json)"

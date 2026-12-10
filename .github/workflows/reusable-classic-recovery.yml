@@ -71,22 +71,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - name: Fetch pinned reference pair
+        uses: ./.github/actions/fetch-handmade-references
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(needs.plan.outputs.config).nativeRun }}
-          name: native-tools-${{ env.TARGET }}-${{ matrix.replica }}
-          path: native
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(needs.plan.outputs.config).openRun }}
-          name: generated-c-${{ env.TARGET }}-${{ matrix.replica }}
-          path: shared-open-reference
+          target: ${{ env.TARGET }}
+          replica: ${{ matrix.replica }}
+          native-run: ${{ fromJSON(needs.plan.outputs.config).nativeRun }}
+          open-run: ${{ fromJSON(needs.plan.outputs.config).openRun }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: ${{ fromJSON(needs.plan.outputs.config).prefix }}-*--${{ env.TARGET }}-${{ matrix.replica }}
           path: fresh
+      - name: Verify fresh assembly artifacts before linking
+        run: bash scripts/verify-assembly-evidence.sh fresh all "$TARGET" "$REPLICA"
       - name: Fresh pinned linker and candidate payloads
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'

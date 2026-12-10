@@ -69,18 +69,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - name: Fetch pinned reference pair
+        uses: ./.github/actions/fetch-handmade-references
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.plan.outputs.native-run }}
-          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
-          path: native
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.plan.outputs.open-run }}
-          name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
-          path: shared-open-reference
+          target: ${{ matrix.target }}
+          replica: ${{ matrix.replica }}
+          native-run: ${{ needs.plan.outputs.native-run }}
+          open-run: ${{ needs.plan.outputs.open-run }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: retarget-*--${{ matrix.target }}-${{ matrix.replica }}
@@ -93,6 +88,8 @@ jobs:
         with:
           pattern: linux-minimal-*--${{ matrix.target }}-${{ matrix.replica }}
           path: fresh
+      - name: Verify fresh assembly artifacts before linking
+        run: bash scripts/verify-assembly-evidence.sh fresh all "$TARGET" "$REPLICA"
       - name: Build pinned classic ld64 and link newly compiled candidate objects
         if: matrix.route == 'classic'
         env:

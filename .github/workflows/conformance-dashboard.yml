@@ -79,6 +79,40 @@ jobs:
           done < <(jq -r '.include[]|[.id,.run,.artifact,.schema]|@tsv' <<< "$MATRIX")
           printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid\tbuild-version\n' > dashboard/modern-diagnostics.tsv
           find dashboard/raw -name byte-differences.tsv -type f -print0 | sort -z | xargs -0 -r awk 'FNR>1' >> dashboard/modern-diagnostics.tsv
+          # Retain source-run identity on every diagnostic row. Different
+          # experiment cohorts may have the same tool/SDK/variant labels.
+          printf 'source\trun\t' > dashboard/modern-diagnostics-by-source.tsv
+          head -n1 dashboard/modern-diagnostics.tsv >> dashboard/modern-diagnostics-by-source.tsv
+          while IFS=
+          nix eval --json --file minimal-linux-matrix.nix catalog > dashboard/sdk-catalog.json
+          nix eval --json --file application-matrix.nix rows > dashboard/planned-applications.json
+          jq -r 'to_entries[] | [.key,.value.declaredScope,.value.scope,(.value.adapter // "-"),(.value.targets|join(",")),.value.reason] | @tsv' dashboard/sdk-catalog.json > dashboard/sdk-catalog.tsv
+          # Only a complete original-input result from the fresh comparator
+          # contributes a provisional eligible lane. No shared/retargeted/metadata
+          # aligned result can count as original SDK qualification.
+          f=dashboard/raw/fresh-modern/report.tsv
+          printf '[]\n' > dashboard/original-modern-matches.json
+          if [ -f "$f" ]; then
+            awk -F '\t' 'NR>1 && $4=="fresh-candidate-object" && $5=="identical" && $7=="identical" && ($3=="original.tbd-unchanged" || $3=="classic-original.tbd-unchanged") {print $2 "--" $1}' "$f" | sort -u | jq -Rsc 'split("\n")|map(select(length>0))' > dashboard/original-modern-matches.json
+          fi
+          # Until a full-suite qualification artifact exists, the global gate
+          # remains closed, even if this historical subset later matches.
+          nix eval --impure --json --expr '(import ./ci/capability-plan.nix) { qualified = builtins.fromJSON (builtins.readFile ./dashboard/original-modern-matches.json); }' > dashboard/capability-plan.json
+          jq -r '["reference","parents","status"], (.progression[]|[.id,(.parents|join(",")),.status])|@tsv' dashboard/capability-plan.json > dashboard/capability-progression.tsv
+          { echo '## Unified historical evidence coverage'; echo '~~~'; cat dashboard/coverage.tsv; echo '~~~'; echo '## Capability eligibility'; echo '~~~'; jq '{counts,status,next,scope}' dashboard/capability-plan.json; cat dashboard/capability-progression.tsv; echo '~~~'; echo '## Closest modern diagnostic executables (not fresh qualification)'; echo '~~~'; tail -n +2 dashboard/modern-diagnostics.tsv | sort -t $'\t' -k8,8n | head -n 20 || true; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: unified-conformance-dashboard
+          path: dashboard/
+\t' read -r id run; do
+            d="dashboard/raw/$id"
+            [ -d "$d" ] || continue
+            while IFS= read -r -d '' file; do
+              test "$(head -n1 "$file")" = "$(head -n1 dashboard/modern-diagnostics.tsv)"
+              awk -F '\t' -v id="$id" -v run="$run" 'BEGIN{OFS="\t"} NR>1{print id,run,$0}' "$file"
+            done < <(find "$d" -name byte-differences.tsv -type f -print0 | sort -z)
+          done < <(jq -r '.include[]|[.id,.run]|@tsv' <<< "$MATRIX") >> dashboard/modern-diagnostics-by-source.tsv
           # Preserve complete registry coverage independently of observed results.
           nix eval --json --file minimal-linux-matrix.nix catalog > dashboard/sdk-catalog.json
           nix eval --json --file application-matrix.nix rows > dashboard/planned-applications.json

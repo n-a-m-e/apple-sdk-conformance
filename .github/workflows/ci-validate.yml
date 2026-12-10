@@ -57,7 +57,7 @@ jobs:
           nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
           jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
-          jq -e 'length==14 and ([.[].id] | unique | length)==14' plans/dashboard-sources.json
+          jq -e 'length==18 and ([.[].id] | unique | length)==18' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
       - name: Test capability dependency gates with synthetic inputs (not evidence)
@@ -89,6 +89,26 @@ jobs:
           nixpkgs: ${{ env.NIXPKGS }}
           tools: '["coreutils","gnutar"]'
           evidence: plans/tool-smoke.txt
+      - name: Smoke-test assembly evidence verification
+        run: |
+          set -euo pipefail
+          mkdir -p fixture/research-smoke--arm64-apple-ios17.0-1
+          printf 'synthetic fixture only\n' > fixture/research-smoke--arm64-apple-ios17.0-1/object.txt
+          mkdir fixture/research-smoke--arm64-apple-ios17.0-1/.not-uploaded
+          printf 'not part of uploaded evidence\n' > fixture/research-smoke--arm64-apple-ios17.0-1/.not-uploaded/hidden.txt
+      - uses: ./.github/actions/record-evidence
+        with:
+          root: fixture/research-smoke--arm64-apple-ios17.0-1
+          schema: sdk-assembly-v1
+          config: '{"sdk":"smoke","target":"arm64-apple-ios17.0","replica":1}'
+          replica: '1'
+      - name: Verify correct evidence and reject tampered or mismatched evidence
+        run: |
+          set -euo pipefail
+          bash scripts/verify-assembly-evidence.sh fixture research arm64-apple-ios17.0 1
+          if bash scripts/verify-assembly-evidence.sh fixture research arm64-apple-ios17.0 2; then exit 1; fi
+          printf 'tampered\n' >> fixture/research-smoke--arm64-apple-ios17.0-1/object.txt
+          if bash scripts/verify-assembly-evidence.sh fixture research arm64-apple-ios17.0 1; then exit 1; fi
       - name: Verify resolved tools
         run: |
           test "$(wc -l < plans/tool-smoke.txt)" = 2

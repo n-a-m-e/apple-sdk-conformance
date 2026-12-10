@@ -33,15 +33,12 @@ jobs:
         run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-modern-llvm23.sh
       - name: Record native build provenance
         if: always()
-        shell: bash
-        env:
-          REPLICA: ${{ matrix.replica }}
-        run: |
-          mkdir -p evidence
-          jq -n --arg target "$TARGET" --arg replica "$REPLICA" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg imageVersion "${{ env.ImageVersion }}" '{schema:"native-reference-v1",target:$target,replica:$replica,commit:$commit,run:$run,attempt:$attempt,imageVersion:$imageVersion}' > evidence/evidence.json
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$nixpkgs#coreutils" "$nixpkgs#findutils" --command bash -e -o pipefail -c 'cd evidence; find . -type f ! -name evidence.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum' > "$RUNNER_TEMP/native-evidence.sha256"
-          mv "$RUNNER_TEMP/native-evidence.sha256" evidence/evidence.sha256
+        uses: ./.github/actions/record-evidence
+        with:
+          root: evidence
+          schema: native-reference-v2
+          config: ${{ toJSON(inputs) }}
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

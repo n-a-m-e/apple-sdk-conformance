@@ -732,6 +732,14 @@ jobs:
           done > evidence/frameworks.txt 2>&1
           cat evidence/frameworks.txt
           echo framework-inventory-only > evidence/result.txt
+      - name: Record SDK assembly evidence
+        if: always()
+        uses: ./.github/actions/record-evidence
+        with:
+          root: evidence
+          schema: sdk-assembly-v1
+          config: ${{ toJSON(matrix) }}
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -745,10 +753,15 @@ jobs:
     env:
       MATRIX: ${{ needs.plan.outputs.matrix }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: research-*
           path: evidence
+      - name: Verify SDK assembly evidence
+        run: bash scripts/verify-assembly-evidence.sh evidence research '' ''
       - name: Report component stages, never full SDK qualification
         run: |
           set -euo pipefail
