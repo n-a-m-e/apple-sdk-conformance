@@ -5,6 +5,9 @@ let
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
     # Compilation recovery lanes retain the original reference and profile.
+    # Platform selection is an SDK header input, not an object rewrite.
+    noai-darling-platform-c = { candidate = "noai-darling"; mode = "darling-platform"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
+    darling-nix-platform-c = { candidate = "darling-nix"; upstream = "github:darlinghq/darling/f3217a0edabdcc32378b8fb10e7b25f2f864f271"; mode = "darling-platform"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     # Public-source assemblies and overlays are explicit composite controls.
     apple-oss-libc-assembled = { candidate = "apple-oss-libc"; mode = "oss-assembly"; paths = [ "include" "APPLE_LICENSE" ]; };
     finch-oss-overlay = { candidate = "finch"; mode = "oss-assembly"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
@@ -96,6 +99,7 @@ in {
   inherit adapters;
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
+  hashRecovery = [ "noai-darling-platform-c" "darling-nix-platform-c" ];
   sourceRecovery = [ "apple-oss-libc-assembled" "finch-oss-overlay" "darling-libc-resolved" "librecompat-scion-overlay" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
