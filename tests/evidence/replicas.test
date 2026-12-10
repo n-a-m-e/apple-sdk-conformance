@@ -1,0 +1,6 @@
+# RUN: cd %evidence/one/handmade-c && sha256sum -c object.sha256
+# RUN: cd %evidence/two/handmade-c && sha256sum -c object.sha256
+# RUN: cmp %evidence/one/handmade-c/main.o %evidence/two/handmade-c/main.o
+# RUN: cd %evidence/one/handmade-c && sha256sum -c SHA256SUMS
+# RUN: cd %evidence/two/handmade-c && sha256sum -c SHA256SUMS
+# RUN: cmp %evidence/one/handmade-c/payload.tar %evidence/two/handmade-c/payload.tar

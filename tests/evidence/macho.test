@@ -1,0 +1,6 @@
+# RUN: llvm-nm -u %evidence/one/handmade-c/main.o | FileCheck %s --check-prefix=IMPORT
+# RUN: llvm-objdump --macho --private-headers %evidence/one/handmade-c/main.o | FileCheck %s --check-prefix=HEADER
+# IMPORT-DAG: _sleep
+# IMPORT-DAG: _write
+# HEADER: Mach header
+# HEADER: X86_64

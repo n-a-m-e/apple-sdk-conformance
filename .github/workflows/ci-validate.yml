@@ -2,9 +2,9 @@ name: CI configuration validation
 on:
   workflow_dispatch:
   push:
-    paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**']
+    paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**', 'tests/**']
   pull_request:
-    paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**']
+    paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**', 'tests/**']
 permissions:
   contents: read
   actions: read
@@ -158,6 +158,11 @@ jobs:
           printf 'synthetic only\n' > plans/diagnostic-input
           bash scripts/diagnose-payload-difference.sh plans/diagnostic-input plans/diagnostic-input plans/diagnostic-smoke
           grep -Fx identical plans/diagnostic-smoke/status.txt
+      - name: Pilot LLVM lit and FileCheck against pinned historical evidence
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/lit-evidence-pilot.sh
       - name: Validate canonical case manifest and independent replica coverage
         run: |
           set -euo pipefail
