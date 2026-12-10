@@ -35,7 +35,7 @@ jobs:
       - name: Verify consolidated clean link matrix
         run: |
           set -euo pipefail
-          nix eval --json --expr '(import ./ci/clean-link-plan.nix) {}' > plans/clean-both.json
+          nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) {}' > plans/clean-both.json
           jq -e '(.matrix.include|length)==8 and (.compare.include|length)==2 and ([.matrix.include[]|[.route,.target,.replica]]|unique|length)==8' plans/clean-both.json
           for scope in classic modern; do
             SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/clean-$scope.json"
@@ -60,6 +60,11 @@ jobs:
           jq -e 'length==14 and ([.[].id] | unique | length)==14' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
+      - name: Test capability dependency gates with synthetic inputs (not evidence)
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let p = import ./ci/capability-plan.nix; ids = map (r: r.id) (p {}).required; in { blocked = p { completedReferences = [ "handmade-c" "localized-it" ]; }; base = p { qualified = ids; fullSuiteQualified = true; }; packaging = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-it" ]; }; localized = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-fr" ]; }; }' > plans/capability-gate-tests.json
+          jq -e '.blocked.next==null and .blocked.accepted==[] and .base.next=="bazel-minimal" and .packaging.next=="handmade-uikit" and (.packaging.ready|index("localized-it")|not) and (.packaging.ignoredCompletions|index("localized-it")!=null) and (.localized.ready|index("localized-it")!=null)' plans/capability-gate-tests.json
       - name: Validate automatic research sharding
         run: |
           set -euo pipefail
