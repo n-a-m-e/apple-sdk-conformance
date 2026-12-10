@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+source scripts/handmade-toolchain-common.sh
+out=results; mkdir -p "$out" "$RUNNER_TEMP/port-source"
+printf '%s\n' "$profile" > "$out/profile.json"
+test "$sourcehash" = "$(cat native/source-hash.txt)"
+for route in default classic; do (cd "native/$route" && sha256sum -c SHA256SUMS); done
+cp native/default/payload.tar "$out/native-modern.tar"
+cp native/classic/payload.tar "$out/native-classic.tar"
+nix eval --json --file handmade-c-current-cctools.nix sources > "$out/source-inputs.json"
+for part in cctools tapi dispatch; do
+  source=$(jq -er --arg p "$part" '.[$p]' "$out/source-inputs.json")
+  nix flake prefetch --json "$source" > "$out/$part-source.json"
+  cp -R "$(jq -er .storePath "$out/$part-source.json")" "$RUNNER_TEMP/port-source/$part"
+  chmod -R u+w "$RUNNER_TEMP/port-source/$part"
+done
+prefix="$RUNNER_TEMP/current-cctools"; mkdir -p "$prefix"
+export INSTALLPREFIX="$prefix" CC=clang CXX=clang++ JOBS=2 NINJA=1 CMAKE_POLICY_VERSION_MINIMUM=3.5
+export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64:${LD_LIBRARY_PATH:-}"
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+( cd "$RUNNER_TEMP/port-source/tapi"; bash build.sh; bash install.sh ) 2>&1 | tee "$out/tapi-build.log"
+cmake -G Ninja -S "$RUNNER_TEMP/port-source/dispatch" -B "$RUNNER_TEMP/dispatch-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" 2>&1 | tee "$out/dispatch-configure.log"
+cmake --build "$RUNNER_TEMP/dispatch-build" --target install --parallel "$JOBS" 2>&1 | tee "$out/dispatch-build.log"
+(
+  cd "$RUNNER_TEMP/port-source/cctools/cctools"
+  ./configure --prefix="$prefix" --with-libtapi="$prefix" --with-libdispatch="$prefix" --with-libblocksruntime="$prefix" --target=aarch64-apple-darwin14
+  make -j"$JOBS"
+  make install
+) 2>&1 | tee "$out/cctools-build.log"
+linker=$(find -L "$prefix/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
+test -x "$linker"
+printf '%s\n' "$linker" > "$out/linker-path.txt"
+"$linker" -v > "$out/linker-version.txt" 2>&1 || true
+cat "$out/linker-version.txt"
+current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/default/macho.txt)
+compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
+# Prepare the same four candidate lanes as the direct-linker experiment;
+# TinyGo's own assembly is compiled with Clang 21, then linked with this ld.
+for sdk in apple-sdk-gen puredarwin minidarwin tinygo-macos; do
+  src="inputs/$sdk"; d="$out/$sdk/library"; mkdir -p "$d"
+  (cd "$src" && sha256sum -c SHA256SUMS)
+  if [ "$sdk" = tinygo-macos ]; then
+    clang -target "$TARGET" -c "$src/libSystem.s" -o "$d/stub.o"
+    "$linker" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -dylib -install_name /usr/lib/libSystem.B.dylib -compatibility_version "$compat" -current_version "$current" -no_adhoc_codesign "$d/stub.o" -o "$d/libSystem.dylib" > "$d/stub-link.log" 2>&1 || true
+  else
+    python3 scripts/align-libsystem-version.py "$src/libSystem.tbd" "$d/libSystem.tbd" "$current" "$compat"
+  fi
+  if [ "$sdk" = minidarwin ]; then
+    d="$out/$sdk/original-binder-absent/library"; mkdir -p "$d"
+    python3 scripts/align-libsystem-version.py "$src/no-binder.tbd" "$d/libSystem.tbd" "$current" "$compat"
+  fi
+done
+bash scripts/handmade-native-link-probe.sh
