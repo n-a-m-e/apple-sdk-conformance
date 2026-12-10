@@ -6,7 +6,7 @@ mkdir -p "$out"
 printf '%s\n' "$profile" > "$out/profile.json"
 printf '%s\n' "$sourcehash" > "$out/source-hash.txt"
 { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$out/host.txt"
-inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.llvm")
+inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 objdump="$inspect/bin/llvm-objdump"; nm="$inspect/bin/llvm-nm"
 if [ "$MODE" = native ]; then
   sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
@@ -18,7 +18,8 @@ if [ "$MODE" = native ]; then
   xcrun --sdk iphoneos --show-sdk-build-version > "$out/sdk-build.txt"
   cc=$(xcrun --sdk iphoneos --find clang)
   "$cc" --version > "$out/compiler.txt"
-  xcrun ld -v > "$out/linker.txt" 2>&1
+  xcrun ld -v > "$out/linker.txt" 2>&1 || true
+  test -s "$out/linker.txt"
   "$cc" -target "$TARGET" -isysroot "$sdk" "${flags[@]}" -c "$app/main.c" -o "$out/main.o"
   (cd "$out" && sha256sum main.o > object.sha256)
   d="$out/default"; mkdir -p "$d/handmade-ios.app"
