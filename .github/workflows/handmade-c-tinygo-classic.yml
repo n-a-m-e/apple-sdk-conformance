@@ -38,7 +38,16 @@ jobs:
           run-id: 48550211021
           name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
           path: inputs
-      - name: Build classic linker and isolate TinyGo stub construction
+      - name: Resolve qualified classic host identity
+        id: host
+        run: |
+          echo "config=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(steps.host.outputs.config).run }}
+          source-commit: ${{ fromJSON(steps.host.outputs.config).commit }}
+          regression-run: ${{ fromJSON(steps.host.outputs.config).regression }}
+      - name: Use qualified classic linker and isolate TinyGo stub construction
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-tinygo-classic.sh'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

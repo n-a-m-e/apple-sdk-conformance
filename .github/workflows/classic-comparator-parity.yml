@@ -1,0 +1,43 @@
+name: Shared classic comparator parity
+on:
+  workflow_dispatch:
+  push:
+    paths: [scripts/handmade-classic-standard-compare.sh, .github/workflows/classic-comparator-parity.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48649629603
+          pattern: classic-all-${{ matrix.target }}-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48649629603
+          name: classic-all-comparison-${{ matrix.target }}
+          path: baseline
+      - name: Require byte-identical prior comparison report
+        run: |
+          set -euo pipefail
+          bash scripts/handmade-classic-standard-compare.sh
+          cmp report.tsv baseline/report.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: classic-comparator-parity-${{ matrix.target }}
+          path: report.tsv
