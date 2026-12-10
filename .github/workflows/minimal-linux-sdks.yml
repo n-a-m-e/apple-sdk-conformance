@@ -64,7 +64,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Resolve pinned tools and candidate
+      - name: Initialize independent assembly paths and candidate
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/minimal-linux"
@@ -72,21 +72,21 @@ jobs:
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
           echo "SOURCE=$root/sdk-source" >> "$GITHUB_ENV"
-          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$root/evidence/handmade-profile.json"
-          PROFILE_JSON="$root/evidence/handmade-profile.json"
-          echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
           nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" then .order=["handmade-c"] else . end' > "$root/plan.json"
           echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
+          echo "SDK_SOURCE=$(jq -er .source "$root/evidence/candidate.json")" >> "$GITHUB_ENV"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
           { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$root/evidence/host.txt"
-          if [[ "$ADAPTER" != isim && "$ADAPTER" != zig && "$ADAPTER" != touchhle ]]; then
-            nix flake prefetch --json "$(jq -er .source "$root/evidence/candidate.json")" > "$root/evidence/sdk-source.json"
-            cp -R "$(jq -er .storePath "$root/evidence/sdk-source.json")/." "$root/sdk-source/"
-            chmod -R u+w "$root/sdk-source"
-          fi
+      - uses: ./.github/actions/resolve-handmade-profile
+        with:
+          profile: ${{ env.EVIDENCE }}/handmade-profile.json
+      - uses: ./.github/actions/fetch-pinned-sdk-source
+        if: matrix.adapter != 'isim' && matrix.adapter != 'zig' && matrix.adapter != 'touchhle'
+        with:
+          source: ${{ env.SDK_SOURCE }}
+          destination: ${{ env.SOURCE }}
+          evidence: ${{ env.EVIDENCE }}/sdk-source.json
       - name: Resolve common pinned toolchain
         uses: ./.github/actions/resolve-handmade-tools
         with:
@@ -370,21 +370,15 @@ jobs:
             if [ "$rc" != 0 ]; then status=1; fi
           done < <(jq -r '.order[]' "$PLAN")
           exit "$status"
-      - name: Record SDK assembly evidence
+      - name: Publish SDK assembly evidence
         if: always()
-        uses: ./.github/actions/record-evidence
+        uses: ./.github/actions/publish-sdk-evidence
         with:
           root: ${{ runner.temp }}/minimal-linux/evidence
-          schema: sdk-assembly-v1
           config: ${{ toJSON(matrix) }}
           replica: ${{ matrix.replica }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: linux-minimal-${{ matrix.id }}-${{ matrix.replica }}
-          path: ${{ runner.temp }}/minimal-linux/evidence/
-          if-no-files-found: error
-          retention-days: 14
+          artifact: linux-minimal-${{ matrix.id }}-${{ matrix.replica }}
+          retention-days: '14'
   compare:
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}

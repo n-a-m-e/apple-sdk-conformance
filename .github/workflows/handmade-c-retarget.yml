@@ -88,24 +88,23 @@ jobs:
           run-id: 48525512643
           name: apple-reference-${{ matrix.target }}-${{ matrix.replica }}
           path: apple-device
-      - name: Resolve original upstream sources and common tools
+      - name: Initialize independent assembly paths
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/source"
           echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
           echo "SOURCE=$RUNNER_TEMP/source" >> "$GITHUB_ENV"
-          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$RUNNER_TEMP/evidence/handmade-profile.json"
-          PROFILE_JSON="$RUNNER_TEMP/evidence/handmade-profile.json"
-          echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
-          if [[ "$SDK" != ravynos && "$SDK" != minidarwin ]]; then
-            nix flake prefetch --json "$SDK_SOURCE" > "$RUNNER_TEMP/evidence/source.json"
-            cp -R "$(jq -er .storePath "$RUNNER_TEMP/evidence/source.json")/." "$RUNNER_TEMP/source/"
-            chmod -R u+w "$RUNNER_TEMP/source"
-          fi
-          nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > "$RUNNER_TEMP/evidence/application.json"
           printf '%s\n' "$TARGET" > "$RUNNER_TEMP/evidence/target.txt"
+      - uses: ./.github/actions/resolve-handmade-profile
+        with:
+          profile: ${{ env.EVIDENCE }}/handmade-profile.json
+          application: ${{ env.EVIDENCE }}/application.json
+      - uses: ./.github/actions/fetch-pinned-sdk-source
+        if: matrix.sdk != 'ravynos' && matrix.sdk != 'minidarwin'
+        with:
+          source: ${{ matrix.source }}
+          destination: ${{ env.SOURCE }}
+          evidence: ${{ env.EVIDENCE }}/source.json
       - name: Resolve common pinned toolchain
         uses: ./.github/actions/resolve-handmade-tools
         with:
@@ -487,21 +486,15 @@ jobs:
               if [ "$rc" = 0 ]; then package "$d"; fi
             done
           fi
-      - name: Record SDK assembly evidence
+      - name: Publish SDK assembly evidence
         if: always()
-        uses: ./.github/actions/record-evidence
+        uses: ./.github/actions/publish-sdk-evidence
         with:
           root: ${{ runner.temp }}/evidence
-          schema: sdk-assembly-v1
           config: ${{ toJSON(matrix) }}
           replica: ${{ matrix.replica }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: retarget-${{ matrix.sdk }}--${{ matrix.target }}-${{ matrix.replica }}
-          path: ${{ runner.temp }}/evidence/
-          if-no-files-found: error
-          retention-days: 14
+          artifact: retarget-${{ matrix.sdk }}--${{ matrix.target }}-${{ matrix.replica }}
+          retention-days: '14'
   compare:
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}

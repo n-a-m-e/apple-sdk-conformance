@@ -158,13 +158,16 @@ jobs:
           run-id: 48506483952
           name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
           path: reference
-      - name: Reuse pinned compiler and unchanged reference
+      - name: Resolve pinned build profile and application
+        if: matrix.target != 'none'
+        uses: ./.github/actions/resolve-handmade-profile
+        with:
+          profile: evidence/profile.json
+          application: evidence/application.json
+      - name: Verify unchanged reference source and object
         if: matrix.target != 'none'
         run: |
           set -euo pipefail
-          nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
-          echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
-          nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > evidence/application.json
           test "$(jq -er .hash evidence/application.json)" = "$(jq -er .hash reference/reference-source.json)"
           (cd reference && sha256sum -c object.sha256)
       - name: Resolve common pinned toolchain
@@ -728,20 +731,14 @@ jobs:
           done > evidence/frameworks.txt 2>&1
           cat evidence/frameworks.txt
           echo framework-inventory-only > evidence/result.txt
-      - name: Record SDK assembly evidence
+      - name: Publish SDK assembly evidence
         if: always()
-        uses: ./.github/actions/record-evidence
+        uses: ./.github/actions/publish-sdk-evidence
         with:
           root: evidence
-          schema: sdk-assembly-v1
           config: ${{ toJSON(matrix) }}
           replica: ${{ matrix.replica }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: research-${{ matrix.sdk }}--${{ matrix.target }}-${{ matrix.replica }}
-          path: evidence/
-          if-no-files-found: error
+          artifact: research-${{ matrix.sdk }}--${{ matrix.target }}-${{ matrix.replica }}
   compare:
     needs: [plan, probe]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}

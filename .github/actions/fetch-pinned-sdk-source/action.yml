@@ -1,0 +1,26 @@
+name: Fetch pinned writable upstream source
+description: Reuse the exact Nix source prefetch and original writable checkout procedure
+inputs:
+  source:
+    description: Pinned source URI
+    required: true
+  destination:
+    description: Existing destination directory
+    required: true
+  evidence:
+    description: Source prefetch JSON output
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        URI: ${{ inputs.source }}
+        DESTINATION: ${{ inputs.destination }}
+        MANIFEST: ${{ inputs.evidence }}
+      run: |
+        set -euo pipefail
+        test -d "$DESTINATION"
+        nix flake prefetch --json "$URI" > "$MANIFEST"
+        cp -R "$(jq -er .storePath "$MANIFEST")/." "$DESTINATION/"
+        chmod -R u+w "$DESTINATION"

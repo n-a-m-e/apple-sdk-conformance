@@ -1,0 +1,34 @@
+name: Publish SDK assembly evidence
+description: Preserve existing manifest schema, artifact identity and retention even when a probe fails
+inputs:
+  root:
+    description: Evidence directory
+    required: true
+  config:
+    description: Exact matrix row
+    required: true
+  replica:
+    description: Independent replica
+    required: true
+  artifact:
+    description: Existing artifact name
+    required: true
+  retention-days:
+    description: Existing retention or repository default
+    default: '0'
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/record-evidence
+      with:
+        root: ${{ inputs.root }}
+        schema: sdk-assembly-v1
+        config: ${{ inputs.config }}
+        replica: ${{ inputs.replica }}
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.root }}/
+        if-no-files-found: error
+        retention-days: ${{ inputs.retention-days }}
