@@ -7,6 +7,12 @@ in {
     tapi = "github:tpoechtrager/apple-libtapi/2a5705470a92691520fa2ff589482ea6c4039740";
     dispatch = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d";
   };
+  classicSources = {
+    # Actual release version recorded by the native classic linker.
+    cctools = "github:tpoechtrager/cctools-port/c6fff8497ce090bd74dd1fdf71d59c02593223c9";
+    tapi = "github:tpoechtrager/apple-libtapi/2a5705470a92691520fa2ff589482ea6c4039740";
+    dispatch = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d";
+  };
   shell = pkgs.mkShell {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config

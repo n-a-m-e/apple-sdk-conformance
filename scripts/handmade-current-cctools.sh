@@ -9,7 +9,9 @@ test "$sourcehash" = "$(cat native/source-hash.txt)"
 for route in default classic; do (cd "native/$route" && sha256sum -c SHA256SUMS); done
 cp native/default/payload.tar "$out/native-modern.tar"
 cp native/classic/payload.tar "$out/native-classic.tar"
-nix eval --json --file handmade-c-current-cctools.nix sources > "$out/source-inputs.json"
+source_attr="${CCTOOLS_SOURCE_ATTR:-sources}"
+case "$source_attr" in sources|classicSources) ;; *) exit 1;; esac
+nix eval --json --file handmade-c-current-cctools.nix "$source_attr" > "$out/source-inputs.json"
 for part in cctools tapi dispatch; do
   source=$(jq -er --arg p "$part" '.[$p]' "$out/source-inputs.json")
   nix flake prefetch --json "$source" > "$out/$part-source.json"
