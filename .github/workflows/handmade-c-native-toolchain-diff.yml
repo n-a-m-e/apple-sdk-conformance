@@ -1,0 +1,64 @@
+name: Handmade C native Xcode versus open LLVM hash diagnostics
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-native-toolchain-diff.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48525512643
+          pattern: apple-reference-arm64-apple-ios17.0-*
+          path: apple
+      - name: Verify both Apple reference routes and locate actual differences
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          a=apple/apple-reference-arm64-apple-ios17.0-1
+          b=apple/apple-reference-arm64-apple-ios17.0-2
+          for f in profile.json reference.json source-hash.txt sdk.txt xcode.txt nixpkgs.txt; do cmp "$a/$f" "$b/$f"; done
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          pkg=$(nix eval --raw --file minimal-build-profiles.nix handmade.llvm.llvm)
+          llvm=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+          export PATH="$llvm/bin:$PATH"
+          for route in open-llvm native-xcode; do
+            for r in "$a" "$b"; do (cd "$r/$route" && sha256sum -c SHA256SUMS); done
+            cmp "$a/$route/payload.tar" "$b/$route/payload.tar"
+            cmp "$a/$route/compiler.txt" "$b/$route/compiler.txt"
+            cmp "$a/$route/main.o" "$b/$route/main.o"
+            mkdir -p "evidence/$route"
+            cp "$a/$route/compiler.txt" "$a/$route/macho.txt" "evidence/$route/"
+            tar -xf "$a/$route/payload.tar" -C "evidence/$route"
+            exe="evidence/$route/handmade-ios.app/handmade-ios"
+            obj="$a/$route/main.o"
+            sha256sum "$obj" "$exe" "$a/$route/payload.tar" > "evidence/$route/hashes.txt"
+            llvm-readobj --file-headers --sections --symbols --relocations --section-data "$obj" | sed -E 's/^File: .*/File: object/' > "evidence/$route/object.txt"
+            llvm-objdump --macho --disassemble --reloc "$obj" | sed '1s|^.*:$|object:|' > "evidence/$route/object-disassembly.txt"
+            llvm-objdump --macho --disassemble "$exe" | sed '1s|^.*:$|executable:|' > "evidence/$route/executable-disassembly.txt"
+            llvm-nm -m "$exe" > "evidence/$route/executable-symbols.txt"
+            llvm-objdump --macho --bind --lazy-bind --indirect-symbols "$exe" > "evidence/$route/executable-bindings.txt"
+            cat "evidence/$route/hashes.txt" "evidence/$route/compiler.txt"
+          done
+          for f in object.txt object-disassembly.txt executable-disassembly.txt executable-symbols.txt executable-bindings.txt macho.txt; do
+            diff -u "evidence/open-llvm/$f" "evidence/native-xcode/$f" > "evidence/$f.diff" || test "$?" = 1
+            echo "=== $f ==="
+            head -n 100 "evidence/$f.diff"
+          done
+          same() { if cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
+          printf 'object\t%s\npayload\t%s\n' "$(same "$a/open-llvm/main.o" "$a/native-xcode/main.o")" "$(same "$a/open-llvm/payload.tar" "$a/native-xcode/payload.tar")" | tee evidence/result.tsv
+          { echo 'Same official Apple SDK, two compiler/linker routes. No proprietary SDK downloaded onto Linux; only completed build artifacts analysed.'; echo '~~~'; cat evidence/result.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-toolchain-difference
+          path: evidence/
