@@ -60,8 +60,9 @@
   { id = "automatic-timing-refresh"; run = "48674187840"; purpose = "Bounded successful-main historical timing refresh and validation passed"; }
   { id = "measured-weighted-shard-smoke"; run = "48673929631"; purpose = "Measured weighted research and retarget shard smoke; no inferred native qualification"; }
 
-  { id = "focused-classic-recovery-verified"; run = "48673582663"; purpose = "Scoped fresh retarget historical exact-row gate passed, original 45-row full gate remains independent"; }
+  { id = "focused-classic-recovery-verified"; run = "48673582663"; purpose = "Scoped fresh retarget exact-row gate preserved 39/39 historical rows, 43 current exact rows; full 45-row gate remains independent"; }
   { id = "full-classic-parity-transport"; run = "48675708761"; purpose = "Fresh complete 45-row historical parity with Hestia preferred, pending outcome"; }
   { id = "extended-hestia-linker-pilots"; run = "48675276140"; purpose = "Production LLVM23 Hestia and forced artifact transport jobs passed; additional current and LLVM18/22 pilots pending"; }
   { id = "unweighted-shard-control"; run = "48675368479"; purpose = "Same-lane sequential control and observational timing comparison against 48673929631"; }
+  { id = "focused-classic-39-row-recheck"; run = "48675789114"; purpose = "39 prior exact rows all retained, 43 current exact rows, zero missing; focused recovery includes all 36 previously absent cases"; }
 ]
