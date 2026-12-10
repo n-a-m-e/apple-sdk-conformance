@@ -3,6 +3,8 @@
 { comparison }:
 let
   rules = {
+    "sdk.scalino-aarch64" = [{ family = "retarget"; scope = "scalino-arm"; }];
+    "sdk.scalino-x86_64" = [{ family = "retarget"; scope = "all"; reviewOnly = true; }];
     "sdk.ravynos" = [{ family = "retarget"; scope = "ravynos-recovery"; }];
     "sdk.isim" = [{ family = "minimal"; scope = "isim"; } { family = "minimal"; scope = "isim-device"; reviewOnly = true; }];
     "sdk.touchhle" = [{ family = "minimal"; scope = "touchhle"; }];
