@@ -83,18 +83,57 @@ def compare(label,a,b):
     lines=[f"{label}: {data['absolute_difference']} bytes differ",*[f"{d['region']}: {d['different_bytes']} bytes; native {d['native_size']}, candidate {d['candidate_size']}" for d in differences]]
     if label.startswith("classic-"):
         lines.append("LC_BUILD_VERSION: "+json.dumps(fielddiff.get("LC_32")))
-    if label=="modern-combined32":
+    if label.startswith("modern-"):
         for k in ("unwind-decoded","symbols-decoded","LC_32","LC_2a","LC_2c","LC_80000034","LC_80000033"):
             if k in fielddiff:lines.append(f"{k}: {json.dumps(fielddiff[k])}")
+    if label.startswith("modern-"):
+        for d in differences:
+            if d["region"] in ("data:LC_80000033","data:LC_80000034","symbol-table","string-table","section:__TEXT/__unwind_info","LC_32","LC_c","LC_1b"):
+                lines.append(f"{d['region']} native={d['native_hex']} candidate={d['candidate_hex']}")
     return "\n".join(lines)
-a=Path("modified/minidarwin-native-experiment-1"); b=Path("modified/minidarwin-native-experiment-2")
-native=pair(a/"native.tar",b/"native.tar")
-candidate=pair(a/"combined32/payload.tar",b/"combined32/payload.tar")
-lines=[compare("modern-combined32",native,candidate)]
-c=Path("classic/current-cctools-1");d=Path("classic/current-cctools-2")
-classic=pair(c/"native-classic.tar",d/"native-classic.tar")
-for sdk in ("apple-sdk-gen","puredarwin","minidarwin"):
-    p=Path("direct")/sdk/"direct-default/payload.tar"
-    if (c/p).exists() and (d/p).exists():lines.append(compare("classic-"+sdk,classic,pair(c/p,d/p)))
+if os.environ.get("MULTI_VERSION") == "1":
+    lines=[]
+    baseline=None
+    candidates={}
+    for version in range(17,24):
+        a=Path(f"modified/minidarwin-native-experiment-llvm{version}-1")
+        b=Path(f"modified/minidarwin-native-experiment-llvm{version}-2")
+        if not (a/"report.tsv").is_file() or not (b/"report.tsv").is_file():
+            lines.append(f"LLVM {version}: missing report");continue
+        for f in ("inputs.sha256","profile.json","source-hash.txt","linker-version.txt","native.tar"):
+            assert (a/f).read_bytes()==(b/f).read_bytes(),(version,f)
+        native=pair(a/"native.tar",b/"native.tar")
+        if baseline is None:baseline=native
+        assert native==baseline
+        variant="modern-unwind-symbols"
+        p=a/variant/"payload.tar";q=b/variant/"payload.tar"
+        if not p.is_file() or not q.is_file():
+            for root in (a,b):
+                log=root/"baseline/link.log"
+                lines.append(f"LLVM {version} {root.name}: no baseline payload; "+(log.read_text()[:3000] if log.is_file() else "missing log"))
+            continue
+        candidate=pair(p,q)
+        for root in (a,b):
+            for f in ("main.o","original.tbd","linked-input.tbd","sysroot.hash"):
+                assert (a/f).read_bytes()==(b/f).read_bytes(),(version,f)
+            expected=(root/variant/"SHA256SUMS").read_text().split()[0]
+            assert hashlib.sha256((root/variant/"payload.tar").read_bytes()).hexdigest()==expected
+        candidates[version]=candidate
+        lines.append(compare(f"modern-llvm{version}",native,candidate))
+    for v,a in candidates.items():
+        for w,b in candidates.items():
+            if v<w:
+                n=sum(x!=y for x,y in zip(a,b))+abs(len(a)-len(b))
+                lines.append(f"LLVM {v} vs {w}: {n} raw differing bytes")
+else:
+    a=Path("modified/minidarwin-native-experiment-1"); b=Path("modified/minidarwin-native-experiment-2")
+    native=pair(a/"native.tar",b/"native.tar")
+    candidate=pair(a/"combined32/payload.tar",b/"combined32/payload.tar")
+    lines=[compare("modern-combined32",native,candidate)]
+    c=Path("classic/current-cctools-1");d=Path("classic/current-cctools-2")
+    classic=pair(c/"native-classic.tar",d/"native-classic.tar")
+    for sdk in ("apple-sdk-gen","puredarwin","minidarwin"):
+        p=Path("direct")/sdk/"direct-default/payload.tar"
+        if (c/p).exists() and (d/p).exists():lines.append(compare("classic-"+sdk,classic,pair(c/p,d/p)))
 msg="\n\n".join(lines);print(msg);(out/"summary.txt").write_text(msg)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("~~~\n"+msg+"\n~~~\n")
