@@ -59,6 +59,39 @@ jobs:
           done
           comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
           cat regressions.tsv
+          # Diagnose exact row losses by stable case identity. This is not a weaker gate.
+          python3 - <<'PY'
+          import csv, collections
+          from pathlib import Path
+          def read(path, header=True):
+              with open(path, newline="") as f:
+                  return list(csv.DictReader(f, delimiter="\t")) if header else list(csv.reader(f, delimiter="\t"))
+          old=read("previous/report.tsv")
+          current=read("current/report.tsv")
+          keys=("target","candidate","stage")
+          key=lambda r: tuple(r[k] for k in keys)
+          index={key(r):r for r in current}
+          prior=[r for r in old if r["classification"]=="fresh-candidate-object" and r["replicas"]=="identical" and r["vs-classic"]=="identical"]
+          kinds=collections.Counter()
+          with open("regression-detail.tsv","w") as f:
+              print("target","candidate","stage","reason","current-replicas","current-vs-classic","changed-fields",sep="\t",file=f)
+              for row in prior:
+                  new=index.get(key(row))
+                  if new==row: continue
+                  if new is None: reason="missing-case"; changes="-"; state=native="-"
+                  else:
+                      state=new["replicas"]; native=new["vs-classic"]
+                      changes=",".join(k for k in row if row[k]!=new[k])
+                      if state!="identical": reason="replica-"+state
+                      elif native!="identical": reason="native-"+native
+                      else: reason="report-fields-changed"
+                  kinds[reason]+=1
+                  print(*key(row),reason,state,native,changes,sep="\t",file=f)
+          print("Prior exact fresh rows:",len(prior))
+          print("Current exact fresh rows:",sum(r["classification"]=="fresh-candidate-object" and r["replicas"]=="identical" and r["vs-classic"]=="identical" for r in current))
+          print("Lost verbatim rows by reason:",dict(kinds))
+          print(Path("regression-detail.tsv").read_text())
+          PY
           test ! -s regressions.tsv
           echo "Gate: exact-row parity only; nonmatching and missing SDK lanes remain unqualified." | tee -a "$GITHUB_STEP_SUMMARY"
           echo "All $(wc -l < previous/exact.tsv) previous exact fresh rows retained" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -73,3 +106,4 @@ jobs:
             previous/exact.tsv
             current/exact.tsv
             regressions.tsv
+            regression-detail.tsv
