@@ -13,4 +13,5 @@
   { id = "shared-llvm-consumer-validation"; run = "48651550484"; purpose = "new reusable package/import call sites passed configuration checks"; }
   { id = "additional-sdk-parity"; run = "48653376059"; purpose = "RavynOS, iSim and touchHLE original SDK tree parity passed both replicas"; }
   { id = "llvm-cross-run-pilot"; run = "48653651934"; purpose = "prior pinned LLVM23 host closure reuse and exact diagnostic replay"; }
+  { id = "release-sdk-adoption"; run = "48653851814"; purpose = "fresh RavynOS and iSim simulator adoption; touchHLE ARMv7 stack-check link and framework-header failures retained"; }
 ]
