@@ -1,0 +1,46 @@
+name: Fresh packaged Zig classic linker adoption gate
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/cctools-zig-adoption.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    uses: ./.github/workflows/reusable-classic-recovery.yml
+    with:
+      experiment: zig-history
+      packaged: true
+  parity:
+    needs: recovery
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: clean-classic-comparison
+          path: current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48614899740
+          name: clean-classic-comparison
+          path: previous
+      - name: Require all six previously matching fresh Zig variants
+        run: |
+          set -euo pipefail
+          for d in previous current; do
+            awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/report.tsv" | LC_ALL=C sort -u > "$d/exact.tsv"
+          done
+          test "$(wc -l < previous/exact.tsv)" = 6
+          comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
+          test ! -s regressions.tsv
+          echo 'All six historical Zig matches preserved by fresh independent builds with the packaged host linker.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fresh-cctools-zig-adoption-report
+          path: |
+            previous/exact.tsv
+            current/exact.tsv
+            regressions.tsv
