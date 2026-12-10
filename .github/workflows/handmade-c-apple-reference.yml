@@ -103,7 +103,11 @@ jobs:
               chmod 644 "$bundle/Info.plist"
               common=(-target "$TARGET" -isysroot "$sdk" "${profile[@]}")
               "$cc" "${common[@]}" -c "$src/main.c" -o "$d/main.o"
-              "$cc" "${common[@]}" "${unsigned[@]}" "${link[@]}" "$src/main.c" -o "$bundle/handmade-ios"
+              if [ "$route" = native-xcode ]; then
+                "$cc" "${common[@]}" "${unsigned[@]}" "$src/main.c" -o "$bundle/handmade-ios"
+              else
+                "$cc" "${common[@]}" "${unsigned[@]}" "${link[@]}" "$src/main.c" -o "$bundle/handmade-ios"
+              fi
               chmod 755 "$bundle/handmade-ios"
               llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$d/macho.txt"
               grep -q MH_EXECUTE "$d/macho.txt" || grep -Eiq '[[:space:]]EXECUTE[[:space:]]' "$d/macho.txt"

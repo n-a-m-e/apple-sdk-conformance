@@ -7,6 +7,7 @@ on:
       - .github/workflows/minimal-generated-c.yml
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -26,6 +27,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.target == 'x86_64-apple-ios17.0-simulator'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          name: minimal-apple-sdk-open-mac-${{ matrix.replica }}
+          path: apple
       - name: Fetch pinned upstream generator and original C reference
         run: |
           set -euo pipefail
@@ -149,6 +157,31 @@ jobs:
           while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
           tar "${tar_flags[@]}" -cf "$OUT/payload.tar" -C "$ROOT" handmade-ios.app
           (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+          # Keep the original generated payload and separately align only the
+          # generator's own libSystem version declarations with the Apple SDK.
+          if [[ "$TARGET" == *simulator ]]; then
+            ref=apple/handmade-c
+            (cd "$ref" && sha256sum -c SHA256SUMS)
+            test "$(cat "$ref/source-hash.txt")" = "$(jq -er .hash "$OUT/reference-source.json")"
+            current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$ref/macho.txt")
+            compatibility=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$ref/macho.txt")
+            [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$compatibility" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            d="$OUT/apple-aligned"
+            mkdir -p "$d"
+            cp -L "$SDK/usr/lib/libSystem.tbd" "$d/original.tbd"
+            if ! grep -q 'install-name:' "$d/original.tbd"; then cp -L "$SDK/usr/lib/libSystem.B.tbd" "$d/original.tbd"; fi
+            awk -v current="$current" -v compatibility="$compatibility" '/^current-version:|^compatibility-version:/{next} {print} /^install-name:/{print "current-version: " current; print "compatibility-version: " compatibility; count++} END{if(count!=1)exit 1}' "$d/original.tbd" > "$d/libSystem.tbd"
+            diff -u "$d/original.tbd" "$d/libSystem.tbd" > "$d/input.diff" || true
+            sha256sum "$d/libSystem.tbd" | cut -d' ' -f1 > "$d/stub.sha256"
+            clang "${common[@]}" "${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" -L "$d" "$OUT/main.o" -o "$bundle/handmade-ios"
+            chmod 755 "$bundle/handmade-ios"
+            llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$d/macho.txt"
+            if grep -q LC_CODE_SIGNATURE "$d/macho.txt"; then exit 1; fi
+            tar "${tar_flags[@]}" -cf "$d/payload.tar" -C "$ROOT" handmade-ios.app
+            (cd "$d" && sha256sum payload.tar > SHA256SUMS)
+            diff -u "$ref/macho.txt" "$d/macho.txt" > "$d/macho.diff" || true
+            cat "$d/SHA256SUMS"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -174,10 +207,28 @@ jobs:
           run-id: 48500425371
           pattern: minimal-open-linux-*
           path: baseline
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          pattern: minimal-apple-sdk-open-mac-*
+          path: apple
       - name: Compare unmodified outputs and pinned-input evidence
         run: |
           set -euo pipefail
           mkdir report
+          a=evidence/generated-c-x86_64-apple-ios17.0-simulator-1; b=evidence/generated-c-x86_64-apple-ios17.0-simulator-2
+          x=apple/minimal-apple-sdk-open-mac-1/handmade-c; y=apple/minimal-apple-sdk-open-mac-2/handmade-c
+          state=missing-or-failed
+          if [ -f "$a/apple-aligned/payload.tar" ] && [ -f "$b/apple-aligned/payload.tar" ]; then
+            for d in "$a/apple-aligned" "$b/apple-aligned" "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS); done
+            state=inputs-differ
+            if cmp -s "$a/apple-aligned/stub.sha256" "$b/apple-aligned/stub.sha256" && cmp -s "$a/repaired-sdk-hash.txt" "$b/repaired-sdk-hash.txt" && cmp -s "$a/reference-source.json" "$b/reference-source.json" && cmp -s "$a/tools.txt" "$b/tools.txt" && cmp -s "$a/handmade-profile.json" "$b/handmade-profile.json" && cmp -s "$x/source-hash.txt" "$y/source-hash.txt" && [ "$(cat "$x/source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ] && cmp -s "$x/payload.tar" "$y/payload.tar"; then
+              state=different
+              if cmp -s "$a/apple-aligned/payload.tar" "$b/apple-aligned/payload.tar" && cmp -s "$a/apple-aligned/payload.tar" "$x/payload.tar"; then state=identical; fi
+            fi
+          fi
+          printf "Apple-aligned generated simulator payload: %s\n" "$state" | tee report/apple-aligned.txt | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'target\tgenerated-objects\tgenerated-bundles\tvs-isim-unoptimized\n' > report/comparison.tsv
           for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
             a="evidence/generated-c-$target-1"; b="evidence/generated-c-$target-2"

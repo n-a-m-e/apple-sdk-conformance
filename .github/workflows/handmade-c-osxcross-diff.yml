@@ -1,0 +1,62 @@
+name: Handmade C OSXCross binary difference
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-osxcross-diff.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48523990058
+          pattern: retarget-osxcross-open--*
+          path: candidates
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          pattern: minimal-apple-sdk-open-mac-*
+          path: apple
+      - name: Locate actual differing executable bytes without rewriting
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          llvm=$(nix build --no-link --print-out-paths "$nixpkgs#$(nix eval --raw --file minimal-build-profiles.nix handmade.llvm.llvm)")
+          export PATH="$llvm/bin:$PATH"
+          mkdir report
+          target=x86_64-apple-ios17.0-simulator
+          a="candidates/retarget-osxcross-open--$target-1/apple-aligned"
+          b="candidates/retarget-osxcross-open--$target-2/apple-aligned"
+          x=apple/minimal-apple-sdk-open-mac-1/handmade-c
+          y=apple/minimal-apple-sdk-open-mac-2/handmade-c
+          for d in "$a" "$b" "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS); done
+          cmp "$a/payload.tar" "$b/payload.tar"
+          cmp "$x/payload.tar" "$y/payload.tar"
+          mkdir report/open report/apple
+          tar -xf "$a/payload.tar" -C report/open
+          tar -xf "$x/payload.tar" -C report/apple
+          for d in open apple; do
+            exe="report/$d/handmade-ios.app/handmade-ios"
+            llvm-objdump --macho --all-headers --syms --reloc --full-contents "$exe" > "report/$d/details.txt"
+            llvm-objdump --macho --bind --lazy-bind --weak-bind --exports-trie "$exe" > "report/$d/bindings.txt"
+            llvm-objdump --macho --disassemble "$exe" > "report/$d/disassembly.txt"
+          done
+          cmp -l report/apple/handmade-ios.app/handmade-ios report/open/handmade-ios.app/handmade-ios > report/byte-differences.txt || test "$?" = 1
+          for kind in details bindings disassembly; do
+            diff -u "report/apple/$kind.txt" "report/open/$kind.txt" > "report/$kind.diff" || test "$?" = 1
+          done
+          { echo 'Original executable byte differences (1-based offset, octal byte values):'; echo '~~~'; head -n 100 report/byte-differences.txt; echo '~~~'; echo 'Mach-O binding differences:'; echo '~~~'; head -n 100 report/bindings.diff; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: osxcross-byte-differences
+          path: report/
