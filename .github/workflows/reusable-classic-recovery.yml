@@ -1,0 +1,135 @@
+name: Reusable fresh classic recovery
+on:
+  workflow_call:
+    inputs:
+      experiment:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      config: ${{ steps.plan.outputs.config }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          EXPERIMENT: ${{ inputs.experiment }}
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/classic-recovery.nix > registry.json
+          jq -ce --arg id "$EXPERIMENT" '. as $r | .experiments[$id] | select(. != null) + {id:$id,nativeRun:$r.nativeRun,openRun:$r.openRun}' registry.json > plan.json
+          echo "config=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: classic-recovery-plan
+          path: plan.json
+  research:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'research' }}
+    uses: ./.github/workflows/handmade-c-research.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
+  retarget:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'retarget' }}
+    uses: ./.github/workflows/handmade-c-retarget.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
+  minimal:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'minimal' }}
+    uses: ./.github/workflows/minimal-linux-sdks.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
+  link:
+    needs: [plan, research, retarget, minimal]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      TARGET: ${{ fromJSON(needs.plan.outputs.config).target }}
+      REPLICA: ${{ matrix.replica }}
+      CCTOOLS_SOURCE_ATTR: classicSources
+      CCTOOLS_BUILD_ONLY: '1'
+      CCTOOLS_BUILD_TAPI_TOOL: ${{ fromJSON(needs.plan.outputs.config).tapi && '1' || '0' }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.config).nativeRun }}
+          name: native-tools-${{ env.TARGET }}-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.config).openRun }}
+          name: generated-c-${{ env.TARGET }}-${{ matrix.replica }}
+          path: shared-open-reference
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ${{ fromJSON(needs.plan.outputs.config).prefix }}-*--${{ env.TARGET }}-${{ matrix.replica }}
+          path: fresh
+      - name: Fresh pinned linker and candidate payloads
+        run: |
+          nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
+      - name: Record immutable evidence envelope
+        if: always()
+        env:
+          CONFIG: ${{ needs.plan.outputs.config }}
+        run: |
+          mkdir -p results
+          jq -n --arg schema "classic-recovery-v1" --argjson config "$CONFIG" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg job "$GITHUB_JOB" --arg runner "$RUNNER_OS/$RUNNER_ARCH" --arg image "${{ runner.os }}" --arg replica "$REPLICA" '{schema:$schema,config:$config,commit:$commit,run:$run,attempt:$attempt,job:$job,runner:$runner,replica:$replica,image:$image}' > results/evidence.json
+          (cd results && find . -type f ! -name evidence.sha256 -print0 | sort -z | xargs -0 sha256sum > evidence.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: clean-classic-${{ env.TARGET }}-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: [plan, link]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: clean-classic-*
+          path: evidence
+      - name: Verify evidence envelopes before existing strict comparison
+        env:
+          TARGET: ${{ fromJSON(needs.plan.outputs.config).target }}
+          CONFIG: ${{ needs.plan.outputs.config }}
+        run: |
+          set -euo pipefail
+          for replica in 1 2; do
+            d="evidence/clean-classic-$TARGET-$replica"
+            if [ ! -d "$d" ]; then echo "Missing replica $replica"; continue; fi
+            (cd "$d" && sha256sum -c evidence.sha256)
+            jq -e --argjson config "$CONFIG" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" '.schema=="classic-recovery-v1" and .config==$config and .run==$run and .commit==$commit and .replica==$replica' "$d/evidence.json"
+          done
+          CLEAN_TARGETS="$TARGET" python3 scripts/handmade-classic-clean-compare.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: clean-classic-comparison
+          path: report.tsv

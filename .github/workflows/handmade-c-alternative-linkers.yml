@@ -29,7 +29,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'simulator-alignment' }}
         run: |
           set -euo pipefail
-          nix eval --json --file ci/alternative-plan.nix --argstr scope "$SCOPE" > plan.json
+          nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > plan.json
           jq -c '.matrix' plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
           jq -c '.compare' plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
           jq -r '.sdkFilter' plan.json | sed 's/^/sdk-filter=/' >> "$GITHUB_OUTPUT"

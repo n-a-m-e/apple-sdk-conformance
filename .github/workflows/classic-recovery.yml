@@ -1,0 +1,17 @@
+name: Classic SDK recovery
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Fresh independent recovery cohort
+        type: choice
+        options: [zig-history, scalino-arm, ravynos, isim-device]
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    uses: ./.github/workflows/reusable-classic-recovery.yml
+    with:
+      experiment: ${{ inputs.experiment }}

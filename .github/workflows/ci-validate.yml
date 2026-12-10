@@ -2,7 +2,7 @@ name: CI configuration validation
 on:
   workflow_dispatch:
   push:
-    paths: [ci/alternative-plan.nix, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/alternative-plan.nix, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
   pull_request:
     paths: [ci/alternative-plan.nix, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
 permissions:
@@ -20,8 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p plans
-          nix eval --json --file ci/alternative-plan.nix scopes | jq -r '.[]' | while read -r scope; do
-            nix eval --json --file ci/alternative-plan.nix --argstr scope "$scope" > "plans/$scope.json"
+          nix eval --json --expr '((import ./ci/alternative-plan.nix) {}).scopes' | jq -r '.[]' | while read -r scope; do
+            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/$scope.json"
             jq '{scope,counts,sdkFilter}' "plans/$scope.json"
           done
           test "$(jq -r '.sdkFilter' plans/tinygo.json)" = tinygo-macos
@@ -30,10 +30,12 @@ jobs:
           test "$(jq -r '.counts.builds' plans/simulator-alignment.json)" = 4
           jq -e 'all(.matrix.include[]; .target | endswith("simulator"))' plans/simulator-alignment.json
           jq -s 'map({scope,counts,sdkFilter})' plans/*.json
+          nix eval --json --file ci/classic-recovery.nix > plans/classic-recovery.json
+          jq -e '(.ids | length)==4 and all(.experiments[]; (.adapter=="research" or .adapter=="retarget" or .adapter=="minimal") and (.target | startswith("arm64") or startswith("x86_64")))' plans/classic-recovery.json
       - name: Lint changed workflows using pinned Nixpkgs actionlint
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml
+          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

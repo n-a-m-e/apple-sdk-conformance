@@ -1,80 +1,11 @@
 name: Fresh Handmade C historical Zig SDK classic hash recovery
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/handmade-c-zig-history.yml]
 permissions:
   contents: read
   actions: read
 jobs:
-  research:
-    uses: ./.github/workflows/handmade-c-research.yml
+  recovery:
+    uses: ./.github/workflows/reusable-classic-recovery.yml
     with:
-      scope: zig-history
-  link:
-    needs: research
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 110
-    strategy:
-      fail-fast: false
-      matrix:
-        replica: [1, 2]
-        target: [arm64-apple-ios17.0]
-    env:
-      TARGET: ${{ matrix.target }}
-      REPLICA: ${{ matrix.replica }}
-      CCTOOLS_SOURCE_ATTR: classicSources
-      CCTOOLS_BUILD_ONLY: '1'
-      LC_ALL: C
-      TZ: UTC
-      ZERO_AR_DATE: '1'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
-          path: native
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48506483952
-          name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
-          path: shared-open-reference
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: research-*--${{ matrix.target }}-${{ matrix.replica }}
-          path: fresh
-      - name: Build pinned ld64 and link newly compiled candidate objects
-        run: |
-          nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: clean-classic-${{ matrix.target }}-${{ matrix.replica }}
-          path: results/
-  compare:
-    needs: link
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: clean-classic-*
-          path: evidence
-      - run: python3 scripts/handmade-classic-clean-compare.py
-        env:
-          CLEAN_TARGETS: arm64-apple-ios17.0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: clean-classic-comparison
-          path: report.tsv
+      experiment: zig-history
