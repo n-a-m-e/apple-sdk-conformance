@@ -13,7 +13,7 @@ on:
         options: [all, unresolved, apple-pending, new-releases, darling, apple-arm, hash-recovery, sdk-recovery, scalino-arm]
         default: all
   push:
-    paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
+    paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix]
 permissions:
   contents: read
   actions: read
@@ -32,8 +32,13 @@ jobs:
           SCOPE: ${{ inputs.scope || 'scalino-arm' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="sdk-recovery" and (.sdk=="darling-nix" or (.sdk=="scalino" and .target=="arm64-apple-ios17.0"))) or ($scope=="scalino-arm" and .sdk=="scalino" and .target=="arm64-apple-ios17.0") or ($scope=="ravynos-recovery" and .sdk=="ravynos") or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
-          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "retarget"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
+          echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
+          jq '{family,scope,count}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retarget-assembly-plan
+          path: plan.json
   build:
     needs: plan
     runs-on: ubuntu-24.04
@@ -92,11 +97,13 @@ jobs:
           fi
           nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > "$RUNNER_TEMP/evidence/application.json"
           printf '%s\n' "$TARGET" > "$RUNNER_TEMP/evidence/target.txt"
-          for pkg in $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") $(jq -er .llvm.llvm "$PROFILE_JSON") coreutils gnutar gnumake; do
-            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
-            echo "$p/bin" >> "$GITHUB_PATH"
-            printf '%s %s\n' "$pkg" "$p" >> "$RUNNER_TEMP/evidence/tools.txt"
-          done
+      - name: Resolve common pinned toolchain
+        uses: ./.github/actions/resolve-handmade-tools
+        with:
+          profile: ${{ env.PROFILE_JSON }}
+          nixpkgs: ${{ env.NIXPKGS }}
+          tools: '["llvm:clang","llvm:lld","llvm:llvm","coreutils","gnutar","gnumake"]'
+          evidence: ${{ env.EVIDENCE }}/tools.txt
       - name: Fetch published open SDK release, verify digest and record immutable asset identity
         if: matrix.sdk == 'ravynos' || matrix.sdk == 'minidarwin'
         env:

@@ -16,7 +16,6 @@ on:
     paths:
       - minimal-build-profiles.nix
       - minimal-linux-matrix.nix
-      - .github/workflows/minimal-linux-sdks.yml
 permissions:
   contents: read
   actions: read
@@ -34,9 +33,10 @@ jobs:
         env:
           SELECTED: ${{ inputs.scope || 'isim-device' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: if .scope=="experimental-device-c-only" then $scope=="isim-device" elif $scope=="isim-device" then false else ($scope=="classic-clean" and (.adapter=="isim" or .adapter=="graphics" or .adapter=="padmint" or .adapter=="generated" or .scope=="compile-only")) or $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")) end; .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" then .order=["handmade-c"] else . end' > plan.json
+          set -euo pipefail
+          ASSEMBLY_SCOPE="$SELECTED" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "minimal"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
-          jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
+          jq '{family,scope,count}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: minimal-linux-plan
@@ -81,16 +81,18 @@ jobs:
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
           { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$root/evidence/host.txt"
-          for pkg in coreutils gnutar $(jq -er .llvm.llvm "$PROFILE_JSON") $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") python3; do
-            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
-            echo "$p/bin" >> "$GITHUB_PATH"
-            printf '%s %s\n' "$pkg" "$p" >> "$root/evidence/tools.txt"
-          done
           if [[ "$ADAPTER" != isim && "$ADAPTER" != zig && "$ADAPTER" != touchhle ]]; then
             nix flake prefetch --json "$(jq -er .source "$root/evidence/candidate.json")" > "$root/evidence/sdk-source.json"
             cp -R "$(jq -er .storePath "$root/evidence/sdk-source.json")/." "$root/sdk-source/"
             chmod -R u+w "$root/sdk-source"
           fi
+      - name: Resolve common pinned toolchain
+        uses: ./.github/actions/resolve-handmade-tools
+        with:
+          profile: ${{ env.PROFILE_JSON }}
+          nixpkgs: ${{ env.NIXPKGS }}
+          tools: '["coreutils","gnutar","llvm:llvm","llvm:clang","llvm:lld","python3"]'
+          evidence: ${{ env.EVIDENCE }}/tools.txt
       - name: Fetch digest-pinned iSim or legacy touchHLE release
         if: matrix.adapter == 'isim' || matrix.adapter == 'touchhle'
         env:

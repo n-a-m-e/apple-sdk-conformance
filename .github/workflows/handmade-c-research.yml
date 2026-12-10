@@ -13,7 +13,7 @@ on:
         options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery, remaining-compile, zig-history]
         default: all
   push:
-    paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
+    paths: [handmade-c-research.nix]
 permissions:
   contents: read
   actions: read
@@ -32,15 +32,13 @@ jobs:
           SCOPE: ${{ inputs.scope || 'zig-history' }}
         run: |
           set -euo pipefail
-          recent=$(nix eval --json --file handmade-c-research.nix recent)
-          recovery=$(nix eval --json --file handmade-c-research.nix compileRecovery)
-          source_recovery=$(nix eval --json --file handmade-c-research.nix sourceRecovery)
-          hash_recovery=$(nix eval --json --file handmade-c-research.nix hashRecovery)
-          remaining=$(nix eval --json --file handmade-c-research.nix remainingCompile)
-          clean=$(nix eval --json --file handmade-c-research.nix classicClean)
-          history=$(nix eval --json --file handmade-c-research.nix zigHistory)
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" --argjson clean "$clean" --argjson history "$history" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="classic-clean" then $clean elif $scope=="zig-history" then $history elif $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
-          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "research"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
+          echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
+          jq '{family,scope,count}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: research-assembly-plan
+          path: plan.json
   probe:
     needs: plan
     runs-on: ubuntu-24.04

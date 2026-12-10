@@ -2,9 +2,9 @@ name: CI configuration validation
 on:
   workflow_dispatch:
   push:
-    paths: [ci/**, .github/actions/record-evidence/action.yml, .github/workflows/reusable-native-reference.yml, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, .github/actions/**, .github/workflows/reusable-native-reference.yml, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
   pull_request:
-    paths: [ci/**, .github/actions/record-evidence/action.yml, .github/workflows/reusable-native-reference.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, .github/actions/**, .github/workflows/reusable-native-reference.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,16 @@ jobs:
           jq -s 'map({scope,counts,sdkFilter})' plans/*.json
           nix eval --json --file ci/classic-recovery.nix > plans/classic-recovery.json
           jq -e '(.ids | length)==4 and all(.experiments[]; (.adapter=="research" or .adapter=="retarget" or .adapter=="minimal") and (.target | startswith("arm64") or startswith("x86_64")))' plans/classic-recovery.json
+      - name: Validate shared assembly plans
+        run: |
+          set -euo pipefail
+          for spec in retarget:all retarget:scalino-arm retarget:ravynos-recovery research:all research:zig-history research:classic-clean minimal:all minimal:isim-device minimal:classic-clean minimal:handmade-c; do
+            FAMILY="${spec%:*}" SCOPE="${spec#*:}" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = builtins.getEnv "FAMILY"; scope = builtins.getEnv "SCOPE"; }' > "plans/assembly-${spec/:/-}.json"
+          done
+          jq -e '.count==2 and all(.matrix.include[]; .sdk=="scalino" and .target=="arm64-apple-ios17.0")' plans/assembly-retarget-scalino-arm.json
+          jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/assembly-retarget-ravynos-recovery.json
+          jq -e '.count==2 and .order==["handmade-c"]' plans/assembly-minimal-isim-device.json
+          jq -s 'map({family,scope,count})' plans/assembly-*.json
       - name: Lint changed workflows using pinned Nixpkgs actionlint
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)

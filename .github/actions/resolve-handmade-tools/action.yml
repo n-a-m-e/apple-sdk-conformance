@@ -1,0 +1,38 @@
+name: Resolve pinned Handmade C tools
+description: Realise pinned Nix packages and record their store paths, without caching application outputs
+inputs:
+  profile:
+    description: JSON build profile path
+    required: true
+  nixpkgs:
+    description: Immutable Nixpkgs reference
+    required: true
+  tools:
+    description: JSON array of profile LLVM keys or Nixpkgs attributes in PATH order
+    required: true
+  evidence:
+    description: Tool provenance file
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROFILE_FILE: ${{ inputs.profile }}
+        NIXPKGS_PIN: ${{ inputs.nixpkgs }}
+        TOOL_LIST: ${{ inputs.tools }}
+        TOOL_EVIDENCE: ${{ inputs.evidence }}
+      run: |
+        set -euo pipefail
+        resolved=$(jq -ce --argjson tools "$TOOL_LIST" '. as $p | $tools | map(if startswith("llvm:") then ($p.llvm[split(":")[1]] // error("missing LLVM profile key")) else . end)' "$PROFILE_FILE")
+        mapfile -t attrs < <(jq -r '.[]' <<< "$resolved")
+        # A single Nix realisation can substitute the shared dependency closure.
+        # Resolve the individual outputs afterwards to retain the original PATH order.
+        installables=()
+        for pkg in "${attrs[@]}"; do installables+=("$NIXPKGS_PIN#$pkg"); done
+        nix build --no-link "${installables[@]}"
+        for pkg in "${attrs[@]}"; do
+          p=$(nix build --no-link --print-out-paths "$NIXPKGS_PIN#$pkg")
+          echo "$p/bin" >> "$GITHUB_PATH"
+          printf '%s %s\n' "$pkg" "$p" >> "$TOOL_EVIDENCE"
+        done
