@@ -1,0 +1,175 @@
+name: Investigate official Xcode differences
+on:
+  workflow_run:
+    workflows: ["Official Xcode payload conformance"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Completed official Xcode conformance run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+env:
+  NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
+jobs:
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
+    name: Diagnose ${{ matrix.reference }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: [padmint, kmp-app-template, people-in-space]
+    env:
+      REFERENCE: ${{ matrix.reference }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+    steps:
+      - name: Verify source run and collect build outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > report/source-run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .head_branch == "main"
+            and .status == "completed" and .name == "Official Xcode payload conformance"
+            and (.path | split("@")[0]) == ".github/workflows/official-xcode.yml"
+          ' report/source-run.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" \
+            --jq '.jobs | map({name, id, html_url, conclusion, steps: [.steps[]? | {name, conclusion}]})' > report/build-jobs.json
+      - name: Download existing payload artifacts
+        id: download
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          pattern: official-${{ matrix.reference }}-*
+          path: evidence
+      - name: Verify evidence and classify differences
+        id: compare
+        run: |
+          set -euo pipefail
+          a="evidence/official-$REFERENCE-1"
+          b="evidence/official-$REFERENCE-2"
+          {
+            echo "## $REFERENCE — source run $SOURCE_RUN"
+            echo "Source: https://github.com/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          } > report/summary.md
+          cat report/build-jobs.json | jq -r --arg ref "$REFERENCE" '
+            .[] | select(.name | startswith($ref + " / replica ")) |
+            "- " + .name + ": " + (.conclusion // "unknown") +
+            ([.steps[] | select(.conclusion == "failure") | .name] | if length > 0 then " (failed: " + join(", ") + ")" else "" end)
+          ' >> report/summary.md
+          for dir in "$a" "$b"; do
+            for file in payload.tar SHA256SUMS environment.txt payload-list.txt; do
+              if [ ! -f "$dir/$file" ]; then
+                echo "Missing evidence: $dir/$file. No reproducibility claim." >> report/summary.md
+                echo "status=incomplete" >> "$GITHUB_OUTPUT"
+                cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+            if [ "$REFERENCE" = padmint ] && [ ! -f "$dir/PadMint-ios-unsigned.ipa" ]; then
+              echo "Missing original PadMint IPA: $dir. No reproducibility claim." >> report/summary.md
+              echo "status=incomplete" >> "$GITHUB_OUTPUT"
+              cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if ! (cd "$dir" && sha256sum -c SHA256SUMS); then
+              echo "Invalid SHA-256 evidence: $dir. No reproducibility claim." >> report/summary.md
+              echo "status=invalid" >> "$GITHUB_OUTPUT"
+              cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          # Independently hash all inputs; the original workflow's exact gate is unchanged.
+          sha256sum "$a/payload.tar" "$b/payload.tar" > report/payload-sha256.txt
+          cp "$a/environment.txt" report/environment-1.txt
+          cp "$b/environment.txt" report/environment-2.txt
+          status=identical
+          for file in environment.txt payload-list.txt; do
+            if ! diff -u "$a/$file" "$b/$file" > "report/$file.diff"; then
+              status=different
+            fi
+          done
+          for file in payload.tar; do
+            if cmp -s "$a/$file" "$b/$file"; then
+              echo "- $file: byte-identical." >> report/summary.md
+            else
+              echo "- $file: DIFFERENT." >> report/summary.md
+              status=different
+              echo "payload=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          if [ "$REFERENCE" = padmint ]; then
+            sha256sum "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa" >> report/payload-sha256.txt
+            if cmp -s "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa"; then
+              echo "- Original unsigned IPA: byte-identical." >> report/summary.md
+            else
+              echo "- Original unsigned IPA: DIFFERENT." >> report/summary.md
+              status=different
+              echo "ipa=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          if ! cmp -s "$a/environment.txt" "$b/environment.txt"; then
+            echo "- Recorded build environment: DIFFERENT." >> report/summary.md
+          else
+            echo "- Recorded build environment: identical." >> report/summary.md
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        if: steps.compare.outputs.payload == 'true' || steps.compare.outputs.ipa == 'true'
+      - name: Recursively investigate mismatching archives with diffoscope
+        if: steps.compare.outputs.payload == 'true' || steps.compare.outputs.ipa == 'true'
+        env:
+          PAYLOAD_DIFF: ${{ steps.compare.outputs.payload }}
+          IPA_DIFF: ${{ steps.compare.outputs.ipa }}
+        run: |
+          set -euo pipefail
+          a="evidence/official-$REFERENCE-1"
+          b="evidence/official-$REFERENCE-2"
+          # Nixpkgs' minimal package avoids irrelevant large toolchains.
+          # LLVM is explicitly present for Mach-O inspection.
+          nix shell "$NIXPKGS#diffoscopeMinimal" "$NIXPKGS#llvm" -c diffoscope --version > report/diffoscope-version.txt
+          nix shell "$NIXPKGS#diffoscopeMinimal" "$NIXPKGS#llvm" -c llvm-objdump --version > report/llvm-version.txt
+          investigate() {
+            local file="$1" label="$2" rc=0
+            timeout 12m nix shell "$NIXPKGS#diffoscopeMinimal" "$NIXPKGS#llvm" -c diffoscope \
+              --timeout 600 --max-report-size 8000000 --max-text-report-size 8000000 \
+              --html "report/$label.html" --text "report/$label.txt" \
+              "$a/$file" "$b/$file" > "report/$label.log" 2>&1 || rc=$?
+            echo "$label: diffoscope exit $rc" | tee -a report/diagnostics-status.txt
+            case "$rc" in
+              1) echo "Differences reported (report limits apply)." ;;
+              0) echo "::warning::Exact mismatch was not explained by diffoscope." ;;
+              *) echo "::warning::Diagnostic incomplete or failed (exit $rc)." ;;
+            esac
+          }
+          if [ "$PAYLOAD_DIFF" = true ]; then investigate payload.tar payload; fi
+          if [ "$IPA_DIFF" = true ]; then investigate PadMint-ios-unsigned.ipa ipa; fi
+      - name: Publish diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: differences-${{ matrix.reference }}-run-${{ env.SOURCE_RUN }}
+          path: report/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve strict qualification result
+        if: always()
+        env:
+          RESULT: ${{ steps.compare.outputs.status }}
+        run: |
+          if [ "$RESULT" != identical ]; then
+            echo "::error::Reference not qualified: ${RESULT:-diagnostic unavailable}"
+            exit 1
+          fi
