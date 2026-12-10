@@ -104,6 +104,12 @@ jobs:
           cp "$xnu/bsd/uuid/uuid.h" "$SDK/usr/include/uuid/"
           # Record exact public source and generated header digests.
           (cd "$SDK/usr/include" && sha256sum Availability*.h os_availability.h gethostuuid.h uuid/uuid.h) > "$OUT/availability-headers.sha256"
+          # XNU normally specializes cdefs.h for the destination platform at SDK installation.
+          # Preserve public headers and select their upstream iOS branch explicitly.
+          platform=iPhoneOS
+          if [[ "$TARGET" == *simulator ]]; then platform=iPhoneSimulator; fi
+          common+=("-DXNU_PLATFORM_$platform")
+          printf '%s\n' "-DXNU_PLATFORM_$platform" >> "$OUT/profile.txt"
           nix hash path "$SDK" > "$OUT/repaired-sdk-hash.txt"
           sha256sum "$SDK/usr/include/sys/_symbol_aliasing.h" "$SDK/usr/include/sys/_posix_availability.h" > "$OUT/generated-headers.sha256"
           rc=0
