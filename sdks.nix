@@ -141,6 +141,7 @@ rec {
       target = "Darwin/macOS runtime";
       enabled = false;
       blocker = "Not an iOS device SDK; inspect separately packaged SDK and dependency closure before enabling.";
+      research = { scope = "component-audit"; };
     };
     apple-internal-headers = {
       application = { scope = "policy-blocked"; targets = [  ]; reason = "License and header provenance unverified."; };
@@ -210,6 +211,82 @@ rec {
       target = "Linux runtime compatibility";
       enabled = false;
       blocker = "Not a device SDK; upstream warns against production use.";
+    };
+    ravynos = {
+      application = { scope = "macos"; targets = [ "macos-x86_64" ]; };
+      source = "github:ravynsoft/ravynos/04d903b97e3d6a13792a2701c284d99441803ec8";
+      release = "SDK_0.7.0.1";
+      releaseRepository = "ravynsoft/ravynos";
+      provenance = "Upstream publishes an explicitly open SDK/KDK, including incomplete libSystem; release digest and contents must be recorded before qualification.";
+      target = "x86_64-apple-darwin";
+      enabled = false;
+      blocker = "macOS-origin SDK, experimental retarget only; independently audit release components.";
+      research = { scope = "release-retarget"; };
+    };
+    minidarwin = {
+      application = { scope = "macos"; targets = [ "macos-arm64" "macos-x86_64" ]; };
+      source = "github:microlift/minidarwin/53f1e23cd4ab3a49d926e3dd9a06f7e66b4385af";
+      release = "v21.0.0";
+      releaseRepository = "microlift/minidarwin";
+      provenance = "Upstream reproducible Nix build of Apple OSS sources; SDK headers and TBDs emitted from the built rootfs. Published SDK can be consumed from Linux.";
+      target = "Darwin/macOS 26";
+      enabled = false;
+      blocker = "Darwin-only upstream build; Linux tests consume release assets, not official Apple SDK; release digests and licences must be audited.";
+      research = { scope = "release-retarget"; };
+    };
+    historical-nixpkgs-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5";
+      provenance = "Historical Darwin packaging contains Apple OSS component derivations; audit the entire dependency closure before use.";
+      target = "Darwin/macOS";
+      enabled = false;
+      blocker = "Identify independently source-built libc headers and linker inputs; exclude proprietary SDK packages.";
+      research = { scope = "component-audit"; };
+    };
+    darwinbuild = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:macosforge/darwinbuild/056f0d8ba94c78b53da8b1e7f9d82d7563974612";
+      provenance = "Apple historical open-source Darwin build tooling and header staging.";
+      target = "historical Darwin";
+      enabled = false;
+      blocker = "Identify a reusable open header/sysroot recipe and compatible architectures; no modern iOS claim.";
+      research = { scope = "header-assembly-audit"; };
+    };
+    silk-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:silk-lang/silk/2a50c925bba091f44bf96cb1e5de2d59ac27ce38";
+      provenance = "Upstream documents its own libSystem stub for both macOS architectures.";
+      target = "Darwin/macOS";
+      enabled = false;
+      blocker = "Locate reusable upstream stub and verify licence; linker-only control, not independent C SDK.";
+      research = { scope = "linker-control"; };
+    };
+    minicompiler-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:minicompiler/mc/01b07ed538bfdea0aacecd0dd6e28b117b74ed0a";
+      provenance = "Upstream compiler has Darwin sysroot/linking support; inspect actual stub creation and inputs.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Do not use fixture-derived exports as independent SDK evidence; audit reusable stub and headers.";
+      research = { scope = "linker-control"; };
+    };
+    darnix = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:jonhermansen/darnix/6ccf3657033a780e6d8c317a9aaac6ad9a570e52";
+      provenance = "Upstream Nix-based Darwin/XNU system.";
+      target = "Darwin/macOS";
+      enabled = false;
+      blocker = "Check whether its sysroot is independently source-built and usable without proprietary SDK inputs.";
+      research = { scope = "component-audit"; };
+    };
+    openosx = {
+      application = { scope = "policy-blocked"; targets = []; };
+      source = "github:XSLabs/OpenOSX/a556c6c58811c8a61a815d9f1537f8192952001c";
+      provenance = "Darwin components derived from PureDarwin; normal build explicitly requires a proprietary Apple SDK.";
+      target = "Darwin/macOS";
+      enabled = false;
+      blocker = "No execution until independent open component path is established; shared PureDarwin lineage must be disclosed.";
+      research = { scope = "component-audit"; };
     };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
