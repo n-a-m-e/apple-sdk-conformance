@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  tools:
+  dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -15,11 +15,63 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Build Clang libdispatch first, then expensive TAPI
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for attr in dispatch tapi; do
+            nix derivation show --impure --file ci/cctools-packages.nix "$attr" > "evidence/$attr.drv.json"
+            path=$(nix build --impure --file ci/cctools-packages.nix "$attr" --no-link --print-out-paths -L)
+            printf '%s\n' "$path" > "evidence/$attr.path"
+            nix path-info -r "$path" > "evidence/$attr.closure"
+          done
+          test -x "$(cat evidence/tapi.path)/bin/tapi"
+          nix copy --to "file://$PWD/dependency-cache" "$(cat evidence/tapi.path)" "$(cat evidence/dispatch.path)"
+          printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
+          printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cctools-dependency-evidence
+          path: evidence/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cctools-dependency-closure
+          path: dependency-cache/
+          retention-days: 7
+          compression-level: 0
+  tools:
+    needs: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cctools-dependency-evidence
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cctools-dependency-closure
+          path: dependency-cache
+      - name: Import and verify shared dependency derivations
+        run: |
+          set -euo pipefail
+          test "$(cat evidence/commit.txt)" = "$GITHUB_SHA"
+          test "$(cat evidence/run.txt)" = "$GITHUB_RUN_ID"
+          for attr in tapi dispatch; do
+            path=$(nix eval --impure --raw --file ci/cctools-packages.nix "$attr.outPath")
+            test "$path" = "$(cat "evidence/$attr.path")"
+            nix copy --no-check-sigs --from "file://$PWD/dependency-cache" "$path"
+          done
       - name: Build both exact ports with a shared TAPI and dispatch closure
         run: |
           set -euo pipefail
           mkdir -p evidence
-          for attr in tapi dispatch classic current; do
+          for attr in classic current; do
             nix derivation show --impure --file ci/cctools-packages.nix "$attr" > "evidence/$attr.drv.json"
             path=$(nix build --impure --file ci/cctools-packages.nix "$attr" --no-link --print-out-paths -L)
             printf '%s\n' "$path" > "evidence/$attr.path"
@@ -111,7 +163,7 @@ jobs:
 
   compare:
     needs: replay
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.replay.result != 'skipped' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

@@ -54,6 +54,18 @@ for source, (filename, columns) in expected.items():
                 elif row["status"] in ("different", "inputs-differ"):
                     record(source, "minimal", scope, row, "review-only", row["status"])
 
+holds = json.loads(Path("retry-holds.json").read_text())
+for d in decisions:
+    if d["action"] != "retry":
+        continue
+    for hold in holds:
+        if hold["active"] and hold["family"] == d["family"] and hold["lane"] == d["lane"]:
+            d["action"] = "review-only"
+            d["reason"] = hold["reason"]
+            d["failureRun"] = hold["run"]
+            d["failureJobs"] = hold["jobs"]
+            break
+
 selected = {}
 remaining = limit
 for d in sorted(decisions, key=lambda d: (d["family"], d["scope"], d["lane"], d["reason"])):

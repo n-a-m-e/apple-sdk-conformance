@@ -20,6 +20,7 @@ in {
     { id = "classic-standard-x86"; run = "48599494122"; artifact = "classic-all-comparison-x86_64-apple-ios17.0-simulator"; schema = "classic-standard"; }
     { id = "classic-tinygo-arm"; run = "48600811865"; artifact = "tinygo-classic-comparison-arm64-apple-ios17.0"; schema = "classic-tinygo"; }
     { id = "classic-tinygo-x86"; run = "48600811865"; artifact = "tinygo-classic-comparison-x86_64-apple-ios17.0-simulator"; schema = "classic-tinygo"; }
+    { id = "isim-device-retry"; run = "48648615508"; artifact = "minimal-linux-comparison"; schema = "minimal-comparison"; }
   ];
   inherit (classic) nativeRun openRun;
 }

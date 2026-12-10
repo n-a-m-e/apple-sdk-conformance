@@ -8,6 +8,7 @@
   classic = import ./classic-recovery.nix;
   evidence = import ./reference-evidence.nix;
   dashboard = import ./dashboard-sources.nix;
+  retryHolds = import ./retry-holds.nix;
   qualificationRuns = import ./qualification-runs.nix;
   capability = import ./capability-plan.nix;
 }

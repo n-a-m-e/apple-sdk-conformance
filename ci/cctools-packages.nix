@@ -47,7 +47,10 @@ let
     src = source definitions.sources.dispatch;
     buildPhase = ''
       runHook preBuild
-      cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out"
+      cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out" \
+        -DCMAKE_C_COMPILER="${pkgs.llvmPackages_21.clang}/bin/clang" \
+        -DCMAKE_CXX_COMPILER="${pkgs.llvmPackages_21.clang}/bin/clang++"
+      grep -F 'CMAKE_C_COMPILER:STRING=${pkgs.llvmPackages_21.clang}/bin/clang' build/CMakeCache.txt || grep -F 'CMAKE_C_COMPILER:FILEPATH=${pkgs.llvmPackages_21.clang}/bin/clang' build/CMakeCache.txt
       cmake --build build --parallel "$JOBS"
       runHook postBuild
     '';
@@ -65,7 +68,7 @@ let
     buildPhase = ''
       runHook preBuild
       cd cctools
-      ./configure --prefix="$out" --with-libtapi="${tapi}" --with-libdispatch="${dispatch}" --with-libblocksruntime="${dispatch}" --target=aarch64-apple-darwin14
+      CC="${pkgs.llvmPackages_21.clang}/bin/clang" CXX="${pkgs.llvmPackages_21.clang}/bin/clang++" ./configure --prefix="$out" --with-libtapi="${tapi}" --with-libdispatch="${dispatch}" --with-libblocksruntime="${dispatch}" --target=aarch64-apple-darwin14
       make -j"$JOBS"
       runHook postBuild
     '';

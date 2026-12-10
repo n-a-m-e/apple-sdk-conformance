@@ -1,18 +1,28 @@
 name: Nix cctools regression qualification
 on:
   workflow_dispatch:
+    inputs:
+      tool-run:
+        description: Successful packaged toolchain run ID from main
+        type: string
+        required: true
+      tool-commit:
+        description: Exact source commit of that run
+        type: string
+        required: true
   workflow_run:
     workflows: ["Reusable Nix cctools toolchain qualification"]
     types: [completed]
+    branches: [main]
 permissions:
   contents: read
   actions: read
 env:
-  TOOL_RUN: '48641997113'
-  TOOL_COMMIT: '736cc734cb3f2ea088065abd1b0b58776872e742'
+  TOOL_RUN: ${{ github.event_name == 'workflow_run' && format('{0}', github.event.workflow_run.id) || inputs.tool-run }}
+  TOOL_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.tool-commit }}
 jobs:
   replay:
-    if: github.event_name == 'workflow_dispatch' || (format('{0}', github.event.workflow_run.id) == '48641997113' && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -37,7 +47,8 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Verify trusted same-repository source run
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TOOL_RUN" | jq -e --arg sha "$TOOL_COMMIT" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success"'
+          [[ "$TOOL_RUN" =~ ^[0-9]+$ && "$TOOL_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TOOL_RUN" | jq -e --arg sha "$TOOL_COMMIT" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="main" and .path==".github/workflows/cctools-nix.yml" and .conclusion=="success"'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}

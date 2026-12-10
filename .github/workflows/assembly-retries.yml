@@ -65,6 +65,7 @@ jobs:
           for dir in dashboard/raw/*; do
             (cd "$dir" && sha256sum -c dashboard-source.sha256 --quiet)
           done
+          nix eval --json --file ci/retry-holds.nix > retry-holds.json
           python3 scripts/plan-assembly-retries.py
           # Nix checks current permitted lanes and retains both replicas.
           # An unknown/stale lane is an error rather than a broad fallback.

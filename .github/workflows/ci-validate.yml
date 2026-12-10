@@ -69,9 +69,14 @@ jobs:
           nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
           jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
-          jq -e 'length==18 and ([.[].id] | unique | length)==18' plans/dashboard-sources.json
+          jq -e 'length==19 and ([.[].id] | unique | length)==19' plans/dashboard-sources.json
           nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
           jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
+      - name: Validate deterministic retry hold against exact SDK release
+        run: |
+          nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
+          jq -e 'length==1 and .[0].active and (.[0].jobs|length)==2' plans/retry-holds.json
+          python3 -m py_compile scripts/plan-assembly-retries.py
       - name: Validate qualification run registry
         run: |
           nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
