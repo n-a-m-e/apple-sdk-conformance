@@ -1,0 +1,98 @@
+name: Unified conformance evidence dashboard
+on:
+  workflow_dispatch:
+  push:
+    paths: [ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/dashboard-sources.nix sources | jq -c '{include:.}' > plan.json
+          echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+  collect:
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          name: ${{ matrix.artifact }}
+          path: evidence
+      - name: Record report provenance
+        env:
+          SOURCE: ${{ toJSON(matrix) }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SOURCE" > evidence/dashboard-source.json
+          manifest=$(mktemp)
+          (cd evidence && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$manifest"
+          mv "$manifest" evidence/dashboard-source.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dashboard-source-${{ matrix.id }}
+          path: evidence/
+  report:
+    needs: [plan, collect]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: dashboard-source-*
+          path: evidence
+      - name: Preserve reports and generate evidence coverage
+        run: |
+          set -euo pipefail
+          mkdir -p dashboard/raw
+          printf 'source\trun\tartifact\tschema\tstatus\n' > dashboard/coverage.tsv
+          while IFS=$'\t' read -r id run artifact schema; do
+            d="evidence/dashboard-source-$id"
+            status=missing-or-invalid
+            if [ -f "$d/dashboard-source.sha256" ] && (cd "$d" && sha256sum -c dashboard-source.sha256) && jq -e --arg id "$id" --arg run "$run" --arg artifact "$artifact" --arg schema "$schema" '.id==$id and .run==$run and .artifact==$artifact and .schema==$schema' "$d/dashboard-source.json"; then
+              cp -a "$d" "dashboard/raw/$id"
+              status=reported
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$run" "$artifact" "$schema" "$status" >> dashboard/coverage.tsv
+          done < <(jq -r '.include[]|[.id,.run,.artifact,.schema]|@tsv' <<< "$MATRIX")
+          printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid\tbuild-version\n' > dashboard/modern-diagnostics.tsv
+          find dashboard/raw -name byte-differences.tsv -type f -print0 | sort -z | xargs -0 -r awk 'FNR>1' >> dashboard/modern-diagnostics.tsv
+          # Only a complete original-input result from the fresh comparator
+          # contributes a provisional eligible lane. No shared/retargeted/metadata
+          # aligned result can count as original SDK qualification.
+          f=dashboard/raw/fresh-modern/report.tsv
+          printf '[]\n' > dashboard/original-modern-matches.json
+          if [ -f "$f" ]; then
+            awk -F '\t' 'NR>1 && $4=="fresh-candidate-object" && $5=="identical" && $7=="identical" && ($3=="original.tbd-unchanged" || $3=="classic-original.tbd-unchanged") {print $2 "--" $1}' "$f" | sort -u | jq -Rsc 'split("\n")|map(select(length>0))' > dashboard/original-modern-matches.json
+          fi
+          # Until a full-suite qualification artifact exists, the global gate
+          # remains closed, even if this historical subset later matches.
+          nix eval --impure --json --expr '(import ./ci/capability-plan.nix) { qualified = builtins.fromJSON (builtins.readFile ./dashboard/original-modern-matches.json); }' > dashboard/capability-plan.json
+          { echo '## Unified historical evidence coverage'; echo '~~~'; cat dashboard/coverage.tsv; echo '~~~'; echo '## Capability eligibility'; echo '~~~'; jq '{counts,status,next,scope}' dashboard/capability-plan.json; echo '~~~'; echo '## Closest modern diagnostic executables (not fresh qualification)'; echo '~~~'; tail -n +2 dashboard/modern-diagnostics.tsv | sort -t $'\t' -k8,8n | head -n 20 || true; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: unified-conformance-dashboard
+          path: dashboard/

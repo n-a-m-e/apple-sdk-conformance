@@ -42,10 +42,17 @@ jobs:
           jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/assembly-retarget-ravynos-recovery.json
           jq -e '.count==2 and .order==["handmade-c"]' plans/assembly-minimal-isim-device.json
           jq -s 'map({family,scope,count})' plans/assembly-*.json
+      - name: Validate dashboard and conservative capability gate
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
+          nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
+          jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
+          jq -e 'length==7 and ([.[].id] | unique | length)==7' plans/dashboard-sources.json
       - name: Lint changed workflows using pinned Nixpkgs actionlint
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml
+          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml .github/workflows/conformance-dashboard.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
