@@ -1,0 +1,92 @@
+name: Handmade C classic SDK recovery diagnostics
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Expanded classic SDK run ID
+        default: '48599494122'
+        required: true
+        type: string
+  workflow_run:
+    workflows: [Handmade C all matching SDKs with classic ld64 956.6]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id || inputs.run_id }}
+          pattern: classic-all-*
+          path: evidence
+      - name: Rank outstanding SDKs and surface earliest failure
+        run: |
+          python3 - <<'PY'
+          import csv, hashlib, os, tarfile
+          from pathlib import Path
+          root=Path("evidence")
+          rows=[]
+          def read(p):
+              return list(csv.DictReader(p.open(),delimiter="\t"))
+          def executable(p):
+              with tarfile.open(p) as t:
+                  return t.extractfile("handmade-ios.app/handmade-ios").read()
+          def verified(d):
+              for manifest in ("SHA256SUMS","inputs.sha256"):
+                  for line in (d/manifest).read_text().splitlines():
+                      h,f=line.split(maxsplit=1)
+                      assert hashlib.sha256((d/f.strip().lstrip("*")).read_bytes()).hexdigest()==h,(d,f)
+          for target in ("arm64-apple-ios17.0","x86_64-apple-ios17.0-simulator"):
+              a=root/f"classic-all-{target}-1"; b=root/f"classic-all-{target}-2"
+              if not (a/"direct/report.tsv").exists() or not (b/"direct/report.tsv").exists():
+                  rows.append((target,"all","missing-run-evidence","-","-","-"));continue
+              ref=a/"native-classic.tar"
+              assert ref.read_bytes()==(b/"native-classic.tar").read_bytes()
+              native=executable(ref)
+              report=root/f"classic-all-comparison-{target}"/"report.tsv"
+              if not report.exists():
+                  rows.append((target,"all","missing-verified-comparison","-","-","-"));continue
+              comparisons=read(report)
+              for sdk in sorted({r["sdk"] for r in comparisons}):
+                  items=[r for r in comparisons if r["sdk"]==sdk]
+                  qualified=[r for r in items if r["replicas"]=="identical" and r["vs-native-classic"]=="identical"]
+                  if qualified:
+                      rows.append((target,sdk,"exact",qualified[0]["variant"],"0",qualified[0]["classification"]));continue
+                  ranked=[]
+                  for r in items:
+                      v=r["variant"]; x=a/"direct"/sdk/v; y=b/"direct"/sdk/v
+                      if r["replicas"]!="identical":continue
+                      verified(x);verified(y)
+                      p=x/"payload.tar";q=y/"payload.tar"
+                      assert p.read_bytes()==q.read_bytes()
+                      data=executable(p)
+                      diff=sum(i!=j for i,j in zip(data,native))+abs(len(data)-len(native))
+                      ranked.append((diff,v,r["classification"]))
+                  if ranked:
+                      n,v,c=min(ranked);rows.append((target,sdk,"different",v,str(n),c))
+                      d=a/"direct"/sdk/v
+                      for kind in ("structure","symbols","bindings","unwind"):
+                          p=d/f"classic-{kind}.diff"
+                          if p.exists() and p.stat().st_size:
+                              print(f"{target} {sdk} {v} {kind}:\n"+p.read_text()[:2500])
+                  else:
+                      rows.append((target,sdk,"no-reproducible-link","-","-","-"))
+                      for r in items:
+                          p=a/"direct"/sdk/r["variant"]/"link.log"
+                          if p.exists() and p.stat().st_size:
+                              print(f"{target} {sdk} {r['variant']}:\n"+p.read_text()[:1000]);break
+          lines=["target\tsdk\tstatus\tbest-variant\texecutable-differing-bytes\tclassification"]+["\t".join(r) for r in rows]
+          report="\n".join(lines)+"\n"
+          Path("ranked.tsv").write_text(report)
+          print(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("~~~\n"+report+"~~~\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: classic-sdk-recovery-ranking
+          path: ranked.tsv
