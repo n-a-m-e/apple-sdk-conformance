@@ -10,7 +10,7 @@ on:
       scope:
         description: Full catalog, focused Graphics-GD retest or aligned object diagnostics
         type: choice
-        options: [all, graphics-gd, object-controls, handmade-c]
+        options: [all, graphics-gd, object-controls, handmade-c, isim-device]
         default: handmade-c
   push:
     paths:
@@ -32,9 +32,9 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SELECTED: ${{ inputs.scope || 'handmade-c' }}
+          SELECTED: ${{ inputs.scope || 'isim-device' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: ($scope=="classic-clean" and (.adapter=="isim" or .adapter=="graphics" or .adapter=="padmint" or .adapter=="generated" or .scope=="compile-only")) or $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" or $scope=="classic-clean" then .order=["handmade-c"] else . end' > plan.json
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: if .scope=="experimental-device-c-only" then $scope=="isim-device" elif $scope=="isim-device" then false else ($scope=="classic-clean" and (.adapter=="isim" or .adapter=="graphics" or .adapter=="padmint" or .adapter=="generated" or .scope=="compile-only")) or $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")) end; .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" then .order=["handmade-c"] else . end' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -54,7 +54,7 @@ jobs:
       ADAPTER: ${{ matrix.adapter }}
       TARGET: ${{ matrix.target }}
       SCOPE: ${{ matrix.scope }}
-      TEST_SCOPE: ${{ inputs.scope || 'handmade-c' }}
+      TEST_SCOPE: ${{ inputs.scope || 'isim-device' }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -76,7 +76,7 @@ jobs:
           echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" then .order=["handmade-c"] else . end' > "$root/plan.json"
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" then .order=["handmade-c"] else . end' > "$root/plan.json"
           echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
@@ -193,10 +193,35 @@ jobs:
           ld64.lld --version >> "$EVIDENCE/compiler.txt"
           if command -v zig >/dev/null; then zig version >> "$EVIDENCE/compiler.txt"; fi
           if [ -n "${SYSROOT:-}" ]; then nix hash path "$SYSROOT" > "$EVIDENCE/sdk-hash.txt"; fi
-          if [ "$TEST_SCOPE" = classic-clean ] && [ -n "${SYSROOT:-}" ] && [ "$SCOPE" != compile-only ]; then
+          if [[ "$TEST_SCOPE" = classic-clean || "$TEST_SCOPE" = isim-device ]] && [ -n "${SYSROOT:-}" ] && [ "$SCOPE" != compile-only ]; then
             for stub in "$SYSROOT/usr/lib/libSystem.tbd" "$SYSROOT/lib/libSystem.tbd"; do
               if [ -f "$stub" ]; then cp -L "$stub" "$EVIDENCE/classic-original.tbd"; break; fi
             done
+          fi
+          if [ "$TEST_SCOPE" = isim-device ] && [ -f "$EVIDENCE/classic-original.tbd" ]; then
+            # No inferred ARM64 exports: retarget only existing plain ARM64
+            # simulator entries in the original candidate's own stub.
+            python3 - "$EVIDENCE" <<'PY'
+          import pathlib,re,sys
+          d=pathlib.Path(sys.argv[1])
+          p=d/'classic-original.tbd'
+          text=p.read_text()
+          print("Original iSim stub header:", "\n".join(text.splitlines()[:12]))
+          def replace(m):
+              entries=[x.strip() for x in m.group(2).split(',') if x.strip()]
+              if 'arm64-ios-simulator' not in entries: return m.group(0)
+              entries=list(dict.fromkeys('arm64-ios' if x=='arm64-ios-simulator' else x for x in entries))
+              return m.group(1)+'[ '+', '.join(entries)+' ]'
+          changed=re.sub(r'(?m)(\btargets:[ \t]*)\[([^\]]+)\]',replace,text)
+          if changed!=text:
+              (d/'classic-retargeted.tbd').write_text(changed)
+              print("Retargeted actual ARM64 simulator declarations only")
+          else:
+              print("No ARM64 simulator declarations to retarget; preserve original stub")
+          PY
+            if [ -f "$EVIDENCE/classic-retargeted.tbd" ]; then
+              diff -u "$EVIDENCE/classic-original.tbd" "$EVIDENCE/classic-retargeted.tbd" > "$EVIDENCE/device-input.diff" || test "$?" = 1
+            fi
           fi
           status=0
           while IFS= read -r app; do

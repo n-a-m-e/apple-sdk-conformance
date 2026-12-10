@@ -26,7 +26,9 @@ let
   lanes = builtins.concatLists (map (sdk:
     map (target: { inherit sdk target; inherit (catalog.${sdk}) adapter scope;
       id = sdk + "--" + target; }) catalog.${sdk}.targets
-  ) (builtins.attrNames catalog));
+  ) (builtins.attrNames catalog)) ++ [
+    { sdk = "isim"; target = dev; adapter = "isim"; scope = "experimental-device-c-only"; id = "isim--" + dev; }
+  ];
 in {
   inherit catalog lanes;
   inherit (refs) refs order;

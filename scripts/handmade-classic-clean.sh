@@ -78,7 +78,7 @@ for src in fresh/*; do
     research-*)
       for f in stubs/libSystem.tbd retargeted/libSystem.tbd; do [ ! -f "$src/$f" ] || candidates+=("$f"); done;;
     linux-minimal-*)
-      [ ! -f "$src/classic-original.tbd" ] || candidates+=(classic-original.tbd);;
+      for f in classic-original.tbd classic-retargeted.tbd; do [ ! -f "$src/$f" ] || candidates+=("$f"); done;;
   esac
   if [ "${#candidates[@]}" = 0 ]; then
     printf '%s\theader-only\t%s\tno-own-library\t%s\n' "$id" "$classification" "$objmatch" >> "$out/report.tsv"; continue
