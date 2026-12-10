@@ -68,7 +68,7 @@ jobs:
                       for label,salt in [('empty',b''),('leaf',name),('slash-leaf',b'/'+name),('nul-leaf',name+b'\0')]:
                           for order,data in [('prefix',salt+hashes),('suffix',hashes+salt)]:
                               v=bytearray(hashlib.sha256(data).digest()[:16])
-                              v[6]=(v[6]&15)|48; v[8]=(v[8]&63)|128
+                              v[6]=(v[6]&15)|(uid[6]&240); v[8]=(v[8]&63)|128
                               if bytes(v)==uid: hits.append((page,padded,label,order))
               return hits
           def extended(b,name):
@@ -114,7 +114,7 @@ jobs:
               u,off,tools,commands,sig=info(b)
               m=matches(b,name)
               print(label,'uuid',str(uuid.UUID(bytes=u)) if u else 'absent','tools',tools,'page-hash matches',m)
-              if ('/Apple-modern' in label or label.startswith('fresh-native-')) and uid is not None and not label.endswith('/random-uuid'): extended(b,name)
+              if ('/Apple-modern' in label or label.startswith('fresh-native-')) and u is not None and not label.endswith('/random-uuid'): extended(b,name)
               return set(m)
           common=None
           for target in ('arm64-apple-ios17.0','x86_64-apple-ios17.0-simulator'):

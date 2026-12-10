@@ -25,12 +25,12 @@ sourcehash=$(jq -er .hash <<< "$appjson")
 same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
 package() {
   local d="$1"
-  chmod 755 "$d/handmade-ios.app/handmade-ios"
-  chmod 644 "$d/handmade-ios.app/Info.plist"
-  "$objdump" --macho --private-headers "$d/handmade-ios.app/handmade-ios" > "$d/macho.txt"
+  chmod 755 "$d/handmade-ios.app/handmade-ios" || return 1
+  chmod 644 "$d/handmade-ios.app/Info.plist" || return 1
+  "$objdump" --macho --private-headers "$d/handmade-ios.app/handmade-ios" > "$d/macho.txt" || return 1
   if grep -q LC_CODE_SIGNATURE "$d/macho.txt"; then echo "Unexpected signed output"; return 1; fi
-  if [ "$lane" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' "$d/macho.txt"; else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' "$d/macho.txt"; fi
-  tar "${tarflags[@]}" -cf "$d/payload.tar" -C "$d" handmade-ios.app
+  if [ "$lane" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' "$d/macho.txt" || return 1; else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' "$d/macho.txt" || return 1; fi
+  tar "${tarflags[@]}" -cf "$d/payload.tar" -C "$d" handmade-ios.app || return 1
   (cd "$d" && sha256sum payload.tar > SHA256SUMS)
 }
 diagnose() {

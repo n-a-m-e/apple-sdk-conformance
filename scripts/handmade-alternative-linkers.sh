@@ -72,7 +72,8 @@ setup() {
       pkg=$(nix build --no-link --print-out-paths "$pin#llvmPackages_23.lld") || return 1
       linker="$pkg/bin/ld64.lld";;
     patched-lld)
-      pkg=$(nix build --impure --file minidarwin-native-linker.nix --argstr version 23 --no-link --print-out-paths -L) || return 1
+      version=$(jq -er .version <<< "$TOOL_JSON") || return 1
+      pkg=$(nix build --impure --file minidarwin-native-linker.nix --argstr version "$version" --no-link --print-out-paths -L) || return 1
       linker="$pkg/bin/ld64.lld"
       export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1;;
     cctools)
@@ -143,7 +144,9 @@ while IFS= read -r row; do
     cp "$app/handmade-ios.app/Info.plist" "$dest/handmade-ios.app/"
     (cd "$dest" && sha256sum ../main.o ../provenance.json ../sysroot.hash library/* > inputs.sha256)
     exe="$dest/handmade-ios.app/handmade-ios"
-    args=(-arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${rootargs[@]}" -L "$lib" "$d/main.o" -lSystem -o "$exe")
+    extra=()
+    if [ "$kind" = patched-lld ] && [[ "$version" = 17 || "$version" = 18 ]]; then extra=(-fixup_chains); fi
+    args=(-arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${extra[@]}" "${rootargs[@]}" -L "$lib" "$d/main.o" -lSystem -o "$exe")
     if [ "$kind" = zig ]; then
       # Explicit native linker selection; never use zig's default LLD path.
       ztarget=aarch64-ios; if [ "$lane" = simulator ]; then ztarget=x86_64-ios-simulator; fi

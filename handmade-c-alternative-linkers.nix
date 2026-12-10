@@ -4,6 +4,7 @@ let
   registry = import ./handmade-c-toolchains.nix;
   current = (import ./sdks.nix).nixpkgs;
   upstream = id: source: kind: { inherit id source kind; };
+  modern = map (t: { id = t.id + "-modern-layout"; source = t.nixpkgs; kind = "patched-lld"; inherit (t) version; }) (builtins.filter (t: t.kind == "lld") registry.toolchains);
   tools = [
     (upstream "mold-rust" "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825" "cargo")
     (upstream "mold-macho" "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98" "cargo")
@@ -19,9 +20,8 @@ let
     # Apple's linker. Register explicitly, but block that route on Linux.
     (upstream "apple-zld" "github:michaeleisel/zld/519197a3bf4dbe47ea5a3bbce609df166f6f976d" "xcode-required")
     (upstream "llvm23" current "lld")
-    (upstream "llvm23-modern-layout" current "patched-lld")
     (upstream "cctools-port" "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5" "cctools")
-  ];
+  ] ++ modern;
 in {
   inherit tools;
   matrix.include = builtins.concatLists (map (tool: map (pair: pair // { inherit tool; }) registry.pairMatrix.include) tools);

@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Full matrix or focused Sold and Forged build repair
+        description: Full matrix, focused Sold/Forged repair, or all LLVM modern layouts
         type: choice
-        options: [all, repair]
+        options: [all, repair, modern-multi]
         default: all
   push:
     paths: [handmade-c-alternative-linkers.nix, scripts/handmade-alternative-linkers.sh, .github/workflows/handmade-c-alternative-linkers.yml]
@@ -25,10 +25,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'repair' }}
+          SCOPE: ${{ inputs.scope || 'modern-multi' }}
         run: |
-          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or .tool.id=="sold" or .tool.id=="forged"))')" >> "$GITHUB_OUTPUT"
-          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or .tool.id=="sold" or .tool.id=="forged"))')" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld")))')" >> "$GITHUB_OUTPUT"
+          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld")))')" >> "$GITHUB_OUTPUT"
   sweep:
     needs: plan
     runs-on: ubuntu-24.04
@@ -61,7 +61,7 @@ jobs:
           run-id: 48550211021
           name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
           path: inputs
-      - name: Reuse independently prepared SDK inputs; test original linker
+      - name: Reuse independently prepared SDK inputs; test selected linker configuration
         run: bash scripts/handmade-alternative-linkers.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -148,6 +148,38 @@ jobs:
               printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$TOOL" "$target" "$sdk" "$class" "$variant" "$sa" "$sb" "$pair" "$modern" "$classic" "$hash" "$qual" >> report/results.tsv
             done
           done
+          python3 - <<'PY' | tee report/byte-differences.tsv
+          import csv, os, struct, tarfile
+          from pathlib import Path
+          def read(p):
+              with tarfile.open(p) as t:
+                  return t.extractfile('handmade-ios.app/handmade-ios').read()
+          def regions(b):
+              assert b[:4]==b'\xcf\xfa\xed\xfe'
+              pos=32; result={}
+              for _ in range(struct.unpack_from('<I',b,16)[0]):
+                  cmd,size=struct.unpack_from('<II',b,pos)
+                  assert size>=8 and pos+size<=len(b)
+                  if cmd in (0x1b,0x32): result[cmd]=(pos,pos+size)
+                  pos+=size
+              return result
+          print('tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid-bytes\tbuild-version-bytes')
+          for row in csv.DictReader(open('report/results.tsv'),delimiter='\t'):
+              if row['reproducible']!='identical' or row['vs-native-modern'] not in ('different','identical'): continue
+              target,sdk,variant,tool=(row[k] for k in ('target','sdk','variant','tool'))
+              a=read(Path(f'native/native-tools-{target}-1/default/payload.tar'))
+              b=read(Path(f'results/alternative-{tool}--{target}-1/{sdk}/{variant}/payload.tar'))
+              ra,rb=regions(a),regions(b)
+              diffs=[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+              total=len(diffs)+abs(len(a)-len(b))
+              counts=[]
+              for cmd in (0x1b,0x32):
+                  if cmd in ra and ra.get(cmd)==rb.get(cmd):
+                      lo,hi=ra[cmd]; counts.append(sum(lo<=i<hi for i in diffs))
+                  else: counts.append(None)
+              outside=total-sum(counts) if None not in counts else 'layout-different'
+              print(tool,target,sdk,row['classification'],variant,len(a),len(b),total,outside,*[x if x is not None else 'layout-different' for x in counts],sep='\t')
+          PY
           cat report/results.tsv
           { echo '## Independent linker diagnostic relinks'; echo '~~~'; cat report/results.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -172,10 +204,13 @@ jobs:
           mkdir -p report
           printf 'tool\ttarget\tsdk\tclassification\tvariant\treplica1\treplica2\treproducible\tvs-native-modern\tvs-native-classic\tsha256\tqualification\n' > report/results.tsv
           printf 'tool\tstatus\n' > report/completeness.tsv
+          printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid-bytes\tbuild-version-bytes\n' > report/byte-differences.tsv
           while IFS= read -r tool; do
             f="reports/alternative-report-$tool/results.tsv"
             if [ -f "$f" ]; then
               tail -n +2 "$f" >> report/results.tsv
+              b="reports/alternative-report-$tool/byte-differences.tsv"
+              if [ -f "$b" ]; then tail -n +2 "$b" >> report/byte-differences.tsv; fi
               printf '%s\t%s\n' "$tool" reported >> report/completeness.tsv
             else printf '%s\t%s\n' "$tool" missing >> report/completeness.tsv; fi
           done < <(jq -r '.include[].tool.id' <<< "$EXPECTED")
