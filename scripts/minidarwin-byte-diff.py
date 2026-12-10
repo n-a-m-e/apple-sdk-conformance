@@ -81,6 +81,8 @@ def compare(label,a,b):
     data={"region_differences":differences,"field_differences":fielddiff,"absolute_ranges":ranges,"absolute_difference":sum(y-x for x,y in ranges)+abs(len(a)-len(b))}
     (out/f"{label}.json").write_text(json.dumps(data,indent=2))
     lines=[f"{label}: {data['absolute_difference']} bytes differ",*[f"{d['region']}: {d['different_bytes']} bytes; native {d['native_size']}, candidate {d['candidate_size']}" for d in differences]]
+    if label.startswith("classic-"):
+        lines.append("LC_BUILD_VERSION: "+json.dumps(fielddiff.get("LC_32")))
     if label=="modern-combined32":
         for k in ("unwind-decoded","symbols-decoded","LC_32","LC_2a","LC_2c","LC_80000034","LC_80000033"):
             if k in fielddiff:lines.append(f"{k}: {json.dumps(fielddiff[k])}")

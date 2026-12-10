@@ -97,3 +97,70 @@ edit("MachO/SyntheticSections.cpp",[
     return;
   }""")
 ])
+
+
+# Modern compact-unwind experiments are scoped to a single second-level page
+# with no LSDA or personality records. Larger layouts retain the original path.
+edit("MachO/UnwindInfoSection.cpp",[
+    ("""  // Truncate the vector to 127 elements.""",
+     """  if (std::getenv("CG_LOCAL_SINGLETON_ENCODINGS"))
+    commonEncodings.erase(
+        std::remove_if(commonEncodings.begin(), commonEncodings.end(),
+                       [](const auto &e) { return e.second == 1; }),
+        commonEncodings.end());
+
+  // Truncate the vector to 127 elements."""),
+    ("""  unwindInfoSize =
+      level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;""",
+     """  if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
+      secondLevelPages.size() == 1 && personalities.empty() &&
+      entriesWithLsda.empty())
+    level2PagesOffset = (level2PagesOffset + 15) & ~uint64_t(15);
+  unwindInfoSize =
+      level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;"""),
+    ("""        used = (used + alignment - 1) & ~(alignment - 1);""",
+     """        if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
+            secondLevelPages.size() == 1 && personalities.empty() &&
+            entriesWithLsda.empty())
+          used = ((level2PagesOffset + used + alignment - 1) &
+                  ~(alignment - 1)) - level2PagesOffset;
+        else
+          used = (used + alignment - 1) & ~(alignment - 1);"""),
+    ("""  uint64_t l2PagesOffset = level2PagesOffset;""",
+     """  if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
+      secondLevelPages.size() == 1 && personalities.empty() &&
+      entriesWithLsda.empty())
+    lsdaOffset = level2PagesOffset;
+  uint64_t l2PagesOffset = level2PagesOffset;"""),
+    ("""  auto *pp = reinterpret_cast<uint32_t *>(lep);""",
+     """  auto *pp = reinterpret_cast<uint32_t *>(buf + level2PagesOffset);""")
+])
+
+# For non-debug executables, sort the external/undefined symbol groups and
+# assign string offsets in final symbol-table order. Retain local/STABS path
+# as a separate future experiment. No symbol names or values are synthesized.
+edit("MachO/SyntheticSections.cpp",[
+    ("""  auto addSymbol = [&](std::vector<SymtabEntry> &symbols, Symbol *sym) {
+    uint32_t strx = stringTableSection.addString(sym->getName());
+    symbols.push_back({sym, strx});
+  };""",
+     """  bool sortedStrings = std::getenv("CG_SORT_SYMBOL_STRINGS");
+  auto addSymbol = [&](std::vector<SymtabEntry> &symbols, Symbol *sym) {
+    uint32_t strx = sortedStrings ? 0 : stringTableSection.addString(sym->getName());
+    symbols.push_back({sym, strx});
+  };"""),
+    ("""  emitStabs();
+  uint32_t symtabIndex = stabs.size();""",
+     """  if (sortedStrings) {
+    auto byName = [](const SymtabEntry &a, const SymtabEntry &b) {
+      return a.sym->getName() < b.sym->getName();
+    };
+    llvm::stable_sort(externalSymbols, byName);
+    llvm::stable_sort(undefinedSymbols, byName);
+    for (auto *group : {&localSymbols, &externalSymbols, &undefinedSymbols})
+      for (auto &entry : *group)
+        entry.strx = stringTableSection.addString(entry.sym->getName());
+  }
+  emitStabs();
+  uint32_t symtabIndex = stabs.size();""")
+])

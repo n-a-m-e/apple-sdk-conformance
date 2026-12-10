@@ -27,10 +27,10 @@ mkdir -p evidence/native
 tar -xf evidence/native.tar -C evidence/native
 native_exe=evidence/native/handmade-ios.app/handmade-ios
 printf 'variant\tstatus\tbyte-differences\tunwind-size\tload-commands-match\tlinkedit-vmsize\tindirect-table-match\n' > evidence/report.tsv
-for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-first commands source-version combined4 combined8 combined16 combined32; do
+for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-first commands source-version combined4 combined8 combined16 combined32 local-encoding aligned-unwind sorted-symbols modern-unwind modern-unwind-symbols; do
   d="evidence/$variant"; mkdir -p "$d/handmade-ios.app"
   cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
-  unset CG_COMPACT_LAST_UNWIND CG_PAGE_LINKEDIT CG_STUBS_FIRST CG_MODERN_COMMAND_ORDER CG_SOURCE_VERSION
+  unset CG_COMPACT_LAST_UNWIND CG_PAGE_LINKEDIT CG_STUBS_FIRST CG_MODERN_COMMAND_ORDER CG_SOURCE_VERSION CG_LOCAL_SINGLETON_ENCODINGS CG_ALIGN_UNWIND_PAGE CG_SORT_SYMBOL_STRINGS
   case "$variant" in
     unwind*) export CG_COMPACT_LAST_UNWIND="${variant#unwind}";;
     page-linkedit) export CG_PAGE_LINKEDIT=1;;
@@ -38,6 +38,15 @@ for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-fi
     commands) export CG_MODERN_COMMAND_ORDER=1;;
     source-version) export CG_SOURCE_VERSION=1;;
     combined*) export CG_COMPACT_LAST_UNWIND="${variant#combined}" CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1;;
+    local-encoding|aligned-unwind|sorted-symbols|modern-unwind|modern-unwind-symbols)
+      export CG_COMPACT_LAST_UNWIND=32 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1
+      case "$variant" in
+        local-encoding) export CG_LOCAL_SINGLETON_ENCODINGS=1;;
+        aligned-unwind) export CG_ALIGN_UNWIND_PAGE=1 CG_COMPACT_LAST_UNWIND=8;;
+        sorted-symbols) export CG_SORT_SYMBOL_STRINGS=1;;
+        modern-unwind|modern-unwind-symbols) export CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_COMPACT_LAST_UNWIND=8;;
+      esac
+      if [ "$variant" = modern-unwind-symbols ]; then export CG_SORT_SYMBOL_STRINGS=1; fi;;
   esac
   env | grep '^CG_' | sort > "$d/experimental-switches.txt" || true
   if ! "$cc" -target "$TARGET" --ld-path="$linker" -nostdlib -isysroot "$PWD/$src/sysroot" "${unsigned[@]}" "-Wl,-platform_version,$platform,$deployment,$sdkversion" -L "$lib" "$src/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || ! package "$d"; then
