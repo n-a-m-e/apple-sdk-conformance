@@ -83,6 +83,7 @@ jobs:
           gh api "repos/kolabs-dev/isim/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
           digest=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release.json")
           url=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url' "$RUNNER_TEMP/release.json")
+          test "$digest" = "$(nix eval --raw --file sdks.nix candidates.isim.releaseSha256)"
           curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
           echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
           mkdir "$RUNNER_TEMP/isim-release"

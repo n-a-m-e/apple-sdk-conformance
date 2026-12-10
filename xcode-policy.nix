@@ -26,6 +26,11 @@ let
       OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -fno-objc-msgsend-selector-stubs -debug-prefix-map /private/tmp/apple-sdk-conformance/reference=.";
       OTHER_LDFLAGS = "$(inherited) -Wl,-oso_prefix,/private/tmp/apple-sdk-conformance/reference/ -Wl,-objc_stubs_small";
     };
+    # Isolate the suspected objc_msgSend linker instability. No C/Swift
+    # compilation flags are changed in this profile.
+    people-objc-small = settings // {
+      OTHER_LDFLAGS = "$(inherited) -Wl,-objc_stubs_small";
+    };
     link-diagnostics = settings // {
       OTHER_LDFLAGS = "$(inherited) -Wl,-debug_snapshot";
     };

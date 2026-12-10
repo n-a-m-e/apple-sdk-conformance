@@ -5,6 +5,7 @@ rec {
     isim = {
       source = "github:kolabs-dev/isim/a9d8a1b82ef570e925c3d950706c8e8447f59a91";
       release = "0.36.0";
+      releaseSha256 = "d8c53a24daa9eddbad0bc8e51efe93d3854c9f2d868f3d7f452102aa34746520";
       licence = "Apache-2.0";
       provenance = "Upstream self-authored simulator SDK; third-party notices included in release.";
       target = "x86_64-apple-ios17.0-simulator";

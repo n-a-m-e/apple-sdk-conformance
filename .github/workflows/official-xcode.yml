@@ -6,7 +6,7 @@ on:
         description: "Controlled profile scope, or historical baseline"
         type: choice
         default: controlled-padmint
-        options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics, remaining]
+        options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics, remaining, people-control, people-objc-small]
   push:
     paths:
       - flake.nix
@@ -33,10 +33,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'remaining' }}
+          SCOPE: ${{ inputs.scope || 'people-objc-small' }}
         run: |
           case "$SCOPE" in
             controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
+            people-control|people-objc-small) echo 'references=["people-in-space"]' >> "$GITHUB_OUTPUT" ;;
             remaining) echo 'references=["people-in-space","graphics-gd"]' >> "$GITHUB_OUTPUT" ;;
             controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
             *) exit 1 ;;
@@ -46,7 +47,7 @@ jobs:
             echo "javaKmp=21" >> "$GITHUB_OUTPUT"
             echo "javaPeople=17" >> "$GITHUB_OUTPUT"
           else
-            case "$SCOPE" in day-flags|link-diagnostics) echo "profile=$SCOPE" >> "$GITHUB_OUTPUT" ;; *) echo "profile=controlled" >> "$GITHUB_OUTPUT" ;; esac
+            case "$SCOPE" in day-flags|link-diagnostics|people-objc-small) echo "profile=$SCOPE" >> "$GITHUB_OUTPUT" ;; *) echo "profile=controlled" >> "$GITHUB_OUTPUT" ;; esac
             echo "javaKmp=$(nix eval --raw --file xcode-policy.nix toolchain.zuluKmp)" >> "$GITHUB_OUTPUT"
             echo "javaPeople=$(nix eval --raw --file xcode-policy.nix toolchain.zuluPeople)" >> "$GITHUB_OUTPUT"
           fi
@@ -210,13 +211,19 @@ jobs:
       - name: Build PeopleInSpace using official Xcode
         if: matrix.reference == 'people-in-space'
         run: |
+          set -euo pipefail
           java -version >> "$EVIDENCE/environment.txt" 2>&1
           if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
           xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
             -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$BUILD_ROOT/people-xcodebuild.log"
+          if [ "$PROFILE" = people-objc-small ]; then
+            # Verify the flag reaches the actual linker driver, not just the build setting.
+            grep -E "(clang|swiftc).*objc_stubs_small" "$BUILD_ROOT/people-xcodebuild.log" > "$EVIDENCE/objc-link-commands.txt"
+            test -s "$EVIDENCE/objc-link-commands.txt"
+          fi
       - name: Build Day Showcase using its published dependency lock and unsigned packer
         if: matrix.reference == 'day-showcase'
         run: |
@@ -328,7 +335,7 @@ jobs:
         run: |
           mkdir -p "$EVIDENCE/intermediates"
           cd "$BUILD_ROOT"
-          find reference derived -type f \( -name '*.a' -o -name '*.klib' -o -name '*.swiftinterface' -o -name '*.o' \) -print0 | sort -z | xargs -0 shasum -a 256 > "$EVIDENCE/intermediates/sha256.txt"
+          find reference derived -type f \( -name '*.a' -o -name '*.klib' -o -name '*.swiftinterface' -o -name '*.o' -o -name '*.dylib' -o -name '*.LinkFileList' \) -print0 | sort -z | xargs -0 shasum -a 256 > "$EVIDENCE/intermediates/sha256.txt"
           # Symbol tables for Kotlin static archives can identify changed function order.
           find reference -type f -name '*.a' -path '*/build/*' -print0 | while IFS= read -r -d '' archive; do
             printf '\n### %s\n' "$archive"
@@ -369,6 +376,10 @@ jobs:
           test ! -e "$APP_PATH/embedded.mobileprovision"
           test ! -d "$APP_PATH/_CodeSignature"
           xcrun lipo -archs "$APP_PATH/$executable" | grep -x arm64
+          if [ "$REFERENCE" = people-in-space ]; then
+            xcrun otool -l "$APP_PATH/$executable" > "$EVIDENCE/intermediates/final-load-commands.txt"
+            xcrun otool -Iv "$APP_PATH/$executable" > "$EVIDENCE/intermediates/final-indirect-symbols.txt"
+          fi
           # Only archive ordering, uid/gid and timestamps are canonicalised.
           # All app files, paths, modes, symlinks and Mach-O bytes are retained.
           gnu=$(nix build --no-link --print-out-paths "$NIXPKGS#gnutar")
@@ -466,6 +477,10 @@ jobs:
             fi
           } | tee "$GITHUB_STEP_SUMMARY"
           # The pipeline above runs in a subshell; independently enforce all gates.
+          if [ "$PROFILE" = people-objc-small ]; then
+            test -s "$a/objc-link-commands.txt"
+            test -s "$b/objc-link-commands.txt"
+          fi
           cmp "$a/$scope" "$b/$scope"
           if ! cmp "$a/payload.tar" "$b/payload.tar"; then
             diff -u "$a/payload-list.txt" "$b/payload-list.txt" || true

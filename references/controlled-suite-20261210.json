@@ -14,7 +14,35 @@
       ],
       "canonicalPayloadSha256": "bb57d3f708bdadf2590cf3c2150b3d90746664dcdd19c763a8ce4cef1b624e5f",
       "intermediateHashesMatched": 51,
-      "scope": "Successful pair; earlier nondeterminism unresolved."
+      "scope": "Successful pair; earlier nondeterminism unresolved.",
+      "repeat": {
+        "runId": 48477739464,
+        "buildJobs": [
+          148917451002,
+          148917451008
+        ],
+        "artifacts": [
+          16369985814,
+          16368793966
+        ],
+        "payloadHashes": [
+          "bb57d3f708bdadf2590cf3c2150b3d90746664dcdd19c763a8ce4cef1b624e5f",
+          "3019e78a576c82157c559fdde9002abbad01fc2a3177f90ed668affea759fdd4"
+        ],
+        "matchedIntermediateHashes": 51,
+        "matchedLinkMapFiles": 21,
+        "kotlinSymbolTableMatch": true,
+        "gradleArtifactsMatch": true,
+        "konanDependenciesMatch": true,
+        "infoPlistMatch": true,
+        "machOByteDifferences": 468,
+        "differingMachOSections": {
+          "__TEXT,__text": 100,
+          "__TEXT,__stubs": 1,
+          "__TEXT,__objc_stubs": 351
+        },
+        "remainingDifference": "LC_UUID; actual code uses two different offsets for _objc_msgSend GOT access (0x468 vs 0x460). Linker stub generation or binding selection is suspected; cause not yet proven."
+      }
     },
     "day-showcase": {
       "comparisonJobId": 148908548179,
