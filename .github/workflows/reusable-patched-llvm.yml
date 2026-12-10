@@ -1,0 +1,44 @@
+name: Reusable patched LLVM host closure
+on:
+  workflow_call:
+    inputs:
+      tool:
+        type: string
+        required: true
+      key:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  package:
+    if: inputs.key != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      TOOL_JSON: ${{ inputs.tool }}
+      KEY: ${{ inputs.key }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Realise and export exact host linker closure
+        run: |
+          set -euo pipefail
+          mkdir -p package/evidence
+          expr='(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package'
+          test "$KEY" = "$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).key')"
+          path=$(nix build --impure --no-link --print-out-paths -L --expr "$expr")
+          printf '%s\n' "$path" > package/evidence/store-path.txt
+          sha256sum "$path/bin/ld64.lld" > package/evidence/linker.sha256
+          nix path-info -r "$path" > package/evidence/closure.txt
+          printf '%s\n' "$GITHUB_SHA" > package/evidence/commit.txt
+          printf '%s\n' "$GITHUB_RUN_ID" > package/evidence/run.txt
+          nix copy --to "file://$PWD/package/cache" "$path"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: patched-llvm-${{ inputs.key }}
+          path: package/
+          compression-level: 0
+          retention-days: 7

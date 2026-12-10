@@ -49,8 +49,14 @@ jobs:
     uses: ./.github/workflows/minimal-linux-sdks.yml
     with:
       scope: classic-clean
+  package:
+    if: inputs.scope != 'classic'
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm23-layout
+      tool: '{"kind":"patched-lld","version":"23"}'
   link:
-    needs: [plan, retarget, research, minimal]
+    needs: [plan, retarget, research, minimal, package]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -97,7 +103,12 @@ jobs:
           CCTOOLS_BUILD_ONLY: '1'
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
-      - name: Build pinned LLVM 23 and link newly compiled candidate objects
+      - name: Import pinned LLVM 23 host closure
+        if: matrix.route == 'modern'
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"23"}'
+      - name: Link newly compiled candidate objects with pinned LLVM 23
         if: matrix.route == 'modern'
         env:
           CG_COMPACT_LAST_UNWIND: '8'
@@ -123,7 +134,8 @@ jobs:
           cp native/classic/payload.tar results/native-classic.tar
           nix eval --json --file handmade-c-toolchains.nix toolchains | jq -c '.[]|select(.id=="llvm23")' > results/source-inputs.json
           env | grep '^CG_' | sort > results/switches.txt
-          linker="$(nix build --impure --file minidarwin-native-linker.nix --argstr version 23 --no-link --print-out-paths -L)/bin/ld64.lld"
+          linker="$SHARED_LLVM_PATH/bin/ld64.lld"
+          printf '%s\n' "$SHARED_LLVM_PATH" > results/shared-linker-store-path.txt
           printf '%s\n' "$linker" > results/linker-path.txt
           "$linker" --version > results/linker-version.txt
           sha256sum "$linker" | cut -d' ' -f1 > results/linker.sha256

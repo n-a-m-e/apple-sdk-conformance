@@ -1,13 +1,22 @@
 name: MiniDarwin multi-version LLVM export trie and fixup layout recovery
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/minidarwin-native-linker.yml, minidarwin-native-linker.nix, scripts/minidarwin-lld21-experiment.py, scripts/minidarwin-native-linker.sh]
 permissions:
   contents: read
   actions: read
 jobs:
+  package:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        version: ['17', '18', '19', '20', '21', '22', '23']
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm${{ matrix.version }}-layout
+      tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
   test:
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -45,11 +54,15 @@ jobs:
           run-id: 48551137300
           name: sweep-llvm21--arm64-apple-ios17.0-${{ matrix.replica }}
           path: baseline
-      - name: Build pinned LLD with independently switchable compatibility experiments
+      - name: Import shared host linker
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
+      - name: Record shared linker identity
         run: |
-          set -euo pipefail
           mkdir -p evidence
-          nix build --impure --file minidarwin-native-linker.nix --argstr version "$LLD_VERSION" --no-link --print-out-paths -L | tee evidence/linker-store.txt
+          printf '%s\n' "$SHARED_LLVM_PATH" > evidence/linker-store.txt
+          sha256sum "$SHARED_LLVM_PATH/bin/ld64.lld" > evidence/linker.sha256
       - name: Link original MiniDarwin inputs without post-processing
         run: bash scripts/minidarwin-native-linker.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -81,7 +94,7 @@ jobs:
             echo "Linker build or probe incomplete" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          for f in inputs.sha256 profile.json source-hash.txt linker-version.txt native.tar; do cmp "$a/$f" "$b/$f"; done
+          for f in inputs.sha256 profile.json source-hash.txt linker-version.txt linker-store.txt linker.sha256 native.tar; do cmp "$a/$f" "$b/$f"; done
           for d in "$a" "$b"; do (cd "$d" && sha256sum -c inputs.sha256); done
           printf 'variant\treplicas\tvs-native\tbyte-differences\tunwind-size\tload-commands-match\tlinkedit-vmsize\tindirect-table-match\n' > report.tsv
           tail -n +2 "$a/report.tsv" | while IFS=$'\t' read -r variant status bytes unwind commands vm indirect; do

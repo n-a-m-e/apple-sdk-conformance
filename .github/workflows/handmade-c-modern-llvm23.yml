@@ -15,7 +15,13 @@ jobs:
     with:
       target: arm64-apple-ios17.0
       artifact-prefix: modern-native
+  package:
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm23-binder
+      tool: '{"kind":"patched-lld","version":"23","skipOpportunisticBinder":true}'
   linux:
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -36,7 +42,11 @@ jobs:
           run-id: 48550211021
           name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
           path: native
-      - name: Fresh original MiniDarwin release and LLVM 23 source build
+      - name: Import pinned binder-suppressed LLVM 23
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"23","skipOpportunisticBinder":true}'
+      - name: Fresh original MiniDarwin release and shared LLVM 23
         run: bash scripts/handmade-modern-llvm23.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -156,7 +166,7 @@ jobs:
           done
           for d in "$l1" "$l2"; do (cd "$d" && sha256sum -c inputs.sha256); done
           for f in main.o xcode.txt sdk-build.txt compiler.txt linker.txt default/payload.tar; do cmp "$n1/$f" "$n2/$f"; done
-          for f in main.o inputs.sha256 release.json compiler.txt linker.txt linker.sha256 reference.sha256 experimental-switches.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
+          for f in main.o inputs.sha256 release.json compiler.txt linker.txt linker.sha256 shared-linker-store-path.txt reference.sha256 experimental-switches.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
           test "$(sha256sum "$n1/default/payload.tar" | cut -d' ' -f1)" = "$(cat "$l1/reference.sha256")"
           echo "Native pair and fresh LLVM 23 pair each reproduce." | tee -a "$GITHUB_STEP_SUMMARY"
           sha256sum "$n1/default/payload.tar" "$l1/default/payload.tar" | tee -a "$GITHUB_STEP_SUMMARY"

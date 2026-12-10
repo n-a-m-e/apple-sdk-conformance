@@ -85,7 +85,9 @@ else
   compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
   python3 scripts/align-libsystem-version.py "$out/original-retargeted.tbd" "$out/library/libSystem.tbd" "$current" "$compat"
   (cd "$out" && sha256sum main.o original-retargeted.tbd library/libSystem.tbd original-sdk.hash retargeted-sdk.hash > inputs.sha256)
-  linker="$(nix build --impure --file handmade-modern-binder.nix --argstr version 23 --no-link --print-out-paths -L)/bin/ld64.lld"
+  test -n "$SHARED_LLVM_PATH"
+  linker="$SHARED_LLVM_PATH/bin/ld64.lld"
+  printf '%s\n' "$SHARED_LLVM_PATH" > "$out/shared-linker-store-path.txt"
   "$linker" --version > "$out/linker.txt"
   sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
   export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1
