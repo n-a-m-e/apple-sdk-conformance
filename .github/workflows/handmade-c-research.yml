@@ -1,6 +1,12 @@
 name: Handmade C research component adapters
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Research cohort
+        type: choice
+        options: [all, new]
+        default: all
   push:
     paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
 permissions:
@@ -17,7 +23,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --file handmade-c-research.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+        env:
+          SCOPE: ${{ inputs.scope || 'new' }}
+        run: |
+          set -euo pipefail
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or (.sdk as $id | ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] | index($id)!=null)))' > matrix.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
     runs-on: ubuntu-24.04
@@ -107,7 +118,7 @@ jobs:
           fi
           echo "$result" | tee evidence/result.txt
       - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker'
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory'
         run: |
           set -euo pipefail
           mkdir -p evidence/stubs
@@ -128,6 +139,13 @@ jobs:
           for target,key in groups: out+="  - targets: [ "+target+" ]\n    symbols: [ "+", ".join(names(key))+" ]\n"
           pathlib.Path("evidence/stubs/libSystem.tbd").write_text(out+"...\n")
           PY
+          elif [ "$MODE" = stub-directory ]; then
+            d="source/$(jq -er '.[0]' <<< "$PATHS")"
+            test -f "$d/libSystem.tbd"
+            # Only the pre-existing fixed library description is a linker input.
+            cp "$d/libSystem.tbd" evidence/stubs/
+            sha256sum evidence/stubs/libSystem.tbd > evidence/stub.sha256
+            llvm-nm -u reference/main.o > evidence/imports.txt
           else
             cp -a source/lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib/. evidence/stubs/
           fi

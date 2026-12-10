@@ -4,6 +4,21 @@ let
 in {
   registered = builtins.filter (id: candidates.${id} ? research) (builtins.attrNames candidates);
   leads = {
+    compis = {
+      documentation = "https://github.com/rsms/compis/blob/6e9921abfd5eb2836e54689de0a0386a57689d64/lib/README.md";
+      scope = "Bundled Darwin C headers and library stubs";
+      blocker = "Upstream explicitly imports official Apple SDKs; not independent and excluded from open SDK jobs.";
+    };
+    llvmbox = {
+      documentation = "https://github.com/rsms/llvmbox/blob/45b9a5a62f556bf8ec92899c18091109a14bbe2d/sysroots/README.md";
+      scope = "Bundled Darwin sysroots";
+      blocker = "Upstream explicitly copies TBDs from Apple SDKs; excluded from open SDK jobs.";
+    };
+    iphone-dev-historical = {
+      documentation = "https://wikee.iphone-dev.com/howto:leopard_tool_chain_in_developer";
+      scope = "Historical independent iPhone development headers";
+      blocker = "Locate and pin archive with verified license; original toolchain depended on device or Apple SDK libraries, so header-only audit at most.";
+    };
     cider = {
       documentation = "https://tangled.org/overby.me/cider";
       scope = "Darling fork with Nix SDK output and Buck2 assembly; same SDK family.";

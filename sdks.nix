@@ -392,6 +392,96 @@ rec {
       blocker = "Not an iOS SDK; future Foundation API control.";
       research = { scope = "framework-control"; family = "gnustep"; };
     };
+    vinix-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:vinixorg/vinix/7d9d29514c665f5b0a055d1eb6cf7963fd8808ba";
+      provenance = "Upstream iOS 2048 and calculator examples have fixed libSystem, libobjc and framework stubs; repository GPL-2.0.";
+      target = "ARM64 iOS";
+      enabled = false;
+      blocker = "Limited app-specific exports; test 2048 stub independently as shared-object linker control; calculator remains a separate future fixture.";
+      research = { scope = "linker-control"; family = "vinix"; };
+    };
+    refract-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:CelestialSayuki/refract/d3ae2dd035d5cc6b2279a14756fda306b6fe8ec2";
+      provenance = "Upstream tools/ios-minimal-sdk provides C headers and fixed libSystem stub for Linux cross-linking; root GPL-3.0.";
+      target = "ARM64 iOS";
+      enabled = false;
+      blocker = "Only inspect and link against the SDK text stub; do not run upstream device tooling. Missing sleep and other exports expected; component provenance audit remains separate.";
+      research = { scope = "linker-control"; family = "refract"; };
+    };
+    vphone-linux-sdk = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:YahiaAngelo/vphone-linux/5c4e0ec33c0189ee10d484d965848b3b9d37e39f";
+      provenance = "Upstream guest benchmark no-SDK directory contains prelude declarations, libSystem and CoreFoundation stubs; root MIT.";
+      target = "ARM64 iOS";
+      enabled = false;
+      blocker = "Linker-only test of fixed upstream stubs; no guest image, firmware or virtualization tools used.";
+      research = { scope = "linker-control"; family = "vphone"; };
+    };
+    kakehashi = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:wie-project/kakehashi/c267925245edb665c4787fc0a0aeecd061c63f0c";
+      provenance = "Freestanding Rust kh-libsystem crate declares license-clean Darwin ABI replacements.";
+      target = "ARM64 Darwin";
+      enabled = false;
+      blocker = "Audit the source and toolchain recipe before building an independent Mach-O library; upstream build uses a Mac.";
+      research = { scope = "library-control"; family = "kakehashi"; };
+    };
+    finch = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:calebtrueman/finch/2d9b1bb1af57e14462e4621d194929188a8845b0";
+      provenance = "Source-built Darwin userland and reimplemented frameworks; MIT/Apache project files.";
+      target = "ARM64 Darwin";
+      enabled = false;
+      blocker = "Extract open userland inputs only; no proprietary bootstrap binaries or borrowed kernel extensions.";
+      research = { scope = "component-audit"; family = "finch"; };
+    };
+    asteros = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:linuxkid473/AsterOS/808320ed512ea11c5af056899fdd40a4b8021326";
+      provenance = "Source-built Darwin userland including libSystem and libobjc; normal SDK is a patched host Apple SDK.";
+      target = "x86_64 Darwin 19";
+      enabled = false;
+      blocker = "Audit independent userland C sources only; normal SDK route is policy-blocked.";
+      research = { scope = "component-audit"; family = "asteros"; };
+    };
+    burdettie-os = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:burdettadam/burdettie-os/b457afc211aeb01ecddea64ff4e9d7a26761aec3";
+      provenance = "Rust Mach-O runtime, Objective-C and system shims; separate libc++ ABI experiment.";
+      target = "Darwin runtime";
+      enabled = false;
+      blocker = "Runtime/ABI source audit; not standalone sysroot and no Docker execution.";
+      research = { scope = "runtime-control"; family = "burdettie"; };
+    };
+    darwin-port = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:R0GUEEE/darwin-port/4eb3a23636781fde5528df5f4a508a286d505a8e";
+      provenance = "Mach-O loader and libSystem ABI shim; compiler route requires user-supplied Apple SDK.";
+      target = "ARM64 Darwin runtime";
+      enabled = false;
+      blocker = "Runtime-only source review; exclude SDK extraction and proprietary SDK routes.";
+      research = { scope = "runtime-control"; family = "darwin-port"; };
+    };
+    noai-darling = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:NoAiDarling/NoAiDarling/48ba117390330a0af518e0d57b5a6d276e14e84d";
+      provenance = "Darling fork with its own historical source state.";
+      target = "Darwin runtime";
+      enabled = false;
+      blocker = "Shared Darling ancestry, not independent SDK family; compare assembly only after provenance and dependency review.";
+      research = { scope = "component-audit"; family = "darling"; };
+    };
+    open-apple-macros = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:xtool-org/OpenAppleMacros/b29af51df1f1d6d4168c73955ad247ca1d1866ad";
+      provenance = "Open implementation of Apple SDK macros aims for byte-identical expansion.";
+      target = "Swift macro expansion";
+      enabled = false;
+      blocker = "Later Swift macro-specific control; not a C SDK, and use version-matched official reference.";
+      research = { scope = "swift-macro-control"; family = "xtool"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
