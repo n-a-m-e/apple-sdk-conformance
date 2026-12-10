@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       source_run:
-        description: Minimal Linux SDK matrix run ID
+        description: Minimal Linux SDK matrix run ID (also includes prior completed runs)
         required: true
         type: string
-        default: '48496633903'
+        default: '48497332279'
 permissions:
   contents: read
   actions: read
@@ -18,22 +18,83 @@ jobs:
     runs-on: ubuntu-24.04
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run }}
-          pattern: '*minimal-*'
-          path: evidence
+      - name: Retrieve completed matrix runs, including focused retests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/minimal-linux-sdks.yml/runs?status=completed&per_page=30" --jq '.workflow_runs[].id' > runs.txt
+          printf '%s\n' "$SOURCE_RUN" >> runs.txt
+          sort -un runs.txt -o runs.txt
+          while read -r run; do
+            mkdir -p "evidence/$run"
+            if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'linux-minimal-*' --pattern 'minimal-linux-plan' --dir "evidence/$run"; then
+              echo "Incomplete or expired evidence for run $run" >&2
+            fi
+          done < runs.txt
       - name: Compare every available original application build, even non-reproducible replicas
         env:
           SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run }}
         run: |
           set -euo pipefail
           mkdir report
-          plan=evidence/minimal-linux-plan/plan.json
-          printf '%s\n' "$SOURCE_RUN" > report/source-run.txt
-          printf 'app\ttarget\tsdk\treplica\tstatus\tpayload-sha256\texecutable-sha256\n' > report/builds.tsv
-          while IFS=$'\t' read -r sdk target id scope; do
+          cp runs.txt report/source-runs.txt
+          printf 'app\ttarget\tsdk\treplica\tstatus\tpayload-sha256\texecutable-sha256\trun\tsource-hash\n' > report/builds.tsv
+          while read -r run; do
+          plan="evidence/$run/minimal-linux-plan/plan.json"
+          if [ ! -s "$plan" ]; then continue; fi
+          while IFS=
+            for replica in 1 2; do
+              while IFS= read -r app; do
+                p="evidence/$run/linux-minimal-$id-$replica/$app"
+                state=missing-or-failed; payload=-; executable=-; source=-
+                if [ -s "$p/build.exit" ] && [ "$(cat "$p/build.exit")" = 0 ] && (cd "$p" && sha256sum -c SHA256SUMS >&2); then
+                  state=complete-bundle
+                  payload=$(sha256sum "$p/payload.tar" | cut -d' ' -f1)
+                  executable=$(head -n 1 "$p/files.sha256" | cut -d' ' -f1)
+                  source=$(cat "$p/source-hash.txt")
+                elif [ -s "$p/object.sha256" ]; then
+                  state=object-only
+                fi
+                printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$app" "$target" "$sdk" "$replica" "$state" "$payload" "$executable" "$run" "$source" >> report/builds.tsv
+              done < <(jq -r '.order[]' "$plan")
+            done
+          done < <(jq -r '.lanes[] | [.sdk,.target,.id,.scope] | @tsv' "$plan")
+          done < runs.txt
+          printf 'app\ttarget1\tsdk1\treplica1\ttarget2\tsdk2\treplica2\tcomparison-scope\tpayload\texecutable\trun1\trun2\n' > report/all-pairs.tsv
+          # Hash equality is descriptive; only the main matrix may qualify
+          # reproducibility after checking both replicas and provenance.
+          awk -F '\t' 'BEGIN {OFS="\t"} NR>1 && $5=="complete-bundle" {rows[++n]=$0} END {
+            for(i=1;i<=n;i++) for(j=i+1;j<=n;j++){
+              split(rows[i],a,"\t"); split(rows[j],b,"\t");
+              if(a[1]!=b[1] || a[9]!=b[9]) continue;
+              print a[1],a[2],a[3],a[4],b[2],b[3],b[4],
+                (a[2]==b[2]?"same-target":"different-target-not-equivalent"),
+                (a[6]==b[6]?"identical":"different"),
+                (a[7]==b[7]?"identical":"different"),a[8],b[8]
+            }
+          }' report/builds.tsv >> report/all-pairs.tsv
+          {
+            echo "Triggering run: $SOURCE_RUN; compared available evidence from $(wc -l < runs.txt) runs"
+            echo
+            echo "Complete application builds: $(awk -F '\t' '$5=="complete-bundle"{n++} END {print n+0}' report/builds.tsv)"
+            echo "All original same-app pair comparisons: $(($(wc -l < report/all-pairs.tsv)-1))"
+            echo
+            echo '### Matching bundles across different SDKs on the same target'
+            echo '~~~'
+            awk -F '\t' 'NR==1 || ($3!=$6 && $8=="same-target" && $9=="identical")' report/all-pairs.tsv
+            echo '~~~'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: all-linux-build-hashes
+          path: report/
+          if-no-files-found: error
+          retention-days: 14
+\t' read -r sdk target id scope; do
             for replica in 1 2; do
               while IFS= read -r app; do
                 p="evidence/linux-minimal-$id-$replica/$app"
