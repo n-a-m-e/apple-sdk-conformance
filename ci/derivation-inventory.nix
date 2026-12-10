@@ -4,14 +4,16 @@ let
   release = import ./release-sdk-sources.nix;
   candidates = (import ../sdks.nix).candidates;
   scalino = arch: (import ./scalino-sdk.nix { source = candidates.scalino.source; triple = arch + "-apple-darwin"; }).sysroot;
-  mini = arch: (import ./minidarwin-sdk.nix { inherit arch; }).original;
+  mini = arch: import ./minidarwin-sdk.nix { inherit arch; };
 in {
   host = cctools // {
     llvm23-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "23"; }; }).package;
   };
   sdk = builtins.mapAttrs (sdk: _: (import ./release-sdk.nix { inherit sdk; }).original) release // {
-    minidarwin-arm64 = mini "arm64";
-    minidarwin-x86_64 = mini "x86_64";
+    minidarwin-arm64 = (mini "arm64").original;
+    minidarwin-arm64-retargeted = (mini "arm64").retargeted;
+    minidarwin-x86_64 = (mini "x86_64").original;
+    minidarwin-x86_64-retargeted = (mini "x86_64").retargeted;
     scalino-aarch64 = scalino "aarch64";
     scalino-x86_64 = scalino "x86_64";
     # Upstream package adapters: evaluation failures remain explicit.

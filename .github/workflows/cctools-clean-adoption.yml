@@ -47,6 +47,19 @@ jobs:
           run-id: 48603779007
           name: clean-classic-comparison
           path: previous
+      - name: Inspect original retarget assembly report for missing stages
+        if: "!inputs.fresh"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48665979312
+          name: retarget-comparison
+          path: retarget-observed
+      - name: Record original retarget stage outcomes
+        if: "!inputs.fresh"
+        run: |
+          set -euo pipefail
+          cat retarget-observed/report.tsv
       - name: Preserve all previously exact fresh candidate payloads
         run: |
           set -euo pipefail
@@ -113,3 +126,4 @@ jobs:
             current/exact.tsv
             regressions.tsv
             regression-detail.tsv
+            retarget-observed/

@@ -10,6 +10,8 @@ let
     "sdk.ravynos" = [{ family = "retarget"; scope = "ravynos-recovery"; }];
     "sdk.isim" = [{ family = "minimal"; scope = "isim"; } { family = "minimal"; scope = "isim-device"; reviewOnly = true; }];
     "sdk.touchhle" = [{ family = "minimal"; scope = "touchhle"; }];
+    "sdk.minidarwin-arm64-retargeted" = [{ family = "retarget"; scope = "new-releases"; }];
+    "sdk.minidarwin-x86_64-retargeted" = [{ family = "retarget"; scope = "new-releases"; }];
     "sdk.minidarwin-arm64" = [{ family = "retarget"; scope = "new-releases"; }];
     "sdk.minidarwin-x86_64" = [{ family = "retarget"; scope = "new-releases"; }];
     "host.llvm23-layout" = [{ family = "linker"; scope = "tinygo"; } { family = "clean-link"; scope = "modern"; }];
