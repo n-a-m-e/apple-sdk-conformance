@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - .github/workflows/handmade-c-apple-reference.yml
       - minimal-build-profiles.nix
       - xcode-policy.nix
 permissions:

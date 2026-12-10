@@ -16,7 +16,6 @@ on:
     paths:
       - minimal-references.nix
       - minimal-build-profiles.nix
-      - .github/workflows/minimal-conformance.yml
 permissions:
   contents: read
 jobs:

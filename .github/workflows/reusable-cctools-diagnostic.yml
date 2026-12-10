@@ -1,0 +1,89 @@
+name: Reusable historical direct cctools diagnostics
+on:
+  workflow_call:
+    inputs:
+      source-attr:
+        type: string
+        required: true
+      prefix:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      CCTOOLS_SOURCE_ATTR: ${{ inputs.source-attr }}
+      TARGET: arm64-apple-ios17.0
+      REPLICA: ${{ matrix.replica }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: inputs
+      - name: Build the current open Linux linker and compare actual candidate inputs
+        run: |
+          nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash scripts/handmade-current-cctools.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ inputs.prefix }}-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ${{ inputs.prefix }}-*
+          path: evidence
+      - name: Verify native classic and modern matches separately
+        env:
+          PREFIX: ${{ inputs.prefix }}
+        run: |
+          set -euo pipefail
+          a="evidence/$PREFIX-1"; b="evidence/$PREFIX-2"
+          same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
+          printf 'sdk\tvariant\treplicas\tvs-native-modern\tvs-native-classic\n' > report.tsv
+          if [ -f "$a/direct/report.tsv" ] && [ -f "$b/direct/report.tsv" ]; then
+            tail -n +2 "$a/direct/report.tsv" | while IFS=$'\t' read -r sdk variant status; do
+              p="$a/direct/$sdk/$variant"; q="$b/direct/$sdk/$variant"
+              pair=$(same "$p/payload.tar" "$q/payload.tar"); modern=not-comparable; classic=not-comparable
+              if [ "$pair" = identical ]; then
+                for d in "$p" "$q"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+                if cmp -s "$p/inputs.sha256" "$q/inputs.sha256" && cmp -s "$a/source-inputs.json" "$b/source-inputs.json" && cmp -s "$a/profile.json" "$b/profile.json" && cmp -s "$a/linker-version.txt" "$b/linker-version.txt" && cmp -s "$a/native-modern.tar" "$b/native-modern.tar" && cmp -s "$a/native-classic.tar" "$b/native-classic.tar"; then
+                  modern=$(same "$p/payload.tar" "$a/native-modern.tar"); classic=$(same "$p/payload.tar" "$a/native-classic.tar")
+                else pair=inputs-differ; fi
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$variant" "$pair" "$modern" "$classic" >> report.tsv
+            done
+          else echo "source build or probe incomplete" >> report.tsv; fi
+          cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ inputs.prefix }}-comparison
+          path: report.tsv

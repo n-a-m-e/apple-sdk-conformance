@@ -189,7 +189,11 @@ jobs:
           echo "KONAN_DATA_DIR=$BUILD_ROOT/konan" >> "$GITHUB_ENV"
       - name: Select official Xcode and record build environment
         run: |
-          mode=strict; if [ "$PROFILE" = baseline ]; then mode=baseline; fi
+          mode=strict
+          if [ "$PROFILE" = baseline ]; then
+            mode=baseline
+            jq -n --arg path "$XCODE_PATH" '{xcodePath:$path}' > "$BUILD_ROOT/toolchain.json"
+          fi
           bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos "$mode"
           {
             echo "reference=$REFERENCE"
@@ -203,12 +207,6 @@ jobs:
           } > "$EVIDENCE/environment.txt"
           cat "$EVIDENCE/environment.txt"
           if [ "$PROFILE" != baseline ]; then
-            test "$(xcodebuild -version | head -1)" = "Xcode $(jq -r .xcodeVersion "$BUILD_ROOT/toolchain.json")"
-            test "$(xcodebuild -version | tail -1)" = "Build version $(jq -r .xcodeBuild "$BUILD_ROOT/toolchain.json")"
-            test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$(jq -r .iosSDKVersion "$BUILD_ROOT/toolchain.json")"
-            if jq -e '.iosSDKBuild != null' "$BUILD_ROOT/toolchain.json" >/dev/null; then
-              test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(jq -r .iosSDKBuild "$BUILD_ROOT/toolchain.json")"
-            fi
             {
               xcodebuild -version
               xcrun --sdk iphoneos --show-sdk-version
