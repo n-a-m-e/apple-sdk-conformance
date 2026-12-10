@@ -1,0 +1,89 @@
+name: iSim SDK metadata alignment diagnostic
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/minimal-isim-metadata.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        replica: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506483952
+          name: generated-c-x86_64-apple-ios17.0-simulator-${{ matrix.replica }}
+          path: generated
+      - name: Compile original C source with explicit SDK metadata, unchanged iSim libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir report
+          (cd generated && sha256sum -c SHA256SUMS)
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          for pkg in llvmPackages_22.clang-unwrapped llvmPackages_22.lld llvmPackages_22.llvm coreutils gnutar; do
+            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+            export PATH="$p/bin:$PATH"
+            printf '%s %s\n' "$pkg" "$p" >> report/tools.txt
+          done
+          version=$(nix eval --raw --file sdks.nix candidates.isim.release)
+          digest=$(nix eval --raw --file sdks.nix candidates.isim.releaseSha256)
+          name="isim-$version-linux-x86_64.tar.gz"
+          url=$(gh api "repos/kolabs-dev/isim/releases/tags/v$version" | jq -er --arg n "$name" --arg d "sha256:$digest" '.assets[] | select(.name==$n and .digest==$d) | .browser_download_url')
+          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+          sdk="$RUNNER_TEMP/isim-$version-linux-x86_64/sdk"
+          nix hash path "$sdk" > report/sdk-hash.txt
+          nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > report/source.json
+          cmp -s <(jq -r .hash report/source.json) <(jq -r .hash generated/reference-source.json)
+          source=$(jq -er .storePath report/source.json)
+          common=(-target x86_64-apple-ios17.0-simulator -isysroot "$sdk" -O0 -g0 -fstack-protector-strong -Xclang -target-sdk-version=26.2)
+          clang "${common[@]}" -c "$source/main.c" -o report/main.o
+          (cd report && sha256sum main.o > object.sha256)
+          llvm-objdump --macho --private-headers report/main.o > report/object-headers.txt
+          object=different; if cmp -s report/main.o generated/main.o; then object=identical; fi
+          mkdir -p "$RUNNER_TEMP/handmade-ios.app"
+          bundle="$RUNNER_TEMP/handmade-ios.app"
+          cp "$source/handmade-ios.app/Info.plist" "$bundle/"
+          chmod 644 "$bundle/Info.plist"
+          # Explicit target SDK version is a diagnostic setting; libraries are never patched.
+          clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -Wl,-platform_version,ios-simulator,17.0,26.2 -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
+          chmod 755 "$bundle/handmade-ios"
+          llvm-objdump --macho --private-headers "$bundle/handmade-ios" > report/macho.txt
+          if grep -q LC_CODE_SIGNATURE report/macho.txt; then exit 1; fi
+          tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf report/payload.tar -C "$RUNNER_TEMP" handmade-ios.app
+          (cd report && sha256sum payload.tar > SHA256SUMS)
+          diff -u generated/macho.txt report/macho.txt > report/macho.diff || true
+          payload=different; if cmp -s report/payload.tar generated/payload.tar; then payload=identical; fi
+          printf 'object=%s\nbundle=%s\n' "$object" "$payload" | tee report/result.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: isim-metadata-${{ matrix.replica }}
+          path: report/
+          if-no-files-found: error
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: isim-metadata-*
+          path: evidence
+      - run: |
+          set -euo pipefail
+          for f in tools.txt sdk-hash.txt source.json main.o payload.tar result.txt; do cmp "evidence/isim-metadata-1/$f" "evidence/isim-metadata-2/$f"; done
+          cat evidence/isim-metadata-1/result.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'Diagnostic metadata alignment, not unmodified SDK qualification.' >> "$GITHUB_STEP_SUMMARY"
