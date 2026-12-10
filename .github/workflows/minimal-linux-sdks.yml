@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    name: ${{ matrix.sdk }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
+    name: minimal / ${{ matrix.sdk }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
     env:
       SDK: ${{ matrix.sdk }}
       ADAPTER: ${{ matrix.adapter }}

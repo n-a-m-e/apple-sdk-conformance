@@ -367,8 +367,10 @@ jobs:
           bash scripts/package-canonical-app.sh plans/tool-profile.json fixture/app/handmade-ios.app fixture/new
           cmp fixture/old/payload.tar fixture/new/payload.tar
           cmp fixture/old/SHA256SUMS fixture/new/SHA256SUMS
-      - name: Check common object evidence script syntax
-        run: bash -n scripts/record-compiled-object.sh
+      - name: Check common object evidence and retarget executor syntax
+        run: |
+          bash -n scripts/record-compiled-object.sh
+          bash -n scripts/handmade-retarget-execute.sh
       - name: Verify resolved tools
         run: |
           test "$(wc -l < plans/tool-smoke.txt)" = 2
