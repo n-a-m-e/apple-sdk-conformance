@@ -23,8 +23,8 @@ describe() {
 }
 describe evidence/native.o > evidence/native.structure.txt
 printf 'variant\tvs-apple\tsha256\n' > evidence/report.tsv
-for v in canonical frame-pointer leaf-frame-pointer omit-frame-pointer no-addrsig addrsig no-unwind unwind no-asynchronous-unwind protector-all protector-basic no-protector; do
-  d="evidence/variants/$v"; mkdir -p "$d"; extra=()
+for v in canonical frame-pointer leaf-frame-pointer omit-frame-pointer no-addrsig addrsig no-unwind unwind no-asynchronous-unwind protector-all protector-basic no-protector fast-isel no-fast-isel global-isel no-global-isel selectiondag-sp no-selectiondag-sp no-branch-fold no-block-placement no-branch-fold-fast-isel no-branch-fold-no-fast-isel no-selectiondag-sp-fast-isel no-selectiondag-sp-no-fast-isel no-metadata; do
+  d="evidence/variants/$v"; mkdir -p "$d"; extra=(); meta=("${metadata[@]}")
   case "$v" in
     frame-pointer) extra=(-fno-omit-frame-pointer);;
     leaf-frame-pointer) extra=(-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer);;
@@ -37,14 +37,28 @@ for v in canonical frame-pointer leaf-frame-pointer omit-frame-pointer no-addrsi
     protector-all) extra=(-fstack-protector-all);;
     protector-basic) extra=(-fstack-protector);;
     no-protector) extra=(-fno-stack-protector);;
+    fast-isel) extra=(-mllvm -fast-isel=true);;
+    no-fast-isel) extra=(-mllvm -fast-isel=false);;
+    global-isel) extra=(-fglobal-isel);;
+    no-global-isel) extra=(-fno-global-isel);;
+    selectiondag-sp) extra=(-mllvm -enable-selectiondag-sp=true);;
+    no-selectiondag-sp) extra=(-mllvm -enable-selectiondag-sp=false);;
+    no-branch-fold) extra=(-mllvm -disable-branch-fold);;
+    no-block-placement) extra=(-mllvm -disable-block-placement);;
+    no-branch-fold-fast-isel) extra=(-mllvm -disable-branch-fold -mllvm -fast-isel=true);;
+    no-branch-fold-no-fast-isel) extra=(-mllvm -disable-branch-fold -mllvm -fast-isel=false);;
+    no-selectiondag-sp-fast-isel) extra=(-mllvm -enable-selectiondag-sp=false -mllvm -fast-isel=true);;
+    no-selectiondag-sp-no-fast-isel) extra=(-mllvm -enable-selectiondag-sp=false -mllvm -fast-isel=false);;
+    no-metadata) meta=();;
   esac
-  printf '%s\n' "${flags[@]}" "${metadata[@]}" "${extra[@]}" > "$d/flags.txt"
-  if "$cc" -target "$TARGET" -nostdlibinc -isystem "$headers" "${flags[@]}" "${metadata[@]}" "${extra[@]}" -c "$app/main.c" -o "$d/main.o" > "$d/compile.log" 2>&1; then
+  printf '%s\n' "${flags[@]}" "${meta[@]}" "${extra[@]}" > "$d/flags.txt"
+  if "$cc" -target "$TARGET" -nostdlibinc -isystem "$headers" "${flags[@]}" "${meta[@]}" "${extra[@]}" -c "$app/main.c" -o "$d/main.o" > "$d/compile.log" 2>&1; then
     (cd "$d" && sha256sum main.o > SHA256SUMS)
     describe "$d/main.o" > "$d/structure.txt"
     diff -u evidence/native.structure.txt "$d/structure.txt" > "$d/structure.diff" || test "$?" = 1
     printf '%s\t%s\t%s\n' "$v" "$(same "$d/main.o" evidence/native.o)" "$(cut -d' ' -f1 "$d/SHA256SUMS")" >> evidence/report.tsv
   else
+    echo "LLVM $VERSION $v compilation error:"; head -n 12 "$d/compile.log"
     rm -f "$d/main.o"
     printf '%s\tcompile-failed\t-\n' "$v" >> evidence/report.tsv
   fi

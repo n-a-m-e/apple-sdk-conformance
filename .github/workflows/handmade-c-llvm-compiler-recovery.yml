@@ -2,7 +2,7 @@ name: Handmade C LLVM compiler version recovery
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh]
+    paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh, scripts/handmade-llvm-classic-relink.sh]
 permissions:
   contents: read
   actions: read
@@ -80,4 +80,85 @@ jobs:
         if: always()
         with:
           name: compiler-recovery-comparison-llvm${{ matrix.version }}
+          path: report.tsv
+  classic-link:
+    needs: compile
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      TARGET: arm64-apple-ios17.0
+      REPLICA: ${{ matrix.replica }}
+      CCTOOLS_SOURCE_ATTR: classicSources
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: inputs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: compiler-recovery-llvm*-${{ matrix.replica }}
+          path: compiler-inputs
+      - name: Build verified classic ld64 release and link fresh compiler objects
+        run: |
+          nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-llvm-classic-relink.sh'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compiler-classic-relink-${{ matrix.replica }}
+          path: classic-evidence/
+  classic-compare:
+    needs: classic-link
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: compiler-classic-relink-*
+          path: results
+      - name: Verify identical fresh-object payloads and native classic reference
+        run: |
+          set -euo pipefail
+          a=results/compiler-classic-relink-1; b=results/compiler-classic-relink-2
+          for f in native-classic.tar profile.json source-hash.txt linker-version.txt source-inputs.json library.tbd; do cmp "$a/$f" "$b/$f"; done
+          printf 'llvm\tvariant\treplicas\tvs-classic\tsha256\n' > report.tsv
+          tail -n +2 "$a/report.tsv" | while IFS=$'\t' read -r version variant status; do
+            x="$a/$version/$variant"; y="$b/$version/$variant"
+            pair=missing; match=not-comparable; hash=-
+            if [ -f "$x/payload.tar" ] && [ -f "$y/payload.tar" ]; then
+              for d in "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+              for f in inputs.sha256 flags.txt compiler.txt compiler-pin.txt header-hash.txt; do cmp "$x/$f" "$y/$f"; done
+              pair=different
+              if cmp -s "$x/payload.tar" "$y/payload.tar"; then
+                pair=identical; match=different
+                if cmp -s "$x/payload.tar" "$a/native-classic.tar"; then match=identical; fi
+                hash=$(sha256sum "$x/payload.tar" | cut -d' ' -f1)
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$version" "$variant" "$pair" "$match" "$hash" >> report.tsv
+          done
+          cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compiler-classic-relink-comparison
           path: report.tsv
