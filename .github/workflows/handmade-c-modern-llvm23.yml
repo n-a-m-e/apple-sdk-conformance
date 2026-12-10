@@ -1,8 +1,6 @@
 name: Handmade C fresh LLVM 23 and native UUID provenance
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/handmade-c-modern-llvm23.yml, scripts/handmade-modern-llvm23.sh]
 permissions:
   contents: read
   actions: read
@@ -13,26 +11,10 @@ env:
   ZERO_AR_DATE: '1'
 jobs:
   native:
-    runs-on: macos-26
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        replica: [1, 2]
-    env:
-      MODE: native
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Fresh native builds and controlled UUID probes
-        run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-modern-llvm23.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: modern-native-${{ matrix.replica }}
-          path: evidence/
+    uses: ./.github/workflows/reusable-native-reference.yml
+    with:
+      target: arm64-apple-ios17.0
+      artifact-prefix: modern-native
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

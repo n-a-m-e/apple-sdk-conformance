@@ -1,0 +1,49 @@
+name: Reusable native Handmade C reference and UUID controls
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      artifact-prefix:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      TARGET: ${{ inputs.target }}
+      MODE: native
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fresh native reference and controlled UUID probes
+        run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-modern-llvm23.sh
+      - name: Record native build provenance
+        if: always()
+        shell: bash
+        env:
+          REPLICA: ${{ matrix.replica }}
+        run: |
+          mkdir -p evidence
+          jq -n --arg target "$TARGET" --arg replica "$REPLICA" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg imageVersion "${{ env.ImageVersion }}" '{schema:"native-reference-v1",target:$target,replica:$replica,commit:$commit,run:$run,attempt:$attempt,imageVersion:$imageVersion}' > evidence/evidence.json
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#findutils" --command bash -e -o pipefail -c 'cd evidence; find . -type f ! -name evidence.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum' > "$RUNNER_TEMP/native-evidence.sha256"
+          mv "$RUNNER_TEMP/native-evidence.sha256" evidence/evidence.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ inputs.artifact-prefix }}-${{ matrix.replica }}
+          path: evidence/

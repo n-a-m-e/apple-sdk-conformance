@@ -2,9 +2,9 @@ name: CI configuration validation
 on:
   workflow_dispatch:
   push:
-    paths: [ci/alternative-plan.nix, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, .github/actions/record-evidence/action.yml, .github/workflows/reusable-native-reference.yml, ci/classic-recovery.nix, .github/workflows/reusable-classic-recovery.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
   pull_request:
-    paths: [ci/alternative-plan.nix, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+    paths: [ci/**, .github/actions/record-evidence/action.yml, .github/workflows/reusable-native-reference.yml, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
 permissions:
   contents: read
 jobs:
@@ -35,7 +35,7 @@ jobs:
       - name: Lint changed workflows using pinned Nixpkgs actionlint
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml
+          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

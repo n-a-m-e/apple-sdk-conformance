@@ -92,12 +92,12 @@ jobs:
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
       - name: Record immutable evidence envelope
         if: always()
-        env:
-          CONFIG: ${{ needs.plan.outputs.config }}
-        run: |
-          mkdir -p results
-          jq -n --arg schema "classic-recovery-v1" --argjson config "$CONFIG" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg job "$GITHUB_JOB" --arg runner "$RUNNER_OS/$RUNNER_ARCH" --arg image "${{ runner.os }}" --arg replica "$REPLICA" '{schema:$schema,config:$config,commit:$commit,run:$run,attempt:$attempt,job:$job,runner:$runner,replica:$replica,image:$image}' > results/evidence.json
-          (cd results && find . -type f ! -name evidence.sha256 -print0 | sort -z | xargs -0 sha256sum > evidence.sha256)
+        uses: ./.github/actions/record-evidence
+        with:
+          root: results
+          schema: classic-recovery-v1
+          config: ${{ needs.plan.outputs.config }}
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

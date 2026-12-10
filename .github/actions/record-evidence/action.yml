@@ -1,0 +1,32 @@
+name: Record build evidence
+description: Record an immutable artifact envelope and file digests without changing payloads
+inputs:
+  root:
+    description: Evidence directory
+    required: true
+  schema:
+    description: Evidence schema
+    required: true
+  config:
+    description: JSON experiment configuration
+    required: true
+  replica:
+    description: Independent replica number
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        EVIDENCE_ROOT: ${{ inputs.root }}
+        EVIDENCE_SCHEMA: ${{ inputs.schema }}
+        CONFIG: ${{ inputs.config }}
+        REPLICA_ID: ${{ inputs.replica }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$EVIDENCE_ROOT"
+        jq -n --arg schema "$EVIDENCE_SCHEMA" --argjson config "$CONFIG" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg job "$GITHUB_JOB" --arg runner "$RUNNER_OS/$RUNNER_ARCH" --arg image "${{ runner.os }}" --arg imageVersion "${{ env.ImageVersion }}" --arg replica "$REPLICA_ID" '{schema:$schema,config:$config,commit:$commit,run:$run,attempt:$attempt,job:$job,runner:$runner,replica:$replica,image:$image,imageVersion:$imageVersion}' > "$EVIDENCE_ROOT/evidence.json"
+        manifest=$(mktemp)
+        trap 'rm -f "$manifest"' EXIT
+        (cd "$EVIDENCE_ROOT" && find . -type f ! -name evidence.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$manifest"
+        mv "$manifest" "$EVIDENCE_ROOT/evidence.sha256"

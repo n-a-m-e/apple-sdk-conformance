@@ -30,9 +30,11 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > plan.json
-          jq -c '.matrix' plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
-          jq -c '.compare' plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
-          jq -r '.sdkFilter' plan.json | sed 's/^/sdk-filter=/' >> "$GITHUB_OUTPUT"
+          {
+            jq -c '.matrix' plan.json | sed 's/^/matrix=/'
+            jq -c '.compare' plan.json | sed 's/^/compare=/'
+            jq -r '.sdkFilter' plan.json | sed 's/^/sdk-filter=/'
+          } >> "$GITHUB_OUTPUT"
           jq '{scope,counts,sdkFilter}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -73,6 +75,14 @@ jobs:
           path: inputs
       - name: Reuse independently prepared SDK inputs; test selected linker configuration
         run: bash scripts/handmade-alternative-linkers.sh
+      - name: Record immutable diagnostic evidence
+        if: always()
+        uses: ./.github/actions/record-evidence
+        with:
+          root: results
+          schema: alternative-linker-v1
+          config: ${{ toJSON(matrix) }}
+          replica: ${{ matrix.replica }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
