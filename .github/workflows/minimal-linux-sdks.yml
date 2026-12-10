@@ -148,7 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE"
-          python3 -c 'import sys; from pathlib import Path; from padmint import ios_module,tools; from padmint.manifest import host_id; host=host_id(); tools.install(["libcxx","cmake","ninja"],host,any_host=True); env=tools.environment(["libcxx","cmake","ninja"],host,any_host=True); ios_module.assemble(Path(sys.argv[1]),ios_module.source_roots(env))' "$ROOT/sysroot"
+          python3 - "$ROOT/sysroot" < "$GITHUB_WORKSPACE/scripts/assemble-padmint-sdk.py"
           echo "SYSROOT=$ROOT/sysroot" >> "$GITHUB_ENV"
       - name: Assemble Omarchy header-only control without firmware
         if: matrix.adapter == 'omarchy-headers'

@@ -116,7 +116,7 @@ jobs:
         run: |
           nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
           jq -e 'length==1 and .[0].active and (.[0].jobs|length)==2' plans/retry-holds.json
-          python3 -m py_compile scripts/plan-assembly-retries.py
+          python3 -m py_compile scripts/plan-assembly-retries.py scripts/assemble-padmint-sdk.py
       - name: Evaluate additional release SDK derivations
         run: |
           bash -n scripts/resolve-release-sdk.sh

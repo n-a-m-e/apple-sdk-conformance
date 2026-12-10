@@ -327,27 +327,7 @@ jobs:
               full_xnu=$(jq -er .storePath evidence/padmint-xnu.json)
               (
                 cd "$root"
-                python3 - "$GITHUB_WORKSPACE/repaired-sdk" "$out" "$full_xnu" <<'PY'
-          import sys,json
-          from pathlib import Path
-          from padmint import ios_module, tools
-          from padmint.manifest import host_id
-          host=host_id()
-          tools.install(["libcxx","cmake","ninja"],host,any_host=True)
-          env=tools.environment(["libcxx","cmake","ninja"],host,any_host=True)
-          roots=ios_module.source_roots(env)
-          original=ios_module.HEADERS
-          full=Path(sys.argv[3])
-          assert (full/"bsd/sys/cdefs.h").read_bytes()==(roots["xnu"]/"bsd/sys/cdefs.h").read_bytes()
-          roots["xnu"]=full
-          extra=(("xnu","bsd/sys","sys","unistd.h select.h _select.h"),
-                 ("xnu","libsyscall/wrappers","","gethostuuid.h"),
-                 ("xnu","bsd/uuid","uuid","uuid.h"))
-          assert all((roots[name]/folder/file).is_file() for name,folder,dest,files in extra for file in files.split())
-          ios_module.HEADERS=original+extra
-          ios_module.assemble(Path(sys.argv[1]),roots)
-          Path(sys.argv[2],"header-manifest-extension.json").write_text(json.dumps(extra)+"\n")
-          PY
+                python3 - "$GITHUB_WORKSPACE/repaired-sdk" "$out" "$full_xnu" < "$GITHUB_WORKSPACE/scripts/assemble-padmint-sdk.py"
               ) 2>&1 | tee evidence/assembly.log
               inc="$GITHUB_WORKSPACE/repaired-sdk/usr/include"
               cp repaired-sdk/SOURCES.json evidence/assembled-sources.json
