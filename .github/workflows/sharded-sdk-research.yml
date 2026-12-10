@@ -30,7 +30,7 @@ jobs:
           MAX_JOBS: ${{ inputs.max-jobs }}
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = "research"; scope = builtins.getEnv "SCOPE"; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); }' > shards.json
+          nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = "research"; scope = builtins.getEnv "SCOPE"; allowSharding = true; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); }' > shards.json
           echo "matrix=$(jq -c '{include:map({shard,count})}' shards.json)" >> "$GITHUB_OUTPUT"
           jq 'map({shard,count})' shards.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

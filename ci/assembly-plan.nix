@@ -1,6 +1,6 @@
 # Common declarative SDK assembly scope planner; assembly adapters themselves
 # remain in the upstream-specific workflows. Preserve each existing selection.
-{ family, scope }:
+{ family, scope, laneKeys ? [], allowSharding ? false }:
 let
   retarget = import ../handmade-c-retarget.nix;
   research = import ../handmade-c-research.nix;
@@ -49,12 +49,17 @@ let
     matrix.include = builtins.filter minimalSelect minimal.matrix.include;
     order = if builtins.elem scope [ "handmade-c" "classic-clean" "isim-device" ] then [ "handmade-c" ] else minimal.order;
   } else throw "unknown assembly family";
-  rows = chosen.matrix.include;
+  key = r: r.sdk + "--" + r.target;
+  selected = r: laneKeys == [] || builtins.elem (key r) laneKeys;
+  filtered = chosen // { matrix.include = builtins.filter selected chosen.matrix.include; }
+    // (if family == "minimal" then { lanes = builtins.filter selected chosen.lanes; } else {});
+  rows = filtered.matrix.include;
   ids = map (r: r.sdk + "--" + r.target + "--" + toString r.replica) rows;
   unique = builtins.length ids == builtins.length (builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; }) ids)));
 in
 assert rows != [];
 assert unique;
-assert builtins.length rows <= 256;
+assert allowSharding || builtins.length rows <= 256;
+assert builtins.all (k: builtins.any (r: key r == k) rows) laneKeys;
 assert builtins.all (r: r.target == "none" || builtins.length (builtins.filter (x: x.sdk == r.sdk && x.target == r.target) rows) == 2) rows;
-chosen // { inherit family scope; count = builtins.length rows; }
+filtered // { inherit family scope laneKeys; count = builtins.length rows; }

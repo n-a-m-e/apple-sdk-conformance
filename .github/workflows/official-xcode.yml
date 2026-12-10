@@ -249,9 +249,7 @@ jobs:
           # Retain the original Gradle wrapper and project integration.
           # Xcode may generate its normal build products and SwiftPM linkage.
           xcodebuild "-$kind" "$path" -list -json > "$EVIDENCE/xcode-project.json"
-          xcodebuild "-$kind" "$path" -scheme "$scheme" -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" "$kind" "$path" "$scheme"
       - name: Build PadMint using its existing unsigned IPA script
         if: matrix.reference == 'padmint'
         run: |
@@ -285,10 +283,7 @@ jobs:
           java -version >> "$EVIDENCE/environment.txt" 2>&1
           if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
-          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
-            -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" project iosApp/iosApp.xcodeproj iosApp
       - name: Build PeopleInSpace using official Xcode
         if: matrix.reference == 'people-in-space'
         run: |
@@ -296,10 +291,7 @@ jobs:
           java -version >> "$EVIDENCE/environment.txt" 2>&1
           if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
-          xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
-            -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$BUILD_ROOT/people-xcodebuild.log"
+          bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace PeopleInSpaceSwiftUI 2>&1 | tee "$BUILD_ROOT/people-xcodebuild.log"
           if [ "$PROFILE" = people-objc-small ]; then
             # Verify the flag reaches the actual linker driver, not just the build setting.
             grep -E "(clang|swiftc).*objc_stubs_small" "$BUILD_ROOT/people-xcodebuild.log" > "$EVIDENCE/objc-link-commands.txt"
@@ -345,9 +337,7 @@ jobs:
           cd "$SOURCE_DIR"
           cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
           "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
-          xcodebuild -project Reference.xcodeproj -scheme Reference -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$BUILD_ROOT/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" project Reference.xcodeproj Reference
       - name: Explore official Xcode final link of graphics.gd upstream sample
         if: matrix.reference == 'graphics-gd'
         run: |

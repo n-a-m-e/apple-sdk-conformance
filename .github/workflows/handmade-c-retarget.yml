@@ -5,6 +5,15 @@ on:
       scope:
         type: string
         required: true
+      lane-keys:
+        type: string
+        default: '[]'
+      shard:
+        type: string
+        default: '-1'
+      shard-size:
+        type: number
+        default: 64
   workflow_dispatch:
     inputs:
       scope:
@@ -30,14 +39,22 @@ jobs:
       - id: plan
         env:
           SCOPE: ${{ inputs.scope || 'scalino-arm' }}
+          LANE_KEYS: ${{ inputs.lane-keys || '[]' }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_SIZE: ${{ inputs.shard-size }}
         run: |
           set -euo pipefail
-          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "retarget"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
+          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "retarget"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; laneKeys = builtins.fromJSON (builtins.getEnv "LANE_KEYS"); allowSharding = builtins.getEnv "SHARD" != "" && builtins.getEnv "SHARD" != "-1"; }' > plan.json
+          if [ -n "$SHARD" ] && [ "$SHARD" != -1 ]; then
+            nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (builtins.fromJSON (builtins.readFile ./plan.json)).matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "SHARD_SIZE"); }' > shards.json
+            jq -ce --argjson shard "$SHARD" '.[]|select(.shard==$shard)' shards.json > selected.json
+            mv selected.json plan.json
+          fi
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq '{family,scope,count}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: retarget-assembly-plan
+          name: retarget-assembly-plan${{ inputs.shard != '' && inputs.shard != '-1' && format('-{0}', inputs.shard) || '' }}
           path: plan.json
   build:
     needs: plan
@@ -597,5 +614,5 @@ jobs:
           { echo 'Experimental macOS-origin SDK retargeting; not native iOS SDK qualification or runtime compatibility.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: retarget-comparison
+          name: retarget-comparison${{ inputs.shard != '' && inputs.shard != '-1' && format('-{0}', inputs.shard) || '' }}
           path: report.tsv

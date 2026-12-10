@@ -5,6 +5,9 @@ on:
       scope:
         type: string
         required: true
+      lane-keys:
+        type: string
+        default: '[]'
       shard:
         type: string
         default: '-1'
@@ -38,9 +41,10 @@ jobs:
           SCOPE: ${{ inputs.scope || 'zig-history' }}
           SHARD: ${{ inputs.shard }}
           SHARD_SIZE: ${{ inputs.shard-size }}
+          LANE_KEYS: ${{ inputs.lane-keys || '[]' }}
         run: |
           set -euo pipefail
-          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "research"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
+          ASSEMBLY_SCOPE="$SCOPE" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "research"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; laneKeys = builtins.fromJSON (builtins.getEnv "LANE_KEYS"); allowSharding = builtins.getEnv "SHARD" != "" && builtins.getEnv "SHARD" != "-1"; }' > plan.json
           if [ -n "$SHARD" ] && [ "$SHARD" != -1 ]; then
             nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (builtins.fromJSON (builtins.readFile ./plan.json)).matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "SHARD_SIZE"); }' > shards.json
             jq -ce --argjson shard "$SHARD" '.[]|select(.shard==$shard)' shards.json > selected.json

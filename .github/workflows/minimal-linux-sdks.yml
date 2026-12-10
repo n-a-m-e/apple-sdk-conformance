@@ -5,6 +5,9 @@ on:
       scope:
         type: string
         required: true
+      lane-keys:
+        type: string
+        default: '[]'
   workflow_dispatch:
     inputs:
       scope:
@@ -32,9 +35,10 @@ jobs:
       - id: plan
         env:
           SELECTED: ${{ inputs.scope || 'isim-device' }}
+          LANE_KEYS: ${{ inputs.lane-keys || '[]' }}
         run: |
           set -euo pipefail
-          ASSEMBLY_SCOPE="$SELECTED" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "minimal"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; }' > plan.json
+          ASSEMBLY_SCOPE="$SELECTED" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = "minimal"; scope = builtins.getEnv "ASSEMBLY_SCOPE"; laneKeys = builtins.fromJSON (builtins.getEnv "LANE_KEYS"); }' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq '{family,scope,count}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
