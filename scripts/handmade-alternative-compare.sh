@@ -25,6 +25,14 @@ for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
   for f in tool.json profile.json source-hash.txt compiler.txt linker-version.txt switches.txt; do
     [ "$(same "$a/$f" "$b/$f")" = identical ] || tools_ok=no
   done
+  # Shared host-package sweeps must prove the exact same imported linker,
+  # not only the same version banner. Historical local builds retain their
+  # original input/provenance interpretation.
+  if [ -f "$a/shared-linker-store-path.txt" ] || [ -f "$b/shared-linker-store-path.txt" ]; then
+    for f in shared-linker-store-path.txt linker.sha256; do
+      [ "$(same "$a/$f" "$b/$f")" = identical ] || tools_ok=no
+    done
+  fi
   for d in "$a" "$b"; do
     [ "$(same "$d/profile.json" "$x/profile.json")" = identical ] || tools_ok=no
     [ "$(same "$d/source-hash.txt" "$x/source-hash.txt")" = identical ] || tools_ok=no

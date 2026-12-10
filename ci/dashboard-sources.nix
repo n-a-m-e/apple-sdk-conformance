@@ -21,6 +21,9 @@ in {
     { id = "classic-tinygo-arm"; run = "48600811865"; artifact = "tinygo-classic-comparison-arm64-apple-ios17.0"; schema = "classic-tinygo"; }
     { id = "classic-tinygo-x86"; run = "48600811865"; artifact = "tinygo-classic-comparison-x86_64-apple-ios17.0-simulator"; schema = "classic-tinygo"; }
     { id = "isim-device-retry"; run = "48648615508"; artifact = "minimal-linux-comparison"; schema = "minimal-comparison"; }
+    { id = "shared-llvm23-pilot"; run = "48647878558"; artifact = "handmade-alternative-linkers-matrix"; schema = "relink-diagnostic"; }
+    { id = "sharded-research-smoke"; run = "48648615508"; artifact = "sharded-research-comparison"; schema = "component-comparison"; }
+    { id = "sharded-retarget-smoke"; run = "48648615508"; artifact = "sharded-retarget-comparison"; schema = "retarget-comparison"; }
   ];
   inherit (classic) nativeRun openRun;
 }
