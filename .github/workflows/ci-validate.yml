@@ -114,6 +114,14 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix {}' | jq -e '(.matrix.include|length)==3 and ([.matrix.include[]|select(.mode=="exact")|.expected]|add)==10 and all(.matrix.include[]; .verifiedRun!=null)'
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix { scope = "isim-device"; }' | jq -e '(.matrix.include|length)==1 and .matrix.include[0].verifiedRun==null and .matrix.include[0].mode=="all-rows"'
+      - name: Verify actual workflow graph and local references
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#python3Packages.pyyaml" "$nixpkgs#python3" -c python3 scripts/workflow-graph.py
+          jq -e '(.workflows|length)>0 and (.edges|length)>0 and .missing==[]' inventory/workflow-graph.json
+          cp inventory/workflow-graph.json plans/
+          cp inventory/workflow-graph.mmd plans/
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail

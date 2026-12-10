@@ -79,6 +79,10 @@ jobs:
             sed 's/^/- /' inventory/workflows.txt
           } > inventory/README.md
           cat inventory/README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate actual local workflow and job dependencies
+        run: |
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#python3Packages.pyyaml" "$nixpkgs#python3" -c python3 scripts/workflow-graph.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: experiment-inventory
