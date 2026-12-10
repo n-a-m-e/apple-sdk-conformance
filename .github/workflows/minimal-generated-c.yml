@@ -90,6 +90,20 @@ jobs:
           sh "$xnu/bsd/sys/make_posix_availability.sh" "$SDK/usr/include/sys/_posix_availability.h"
           test -s "$SDK/usr/include/sys/_symbol_aliasing.h"
           grep -q __DARWIN_ALIAS_STARTING_IPHONE_ "$SDK/usr/include/sys/_symbol_aliasing.h"
+          # Use the public AvailabilityVersions project's own header generator.
+          # XNU's bootstrap Availability.h lacks the current __API_AVAILABLE macros.
+          mkdir -p "$ROOT/availability-build"
+          "$availability/availability" --av_version 157.2 --preprocess "$availability/availability" "$ROOT/availability-build/availability"
+          chmod +x "$ROOT/availability-build/availability"
+          cp "$availability/availability.dsl" "$ROOT/availability-build/"
+          for header in Availability.h AvailabilityInternal.h AvailabilityInternalLegacy.h AvailabilityMacros.h AvailabilityVersions.h AvailabilityProhibitedInternal.h AvailabilityInternalPrivate.h os_availability.h; do
+            "$ROOT/availability-build/availability" --preprocess "$availability/templates/$header" "$SDK/usr/include/$header"
+          done
+          cp "$xnu/libsyscall/wrappers/gethostuuid.h" "$SDK/usr/include/"
+          mkdir -p "$SDK/usr/include/uuid"
+          cp "$xnu/bsd/uuid/uuid.h" "$SDK/usr/include/uuid/"
+          # Record exact public source and generated header digests.
+          (cd "$SDK/usr/include" && sha256sum Availability*.h os_availability.h gethostuuid.h uuid/uuid.h) > "$OUT/availability-headers.sha256"
           nix hash path "$SDK" > "$OUT/repaired-sdk-hash.txt"
           sha256sum "$SDK/usr/include/sys/_symbol_aliasing.h" "$SDK/usr/include/sys/_posix_availability.h" > "$OUT/generated-headers.sha256"
           rc=0
