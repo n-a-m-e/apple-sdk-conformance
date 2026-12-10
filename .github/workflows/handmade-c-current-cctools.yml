@@ -1,4 +1,4 @@
-name: Handmade C current Linux cctools 957.1 source build
+name: Handmade C current Linux cctools 957.1 packaged diagnostic
 on:
   workflow_dispatch:
 permissions:

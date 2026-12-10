@@ -10,7 +10,7 @@ on:
         required: true
       packaged-current:
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
   actions: read

@@ -34,4 +34,9 @@
   { id = "scalino-mirror-recovery"; run = "48664721156"; purpose = "Fresh automatic smoke of declarative upstream sysroot and hash-locked Maven mirrors"; }
   { id = "remaining-classic-adoption"; run = "48665038742"; purpose = "Fresh RavynOS complete report parity gate; no new qualification implied"; }
   { id = "retired-recovery-alias-check"; run = "48665222401"; purpose = "Validation and live-caller check passed before retiring two redundant dispatch aliases"; }
+
+  { id = "ravynos-fresh-adoption-verified"; run = "48665038742"; purpose = "Complete historical report parity on fresh packaged classic recovery"; }
+  { id = "current-cctools-packaged-baseline"; run = "48666103085"; purpose = "957.1 diagnostic 26 attempted, 20 reproducible, zero native matches; old build failed before comparison"; }
+  { id = "isim-device-packaged-adoption"; run = "48665979240"; purpose = "Both original iSim device link replicas reproduced upstream incompatible stub failure; not qualification"; }
+  { id = "full-clean-classic-packaged-adoption"; run = "48665979312"; purpose = "Full fresh candidate comparison and prior exact match preservation gate"; }
 ]
