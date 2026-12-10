@@ -37,17 +37,14 @@ jobs:
         with:
           name: clean-link-plan
           path: plan.json
-  retarget:
-    uses: ./.github/workflows/handmade-c-retarget.yml
+  assembly:
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [retarget, research, minimal]
+    uses: ./.github/workflows/reusable-sdk-assembly.yml
     with:
-      scope: classic-clean
-  research:
-    uses: ./.github/workflows/handmade-c-research.yml
-    with:
-      scope: classic-clean
-  minimal:
-    uses: ./.github/workflows/minimal-linux-sdks.yml
-    with:
+      family: ${{ matrix.family }}
       scope: classic-clean
   package:
     if: inputs.scope != 'classic'
@@ -56,7 +53,7 @@ jobs:
       key: llvm23-layout
       tool: '{"kind":"patched-lld","version":"23"}'
   link:
-    needs: [plan, retarget, research, minimal, package]
+    needs: [plan, assembly, package]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110

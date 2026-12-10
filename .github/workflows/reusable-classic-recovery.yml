@@ -30,26 +30,14 @@ jobs:
         with:
           name: classic-recovery-plan
           path: plan.json
-  research:
+  assembly:
     needs: plan
-    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'research' }}
-    uses: ./.github/workflows/handmade-c-research.yml
+    uses: ./.github/workflows/reusable-sdk-assembly.yml
     with:
-      scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
-  retarget:
-    needs: plan
-    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'retarget' }}
-    uses: ./.github/workflows/handmade-c-retarget.yml
-    with:
-      scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
-  minimal:
-    needs: plan
-    if: ${{ fromJSON(needs.plan.outputs.config).adapter == 'minimal' }}
-    uses: ./.github/workflows/minimal-linux-sdks.yml
-    with:
+      family: ${{ fromJSON(needs.plan.outputs.config).adapter }}
       scope: ${{ fromJSON(needs.plan.outputs.config).scope }}
   link:
-    needs: [plan, research, retarget, minimal]
+    needs: [plan, assembly]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110

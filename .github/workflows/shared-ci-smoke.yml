@@ -48,3 +48,9 @@ jobs:
       dashboard-run: '48646436463'
       execute: true
       max-lanes: 1
+  adapter:
+    uses: ./.github/workflows/reusable-sdk-assembly.yml
+    with:
+      family: minimal
+      scope: handmade-c
+      lane-keys: '["isim--x86_64-apple-ios17.0-simulator"]'
