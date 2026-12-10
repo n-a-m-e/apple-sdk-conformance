@@ -235,7 +235,7 @@ jobs:
                   ;;
               esac
               # Framework link options are excluded from the compile-only stage.
-              for flag in "${flags[@]}"; do case "$flag" in -f*) compile+=("$flag");; esac; done
+              for flag in "${flags[@]}"; do case "$flag" in -fobjc-*|-fblocks) compile+=("$flag");; esac; done
               "${driver[@]}" "${common[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
               (cd "$OUT" && sha256sum main.o > object.sha256)
               echo 0 > "$OUT/compile.exit"
