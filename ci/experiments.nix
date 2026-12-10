@@ -1,0 +1,11 @@
+# Central index of declarative registries; do not copy underlying definitions.
+{
+  references = import ../minimal-references.nix;
+  incremental = import ../incremental-references.nix;
+  assembly = import ./assembly-plan.nix;
+  linker = import ./alternative-plan.nix;
+  classic = import ./classic-recovery.nix;
+  evidence = import ./reference-evidence.nix;
+  dashboard = import ./dashboard-sources.nix;
+  capability = import ./capability-plan.nix;
+}

@@ -79,6 +79,10 @@ jobs:
           done < <(jq -r '.include[]|[.id,.run,.artifact,.schema]|@tsv' <<< "$MATRIX")
           printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid\tbuild-version\n' > dashboard/modern-diagnostics.tsv
           find dashboard/raw -name byte-differences.tsv -type f -print0 | sort -z | xargs -0 -r awk 'FNR>1' >> dashboard/modern-diagnostics.tsv
+          # Preserve complete registry coverage independently of observed results.
+          nix eval --json --file minimal-linux-matrix.nix catalog > dashboard/sdk-catalog.json
+          nix eval --json --file application-matrix.nix rows > dashboard/planned-applications.json
+          jq -r 'to_entries[] | [.key,.value.declaredScope,.value.scope,(.value.adapter // "-"),(.value.targets|join(",")),.value.reason] | @tsv' dashboard/sdk-catalog.json > dashboard/sdk-catalog.tsv
           # Only a complete original-input result from the fresh comparator
           # contributes a provisional eligible lane. No shared/retargeted/metadata
           # aligned result can count as original SDK qualification.

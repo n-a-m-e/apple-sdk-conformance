@@ -113,10 +113,8 @@ jobs:
             digest=b72fdbe2f9104ee4886fb76a977fd617cb5d5b168b4225e1b4fd582d99c65e9b
             sysroot="$ROOT/common-3.0.sdk"
           fi
-          gh api "repos/$repo/releases/tags/$tag" > "$ROOT/release.json"
-          url=$(jq -er --arg n "$name" --arg d "sha256:$digest" '.assets[] | select(.name == $n and .digest == $d) | .browser_download_url' "$ROOT/release.json")
-          curl -fL --retry 3 "$url" -o "$ROOT/$name"
-          echo "$digest  $ROOT/$name" | sha256sum -c -
+          bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$ROOT/$name" "$EVIDENCE/release-asset.json"
+          cp "$EVIDENCE/release-asset.json.release.json" "$ROOT/release.json"
           tar -xzf "$ROOT/$name" -C "$ROOT"
           test -d "$sysroot"
           echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"

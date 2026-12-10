@@ -48,11 +48,34 @@ jobs:
           nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
           jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
-          jq -e 'length==7 and ([.[].id] | unique | length)==7' plans/dashboard-sources.json
+          jq -e 'length==14 and ([.[].id] | unique | length)==14' plans/dashboard-sources.json
+      - name: Check shared release and tool actions
+        run: |
+          bash -n scripts/fetch-pinned-release.sh
+          nix eval --impure --json --expr '(import ./ci/experiments.nix).classic.ids' | jq -e 'length==4'
+          nix eval --json --file minimal-build-profiles.nix handmade > plans/tool-profile.json
+          echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
+      - name: Exercise pinned tool resolver on free runner
+        uses: ./.github/actions/resolve-handmade-tools
+        with:
+          profile: plans/tool-profile.json
+          nixpkgs: ${{ env.NIXPKGS }}
+          tools: '["coreutils","gnutar"]'
+          evidence: plans/tool-smoke.txt
+      - name: Verify resolved tools
+        run: |
+          test "$(wc -l < plans/tool-smoke.txt)" = 2
+          while read -r attr path; do
+            test -n "$attr"
+            test -d "$path/bin"
+          done < plans/tool-smoke.txt
       - name: Lint changed workflows using pinned Nixpkgs actionlint
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml .github/workflows/reusable-classic-recovery.yml .github/workflows/handmade-c-zig-history.yml .github/workflows/handmade-c-scalino-arm-classic.yml .github/workflows/handmade-c-ravynos-classic.yml .github/workflows/handmade-c-isim-device.yml .github/workflows/reusable-native-reference.yml .github/workflows/handmade-c-modern-llvm23.yml .github/workflows/handmade-c-native-simulator-uuid.yml .github/workflows/conformance-dashboard.yml
+          # Legacy inline shell bodies have their own existing warnings; validate
+          # syntax and expression contracts of the three migrated launchers.
+          nix run "$nixpkgs#actionlint" -- -shellcheck= .github/workflows/handmade-c-retarget.yml .github/workflows/handmade-c-research.yml .github/workflows/minimal-linux-sdks.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

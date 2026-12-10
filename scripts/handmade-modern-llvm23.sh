@@ -59,9 +59,7 @@ else
   repo=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseRepository)
   name=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseAssets.arm64.name)
   digest=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseAssets.arm64.sha256)
-  gh api "repos/$repo/releases/tags/$tag" | jq -e --arg n "$name" --arg h "sha256:$digest" '[.assets[]|select(.name==$n and .digest==$h)]|if length==1 then .[0]|{id,name,digest,size,browser_download_url} else error("pinned asset missing") end' > "$out/release.json"
-  curl -fL --retry 3 "$(jq -er .browser_download_url "$out/release.json")" -o "$RUNNER_TEMP/$name"
-  echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+  bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$RUNNER_TEMP/$name" "$out/release.json"
   mkdir "$RUNNER_TEMP/sdk"
   case "$name" in *.zip) unzip -q "$RUNNER_TEMP/$name" -d "$RUNNER_TEMP/sdk";; *) tar -xf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/sdk";; esac
   header=$(find "$RUNNER_TEMP/sdk" -path '*/usr/include/unistd.h' -print -quit); test -n "$header"

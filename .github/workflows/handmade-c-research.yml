@@ -154,15 +154,18 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          for pkg in $(jq -er .llvm.clang evidence/profile.json) $(jq -er .llvm.lld evidence/profile.json) $(jq -er .llvm.llvm evidence/profile.json) coreutils gnutar python3; do
-            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
-            echo "$p/bin" >> "$GITHUB_PATH"
-            printf '%s %s\n' "$pkg" "$p" >> evidence/tools.txt
-          done
+          echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
           nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > evidence/application.json
           test "$(jq -er .hash evidence/application.json)" = "$(jq -er .hash reference/reference-source.json)"
           (cd reference && sha256sum -c object.sha256)
+      - name: Resolve common pinned toolchain
+        if: matrix.target != 'none'
+        uses: ./.github/actions/resolve-handmade-tools
+        with:
+          profile: evidence/profile.json
+          nixpkgs: ${{ env.NIXPKGS }}
+          tools: '["llvm:clang","llvm:lld","llvm:llvm","coreutils","gnutar","python3"]'
+          evidence: evidence/tools.txt
       - name: Probe original candidate headers without a fallback SDK
         if: matrix.mode == 'headers' || matrix.mode == 'bitten-sdk' || matrix.mode == 'headers-and-stub'
         run: |
