@@ -240,8 +240,35 @@ jobs:
           rc=0
           clang "${args[@]}" -x "$LANGUAGE" -fsyntax-only - < evidence/header-probe.txt > evidence/header.log 2>&1 || rc=$?
           cat evidence/header.log
+          # Record the actual macro values as separate evidence. Platform
+          # declaration differences matter to Swift and Objective-C imports.
+          clang "${args[@]}" -x "$LANGUAGE" -dM -E - < evidence/header-probe.txt > evidence/header-macros.txt 2> evidence/header-macros.log || true
+          grep -E '^#define (TARGET_OS_|TARGET_CPU_|__ENVIRONMENT_)' evidence/header-macros.txt > evidence/platform-macros.txt || true
           echo "$rc" > evidence/header.exit
           printf 'component-header-syntax:%s\n' "$rc" | tee evidence/result.txt
+      - name: Inventory explicit Rust runtime symbol registrations
+        if: matrix.mode == 'rust-registrations'
+        run: |
+          set -euo pipefail
+          # Source-level registrations only; conditional branches and host
+          # fallback are not evidence of actual runtime exports.
+          python3 - <<'PY'
+          import pathlib,re
+          root=pathlib.Path("source/crates/libsystem-shims/src")
+          entries=[]
+          for f in sorted(root.rglob("*.rs")):
+              for i,line in enumerate(f.read_text().splitlines(),1):
+                  m=re.search(r'\(\s*"(_[A-Za-z0-9_$]+)"\s*,',line)
+                  if m: entries.append((m.group(1),str(f),i))
+          assert entries, "no registrations found"
+          pathlib.Path("evidence/registrations.tsv").write_text("".join(f"{s}\t{p}\t{i}\n" for s,p,i in entries))
+          pathlib.Path("evidence/registered-symbols.txt").write_text("".join(s+"\n" for s in sorted({x[0] for x in entries})))
+          PY
+          llvm-nm -u reference/main.o > evidence/imports.txt
+          awk '{print $NF}' evidence/imports.txt | sort -u > evidence/imports.sorted
+          comm -23 evidence/imports.sorted evidence/registered-symbols.txt > evidence/not-explicitly-registered.txt
+          cat evidence/not-explicitly-registered.txt
+          echo source-registration-inventory-only | tee evidence/result.txt
       - name: Compile original Darwin ABI bridge as a Mach-O object
         if: matrix.mode == 'zig-object'
         run: |

@@ -581,6 +581,42 @@ rec {
       blocker = "Standalone header component control, not an assembled SDK; do not use host libc or Xcode.";
       research = { scope = "header-control"; family = "apple-oss"; };
     };
+    darling-libc = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:darlinghq/darling-libc/3a67b1150c3c61dc1c9a121e022501020ca0a2ab";
+      provenance = "Standalone Darling fork of Apple public Libc, APSL and component licenses; original unistd header inspected.";
+      target = "Darwin C library";
+      enabled = false;
+      blocker = "Raw headers require other Darling and XNU components; no fallback SDK. Same Darwin/Darling ancestry.";
+      research = { scope = "header-control"; family = "darling"; };
+    };
+    vibedarling = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:deepai-org/vibedarling-darling/accee8af7b35e4fd0af6736e5f2f27456d8071d0";
+      provenance = "Darling fork with public APSL TargetConditionals and GPL repository license.";
+      target = "Darwin SDK headers";
+      enabled = false;
+      blocker = "Shared Darling lineage; compare preprocessor platform declarations independently, no submodule or proprietary SDK downloads.";
+      research = { scope = "header-control"; family = "darling"; };
+    };
+    darling-cocotron = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:darlinghq/darling-cocotron/f255831ac250d6ced32478514d70b93ee92404f7";
+      provenance = "Cocotron independent framework implementation used by Darling; inspected MIT-licensed CGGeometry header.";
+      target = "CoreGraphics framework";
+      enabled = false;
+      blocker = "Framework header probe only; may need CoreFoundation dependency from same SDK family.";
+      research = { scope = "framework-control"; family = "darling"; };
+    };
+    apple-oss-libplatform = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/libplatform/2512ffd8bb5c6caff3c8ea83331ab8a0adc820c3";
+      provenance = "Apple open-source libplatform, Apache-2.0 os/lock.h and other public component sources.";
+      target = "Darwin platform library";
+      enabled = false;
+      blocker = "Header probe for os_unfair_lock; not full SDK, dependencies intentionally reported.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

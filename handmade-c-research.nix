@@ -4,6 +4,12 @@ let
   candidates = (import ./sdks.nix).candidates;
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
+    darling-libc = { mode = "headers"; paths = [ "include" "APPLE_LICENSE" "README.md" ]; };
+    vibedarling = { mode = "header-syntax"; paths = [ "basic-headers" "LICENSE" ]; header = "TargetConditionals.h"; };
+    darling = { mode = "header-syntax"; paths = [ "basic-headers" "LICENSE" ]; header = "TargetConditionals.h"; };
+    noai-darling-platform = { candidate = "noai-darling"; mode = "header-syntax"; paths = [ "basic-headers" "LICENSE" ]; header = "TargetConditionals.h"; };
+    darling-cocotron = { mode = "header-syntax"; paths = [ "CoreGraphics/include" "LICENSE" "THIRD-PARTY-NOTICES.md" ]; header = "CoreGraphics/CGGeometry.h"; };
+    apple-oss-libplatform = { mode = "header-syntax"; paths = [ "include" "LICENSE" ]; header = "os/lock.h"; };
     mine-darwin = { mode = "headers"; paths = [ "sdk/include" "LICENSE" "THIRD_PARTY_NOTICES.md" ]; };
     bitten-darwin = { mode = "bitten-sdk"; paths = [ "sdk/include" "Makefile" "src" "tools/gen-tbd.sh" "LICENSE" ]; simulatorOnly = true; };
     apple-oss-xnu = { mode = "headers"; paths = [ "bsd" "APPLE_LICENSE" ]; };
@@ -31,7 +37,7 @@ let
     refract-headers = { candidate = "refract-ios"; mode = "headers"; paths = [ "tools/ios-minimal-sdk/include" "LICENSE" ]; deviceOnly = true; };
     finch = { mode = "headers"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
     asteros = { mode = "headers"; paths = [ "userland/libc/include" "THIRD_PARTY_LICENSES.md" "LICENSE" ]; simulatorOnly = true; };
-    burdettie-os = { mode = "audit"; paths = [ "README.md" "crates/libsystem-shims" "crates/objc-runtime" ]; };
+    burdettie-os = { mode = "rust-registrations"; paths = [ "crates/libsystem-shims/src" "README.md" ]; };
     darwin-port = { mode = "host-shim"; paths = [ "src" "LICENSE" "README.md" ]; deviceOnly = true; };
     noai-darling = { mode = "headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" "LICENSE" ".gitmodules" ]; simulatorOnly = true; };
     open-apple-macros = { mode = "audit"; paths = [ "README.md" "LICENSE.md" "Package.swift" ]; };
@@ -58,6 +64,6 @@ let
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "mine-darwin" "bitten-darwin" "apple-oss-xnu" "morpheus-dylib" "darwin-port" "rosemary" "arcan-darwin" "gnustep-libobjc2" "gnustep-base" ];
+  recent = [ "darling-libc" "vibedarling" "darling" "noai-darling-platform" "darling-cocotron" "apple-oss-libplatform" "burdettie-os" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

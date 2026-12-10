@@ -4,6 +4,16 @@ let
 in {
   registered = builtins.filter (id: candidates.${id} ? research) (builtins.attrNames candidates);
   leads = {
+    machgate = {
+      documentation = "https://github.com/kapabl/machgate/blob/b80f1b91b7baccc34cf488cf50383c4567a6a088/README.md";
+      scope = "ARM64 Mach-O runtime and libSystem compatibility layer";
+      blocker = "Upstream explicitly says licence not determined and all rights reserved. No source download or execution in CI.";
+    };
+    ipeddle = {
+      documentation = "https://pypi.org/project/ipeddle/";
+      scope = "Linux Swift iOS build orchestration";
+      blocker = "Requires separately downloaded official Apple SDK. Not an independent SDK candidate.";
+    };
     nixos-darwin-stubs = {
       documentation = "https://github.com/NixOS/darwin-stubs/blob/d3df483ed81e6bea42aff9dcd04a1bc2c440f805/README.md";
       scope = "Historical detached Darwin linker stubs";
