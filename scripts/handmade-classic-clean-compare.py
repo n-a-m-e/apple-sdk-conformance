@@ -14,12 +14,16 @@ def verify(root,manifest):
         h,f=line.split(maxsplit=1)
         assert hashlib.sha256((root/f.strip().lstrip("*")).read_bytes()).hexdigest()==h,(root,f)
 
-lines=["target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"]
+first=os.environ.get("CLEAN_FIRST_ROUTE","classic")
+assert first in ("classic","open-llvm")
+lines=[f"target\tcandidate\tstage\tclassification\treplicas\tvs-{first}\tvs-modern\tobject-vs-native\tstatus1\tstatus2"]
 for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator").split():
     a=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-1"
     b=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-2"
     aa,bb=rows(a),rows(b)
-    refs=all(equal(a/f,b/f) for f in ("native-classic.tar","native-modern.tar","native.o","profile.json","source-hash.txt","source-inputs.json","linker-version.txt"))
+    refs=all(equal(a/f,b/f) for f in (f"native-{first}.tar","native-modern.tar","native.o","profile.json","source-hash.txt","source-inputs.json","linker-version.txt"))
+    for optional in ("native-provenance.sha256","linker.sha256","switches.txt"):
+        if (a/optional).exists() or (b/optional).exists(): refs=refs and equal(a/optional,b/optional)
     if not aa and not bb:
         lines.append("\t".join([target,"all","missing","blocked","missing","not-comparable","not-comparable","-","missing","missing"]))
     for key in sorted(aa.keys()|bb.keys()):
@@ -37,7 +41,7 @@ for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-i
             if refs and cl==y.get("classification") and equal(da/"provenance.sha256",db/"provenance.sha256") and equal(p/"inputs.sha256",q/"inputs.sha256"):
                 pair="identical" if equal(p/"payload.tar",q/"payload.tar") else "different"
                 if pair=="identical":
-                    classic="identical" if equal(p/"payload.tar",a/"native-classic.tar") else "different"
+                    classic="identical" if equal(p/"payload.tar",a/f"native-{first}.tar") else "different"
                     modern="identical" if equal(p/"payload.tar",a/"native-modern.tar") else "different"
         lines.append("\t".join([target,sdk,stage,cl,pair,classic,modern,x.get("object-vs-native","-"),x.get("status","missing"),y.get("status","missing")]))
 report="\n".join(lines)+"\n"

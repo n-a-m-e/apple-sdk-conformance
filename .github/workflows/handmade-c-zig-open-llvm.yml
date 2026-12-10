@@ -1,0 +1,105 @@
+name: Historical Zig SDK exact Apple open LLVM comparison
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-zig-open-llvm.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      TARGET: arm64-apple-ios17.0
+      REPLICA: ${{ matrix.replica }}
+      REFERENCE_ROUTE: open-llvm
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48614899740
+          pattern: research-zig-darwin-0*--arm64-apple-ios17.0-${{ matrix.replica }}
+          path: fresh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48525512643
+          name: apple-reference-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: native-tools
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506483952
+          name: generated-c-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: shared-open-reference
+      - name: Link independently compiled candidate objects with the pinned reference LLVM
+        run: |
+          set -euo pipefail
+          source scripts/handmade-toolchain-common.sh
+          mkdir -p results
+          printf '%s\n' "$profile" > results/profile.json
+          cmp results/profile.json native/profile.json
+          cmp results/profile.json native-tools/profile.json
+          test "$sourcehash" = "$(cat native/source-hash.txt)"
+          test "$sourcehash" = "$(cat native-tools/source-hash.txt)"
+          test "$nixpkgs" = "$(cat native/nixpkgs.txt)"
+          (cd native/open-llvm && sha256sum -c SHA256SUMS)
+          (cd native-tools/default && sha256sum -c SHA256SUMS)
+          cp native/open-llvm/payload.tar results/native-open-llvm.tar
+          cp native-tools/default/payload.tar results/native-modern.tar
+          cp native/open-llvm/main.o native/main.o
+          (cd native && sha256sum main.o > object.sha256)
+          sha256sum native/{profile.json,source-hash.txt,nixpkgs.txt,xcode.txt,sdk.txt,open-llvm/compiler.txt,open-llvm/main.o,open-llvm/payload.tar} native-tools/{profile.json,source-hash.txt,xcode.txt,sdk.txt,compiler.txt,linker.txt,main.o,default/payload.tar} > results/native-provenance.sha256
+          attr=$(jq -er '.llvm.lld' <<< "$profile")
+          linker="$(nix build --no-link --print-out-paths "$nixpkgs#$attr")/bin/ld64.lld"
+          test -x "$linker"
+          printf '%s\n' "$linker" > results/linker-path.txt
+          "$linker" --version > results/linker-version.txt
+          sha256sum "$linker" | cut -d' ' -f1 > results/linker.sha256
+          jq -n --arg nixpkgs "$nixpkgs" --arg attr "$attr" '{nixpkgs:$nixpkgs,linker:$attr,reference:"open-llvm",candidateRun:48614899740}' > results/source-inputs.json
+          bash scripts/handmade-classic-clean.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: clean-open-llvm-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: link
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: clean-open-llvm-*
+          path: evidence
+      - name: Compare complete original unsigned payloads separately for each reference
+        env:
+          CLEAN_PREFIX: clean-open-llvm
+          CLEAN_TARGETS: arm64-apple-ios17.0
+          CLEAN_FIRST_ROUTE: open-llvm
+        run: python3 scripts/handmade-classic-clean-compare.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: zig-open-llvm-comparison
+          path: report.tsv
