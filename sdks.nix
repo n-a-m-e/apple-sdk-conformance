@@ -617,6 +617,33 @@ rec {
       blocker = "Header probe for os_unfair_lock; not full SDK, dependencies intentionally reported.";
       research = { scope = "header-control"; family = "apple-oss"; };
     };
+    rocosmo-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:pmarreck/rocosmo/a7e3eb5d1bc79114fc52702868e07bf80147c708";
+      provenance = "MIT project; explicitly minimal upstream libSystem stub containing exit, mmap, write and dyld binder.";
+      target = "Darwin x86_64 and ARM64";
+      enabled = false;
+      blocker = "Fixed negative linker control; no missing symbols added.";
+      research = { scope = "linker-control"; family = "rocosmo"; };
+    };
+    wintosh-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:tarekwasfy01/Wintosh/eaeecf1f550a45cf88e936c02ca4501a64f21a9c";
+      provenance = "Upstream test fixture explicitly declares original, not copied Apple SDK manifest; Wintosh-original MIT license.";
+      target = "Darwin x86_64";
+      enabled = false;
+      blocker = "Only the original fixture is fetched; legacy TBD syntax and limited exports; no Windows runtime execution.";
+      research = { scope = "linker-control"; family = "wintosh"; };
+    };
+    apple-oss-libpthread = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/libpthread/42d026df5b07825070f60134b980a1ec2552dfee";
+      provenance = "Apple public libpthread source; pthread/pthread.h includes APSL and OSF notices.";
+      target = "Darwin POSIX threading headers";
+      enabled = false;
+      blocker = "Independent header dependency probe, not a complete SDK.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

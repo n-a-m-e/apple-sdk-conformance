@@ -4,6 +4,11 @@ let
 in {
   registered = builtins.filter (id: candidates.${id} ? research) (builtins.attrNames candidates);
   leads = {
+    orduuid7 = {
+      documentation = "https://github.com/josephcopenhaver/orduuid7/blob/5f025a1efde34b6af5608a8094b588112011bfe0/src/libSystem.tbd";
+      scope = "Three-symbol SDK-free libSystem stub";
+      blocker = "No explicit repository licence found; record lead only, no CI download.";
+    };
     machgate = {
       documentation = "https://github.com/kapabl/machgate/blob/b80f1b91b7baccc34cf488cf50383c4567a6a088/README.md";
       scope = "ARM64 Mach-O runtime and libSystem compatibility layer";

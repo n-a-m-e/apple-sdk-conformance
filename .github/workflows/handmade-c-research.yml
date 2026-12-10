@@ -24,7 +24,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'bitten' }}
+          SCOPE: ${{ inputs.scope || 'recent' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
@@ -78,15 +78,56 @@ jobs:
             grep -RInE --exclude-dir=.git 'libSystem|apple-sdk|MacOSX.sdk|iPhoneOS.sdk|Xcode|libobjc|libsystem|sysroot' source > evidence/provenance-hits.txt || true
             echo audit-only > evidence/result.txt
           fi
+      - name: Extract historical Darwinbuild component versions without fetching binaries
+        if: matrix.mode == 'manifest-inventory'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, plistlib
+          wanted={"libc","libsystem","libpthread","libplatform","libdispatch","xnu","dyld","objc4","libclosure","libmalloc","libunwind"}
+          rows=[]; errors=[]
+          for p in sorted(pathlib.Path("source/plists").glob("*.plist")):
+              try:
+                  d=plistlib.loads(p.read_bytes())
+              except Exception as e:
+                  errors.append({"file":p.name,"error":str(e)})
+                  continue
+              for name, item in sorted(d.get("projects",{}).items()):
+                  if name.lower() in wanted and isinstance(item,dict):
+                      rows.append({"manifest":p.name,"darwin":d.get("darwin"),"macos":d.get("macosx"),"component":name,"version":item.get("version"),"original":item.get("original")})
+          assert rows, "no historical component versions"
+          pathlib.Path("evidence/component-versions.json").write_text(json.dumps(rows,indent=2,sort_keys=True)+"\n")
+          pathlib.Path("evidence/parse-errors.json").write_text(json.dumps(errors,indent=2)+"\n")
+          print(f"Recorded {len(rows)} historical component entries; {len(errors)} unparsed plists")
+          PY
+          echo manifest-inventory-only > evidence/result.txt
+      - name: Extract pinned Nixpkgs source recipes and SDK dependency indicators
+        if: matrix.mode == 'nix-source-inventory'
+        run: |
+          set -euo pipefail
+          f=source/pkgs/os-specific/darwin/apple-source-releases/default.nix
+          python3 - "$f" <<'PY'
+          import sys,re,json,pathlib
+          p=pathlib.Path(sys.argv[1]).read_text()
+          rows=[]
+          for version,body in re.findall(r'"(osx-[^"]+)"\s*=\s*\{(.*?)\n\s*\};',p,re.S):
+              for name,release in re.findall(r'\b(xnu|Libc|Libsystem|libpthread|libplatform|libdispatch|dyld|objc4|libclosure|libmalloc|libunwind)\s*=\s*"([^"]+)"',body):
+                  rows.append({"release":version,"component":name,"version":release})
+          assert rows, "no version declarations"
+          pathlib.Path("evidence/component-versions.json").write_text(json.dumps(rows,indent=2,sort_keys=True)+"\n")
+          print(f"Recorded {len(rows)} historical source version declarations")
+          PY
+          grep -RInE --exclude-dir=.git 'fetchApple|fetchurl|fetchFromGitHub|sha256|apple_sdk|darwin-stubs' source/pkgs/os-specific/darwin > evidence/source-recipes.txt || true
+          echo source-recipe-inventory-only > evidence/result.txt
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: matrix.mode != 'audit'
+        if: matrix.target != 'none'
         with:
           github-token: ${{ github.token }}
           run-id: 48506483952
           name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
           path: reference
       - name: Reuse pinned compiler and unchanged reference
-        if: matrix.mode != 'audit'
+        if: matrix.target != 'none'
         run: |
           set -euo pipefail
           nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json

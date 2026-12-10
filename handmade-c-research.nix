@@ -4,6 +4,9 @@ let
   candidates = (import ./sdks.nix).candidates;
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
+    rocosmo-darwin = { mode = "stub-directory"; paths = [ "probes/p2_native_targets/macos-sysroot/usr/lib/libSystem.tbd" "LICENSE" ]; };
+    wintosh-darwin = { mode = "stub-directory"; paths = [ "wintosh-windows/tests/fixtures/hello/libSystem.tbd" "LICENSE-WINTOSH-ORIGINAL-MIT.txt" ]; simulatorOnly = true; };
+    apple-oss-libpthread = { mode = "header-syntax"; paths = [ "include" ]; header = "pthread/pthread.h"; };
     darling-libc = { mode = "headers"; paths = [ "include" "APPLE_LICENSE" "README.md" ]; };
     vibedarling = { mode = "header-syntax"; paths = [ "basic-headers" "LICENSE" ]; header = "TargetConditionals.h"; };
     darling = { mode = "header-syntax"; paths = [ "basic-headers" "LICENSE" ]; header = "TargetConditionals.h"; };
@@ -19,7 +22,7 @@ let
     pli-darwin = { mode = "stub-directory"; paths = [ "platform/darwin-sdk/usr/lib/libSystem.tbd" "LICENSE" ]; };
     zero-csharp-darwin = { mode = "stub-directory"; paths = [ "mac/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
     scion-darwin = { mode = "headers"; paths = [ "sdk/darwin/usr/include" "README.md" "LICENSE" "licenses" ]; };
-    kova-darwin = { mode = "audit"; paths = [ "README.md" "LICENSE" "toolchain-sdk.lock.json" ]; };
+    kova-darwin = { mode = "audit"; paths = [ "README.md" "LICENSE" "toolchain-sdk.lock.json" "scripts/build_sysroot_stubs.py" "tests/linker_self_contained/test_sysroot_stubs.py" ]; };
     apple-oss-libc = { mode = "headers"; paths = [ "include" ]; };
     llvm-test-sdks = { mode = "linker"; paths = [ "lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib" ]; simulatorOnly = true; };
     silk-darwin = { mode = "silk-linker"; paths = [ "compiler/src/driver/DarwinLink.silk" ]; };
@@ -43,8 +46,8 @@ let
     open-apple-macros = { mode = "audit"; paths = [ "README.md" "LICENSE.md" "Package.swift" ]; };
     # Evidence-only audits: do not execute unreviewed upstream builders or
     # download Apple SDKs; these are not counted as runnable SDK adapters.
-    historical-nixpkgs-darwin = { mode = "audit"; paths = [ "pkgs/os-specific/darwin/apple-source-releases/Libc" "pkgs/os-specific/darwin/apple-source-releases/default.nix" "pkgs/os-specific/darwin/darwin-stubs/default.nix" ]; };
-    darwinbuild = { mode = "audit"; paths = [ "plists" "README" "LICENSE.txt" ]; };
+    historical-nixpkgs-darwin = { mode = "nix-source-inventory"; paths = [ "pkgs/os-specific/darwin/apple-source-releases/Libc" "pkgs/os-specific/darwin/apple-source-releases/default.nix" "pkgs/os-specific/darwin/darwin-stubs/default.nix" ]; hostOnly = true; };
+    darwinbuild = { mode = "manifest-inventory"; paths = [ "plists" "README" "LICENSE.txt" ]; hostOnly = true; };
     minicompiler-darwin = { mode = "audit"; paths = [ "src/stubs.mc" "src/sysroot.mc" "LICENSE" ]; };
     darnix = { mode = "audit"; paths = [ "nix/default.nix" "flake.nix" "README.md" ]; };
     openosx = { mode = "audit"; paths = [ "README.md" ]; };
@@ -57,13 +60,13 @@ let
   };
   # Multiple components of one upstream project remain variants, not new SDKs.
   lanes = id: let a = adapters.${id}; candidate = a.candidate or id; in
-    if a.mode == "audit" then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; } ]
+    if a.mode == "audit" || (a.hostOnly or false) then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; header = ""; language = "c"; } ]
     else builtins.concatLists (map (target: map (replica: {
       sdk = id; inherit target replica; inherit (a) mode paths; inherit (candidates.${candidate}) source;
       header = a.header or ""; language = a.language or "c";
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "darling-libc" "vibedarling" "darling" "noai-darling-platform" "darling-cocotron" "apple-oss-libplatform" "burdettie-os" ];
+  recent = [ "rocosmo-darwin" "wintosh-darwin" "apple-oss-libpthread" "darwinbuild" "historical-nixpkgs-darwin" "kova-darwin" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
