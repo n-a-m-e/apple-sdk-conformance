@@ -4,6 +4,16 @@ let
   candidates = (import ./sdks.nix).candidates;
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
+    # Compilation recovery lanes retain the original reference and profile.
+    zig-darwin-headers = { candidate = "zig-darwin"; mode = "zig-headers"; paths = [ "LICENSE" ]; };
+    padmint-headers = { candidate = "padmint"; mode = "padmint-headers"; paths = [ "padmint" "LICENSE" ]; deviceOnly = true; };
+    noai-darling-resolved = { candidate = "noai-darling"; mode = "darling-headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
+    # The stand-alone Darwin Nix package is blocked at evaluation. Probe
+    # exactly the Darling source revision used by that upstream package,
+    # separately from its complete Nix SDK build.
+    darling-nix-headers = { candidate = "darling-nix"; upstream = "github:darlinghq/darling/f3217a0edabdcc32378b8fb10e7b25f2f864f271"; mode = "darling-headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
+    morpheus-declaration-control = { candidate = "morpheus"; mode = "declaration-control"; paths = [ "darwin-libs/libmorpheussys/include/sdk" ]; };
+    refract-declaration-control = { candidate = "refract-ios"; mode = "declaration-control"; paths = [ "tools/ios-minimal-sdk/include" "LICENSE" ]; deviceOnly = true; };
     rocosmo-darwin = { mode = "stub-directory"; paths = [ "probes/p2_native_targets/macos-sysroot/usr/lib/libSystem.tbd" "LICENSE" ]; };
     wintosh-darwin = { mode = "stub-directory"; paths = [ "wintosh-windows/tests/fixtures/hello/libSystem.tbd" "LICENSE-WINTOSH-ORIGINAL-MIT.txt" ]; simulatorOnly = true; };
     apple-oss-libpthread = { mode = "header-syntax"; paths = [ "include" ]; header = "pthread/pthread.h"; };
@@ -62,11 +72,12 @@ let
   lanes = id: let a = adapters.${id}; candidate = a.candidate or id; in
     if a.mode == "audit" || (a.hostOnly or false) then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; header = ""; language = "c"; } ]
     else builtins.concatLists (map (target: map (replica: {
-      sdk = id; inherit target replica; inherit (a) mode paths; inherit (candidates.${candidate}) source;
+      sdk = id; inherit target replica; inherit (a) mode paths; source = a.upstream or candidates.${candidate}.source;
       header = a.header or ""; language = a.language or "c";
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
   recent = [ "rocosmo-darwin" "wintosh-darwin" "apple-oss-libpthread" "darwinbuild" "historical-nixpkgs-darwin" "kova-darwin" ];
+  compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
