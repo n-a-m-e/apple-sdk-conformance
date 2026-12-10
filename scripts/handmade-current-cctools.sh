@@ -40,14 +40,27 @@ current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /cur
 compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
 # Prepare the same four candidate lanes as the direct-linker experiment;
 # TinyGo's own assembly is compiled with Clang 21, then linked with this ld.
-for sdk in apple-sdk-gen puredarwin minidarwin tinygo-macos; do
+sdks=(apple-sdk-gen puredarwin minidarwin tinygo-macos)
+if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ]; then
+  mapfile -t sdks < <(jq -r .sdk inputs/lanes.jsonl)
+fi
+printf '%s\n' "${sdks[@]}" > "$out/candidates.txt"
+for sdk in "${sdks[@]}"; do
   src="inputs/$sdk"; d="$out/$sdk/library"; mkdir -p "$d"
+  if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ] && [ "$(cat "$src/status.txt")" != ready ]; then
+    echo "$sdk input preparation incomplete"; continue
+  fi
   (cd "$src" && sha256sum -c SHA256SUMS)
   if [ "$sdk" = tinygo-macos ]; then
-    clang -target "$TARGET" -c "$src/libSystem.s" -o "$d/stub.o"
+    if ! clang -target "$TARGET" -c "$src/libSystem.s" -o "$d/stub.o" > "$d/stub-compile.log" 2>&1; then
+      cat "$d/stub-compile.log"; continue
+    fi
     "$linker" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -dylib -install_name /usr/lib/libSystem.B.dylib -compatibility_version "$compat" -current_version "$current" -no_adhoc_codesign "$d/stub.o" -o "$d/libSystem.dylib" > "$d/stub-link.log" 2>&1 || true
   else
-    python3 scripts/align-libsystem-version.py "$src/libSystem.tbd" "$d/libSystem.tbd" "$current" "$compat"
+    if ! python3 scripts/align-libsystem-version.py "$src/libSystem.tbd" "$d/libSystem.tbd" "$current" "$compat"; then
+      if [ "${CCTOOLS_ALL_CANDIDATES:-0}" != 1 ]; then exit 1; fi
+      echo "$sdk metadata alignment failed"
+    fi
   fi
   if [ "$sdk" = minidarwin ]; then
     d="$out/$sdk/original-binder-absent/library"; mkdir -p "$d"

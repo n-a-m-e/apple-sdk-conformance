@@ -14,19 +14,30 @@ for route in default classic; do
 done
 # Separate direct ld invocation from driver heuristics. These are normal
 # documented input options, not binary normalization or UUID injection.
-for sdk in apple-sdk-gen puredarwin minidarwin tinygo-macos; do
+sdks=(apple-sdk-gen puredarwin minidarwin tinygo-macos)
+if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ]; then
+  mapfile -t sdks < "$out/candidates.txt"
+fi
+for sdk in "${sdks[@]}"; do
   src="inputs/$sdk"; lib="$out/$sdk/library"
-  [ -d "$lib" ] || continue
+  if [ ! -d "$lib" ] || { [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ] && [ "$(cat "$src/status.txt")" != ready ]; }; then
+    printf '%s\tprepare\tmissing-input\n' "$sdk" >> "$out/direct/report.tsv"; continue
+  fi
   root=()
   if [ -d "$src/sysroot" ]; then root=(-syslibroot "$PWD/$src/sysroot"); fi
   variants=(direct-default direct-chained direct-no-encryption direct-chained-no-encryption direct-no-fixup-chains direct-no-compact-unwind)
   if [ "$sdk" = minidarwin ]; then variants+=(direct-binder-absent direct-binder-absent-chained); fi
+  if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ] && [ -f "$src/libSystem.tbd" ]; then
+    variants+=(prior-input-default prior-input-chained)
+  fi
   for variant in "${variants[@]}"; do
     d="$out/direct/$sdk/$variant"
     mkdir -p "$d/handmade-ios.app"
     cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
     extra=(); libpath="$lib"
     case "$variant" in
+      prior-input-default) libpath="$src";;
+      prior-input-chained) libpath="$src"; extra=(-fixup_chains);;
       direct-chained) extra=(-fixup_chains);;
       direct-no-encryption) extra=(-no_encryption);;
       direct-chained-no-encryption) extra=(-fixup_chains -no_encryption);;
@@ -37,9 +48,15 @@ for sdk in apple-sdk-gen puredarwin minidarwin tinygo-macos; do
         if [ "$variant" = direct-binder-absent-chained ]; then extra=(-fixup_chains); fi;;
     esac
     input=$(find "$libpath" -maxdepth 1 -type f \( -name 'libSystem.tbd' -o -name 'libSystem.dylib' \) -print -quit)
-    test -n "$input" || continue
+    if [ -z "$input" ]; then
+      printf '%s\t%s\tmissing-library\n' "$sdk" "$variant" >> "$out/direct/report.tsv"; continue
+    fi
     cp "$src/main.o" "$d/main.o"
     cp "$input" "$d/$(basename "$input")"
+    if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ]; then
+      cp "$src/provenance.json" "$d/provenance.json"
+      if [ -d "$src/sysroot" ]; then nix hash path "$src/sysroot" > "$d/sysroot.hash"; else echo none > "$d/sysroot.hash"; fi
+    fi
     (cd "$d" && sha256sum main.o libSystem.* > inputs.sha256)
     args=(-arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${root[@]}" "${extra[@]}" -L "$libpath" "$src/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios")
     printf '%s\n' "$linker" "${args[@]}" > "$d/command.txt"
@@ -54,6 +71,7 @@ for sdk in apple-sdk-gen puredarwin minidarwin tinygo-macos; do
       printf 'direct %s %s modern=%s classic=%s\n' "$sdk" "$variant" "$(same "$d/payload.tar" native/default/payload.tar)" "$(same "$d/payload.tar" native/classic/payload.tar)"
     else
       printf '%s\t%s\tfailed\n' "$sdk" "$variant" >> "$out/direct/report.tsv"
+      if [ "${CCTOOLS_ALL_CANDIDATES:-0}" = 1 ]; then head -n 12 "$d/link.log"; fi
     fi
   done
 done
