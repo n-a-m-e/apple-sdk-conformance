@@ -5,7 +5,7 @@ on:
       scope:
         description: Full matrix, repairs, all LLVM modern layouts, or newly added linkers
         type: choice
-        options: [all, repair, modern-multi, new, tinygo, binder]
+        options: [all, repair, modern-multi, new, tinygo, binder, simulator-padding]
         default: all
   push:
     paths: [handmade-c-alternative-linkers.nix, handmade-modern-binder.nix, scripts/handmade-alternative-linkers.sh, .github/workflows/handmade-c-alternative-linkers.yml]
@@ -25,11 +25,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'binder' }}
+          SCOPE: ${{ inputs.scope || 'simulator-padding' }}
         run: |
           new=$(nix eval --json --file handmade-c-alternative-linkers.nix newIds)
-          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false))))')" >> "$GITHUB_OUTPUT"
-          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false))))')" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not) and (.tool.simulatorOnly // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false)) or ($s=="simulator-padding" and (.tool.simulatorOnly // false))))')" >> "$GITHUB_OUTPUT"
+          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not) and (.tool.simulatorOnly // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false)) or ($s=="simulator-padding" and (.tool.simulatorOnly // false))))')" >> "$GITHUB_OUTPUT"
   sweep:
     needs: plan
     runs-on: ubuntu-24.04
@@ -42,7 +42,7 @@ jobs:
       TARGET: ${{ matrix.target }}
       REPLICA: ${{ matrix.replica }}
       TOOL_JSON: ${{ toJSON(matrix.tool) }}
-      SDK_FILTER: ${{ inputs.scope == 'tinygo' && 'tinygo-macos' || '' }}
+      SDK_FILTER: ${{ inputs.scope == 'tinygo' && 'tinygo-macos' || ((inputs.scope == 'simulator-padding' || github.event_name == 'push') && 'minidarwin' || '') }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'

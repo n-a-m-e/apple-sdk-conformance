@@ -167,6 +167,8 @@ while IFS= read -r row; do
     exe="$dest/handmade-ios.app/handmade-ios"
     extra=()
     if [ "$kind" = patched-lld ] && [[ "$version" = 17 || "$version" = 18 ]]; then extra=(-fixup_chains); fi
+    pad=$(jq -r '.headerPad // empty' <<< "$TOOL_JSON")
+    if [ -n "$pad" ]; then extra+=(-headerpad "$pad"); fi
     args=(-arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${extra[@]}" "${rootargs[@]}" -L "$lib" "$d/main.o" -lSystem -o "$exe")
     if [ "$kind" = zig ]; then
       # Explicit native linker selection; never use zig's default LLD path.

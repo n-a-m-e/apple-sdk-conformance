@@ -18,6 +18,13 @@ let
     ((upstream "salam-native" "github:SalamLang/Salam/2780c89400856e9625ade1177442224899497785" "audit") // { reason = "Integrated native Mach-O linker documents macOS; standalone external-object invocation and unsigned iOS target not verified."; })
   ];
   binder = map (t: t // { id = "llvm" + t.version + "-modern-no-opportunistic-binder"; skipOpportunisticBinder = true; }) (builtins.filter (t: builtins.elem t.version [ "18" "23" ]) modern);
+  # Simulator-only diagnostic routes; vary documented headerpad values
+  # independently of the full SDK binder-suppression experiment.
+  simulatorPadding = builtins.concatLists (map (t: map (pad: t // {
+    id = "llvm" + t.version + "-sim-headerpad-" + pad;
+    headerPad = pad;
+    simulatorOnly = true;
+  }) [ "20" "30" "40" "50" "60" ]) (builtins.filter (t: builtins.elem t.version [ "18" "23" ]) modern));
   tools = [
     (upstream "mold-rust" "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825" "cargo")
     (upstream "mold-macho" "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98" "cargo")
@@ -34,10 +41,10 @@ let
     (upstream "apple-zld" "github:michaeleisel/zld/519197a3bf4dbe47ea5a3bbce609df166f6f976d" "xcode-required")
     (upstream "llvm23" current "lld")
     (upstream "cctools-port" "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5" "cctools")
-  ] ++ modern ++ new ++ binder;
+  ] ++ modern ++ new ++ binder ++ simulatorPadding;
 in {
   inherit tools research;
   newIds = map (t: t.id) new;
-  matrix.include = builtins.concatLists (map (tool: map (pair: pair // { inherit tool; }) registry.pairMatrix.include) tools);
+  matrix.include = builtins.concatLists (map (tool: map (pair: pair // { inherit tool; }) (builtins.filter (pair: !(tool.simulatorOnly or false) || builtins.match ".*simulator" pair.target != null) registry.pairMatrix.include)) tools);
   comparisonMatrix.include = map (tool: { inherit tool; }) tools;
 }
