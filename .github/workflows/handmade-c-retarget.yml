@@ -1,6 +1,12 @@
 name: Handmade C experimental Darwin SDK retargeting
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Run all five SDKs or the focused unresolved SDKs
+        type: choice
+        options: [all, unresolved]
+        default: all
   push:
     paths: [minimal-build-profiles.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
 permissions:
@@ -17,7 +23,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --file handmade-c-retarget.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+        env:
+          SCOPE: ${{ inputs.scope || 'unresolved' }}
+        run: |
+          set -euo pipefail
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or .sdk=="osxcross-open" or .sdk=="puredarwin"))' > matrix.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
     runs-on: ubuntu-24.04
@@ -44,6 +55,13 @@ jobs:
           run-id: 48506483952
           name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
           path: reference
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.target == 'x86_64-apple-ios17.0-simulator'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          name: minimal-apple-sdk-open-mac-${{ matrix.replica }}
+          path: apple
       - name: Resolve original upstream sources and common tools
         run: |
           set -euo pipefail
@@ -131,7 +149,7 @@ jobs:
         if: matrix.sdk == 'puredarwin'
         run: |
           set -euo pipefail
-          p=$(nix build --no-link --print-out-paths --no-write-lock-file "$SDK_SOURCE#apple-sdk")
+          p=$(nix build --no-link --print-out-paths --no-write-lock-file "$SDK_SOURCE#legacyPackages.x86_64-linux.toolchain.apple-sdk")
           echo "$p" > "$EVIDENCE/package.txt"
           echo "SYSROOT=$p/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk" >> "$GITHUB_ENV"
       - name: Scalino upstream Nix sysroot assembly
@@ -196,6 +214,13 @@ jobs:
             tar "${tar_flags[@]}" -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
             (cd "$out" && sha256sum payload.tar > SHA256SUMS)
             diff -u reference/macho.txt "$out/macho.txt" > "$out/macho.diff" || true
+            echo "Payload SHA-256 ($(basename "$out")):"
+            cat "$out/SHA256SUMS"
+            echo "Mach-O differences from generated reference:"
+            cat "$out/macho.diff"
+            if [ -f apple/handmade-c/macho.txt ]; then
+              diff -u apple/handmade-c/macho.txt "$out/macho.txt" > "$out/apple-macho.diff" || true
+            fi
           }
           rc=0
           clang "${common[@]}" "${link[@]}" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/original-link.log" 2>&1 || rc=$?
@@ -226,19 +251,29 @@ jobs:
           cat "$EVIDENCE/retarget-link.log"
           test "$rc" = 0
           package "$EVIDENCE/retargeted"
-          # Version alignment is a separate input diagnostic, never binary rewriting.
-          current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' reference/macho.txt)
-          compatibility=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' reference/macho.txt)
-          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$compatibility" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [ "$SDK" = tinygo-macos ]; then
-            clang -target "$TARGET" -dynamiclib -fuse-ld=lld -nostdlib -Wl,-no_adhoc_codesign -Wl,-install_name,/usr/lib/libSystem.B.dylib "-Wl,-compatibility_version,$compatibility" "-Wl,-current_version,$current" "$SOURCE/src/x86_64/libSystem.s" -o "$overlay/libSystem.dylib"
-          else
-            awk -v current="$current" -v compatibility="$compatibility" '/^current-version:|^compatibility-version:/{next} {print} /^install-name:/{print "current-version: " current; print "compatibility-version: " compatibility; count++} END{if(count!=1)exit 1}' "$EVIDENCE/retargeted.tbd" > "$overlay/libSystem.tbd"
-            cp "$overlay/libSystem.tbd" "$EVIDENCE/aligned.tbd"
+          # Preserve generated and Apple SDK version experiments separately.
+          # No export list is borrowed and no application bytes are rewritten.
+          align() {
+            local ref="$1" stage="$2" current compatibility
+            current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$ref/macho.txt")
+            compatibility=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$ref/macho.txt")
+            [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$compatibility" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            if [ "$SDK" = tinygo-macos ]; then
+              clang -target "$TARGET" -dynamiclib -fuse-ld=lld -nostdlib -Wl,-no_adhoc_codesign -Wl,-install_name,/usr/lib/libSystem.B.dylib "-Wl,-compatibility_version,$compatibility" "-Wl,-current_version,$current" "$SOURCE/src/x86_64/libSystem.s" -o "$overlay/libSystem.dylib"
+            else
+              awk -v current="$current" -v compatibility="$compatibility" '/^current-version:|^compatibility-version:/{next} {print} /^install-name:/{print "current-version: " current; print "compatibility-version: " compatibility; count++} END{if(count!=1)exit 1}' "$EVIDENCE/retargeted.tbd" > "$overlay/libSystem.tbd"
+              cp "$overlay/libSystem.tbd" "$EVIDENCE/$stage.tbd"
+            fi
+            nix hash path "$overlay" > "$EVIDENCE/$stage-input-hash.txt"
+            clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/$stage-link.log" 2>&1
+            package "$EVIDENCE/$stage"
+          }
+          align reference aligned
+          if [[ "$TARGET" == *simulator ]]; then
+            (cd apple/handmade-c && sha256sum -c SHA256SUMS)
+            test "$(cat apple/handmade-c/source-hash.txt)" = "$(jq -er .hash "$EVIDENCE/application.json")"
+            align apple/handmade-c apple-aligned
           fi
-          nix hash path "$overlay" > "$EVIDENCE/aligned-input-hash.txt"
-          clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/aligned-link.log" 2>&1
-          package "$EVIDENCE/aligned"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -263,10 +298,16 @@ jobs:
           run-id: 48506483952
           pattern: generated-c-*
           path: reference
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          pattern: minimal-apple-sdk-open-mac-*
+          path: apple
       - name: Compare same-target object and full payload evidence
         run: |
           set -euo pipefail
-          printf 'sdk\ttarget\tstage\treplicas\tvs-generated\n' > report.tsv
+          printf 'sdk\ttarget\tstage\treplicas\tvs-generated\tvs-apple-sdk-open-llvm\n' > report.tsv
           same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
           while IFS=$'\t' read -r sdk target; do
             a="evidence/retarget-$sdk--$target-1"; b="evidence/retarget-$sdk--$target-2"
@@ -274,23 +315,38 @@ jobs:
             (cd "$x" && sha256sum -c SHA256SUMS)
             (cd "$y" && sha256sum -c SHA256SUMS)
             cmp "$x/payload.tar" "$y/payload.tar"
-            for stage in object original retargeted aligned; do
+            stages=(object original retargeted aligned)
+            if [[ "$target" == *simulator ]]; then
+              aa=apple/minimal-apple-sdk-open-mac-1/handmade-c
+              ab=apple/minimal-apple-sdk-open-mac-2/handmade-c
+              (cd "$aa" && sha256sum -c SHA256SUMS)
+              (cd "$ab" && sha256sum -c SHA256SUMS)
+              cmp "$aa/payload.tar" "$ab/payload.tar"
+              cmp "$aa/source-hash.txt" "$ab/source-hash.txt"
+              test "$(cat "$aa/source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
+              stages+=(apple-aligned)
+            fi
+            for stage in "${stages[@]}"; do
               file="$stage/payload.tar"; ref=payload.tar
               if [ "$stage" = object ]; then file=main.o; ref=main.o; fi
               pair=$(same "$a/$file" "$b/$file")
               cross=not-comparable
+              apple_cross=not-comparable
               if [ "$pair" = identical ]; then
                 for d in "$a" "$b"; do if [ "$stage" != object ]; then (cd "$d/$stage" && sha256sum -c SHA256SUMS); fi; done
                 if cmp -s "$a/application.json" "$b/application.json" && cmp -s "$a/source.json" "$b/source.json" && cmp -s "$a/original-sdk-hash.txt" "$b/original-sdk-hash.txt" && cmp -s "$a/tools.txt" "$b/tools.txt" && cmp -s "$a/handmade-profile.json" "$b/handmade-profile.json"; then
                   case "$stage" in
                     retargeted) input=retargeted-input-hash.txt;;
-                    aligned) input=aligned-input-hash.txt;;
+                    aligned|apple-aligned) input="$stage-input-hash.txt";;
                     *) input=original-sdk-hash.txt;;
                   esac
-                  if cmp -s "$a/$input" "$b/$input"; then cross=$(same "$a/$file" "$x/$ref"); else pair=inputs-differ; fi
+                  if cmp -s "$a/$input" "$b/$input"; then
+                     cross=$(same "$a/$file" "$x/$ref")
+                     if [[ "$target" == *simulator ]]; then apple_cross=$(same "$a/$file" "$aa/$ref"); fi
+                   else pair=inputs-differ; fi
                 else pair=inputs-differ; fi
               fi
-              printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$stage" "$pair" "$cross" >> report.tsv
+              printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$stage" "$pair" "$cross" "$apple_cross" >> report.tsv
             done
           done < <(jq -r '.include[] | select(.replica==1) | [.sdk,.target] | @tsv' <<< "$MATRIX")
           { echo 'Experimental macOS-origin SDK retargeting; not native iOS SDK qualification or runtime compatibility.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
