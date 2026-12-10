@@ -1,0 +1,190 @@
+name: Linux SDK conformance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - sdks.nix
+      - .github/workflows/linux-sdks.yml
+permissions:
+  contents: read
+env:
+  NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: matrix
+        run: |
+          echo "matrix=$(nix eval --json --file sdks.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+          nix eval --json --file sdks.nix candidates | jq . > "$RUNNER_TEMP/candidates.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-candidates
+          path: ${{ runner.temp }}/candidates.json
+  build:
+    needs: plan
+    name: HelloCounter simulator / ${{ matrix.sdk }} / ${{ matrix.replica }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch identical locked upstream fixture
+        run: |
+          nix flake archive --json --no-update-lock-file > "$RUNNER_TEMP/sources.json"
+          source=$(jq -er '.inputs.isim.path' "$RUNNER_TEMP/sources.json")
+          mkdir -p "$RUNNER_TEMP/reference" "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/products"
+          cp -R "$source/." "$RUNNER_TEMP/reference/"
+          chmod -R u+w "$RUNNER_TEMP/reference"
+          echo "SOURCE_DIR=$RUNNER_TEMP/reference" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          jq -r '.nodes.isim.locked | .rev, .narHash' flake.lock > "$RUNNER_TEMP/evidence/source.txt"
+      - name: Official Apple x86_64 simulator baseline
+        if: matrix.sdk == 'apple'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          {
+            echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"
+            sw_vers
+            xcodebuild -version
+            xcrun --sdk iphonesimulator --show-sdk-version
+            xcrun --sdk iphonesimulator --show-sdk-build-version
+          } > "$EVIDENCE/environment.txt"
+          xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
+          "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
+          cd "$SOURCE_DIR"
+          cp "$GITHUB_WORKSPACE/references/isim.yml" conformance-project.yml
+          "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
+          xcodebuild -project Reference.xcodeproj -scheme Reference -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/products" build
+      - name: Fetch and verify upstream isim release (no Apple SDK)
+        if: matrix.sdk == 'isim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(nix eval --raw --file sdks.nix candidates.isim.release)
+          name="isim-$version-linux-x86_64.tar.gz"
+          gh api "repos/kolabs-dev/isim/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
+          digest=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release.json")
+          url=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url' "$RUNNER_TEMP/release.json")
+          curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/isim-release"
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/isim-release"
+          sdk="$RUNNER_TEMP/isim-release/isim-$version-linux-x86_64"
+          test -x "$sdk/bin/isim"
+          echo "ISIM_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "release=v$version sha256=$digest" > "$EVIDENCE/environment.txt"
+          # No token is passed to the upstream compiler or build.
+      - name: Build same upstream Objective-C sources with isim SDK
+        if: matrix.sdk == 'isim'
+        run: |
+          {
+            echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"
+            uname -m
+            "$ISIM_ROOT/bin/isim" version
+          } >> "$EVIDENCE/environment.txt"
+          app="$RUNNER_TEMP/products/HelloCounter.app"
+          mkdir "$app"
+          fixture="$SOURCE_DIR/isim/samples/HelloCounter/HelloCounter"
+          cp "$fixture/Info.plist" "$app/"
+          # Upstream isim cc already selects the simulator SDK and x86_64 target.
+          # Use its existing command, not a custom compiler or SDK.
+          nix shell "$NIXPKGS#llvmPackages_22.clang" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
+            clang --version >> "$EVIDENCE/environment.txt"
+            export ISIM_MIN_IOS=17.0
+            "$ISIM_ROOT/bin/isim" cc -O2 "$@" -framework Foundation -framework UIKit -o "$RUNNER_TEMP/products/HelloCounter.app/HelloCounter"
+          ' bash "$fixture/"*.m
+      - name: Verify target and archive complete unsigned payload
+        run: |
+          app="$RUNNER_TEMP/products/HelloCounter.app"
+          test -f "$app/Info.plist"
+          test -x "$app/HelloCounter"
+          test ! -e "$app/_CodeSignature"
+          nix shell "$NIXPKGS#llvm" "$NIXPKGS#gnutar" -c bash -euc '
+            llvm-objdump --macho --private-headers "$1/HelloCounter" > "$EVIDENCE/macho.txt"
+            grep -i "X86_64" "$EVIDENCE/macho.txt"
+            grep -Ei "IOSSIMULATOR|iOS Simulator|platform +7" "$EVIDENCE/macho.txt"
+            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$EVIDENCE/payload.tar" -C "$(dirname "$1")" "$(basename "$1")"
+          ' bash "$app"
+          cd "$EVIDENCE"
+          shasum -a 256 payload.tar > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: simulator-${{ matrix.sdk }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: simulator-*
+          path: evidence
+      - name: Check independent builds and cross-SDK equality
+        id: compare
+        run: |
+          mkdir report
+          status=0
+          for sdk in apple isim; do
+            a="evidence/simulator-$sdk-1"
+            b="evidence/simulator-$sdk-2"
+            if (cd "$a" && sha256sum -c SHA256SUMS) && (cd "$b" && sha256sum -c SHA256SUMS) && cmp "$a/source.txt" "$b/source.txt" && cmp "$a/environment.txt" "$b/environment.txt" && cmp "$a/payload.tar" "$b/payload.tar"; then
+              echo "$sdk: independent builds byte-identical" >> report/summary.txt
+              echo "$sdk=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$sdk: incomplete or different" >> report/summary.txt
+              status=1
+            fi
+          done
+          if cmp evidence/simulator-apple-1/source.txt evidence/simulator-isim-1/source.txt && cmp evidence/simulator-apple-1/payload.tar evidence/simulator-isim-1/payload.tar; then
+            echo "Cross-SDK payload equality: identical (qualification also requires both independent pairs)" >> report/summary.txt
+          else
+            echo "Cross-SDK payload equality: different or missing" >> report/summary.txt
+            status=1
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          cat report/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        if: steps.compare.outputs.status == '1'
+      - name: Diagnose available differing payloads using diffoscope
+        if: steps.compare.outputs.status == '1'
+        run: |
+          for pair in 'apple-1 apple-2' 'isim-1 isim-2' 'apple-1 isim-1'; do
+            read -r left right <<< "$pair"
+            a="evidence/simulator-$left/payload.tar"
+            b="evidence/simulator-$right/payload.tar"
+            if [ -f "$a" ] && [ -f "$b" ] && ! cmp -s "$a" "$b"; then
+              rc=0
+              timeout 8m nix shell "$NIXPKGS#diffoscopeMinimal" "$NIXPKGS#llvm" -c diffoscope --timeout 360 \
+                --html "report/$left-$right.html" --text "report/$left-$right.txt" "$a" "$b" || rc=$?
+              echo "$left/$right diffoscope exit $rc" >> report/summary.txt
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-sdk-comparison
+          path: report/
+          if-no-files-found: error
+      - name: Preserve strict qualification
+        if: always()
+        run: test "${{ steps.compare.outputs.status }}" = 0
