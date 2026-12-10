@@ -18,6 +18,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       compare: ${{ steps.plan.outputs.compare }}
+      sdk-filter: ${{ steps.plan.outputs.sdk-filter }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -27,9 +28,16 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope || 'simulator-alignment' }}
         run: |
-          new=$(nix eval --json --file handmade-c-alternative-linkers.nix newIds)
-          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not) and (.tool.simulatorOnly // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false) and (.tool.combinedSimulator // false | not)) or ($s=="simulator-padding" and (.tool.simulatorOnly // false) and (.tool.combinedSimulator // false | not)) or ($s=="simulator-combined" and (.tool.combinedSimulator // false) and (.tool.alignX86Stubs // false | not)) or ($s=="simulator-alignment" and (.tool.alignX86Stubs // false))))')" >> "$GITHUB_OUTPUT"
-          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" --argjson new "$new" '.include |= map(select($s=="all" or ($s=="repair" and (.tool.id=="sold" or .tool.id=="forged")) or ($s=="modern-multi" and .tool.kind=="patched-lld" and (.tool.skipOpportunisticBinder // false | not) and (.tool.simulatorOnly // false | not)) or ($s=="new" and (.tool.id as $id | $new | index($id)!=null)) or ($s=="tinygo" and .tool.id=="llvm23-modern-layout") or ($s=="binder" and (.tool.skipOpportunisticBinder // false) and (.tool.combinedSimulator // false | not)) or ($s=="simulator-padding" and (.tool.simulatorOnly // false) and (.tool.combinedSimulator // false | not)) or ($s=="simulator-combined" and (.tool.combinedSimulator // false) and (.tool.alignX86Stubs // false | not)) or ($s=="simulator-alignment" and (.tool.alignX86Stubs // false))))')" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          nix eval --json --file ci/alternative-plan.nix --argstr scope "$SCOPE" > plan.json
+          jq -c '.matrix' plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
+          jq -c '.compare' plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
+          jq -r '.sdkFilter' plan.json | sed 's/^/sdk-filter=/' >> "$GITHUB_OUTPUT"
+          jq '{scope,counts,sdkFilter}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alternative-linker-plan
+          path: plan.json
   sweep:
     needs: plan
     runs-on: ubuntu-24.04
@@ -42,7 +50,7 @@ jobs:
       TARGET: ${{ matrix.target }}
       REPLICA: ${{ matrix.replica }}
       TOOL_JSON: ${{ toJSON(matrix.tool) }}
-      SDK_FILTER: ${{ inputs.scope == 'tinygo' && 'tinygo-macos' || (inputs.scope == 'simulator-padding' && 'minidarwin' || '') }}
+      SDK_FILTER: ${{ needs.plan.outputs.sdk-filter }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'

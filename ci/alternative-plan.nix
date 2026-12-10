@@ -1,0 +1,40 @@
+# Declarative experiment selection. Keep SDK/target/linker definitions upstream
+# in the existing registries; the workflow only executes the selected plan.
+{ scope ? "simulator-alignment" }:
+let
+  registry = import ../handmade-c-alternative-linkers.nix;
+  isBinder = t: t.skipOpportunisticBinder or false;
+  isSimulator = t: t.simulatorOnly or false;
+  isCombined = t: t.combinedSimulator or false;
+  isAligned = t: t.alignX86Stubs or false;
+  scopes = {
+    all = { select = _: true; };
+    repair = { select = t: builtins.elem t.id [ "sold" "forged" ]; };
+    modern-multi = { select = t: t.kind == "patched-lld" && !(isBinder t) && !(isSimulator t); };
+    new = { select = t: builtins.elem t.id registry.newIds; };
+    tinygo = { select = t: t.id == "llvm23-modern-layout"; sdkFilter = "tinygo-macos"; };
+    binder = { select = t: isBinder t && !(isCombined t); };
+    simulator-padding = { select = t: isSimulator t && !(isCombined t); sdkFilter = "minidarwin"; };
+    simulator-combined = { select = t: isCombined t && !(isAligned t); };
+    simulator-alignment = { select = isAligned; };
+  };
+  selected = scopes.${scope} or (throw "Unknown linker experiment scope: " + scope);
+  matrix.include = builtins.filter (r: selected.select r.tool) registry.matrix.include;
+  compare.include = builtins.filter (r: selected.select r.tool) registry.comparisonMatrix.include;
+  ids = map (r: r.tool.id) compare.include;
+  jobKeys = map (r: r.tool.id + "--" + r.target + "--" + toString r.replica) matrix.include;
+  unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
+in
+assert matrix.include != [];
+assert compare.include != [];
+assert unique ids && unique jobKeys;
+assert builtins.length matrix.include <= 256;
+assert builtins.length compare.include <= 256;
+assert builtins.all (r: builtins.elem r.tool.id ids) matrix.include;
+assert builtins.all (r: builtins.length (builtins.filter (b: b.tool.id == r.tool.id && b.target == r.target) matrix.include) == 2) matrix.include;
+{
+  inherit scope matrix compare;
+  sdkFilter = selected.sdkFilter or "";
+  scopes = builtins.attrNames scopes;
+  counts = { builds = builtins.length matrix.include; comparisons = builtins.length compare.include; };
+}

@@ -13,35 +13,9 @@ permissions:
   actions: read
 jobs:
   inspect:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.run_id || '48615443603' }}
-          pattern: alternative-llvm*-modern-layout--*
-          path: results
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          pattern: native-tools-*
-          path: native
-      - name: Compare currently available replica pairs without rebuilding
-        run: |
-          set -euo pipefail
-          mkdir -p snapshots
-          for version in 17 18 19 20 21 22 23; do
-            export TOOL="llvm$version-modern-layout"
-            bash scripts/handmade-alternative-compare.sh
-            mv report "snapshots/$TOOL"
-          done
-          { echo '## Interim byte-difference ranking (missing pairs excluded)'; echo '~~~'; for f in snapshots/*/byte-differences.tsv; do tail -n +2 "$f"; done | sort -t $'\t' -k2,2 -k8,8n; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: interim-modern-linker-comparison
-          path: snapshots/
+    uses: ./.github/workflows/reusable-artifact-compare.yml
+    with:
+      run-id: ${{ inputs.run_id || '48615443603' }}
+      pattern: alternative-llvm*-modern-layout--*
+      tools: llvm17-modern-layout llvm18-modern-layout llvm19-modern-layout llvm20-modern-layout llvm21-modern-layout llvm22-modern-layout llvm23-modern-layout
+      artifact-name: interim-modern-linker-comparison

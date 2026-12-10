@@ -8,7 +8,6 @@ permissions:
   actions: read
 jobs:
   compare:
-    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -17,36 +16,9 @@ jobs:
           - { run: '48618441762', cohort: binder, pattern: 'alternative-llvm*-modern-no-opportunistic-binder--*', tools: 'llvm18-modern-no-opportunistic-binder llvm23-modern-no-opportunistic-binder' }
           - { run: '48621143708', cohort: padding, pattern: 'alternative-llvm*-sim-headerpad-*--*', tools: 'llvm18-sim-headerpad-20 llvm18-sim-headerpad-30 llvm18-sim-headerpad-40 llvm18-sim-headerpad-50 llvm18-sim-headerpad-60 llvm23-sim-headerpad-20 llvm23-sim-headerpad-30 llvm23-sim-headerpad-40 llvm23-sim-headerpad-50 llvm23-sim-headerpad-60' }
           - { run: '48617828026', cohort: tinygo, pattern: 'alternative-llvm23-modern-layout--*', tools: 'llvm23-modern-layout' }
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ matrix.run }}
-          pattern: ${{ matrix.pattern }}
-          path: results
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          pattern: native-tools-*
-          path: native
-      - name: Recover full strict comparisons using existing artifact pairs
-        env:
-          TOOLS: ${{ matrix.tools }}
-        run: |
-          set -euo pipefail
-          mkdir -p snapshots
-          for tool in $TOOLS; do
-            export TOOL="$tool"
-            bash scripts/handmade-alternative-compare.sh
-            mv report "snapshots/$TOOL"
-          done
-          { echo '## Verified byte differences'; echo '~~~'; for f in snapshots/*/byte-differences.tsv; do tail -n +2 "$f"; done | sort -t $'\t' -k2,2 -k8,8n; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: recovered-${{ matrix.cohort }}
-          path: snapshots/
+    uses: ./.github/workflows/reusable-artifact-compare.yml
+    with:
+      run-id: ${{ matrix.run }}
+      pattern: ${{ matrix.pattern }}
+      tools: ${{ matrix.tools }}
+      artifact-name: recovered-${{ matrix.cohort }}

@@ -1,0 +1,41 @@
+name: CI configuration validation
+on:
+  workflow_dispatch:
+  push:
+    paths: [ci/alternative-plan.nix, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+  pull_request:
+    paths: [ci/alternative-plan.nix, .github/workflows/ci-validate.yml, .github/workflows/reusable-artifact-compare.yml, .github/workflows/handmade-c-alternative-linkers.yml]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Validate all experiment scopes without compiling anything
+        run: |
+          set -euo pipefail
+          mkdir -p plans
+          nix eval --json --file ci/alternative-plan.nix scopes | jq -r '.[]' | while read -r scope; do
+            nix eval --json --file ci/alternative-plan.nix --argstr scope "$scope" > "plans/$scope.json"
+            jq '{scope,counts,sdkFilter}' "plans/$scope.json"
+          done
+          test "$(jq -r '.sdkFilter' plans/tinygo.json)" = tinygo-macos
+          test "$(jq -r '.sdkFilter' plans/simulator-padding.json)" = minidarwin
+          test "$(jq -r '.counts.builds' plans/modern-multi.json)" = 28
+          test "$(jq -r '.counts.builds' plans/simulator-alignment.json)" = 4
+          jq -e 'all(.matrix.include[]; .target | endswith("simulator"))' plans/simulator-alignment.json
+          jq -s 'map({scope,counts,sdkFilter})' plans/*.json
+      - name: Lint changed workflows using pinned Nixpkgs actionlint
+        run: |
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix run "$nixpkgs#actionlint" -- .github/workflows/ci-validate.yml .github/workflows/reusable-artifact-compare.yml .github/workflows/handmade-c-alternative-linkers.yml .github/workflows/handmade-c-modern-snapshot.yml .github/workflows/handmade-c-modern-recover.yml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: validated-experiment-plans
+          path: plans/

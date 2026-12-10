@@ -1,0 +1,59 @@
+name: Reusable artifact-only Mach-O comparison
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        type: string
+        required: true
+      pattern:
+        type: string
+        required: true
+      tools:
+        type: string
+        required: true
+      artifact-name:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run-id }}
+          pattern: ${{ inputs.pattern }}
+          path: results
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          pattern: native-tools-*
+          path: native
+      - name: Compare original artifacts and report every attempted lane
+        env:
+          TOOLS: ${{ inputs.tools }}
+          SOURCE_RUN: ${{ inputs.run-id }}
+        run: |
+          set -euo pipefail
+          mkdir -p snapshots
+          printf '%s\n' "$SOURCE_RUN" > snapshots/source-run.txt
+          for tool in $TOOLS; do
+            [[ "$tool" =~ ^[a-zA-Z0-9_-]+$ ]]
+            export TOOL="$tool"
+            bash scripts/handmade-alternative-compare.sh
+            mv report "snapshots/$TOOL"
+          done
+          { echo '## Verified byte differences'; echo '~~~'; for f in snapshots/*/byte-differences.tsv; do tail -n +2 "$f"; done | sort -t $'\t' -k2,2 -k8,8n; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: snapshots/
