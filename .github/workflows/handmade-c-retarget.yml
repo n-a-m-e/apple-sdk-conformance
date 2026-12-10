@@ -5,7 +5,7 @@ on:
       scope:
         description: Run all retargeting SDKs or a focused cohort
         type: choice
-        options: [all, unresolved, apple-pending, new-releases]
+        options: [all, unresolved, apple-pending, new-releases, darling]
         default: all
   push:
     paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
@@ -24,10 +24,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'new-releases' }}
+          SCOPE: ${{ inputs.scope || 'darling' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin"))))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix")))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -114,6 +114,24 @@ jobs:
           header=$(find "$RUNNER_TEMP/sysroot" -path '*/usr/include/unistd.h' -print -quit)
           test -n "$header"
           echo "SYSROOT=${header%/usr/include/unistd.h}" >> "$GITHUB_ENV"
+      - name: Assemble Darling SDK using existing Nix packaging
+        if: matrix.sdk == 'darling-nix'
+        run: |
+          set -euo pipefail
+          # Reuse the upstream pinned SDK output; no Apple SDK is fetched for this adapter.
+          nix derivation show --recursive "$SDK_SOURCE#darling^sdk" > "$EVIDENCE/derivation.json"
+          # Reject explicitly named Apple SDK derivations (Darling's own SDK is separate).
+          if jq -r 'keys[]' "$EVIDENCE/derivation.json" | grep -Ei '/[^/]*-(apple-sdk|MacOSX[0-9]+[.][0-9]+[.]sdk)' > "$EVIDENCE/proprietary-sdk-block.txt"; then
+            cat "$EVIDENCE/proprietary-sdk-block.txt"
+            exit 1
+          fi
+          p=$(nix build --no-link --print-out-paths --no-write-lock-file "$SDK_SOURCE#darling^sdk")
+          echo "$p" > "$EVIDENCE/package.txt"
+          sysroot="$p/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+          test -d "$sysroot"
+          find -L "$sysroot/usr" -name 'unistd.h' -o -name 'libSystem*' > "$EVIDENCE/sdk-layout.txt"
+          cat "$EVIDENCE/sdk-layout.txt"
+          echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
       - name: TinyGo upstream SDK assembly
         if: matrix.sdk == 'tinygo-macos'
         run: |

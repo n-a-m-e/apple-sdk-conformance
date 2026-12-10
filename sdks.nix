@@ -288,6 +288,78 @@ rec {
       blocker = "No execution until independent open component path is established; shared PureDarwin lineage must be disclosed.";
       research = { scope = "component-audit"; };
     };
+    darling-nix = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:nixie-dev/darling-nix/e72040940bf77b308782cb99bfc382ef920448de";
+      provenance = "Darwin SDK from Darling pinned source f3217a0edabdcc32378b8fb10e7b25f2f864f271; independent packaging, not independent library ancestry.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Nix derivation provides separate sdk output; attempt Linux build, inspect dependency closure and confirm headers/stubs before qualification.";
+      research = { scope = "sdk-assembly"; family = "darling"; };
+    };
+    morpheus = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:johndpope/morpheus/9915957bd64e0bae8aa44bdad7b3454c84e7b883";
+      provenance = "Independent Darwin ABI libraries including libSystem, Objective-C and CoreFoundation. Upstream script uses Xcode and SDK linking for parts of its normal build.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Isolate freestanding open source components; do not use existing proprietary SDK-linked build route as an independent SDK.";
+      research = { scope = "library-control"; family = "morpheus"; };
+    };
+    rosemary = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:microlift/rosemary/3135216cf97d7d86a30c0e1ecaef03909677b298";
+      provenance = "Darwin compatibility runtime with Rust implementations of frameworks; related to MiniDarwin.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Find independently reusable headers or ABI libraries; runtime-only until validated.";
+      research = { scope = "runtime-control"; family = "minidarwin"; };
+    };
+    llvm-test-sdks = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:llvm/llvm-project/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1";
+      provenance = "Synthetic upstream LLD Mach-O test SDKs, including MacOSX.sdk and iPhoneSimulator.sdk, with limited exports and reexport tests.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Linker-only negative control; existing stubs lack the complete Handmade C imports; never count as full SDK.";
+      research = { scope = "linker-control"; family = "llvm"; };
+    };
+    librecompat = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:Torrekie/librecompat/75b7bccb5ded925cb636414e7d650b17b4c4892a";
+      provenance = "Darwin C API extension library with BSD, Apple OSS, musl and GNU-derived components.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Upstream instructions use an Apple SDK; audit component licenses and isolate headers/exports without that SDK.";
+      research = { scope = "component-audit"; family = "librecompat"; };
+    };
+    rasmalai-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:rovelstars/rasmalai/f139b109360bf6388a95bdf815df6397297dd89a";
+      provenance = "Documentation describes minimal target sysroot packs with libSystem.tbd and runtime archives.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Current README says non-Linux linking is unsupported; verify the actual pack contents, source and redistribution rights before execution.";
+      research = { scope = "linker-control"; family = "rasmalai"; };
+    };
+    anyfs-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:xdqi/anyfs/f54109f43ae42acd1baaa0725c66b72867bbb495";
+      provenance = "Zig Darwin sysroot plus upstream project-specific framework TBD stubs.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Use independently authored framework overlays as later controls; shares Zig base and is not a distinct C SDK.";
+      research = { scope = "framework-control"; family = "zig"; };
+    };
+    arcan-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:letoram/arcan/6b8d9e0a3ebd2f243dc23514e5fbcf633148f525";
+      provenance = "Zig Darwin C ABI bridge for errno, assert, stdio and other compatibility symbols.";
+      target = "Darwin/Mach-O";
+      enabled = false;
+      blocker = "Not a standalone SDK; later ABI control only; do not change reference app or count a shimmed payload as original equality.";
+      research = { scope = "abi-control"; family = "zig"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
