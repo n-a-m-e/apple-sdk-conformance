@@ -1,0 +1,36 @@
+name: Fetch upstream references
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - flake.nix
+      - flake.lock
+      - .github/workflows/fetch-references.yml
+permissions:
+  contents: read
+jobs:
+  fetch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - name: Resolve initial source hashes or use reviewed lock
+        run: |
+          if [ ! -f flake.lock ]; then
+            nix flake lock
+          fi
+          nix flake archive --json --no-update-lock-file > sources.json
+      - name: Publish lock and fetch evidence, not upstream source archives
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: references-${{ matrix.os }}
+          path: |
+            flake.lock
+            sources.json
+          if-no-files-found: error
