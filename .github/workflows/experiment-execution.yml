@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       selected: ${{ steps.plan.outputs.selected }}
+      automatic: ${{ steps.plan.outputs.automatic }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -55,6 +56,7 @@ jobs:
             changedPaths = builtins.fromJSON (builtins.readFile ./inventory/changed.json);
           }' > inventory/plan.json
           echo "selected=$(jq -c .selected inventory/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "automatic=$(jq -c .automatic inventory/plan.json)" >> "$GITHUB_OUTPUT"
           git ls-files -- '.github/workflows/*.yml' '.github/workflows/*.yaml' > inventory/workflows.txt
           {
             echo '# Generated experiment inventory'
@@ -64,8 +66,10 @@ jobs:
             echo '|---|---:|---|'
             jq -r '.inventory[]| "| \(.family) | \(.jobs) | \(.smoke // "not bounded") |"' inventory/plan.json
             echo 'Minimal full scope excludes the separate experimental iSim device scope.'
-            echo '## Affected families (conservative report only)'
+            echo '## Affected families (conservative)'
             jq -r '.affected[]| "- "+.' inventory/plan.json
+            echo '## Automatic bounded smoke selections on main pushes'
+            jq -r '.automatic[]| "- \(.family): \(.scope) (\(.jobs) build jobs)"' inventory/plan.json
             echo '## Workflow dependency stages (conceptual)'
             echo '~~~mermaid'
             echo 'graph TD'
@@ -110,3 +114,15 @@ jobs:
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
+  automatic-smoke:
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.automatic) }}
+    uses: ./.github/workflows/reusable-sdk-assembly.yml
+    with:
+      family: ${{ matrix.family }}
+      scope: ${{ matrix.scope }}

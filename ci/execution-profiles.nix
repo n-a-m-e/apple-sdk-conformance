@@ -26,6 +26,15 @@ let
     jobs = builtins.length p.matrix.include;
     specialScopes = if id == "minimal" then [ "isim-device" ] else [];
   }) ids;
+  # Only bounded, explicitly audited smoke paths execute on main pushes.
+  # Existing registry push triggers remain responsible for their own cohorts.
+  automaticPaths = [ ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
+  directPaths = [ "handmade-c-research.nix" "handmade-c-retarget.nix" "minimal-linux-matrix.nix" "minimal-build-profiles.nix" "sdks.nix" ];
+  autoEnabled = changedPaths != [] && !(builtins.any (p: builtins.elem p directPaths) changedPaths);
+  autoFamilies = if autoEnabled && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]
+    else if autoEnabled then builtins.filter (id: builtins.any (p: builtins.elem p changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
+    else [];
+  automatic = map (id: { family = id; scope = families.${id}.smoke; jobs = builtins.length (plan id families.${id}.smoke).matrix.include; }) autoFamilies;
   selected = if profile == "report" then null else {
     inherit family; scope = selectedScope;
     jobs = builtins.length (plan family selectedScope).matrix.include;
@@ -45,6 +54,7 @@ let
 in
 assert builtins.elem profile [ "report" "smoke" "focused" "full" ];
 assert builtins.hasAttr family families;
+assert builtins.foldl' (n: r: n + r.jobs) 0 automatic <= 16;
 assert profile != "focused" || scope != "";
 assert profile != "smoke" || selectedScope != null;
-{ inherit profile affected inventory selected graph; qualification = false; }
+{ inherit profile affected inventory selected graph automatic; qualification = false; }

@@ -90,6 +90,13 @@ jobs:
           jq -e '.packageCount==7 and (.matrix.include|length)==14 and (.compare.include|length)==7 and all(.matrix.include[]; .sourceRun=="")' plans/minidarwin-full.json
           nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = "23"; reuseQualified = true; }' > plans/minidarwin-reuse.json
           jq -e '.packageCount==0 and (.matrix.include|length)==2 and all(.matrix.include[]; .sourceRun=="48647878558" and .key=="llvm23-layout")' plans/minidarwin-reuse.json
+      - name: Check bounded automatic smoke routing
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ ".github/actions/publish-sdk-evidence/action.yml" ]; }' > plans/automatic-smoke.json
+          jq -e '(.automatic|map(.family))==["research","retarget","minimal"] and ([.automatic[].jobs]|add)<=16' plans/automatic-smoke.json
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ".github/actions/publish-sdk-evidence/action.yml" ]; }' | jq -e '.automatic==[]'
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "ci/qualification-runs.nix" ]; }' | jq -e '.automatic==[]'
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail
