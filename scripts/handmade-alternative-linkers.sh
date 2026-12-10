@@ -23,9 +23,9 @@ linker=; command_prefix=()
 setup() {
   case "$kind" in
     cargo|cmake|zig-standalone)
-      nix flake prefetch --json "$pin" > "$out/linker-source.json"
+      nix flake prefetch --json "$pin" > "$out/linker-source.json" || return 1
       src="$RUNNER_TEMP/linker-src"; mkdir -p "$src"
-      cp -a "$(jq -er .storePath "$out/linker-source.json")/." "$src/"
+      cp -a "$(jq -er .storePath "$out/linker-source.json")/." "$src/" || return 1
       chmod -R u+w "$src"
       if [ "$kind" = cargo ]; then
         pkg=mold; features=macho-arm64,macho-x86_64
@@ -153,8 +153,9 @@ while IFS= read -r row; do
     printf '%q ' "${cmd[@]}" > "$dest/command.txt"
     if ! "${cmd[@]}" > "$dest/link.log" 2>&1; then
       status=link-failed; head -n 8 "$dest/link.log"
-    elif ! package "$dest"; then status=invalid-target-or-signed-output
+    elif ! "$objdump" --macho --private-headers "$exe" > "$dest/macho.txt" || ! grep -Eq 'MH_EXECUTE|[[:space:]]EXECUTE[[:space:]]' "$dest/macho.txt" || ! package "$dest" || [ ! -s "$dest/payload.tar" ]; then status=invalid-target-or-signed-output
     else status=linked; diagnose "$dest"; fi
+    if [ "$status" != linked ]; then rm -f "$dest/payload.tar" "$dest/SHA256SUMS"; fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$routeclass" "$v" "$status" "$objmatch" >> "$out/report.tsv"
   done
 done < inputs/lanes.jsonl
