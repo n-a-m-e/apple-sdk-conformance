@@ -64,7 +64,7 @@ jobs:
                       mask=bytearray(len(z))
                       for lo,hi in rs.values(): mask[lo:hi]=bytes([1])*(hi-lo)
                       print('NONZERO_UNMAPPED',k,[(i,hex(v)) for i,v in enumerate(z) if v and not mask[i]][:256])
-                    PY
+          PY
           cat simulator-diff.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
