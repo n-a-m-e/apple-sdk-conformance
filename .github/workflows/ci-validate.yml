@@ -209,6 +209,7 @@ jobs:
           jq -S '.matrix.include | sort_by(.sdk,.target,.replica)' plans/assembly-research-all.json > original-flat.json
           cmp shards-flat.json original-flat.json
           bash -n scripts/select-official-xcode.sh
+          bash -n scripts/build-canonical-apple-reference.sh
           bash -n scripts/handmade-current-cctools.sh
           bash -n scripts/handmade-tinygo-classic-compare.sh
           bash -n scripts/handmade-classic-standard-compare.sh

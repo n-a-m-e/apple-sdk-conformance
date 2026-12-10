@@ -8,18 +8,27 @@ on:
       artifact-prefix:
         type: string
         required: true
+      mode:
+        description: Canonical Apple SDK pair or native UUID diagnostics
+        type: string
+        default: uuid
+      lane:
+        description: Canonical SDK lane (device or simulator)
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
   native:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         replica: [1, 2]
     env:
       TARGET: ${{ inputs.target }}
+      LANE: ${{ inputs.lane }}
       MODE: native
       LC_ALL: C
       TZ: UTC
@@ -29,10 +38,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Validate native execution contract
+        env:
+          REFERENCE_MODE: ${{ inputs.mode }}
+        run: |
+          case "$REFERENCE_MODE:$LANE:$TARGET" in
+            canonical:device:arm64-apple-ios17.0|canonical:simulator:x86_64-apple-ios17.0-simulator|uuid::arm64-apple-ios17.0|uuid::x86_64-apple-ios17.0-simulator) ;;
+            *) exit 1;;
+          esac
+      - name: Fresh canonical Apple SDK reference using both original routes
+        if: inputs.mode == 'canonical'
+        run: bash scripts/build-canonical-apple-reference.sh
       - name: Fresh native reference and controlled UUID probes
+        if: inputs.mode == 'uuid'
         run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-modern-llvm23.sh
       - name: Record native build provenance
-        if: always()
+        if: always() && inputs.mode == 'uuid'
         uses: ./.github/actions/record-evidence
         with:
           root: evidence
@@ -43,4 +64,6 @@ jobs:
         if: always()
         with:
           name: ${{ inputs.artifact-prefix }}-${{ matrix.replica }}
-          path: evidence/
+          path: ${{ inputs.mode == 'canonical' && format('{0}/apple-reference/', runner.temp) || 'evidence/' }}
+          retention-days: ${{ inputs.mode == 'canonical' && 30 || 0 }}
+          if-no-files-found: error
