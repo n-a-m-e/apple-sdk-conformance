@@ -110,11 +110,9 @@ jobs:
         if: matrix.route == 'apple-mac' || matrix.route == 'apple-sdk-open-mac'
         run: |
           set -euo pipefail
-          xcode=$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)
-          sudo xcode-select -s "$xcode"
+          nix eval --json --file xcode-policy.nix toolchain > "$EVIDENCE/xcode-policy.json"
+          bash scripts/select-official-xcode.sh "$EVIDENCE/xcode-policy.json" iphonesimulator strict
           xcodebuild -version > "$EVIDENCE/toolchain.txt"
-          xcodebuild -version | grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)"
-          xcodebuild -version | grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)"
           xcrun --sdk iphonesimulator --show-sdk-version > "$EVIDENCE/sdk.txt"
           xcrun --sdk iphonesimulator --show-sdk-build-version >> "$EVIDENCE/sdk.txt"
           echo "SYSROOT=$(xcrun --sdk iphonesimulator --show-sdk-path)" >> "$GITHUB_ENV"

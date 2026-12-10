@@ -189,8 +189,8 @@ jobs:
           echo "KONAN_DATA_DIR=$BUILD_ROOT/konan" >> "$GITHUB_ENV"
       - name: Select official Xcode and record build environment
         run: |
-          test -d "$XCODE_PATH"
-          sudo xcode-select -s "$XCODE_PATH"
+          mode=strict; if [ "$PROFILE" = baseline ]; then mode=baseline; fi
+          bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos "$mode"
           {
             echo "reference=$REFERENCE"
             cat "$EVIDENCE/source-identity.txt"

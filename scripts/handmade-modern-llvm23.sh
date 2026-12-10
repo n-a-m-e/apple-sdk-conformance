@@ -9,11 +9,10 @@ printf '%s\n' "$sourcehash" > "$out/source-hash.txt"
 inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 objdump="$inspect/bin/llvm-objdump"; nm="$inspect/bin/llvm-nm"
 if [ "$MODE" = native ]; then
-  sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
-  xcodebuild -version > "$out/xcode.txt"
-  grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)" "$out/xcode.txt"
-  grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)" "$out/xcode.txt"
   sdkname=iphoneos; if [ "$lane" = simulator ]; then sdkname=iphonesimulator; fi
+  nix eval --json --file xcode-policy.nix toolchain > "$out/xcode-policy.json"
+  bash scripts/select-official-xcode.sh "$out/xcode-policy.json" "$sdkname" strict
+  xcodebuild -version > "$out/xcode.txt"
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
   test "$(xcrun --sdk "$sdkname" --show-sdk-version)" = "$sdkversion"
   xcrun --sdk "$sdkname" --show-sdk-build-version > "$out/sdk-build.txt"

@@ -60,12 +60,10 @@ jobs:
           done
           clang=$(nix build --no-link --print-out-paths "$nixpkgs#$(jq -er .llvm.clang "$out/profile.json")")/bin/clang
           lld=$(nix build --no-link --print-out-paths "$nixpkgs#$(jq -er .llvm.lld "$out/profile.json")")/bin/ld64.lld
-          sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
+          sdkname=iphoneos; if [ "$LANE" = simulator ]; then sdkname=iphonesimulator; fi
+          nix eval --json --file xcode-policy.nix toolchain > "$out/xcode-policy.json"
+          bash scripts/select-official-xcode.sh "$out/xcode-policy.json" "$sdkname" strict
           xcodebuild -version > "$out/xcode.txt"
-          grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)" "$out/xcode.txt"
-          grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)" "$out/xcode.txt"
-          sdkname=iphoneos
-          if [ "$LANE" = simulator ]; then sdkname=iphonesimulator; fi
           sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
           version=$(xcrun --sdk "$sdkname" --show-sdk-version)
           test "$version" = "$(jq -er .sdkVersion "$out/profile.json")"

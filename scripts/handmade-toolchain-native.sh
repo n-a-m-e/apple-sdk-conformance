@@ -3,11 +3,10 @@ source scripts/handmade-toolchain-common.sh
 mkdir -p native
 printf '%s\n' "$profile" > native/profile.json
 printf '%s\n' "$sourcehash" > native/source-hash.txt
-sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
-xcodebuild -version > native/xcode.txt
-grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)" native/xcode.txt
-grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)" native/xcode.txt
 sdkname=iphoneos; if [ "$lane" = simulator ]; then sdkname=iphonesimulator; fi
+nix eval --json --file xcode-policy.nix toolchain > "native/xcode-policy.json"
+bash scripts/select-official-xcode.sh "native/xcode-policy.json" "$sdkname" strict
+xcodebuild -version > "native/xcode.txt"
 sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
 test "$(xcrun --sdk "$sdkname" --show-sdk-version)" = "$sdkversion"
 printf '%s\n' "$sdkname" "$sdkversion" "$(xcrun --sdk "$sdkname" --show-sdk-build-version)" > native/sdk.txt

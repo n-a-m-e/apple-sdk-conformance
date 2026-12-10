@@ -1,0 +1,79 @@
+name: Sharded SDK research assembly
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Existing research scope
+        type: choice
+        options: [all, classic-clean, zig-history, remaining-compile, compile-recovery, source-recovery, new, recent]
+        default: all
+      max-jobs:
+        description: Maximum runner jobs per shard (keeps replica pairs together)
+        type: number
+        default: 64
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope }}
+          MAX_JOBS: ${{ inputs.max-jobs }}
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = "research"; scope = builtins.getEnv "SCOPE"; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); }' > shards.json
+          echo "matrix=$(jq -c '{include:map({shard,count})}' shards.json)" >> "$GITHUB_OUTPUT"
+          jq 'map({shard,count})' shards.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: research-shard-plan
+          path: shards.json
+  research:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/handmade-c-research.yml
+    with:
+      scope: ${{ inputs.scope }}
+      shard: ${{ format('{0}', matrix.shard) }}
+      shard-size: ${{ inputs.max-jobs }}
+  report:
+    needs: [plan, research]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      EXPECTED: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: research-component-comparison-*
+          path: reports
+      - name: Merge shard reports; missing shards remain visible
+        run: |
+          set -euo pipefail
+          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\town-retargeted-link\town-original-link\n' > report.tsv
+          printf 'shard\tstatus\n' > coverage.tsv
+          while read -r shard; do
+            f="reports/research-component-comparison-$shard/report.tsv"
+            if [ -s "$f" ]; then tail -n +2 "$f" >> report.tsv; printf '%s\treported\n' "$shard" >> coverage.tsv; else printf '%s\tmissing\n' "$shard" >> coverage.tsv; fi
+          done < <(jq -r '.include[].shard' <<< "$EXPECTED")
+          cat coverage.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(tail -n +2 report.tsv | cut -f1,2 | sort -u | wc -l)" = "$(tail -n +2 report.tsv | wc -l)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sharded-research-comparison
+          path: |
+            report.tsv
+            coverage.tsv
