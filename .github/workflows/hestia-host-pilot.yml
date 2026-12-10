@@ -1,4 +1,4 @@
-name: Hestia host dependency cache pilot
+name: Hestia qualified linker closure pilots
 on:
   workflow_dispatch:
   push:
@@ -13,37 +13,68 @@ jobs:
   seed:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tool: [classic, llvm23]
+    env:
+      TOOL: ${{ matrix.tool }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: pins
+        run: |
+          set -euo pipefail
+          echo "classic=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)" >> "$GITHUB_OUTPUT"
+          echo "llvm=$(nix eval --json --file ci/qualified-host-closures.nix llvm23-layout | jq -c .)" >> "$GITHUB_OUTPUT"
+      - if: matrix.tool == 'classic'
+        uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(steps.pins.outputs.classic).run }}
+          source-commit: ${{ fromJSON(steps.pins.outputs.classic).commit }}
+          regression-run: ${{ fromJSON(steps.pins.outputs.classic).regression }}
+      - if: matrix.tool == 'llvm23'
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"23"}'
+          source-run: ${{ fromJSON(steps.pins.outputs.llvm).run }}
+          source-commit: ${{ fromJSON(steps.pins.outputs.llvm).commit }}
+      - name: Record exact qualified host roots and enforce bounded cache footprint
+        run: |
+          bash scripts/hestia-linker-evidence.sh "$TOOL" evidence seed
+          # Conservative raw NAR size limit, including upstream dependencies.
+          jq -e '[.[] .narSize]|add <= 4000000000' evidence/closure.json
       - uses: Mic92/hestia@dfed9ced335d28978ba74e513939a10db1f71025
         with:
           version: v3.1.0
           upstream-cache-filter: 'true'
-          drain-timeout: '180'
-      - name: Build only the pinned host libdispatch dependency
+          drain-timeout: '600'
+      - name: Register only already verified host roots with Hestia
         run: |
           set -euo pipefail
-          mkdir evidence
-          start=$(date +%s)
-          drv=$(nix eval --impure --raw --file ci/cctools-packages.nix dispatch.drvPath)
-          out=$(nix build --impure --file ci/cctools-packages.nix dispatch --no-link --print-out-paths -L)
-          printf '%s\n' "$drv" > evidence/derivation.txt
-          printf '%s\n' "$out" > evidence/output.txt
-          nix hash path "$out" > evidence/nar-hash.txt
-          nix path-info --json --closure-size "$out" > evidence/closure.json
-          echo "$(($(date +%s)-start))" > evidence/elapsed-seconds.txt
+          mapfile -t paths < evidence/roots.txt
+          "$HESTIA_BIN" hook --socket "$HESTIA_SOCKET" "${paths[@]}"
+          "$HESTIA_BIN" drain --socket "$HESTIA_SOCKET" --timeout 600
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hestia-host-seed-evidence
+          name: hestia-host-seed-${{ matrix.tool }}
           path: evidence/
   consume:
     needs: seed
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tool: [classic, llvm23]
+    env:
+      TOOL: ${{ matrix.tool }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -51,35 +82,26 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: hestia-host-seed-evidence
+          name: hestia-host-seed-${{ matrix.tool }}
           path: seed
       - uses: Mic92/hestia@dfed9ced335d28978ba74e513939a10db1f71025
         with:
           version: v3.1.0
           read-only: 'true'
           upstream-cache-filter: 'true'
-      - name: Require substitution without allowing a local build
+      - name: Restore qualified roots without local compilation and verify entire closure
         run: |
           set -euo pipefail
-          mkdir evidence
-          drv=$(nix eval --impure --raw --file ci/cctools-packages.nix dispatch.drvPath)
-          expected=$(nix eval --impure --raw --file ci/cctools-packages.nix dispatch.outPath)
-          test "$drv" = "$(cat seed/derivation.txt)"
-          test "$expected" = "$(cat seed/output.txt)"
-          if nix path-info "$expected" >/dev/null 2>&1; then
-            echo 'Unexpected pre-existing output; cache-hit proof unavailable'; exit 1
-          fi
-          start=$(date +%s)
-          out=$(nix build --impure --file ci/cctools-packages.nix dispatch --no-link --print-out-paths --option max-jobs 0 -L)
-          test "$out" = "$expected"
-          nix hash path "$out" > evidence/nar-hash.txt
-          cmp seed/nar-hash.txt evidence/nar-hash.txt
-          echo "$(($(date +%s)-start))" > evidence/elapsed-seconds.txt
-          cp seed/elapsed-seconds.txt evidence/seed-seconds.txt
-          echo "Host closure substituted; local builds prohibited; exact NAR hash preserved." | tee -a "$GITHUB_STEP_SUMMARY"
+          bash scripts/hestia-linker-evidence.sh "$TOOL" evidence consume
+          cmp seed/roots.txt evidence/roots.txt
+          cmp seed/derivations.txt evidence/derivations.txt
+          cmp seed/closure.json evidence/closure.json
+          cmp seed/executables.sha256 evidence/executables.sha256
+          cmp seed/root-nar-hashes.txt evidence/root-nar-hashes.txt
+          echo "$TOOL: exact qualified host closure restored, all NAR identities and executable hashes preserved." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: hestia-host-consumer-evidence
+          name: hestia-host-consumer-${{ matrix.tool }}
           path: evidence/
           if-no-files-found: warn
