@@ -1,0 +1,99 @@
+"""Source-level experimental LLD 21 compatibility changes.
+
+The output is generated normally by the linker. The original application,
+SDK exports, LLVM object and reference payload are not edited. Each switch
+is independent and defaults off. Not a claim of native Apple provenance.
+"""
+from pathlib import Path
+
+def edit(path, changes):
+    p=Path(path)
+    s=p.read_text()
+    for old,new in changes:
+        assert s.count(old)==1,(path,old[:80],s.count(old))
+        s=s.replace(old,new,1)
+    p.write_text(s)
+
+edit("MachO/UnwindInfoSection.cpp",[
+    ('#include "UnwindInfoSection.h"', '#include "UnwindInfoSection.h"\n#include <cstdlib>'),
+    ("""  unwindInfoSize =
+      level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;""",
+     """  unwindInfoSize =
+      level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;
+  // Earlier full pages remain 4 KiB. Only compact the final page, which
+  // can be shorter in ld64's public compact-unwind implementation.
+  if (const char *value = std::getenv("CG_COMPACT_LAST_UNWIND")) {
+    if (!secondLevelPages.empty()) {
+      const SecondLevelPage &last = secondLevelPages.back();
+      size_t used = last.kind == UNWIND_SECOND_LEVEL_COMPRESSED
+          ? sizeof(unwind_info_compressed_second_level_page_header) +
+                sizeof(uint32_t) * (last.entryCount + last.localEncodings.size())
+          : sizeof(unwind_info_regular_second_level_page_header) +
+                sizeof(uint32_t) * 2 * last.entryCount;
+      size_t alignment = std::strtoul(value, nullptr, 10);
+      if (alignment == 4 || alignment == 8 || alignment == 16 || alignment == 32) {
+        used = (used + alignment - 1) & ~(alignment - 1);
+        if (used <= SECOND_LEVEL_PAGE_BYTES)
+          unwindInfoSize -= SECOND_LEVEL_PAGE_BYTES - used;
+      }
+    }
+  }"""),
+    ("    pp += SECOND_LEVEL_PAGE_WORDS;","    if (&page != &secondLevelPages.back())\n      pp += SECOND_LEVEL_PAGE_WORDS;")
+])
+edit("MachO/Writer.cpp",[
+    ('#include "Writer.h"', '#include "Writer.h"\n#include <cstdlib>'),
+    ("  linkEditSegment->vmSize = addr - linkEditSegment->addr;",
+     """  linkEditSegment->vmSize = addr - linkEditSegment->addr;
+  if (std::getenv("CG_PAGE_LINKEDIT"))
+    linkEditSegment->vmSize = alignToPowerOf2(linkEditSegment->vmSize,
+                                            target->getPageSize());"""),
+    ("  if (config->emitEncryptionInfo)\n    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());",
+     """  if (config->emitEncryptionInfo && !std::getenv("CG_MODERN_COMMAND_ORDER"))
+    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());"""),
+    ("""  // This is down here to match ld64's load command order.
+  if (config->outputType == MH_EXECUTE)
+    in.header->addLoadCommand(make<LCMain>());""",
+     """  // Experimental command ordering. Source version zero is the ordinary
+  // unset source version, not a copied reference field.
+  class LCZeroSourceVersion final : public LoadCommand {
+    uint32_t getSize() const override { return sizeof(source_version_command); }
+    void writeTo(uint8_t *buf) const override {
+      auto *c = reinterpret_cast<source_version_command *>(buf);
+      c->cmd = LC_SOURCE_VERSION;
+      c->cmdsize = getSize();
+      c->version = 0;
+    }
+  };
+  if (config->outputType == MH_EXECUTE && std::getenv("CG_SOURCE_VERSION"))
+    in.header->addLoadCommand(make<LCZeroSourceVersion>());
+  if (config->outputType == MH_EXECUTE)
+    in.header->addLoadCommand(make<LCMain>());
+  if (config->emitEncryptionInfo && std::getenv("CG_MODERN_COMMAND_ORDER"))
+    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());""")
+])
+edit("MachO/SyntheticSections.cpp",[
+    ('#include "SyntheticSections.h"', '#include "SyntheticSections.h"\n#include <cstdlib>'),
+    ("""void IndirectSymtabSection::finalizeContents() {
+  uint32_t off = 0;""",
+     """void IndirectSymtabSection::finalizeContents() {
+  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
+    in.stubs->reserved1 = 0;
+    in.got->reserved1 = in.stubs->getEntries().size();
+    in.tlvPointers->reserved1 = in.got->reserved1 + in.got->getEntries().size();
+    return;
+  }
+  uint32_t off = 0;"""),
+    ("""void IndirectSymtabSection::writeTo(uint8_t *buf) const {
+  uint32_t off = 0;""",
+     """void IndirectSymtabSection::writeTo(uint8_t *buf) const {
+  uint32_t off = 0;
+  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
+    for (const Symbol *sym : in.stubs->getEntries())
+      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
+    for (const Symbol *sym : in.got->getEntries())
+      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
+    for (const Symbol *sym : in.tlvPointers->getEntries())
+      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
+    return;
+  }""")
+])
