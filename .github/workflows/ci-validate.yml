@@ -105,6 +105,10 @@ jobs:
           jq -e '(.automatic|map(.family))==["research","retarget","minimal"] and ([.automatic[].jobs]|add)<=16' plans/automatic-smoke.json
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ".github/actions/publish-sdk-evidence/action.yml" ]; }' | jq -e '.automatic==[]'
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "ci/qualification-runs.nix" ]; }' | jq -e '.automatic==[]'
+      - name: Verify expired LLVM package selects one exact rebuild and two replicas
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = "23"; reuseQualified = true; unavailableKeys = [ "llvm23-layout" ]; }' | jq -e '.packageCount==1 and (.matrix.include|length)==2 and all(.matrix.include[]; .sourceRun=="" and .key=="llvm23-layout")'
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail

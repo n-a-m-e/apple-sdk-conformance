@@ -1,12 +1,12 @@
 # Derive versions once from the shared toolchain registry.
-{ scope ? "all", reuseQualified ? false }:
+{ scope ? "all", reuseQualified ? false, unavailableKeys ? [] }:
 let
   selected = import ./llvm-versions.nix { inherit scope; };
   known = import ./qualified-host-closures.nix;
   rows = map (version: let
     tool = { kind = "patched-lld"; inherit version; };
     key = (import ./patched-llvm.nix { inherit tool; }).key;
-    source = if reuseQualified then known.${key} or null else null;
+    source = if reuseQualified && !(builtins.elem key unavailableKeys) then known.${key} or null else null;
   in { inherit version tool key; sourceRun = if source == null then "" else source.run; sourceCommit = if source == null then "" else source.commit; }) selected;
   packages = builtins.filter (r: r.sourceRun == "") rows;
 in
