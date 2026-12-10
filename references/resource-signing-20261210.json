@@ -1,0 +1,32 @@
+{
+  "runId": 48477739530,
+  "commit": "4e85d4619e2c61f785c0528a6ec3058060a65720",
+  "resources": {
+    "scope": "Direct comparison of one official Xcode 27.0 and one Linux AppleCross artifact. Full paired comparison pending.",
+    "officialArtifact": 16368742964,
+    "alternativeArtifact": 16368562330,
+    "officialXcode": "27.0 (27A266a)",
+    "iosSDK": "27.0 (24A430)",
+    "resourceArchiveSha256": "4031720a098a635591beda34df53f46f19868b782e39e8cafc88aef4e928a02b",
+    "exactArchiveComparison": true,
+    "exactFixtureSourceComparison": true
+  },
+  "signing": {
+    "scope": "Independent Linux ad-hoc signing, direct exact comparison; Apple verification of this pair pending.",
+    "jobs": [
+      148917355067,
+      148917355549
+    ],
+    "artifacts": [
+      16367589004,
+      16368792217
+    ],
+    "signedArchiveSha256": "f3a72909b5d490bb00fab6030c2be0c663095546f49b8ba8502e98fb0e663e3a",
+    "exactArchiveComparison": true,
+    "rcodesignVerifyExitCodes": [
+      1,
+      1
+    ],
+    "appleVerificationJob": 148917670172
+  }
+}
