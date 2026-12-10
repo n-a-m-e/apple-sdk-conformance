@@ -1,0 +1,186 @@
+name: Handmade C fresh LLVM 23 and native UUID provenance
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-modern-llvm23.yml, scripts/handmade-modern-llvm23.sh]
+permissions:
+  contents: read
+  actions: read
+env:
+  TARGET: arm64-apple-ios17.0
+  LC_ALL: C
+  TZ: UTC
+  ZERO_AR_DATE: '1'
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fresh native builds and controlled UUID probes
+        run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-modern-llvm23.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: modern-native-${{ matrix.replica }}
+          path: evidence/
+  linux:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: linux
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: modern-native-${{ matrix.replica }}
+          path: native
+      - name: Fresh original MiniDarwin release and LLVM 23 source build
+        run: bash scripts/handmade-modern-llvm23.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: modern-linux-${{ matrix.replica }}
+          path: evidence/
+  uuid:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: modern-native-*
+          path: native
+      - name: Decode tool provenance and test native UUID hash domains read-only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee uuid-report.txt
+          import hashlib, struct, tarfile, uuid
+          from pathlib import Path
+          from itertools import combinations
+          def inspect(b):
+              assert b[:4]==b'\xcf\xfa\xed\xfe'
+              n,sz=struct.unpack_from('<II',b,16)
+              pos=32; uid=None; offset=None; segments=[]; sections=[]; build=None
+              for _ in range(n):
+                  cmd,size=struct.unpack_from('<II',b,pos)
+                  assert size>=8 and pos+size<=32+sz
+                  if cmd==0x1b:
+                      offset=pos+8; uid=b[offset:offset+16]
+                  if cmd==0x32:
+                      platform,minimum,sdk,count=struct.unpack_from('<4I',b,pos+8)
+                      build=(platform,minimum,sdk,[struct.unpack_from('<2I',b,pos+24+8*i) for i in range(count)])
+                  if cmd==0x19:
+                      name,va,vs,fo,fs,mp,ip,ns,fl=struct.unpack_from('<16s4Q4I',b,pos+8)
+                      if fs: segments.append((name.rstrip(b'\0').decode(),fo,fs))
+                      for i in range(ns):
+                          sn,sg,addr,length,off=struct.unpack_from('<16s16sQQI',b,pos+72+80*i)
+                          if off and length and off+length<=len(b):
+                              sections.append((off,length))
+                  pos+=size
+              return uid,offset,build,segments,sections,32+sz
+          def hypotheses(b,name):
+              uid,off,build,segs,secs,end=inspect(b)
+              if uid is None: return set()
+              # No normalized output is produced: only hash inputs in memory.
+              domains={'whole-zero':b[:off]+bytes(16)+b[off+16:],
+                       'whole-omit':b[:off]+b[off+16:],
+                       'after-header':b[end:],
+                       'sections':b''.join(b[p:p+n] for p,n in sorted(secs)),
+                       'text-after-header':b[end:next(p+n for k,p,n in segs if k=='__TEXT')],
+                       'non-linkedit-segments':b''.join(b[max(p,end):p+n] for k,p,n in segs if k!='__LINKEDIT')}
+              for k,p,n in segs:
+                  if k=='__LINKEDIT': domains['linkedit']=b[p:p+n]
+              hits=set()
+              for domain,data in domains.items():
+                  for alg in ('md5','sha1','sha256','sha512'):
+                      for label,prefix in [('none',b''),('leaf',name),('slash-leaf',b'/'+name),('leaf-nul',name+b'\0')]:
+                          digest=hashlib.new(alg,prefix+data).digest()
+                          for part,raw in [('first',digest[:16]),('last',digest[-16:])]:
+                              for mode in ('raw','v3','v5'):
+                                  v=bytearray(raw)
+                                  if mode!='raw':
+                                      v[6]=(v[6]&15)|(48 if mode=='v3' else 80)
+                                      v[8]=(v[8]&63)|128
+                                  if bytes(v)==uid: hits.add((domain,alg,label,part,mode))
+              return hits
+          common=None
+          for r in (1,2):
+              root=Path(f'native/modern-native-{r}')
+              with tarfile.open(root/'default/payload.tar') as t:
+                  default=t.extractfile('handmade-ios.app/handmade-ios').read()
+              samples={'default':default}
+              for p in sorted((root/'probes').glob('*/output')): samples[p.parent.name]=p.read_bytes()
+              print(f'Replica {r}')
+              for k,b in samples.items():
+                  uid,off,build,*_=inspect(b)
+                  tool_versions=[(tool,f'{v>>16}.{(v>>8)&255}.{v&255}') for tool,v in build[3]] if build else []
+                  print(k, 'UUID',str(uuid.UUID(bytes=uid)) if uid else 'absent','linker tools',tool_versions,'SHA256',hashlib.sha256(b).hexdigest())
+                  if uid and k!='random-uuid':
+                      hits=hypotheses(b,b'handmade-other' if k=='other-leaf' else b'handmade-ios')
+                      print('  digest hypotheses:', sorted(hits))
+                      common=hits if common is None else common&hits
+              for a,b in combinations(('same-path','repeat-path','other-directory','other-leaf'),2):
+                  if a in samples and b in samples:
+                      x,y=samples[a],samples[b]
+                      u,off,*_=inspect(x); v,other,*_=inspect(y)
+                      print(a,b,'uuid equal',u==v,'raw byte differences',sum(i!=j for i,j in zip(x,y))+abs(len(x)-len(y)))
+              for k in ('same-path','repeat-path','other-directory','other-leaf','no-uuid','random-uuid'):
+                  if k not in samples: print(k,'missing or unsupported; not counted')
+          print('Common digest hypotheses across deterministic native outputs:',sorted(common or set()))
+          PY
+          cat uuid-report.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-uuid-controlled-evidence
+          path: uuid-report.txt
+  exact:
+    needs: [native, linux]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: modern-*
+          path: builds
+      - name: Require two independent fresh builds per platform and strict Apple equality
+        run: |
+          set -euo pipefail
+          n1=builds/modern-native-1; n2=builds/modern-native-2
+          l1=builds/modern-linux-1; l2=builds/modern-linux-2
+          for d in "$n1" "$n2" "$l1" "$l2"; do
+            (cd "$d" && sha256sum -c object.sha256 && cd default && sha256sum -c SHA256SUMS)
+            cmp "$n1/profile.json" "$d/profile.json"
+            cmp "$n1/source-hash.txt" "$d/source-hash.txt"
+          done
+          for d in "$l1" "$l2"; do (cd "$d" && sha256sum -c inputs.sha256); done
+          for f in main.o xcode.txt sdk-build.txt compiler.txt linker.txt default/payload.tar; do cmp "$n1/$f" "$n2/$f"; done
+          for f in main.o inputs.sha256 release.json compiler.txt linker.txt experimental-switches.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
+          echo "Native pair and fresh LLVM 23 pair each reproduce." | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum "$n1/default/payload.tar" "$l1/default/payload.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+          if cmp -s "$n1/main.o" "$l1/main.o"; then echo "Fresh objects identical"; else echo "Fresh objects differ"; fi
+          if ! cmp -s "$n1/default/payload.tar" "$l1/default/payload.tar"; then
+            echo "Strict native payload equality NOT achieved; no SDK rollout." | tee -a "$GITHUB_STEP_SUMMARY"
+            cmp -l "$n1/default/handmade-ios.app/handmade-ios" "$l1/default/handmade-ios.app/handmade-ios" | head -n 80 || true
+            diff -u "$n1/default/macho.txt" "$l1/default/macho.txt" || true
+            exit 1
+          fi
+          echo "Strict native payload equality achieved for this retargeted and metadata-aligned MiniDarwin route only." | tee -a "$GITHUB_STEP_SUMMARY"
