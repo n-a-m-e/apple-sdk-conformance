@@ -186,10 +186,11 @@ jobs:
                 y=baseline/minimal-open-linux-2/handmade-c
                 (cd "$x" && sha256sum -c SHA256SUMS)
                 (cd "$y" && sha256sum -c SHA256SUMS)
-                if cmp -s "$x/payload.tar" "$y/payload.tar" && cmp -s "$x/reference.json" "$a/reference.json"; then
+                if cmp -s "$x/payload.tar" "$y/payload.tar" && cmp -s <(jq -S . "$x/reference.json") <(jq -S . "$a/reference.json") && [ "$(cat "$x/source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ]; then
                   cross=different
                   if cmp -s "$a/payload.tar" "$x/payload.tar"; then cross=identical; fi
                   diff -u "$x/object-headers.txt" "$a/object-headers.txt" > report/object-headers.diff || true
+                  diff -u <(tail -n +2 "$x/object-disassembly.txt") <(tail -n +2 "$a/object-disassembly.txt") > report/object-disassembly.diff || true
                   diff -u "$x/macho.txt" "$a/macho.txt" > report/executable-headers.diff || true
                 fi
               fi
