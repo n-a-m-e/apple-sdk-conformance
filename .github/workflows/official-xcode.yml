@@ -75,7 +75,9 @@ jobs:
           if [ "$PROFILE" = controlled ]; then
             root=$(nix eval --raw --file xcode-policy.nix buildRoot)
             test ! -e "$root"
-            mkdir -p "$root"
+            mkdir -p "$root" "$root/tmp" "$root/evidence"
+            echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
+            echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
             nix eval --raw --file xcode-policy.nix xcconfig > "$root/reproducible.xcconfig"
             nix eval --json --file xcode-policy.nix toolchain > "$root/toolchain.json"
             nix eval --json --file xcode-policy.nix environment | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
@@ -86,12 +88,13 @@ jobs:
             echo "BASH_ENV=$root/build-shell.env" >> "$GITHUB_ENV"
             echo "XCODE_PATH=$(jq -er .xcodePath "$root/toolchain.json")" >> "$GITHUB_ENV"
             echo "NIXPKGS=$(jq -er .nixpkgs "$root/toolchain.json")" >> "$GITHUB_ENV"
-            mkdir "$root/evidence"
             cp "$root/reproducible.xcconfig" "$root/toolchain.json" "$root/build-shell.env" "$root/evidence/"
             {
               echo "profile=controlled"
               echo "sourceDateEpoch=$epoch"
               echo "buildRoot=$root"
+              echo "TMPDIR=$root/tmp"
+              echo "umask=$(nix eval --raw --file xcode-policy.nix umask)"
               nix eval --json --file xcode-policy.nix environment | jq -Sc .
               shasum -a 256 xcode-policy.nix flake.lock
               shasum -a 256 "$root/reproducible.xcconfig"
@@ -148,6 +151,7 @@ jobs:
               echo "Actual host information (not overridden in provenance):"
               sw_vers
               uname -m
+              printf 'HOME=%s\nPATH=%s\n' "$HOME" "$PATH"
               for tool in /usr/bin/ditto /usr/bin/plutil /usr/bin/codesign /usr/bin/touch /usr/bin/find; do
                 shasum -a 256 "$tool"
               done
@@ -174,6 +178,16 @@ jobs:
           git -c user.name=Conformance -c user.email=conformance@example.invalid commit -qm 'Pinned source snapshot'
           bash ios/scripts/package-release.sh "$EVIDENCE"
           test -f "$EVIDENCE/PadMint-ios-unsigned.ipa"
+          if [ "$PROFILE" = controlled ]; then
+            xcodebuild -project ios/PadMintLibrary.xcodeproj -target PadMintLibrary -configuration Release -sdk iphoneos -arch arm64 -showBuildSettings > "$BUILD_ROOT/effective-settings.txt"
+            grep -E '^[[:space:]]+(MAC_OS_X_PRODUCT_BUILD_VERSION|MAC_OS_X_VERSION_ACTUAL|MAC_OS_X_VERSION_MAJOR|MAC_OS_X_VERSION_MINOR|ARCHS|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|COMPILER_INDEX_STORE_ENABLE|ONLY_ACTIVE_ARCH) = ' "$BUILD_ROOT/effective-settings.txt" | LC_ALL=C sort -u > "$EVIDENCE/effective-settings.txt"
+            cat "$EVIDENCE/effective-settings.txt"
+            for key in MAC_OS_X_PRODUCT_BUILD_VERSION MAC_OS_X_VERSION_ACTUAL MAC_OS_X_VERSION_MAJOR MAC_OS_X_VERSION_MINOR; do
+              expected=$(nix eval --raw --file "$GITHUB_WORKSPACE/xcode-policy.nix" "settings.$key")
+              grep -Eq "^[[:space:]]+$key = $expected$" "$EVIDENCE/effective-settings.txt"
+            done
+            cat "$EVIDENCE/effective-settings.txt" >> "$EVIDENCE/declared-inputs.txt"
+          fi
           echo "APP_PATH=$SOURCE_DIR/ios/build/release/Payload/PadMint.app" >> "$GITHUB_ENV"
       - name: Build Kotlin Compose reference with official Xcode
         if: matrix.reference == 'kmp-app-template'
@@ -209,7 +223,9 @@ jobs:
           rustc -Vv >> "$EVIDENCE/environment.txt"
           cargo -V >> "$EVIDENCE/environment.txt"
           cargo metadata --locked --format-version 1 > /dev/null
-          cargo install day-cli --version '=0.7.20' --locked --root "$BUILD_ROOT/day-cli"
+          day_version=0.7.20
+          if [ "$PROFILE" = controlled ]; then day_version=$(jq -r .dayCli "$BUILD_ROOT/toolchain.json"); fi
+          cargo install day-cli --version "=$day_version" --locked --root "$BUILD_ROOT/day-cli"
           day="$BUILD_ROOT/day-cli/bin/day"
           "$day" version >> "$EVIDENCE/environment.txt"
           if [ "$PROFILE" = controlled ]; then { rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"; fi
@@ -252,8 +268,13 @@ jobs:
           # Use the sample's own committed module graph, not a floating gd installation.
           cp go.mod "$BUILD_ROOT/sample-go.mod"
           cp go.sum "$BUILD_ROOT/sample-go.sum"
+          go_root=$(nix build --no-link --print-out-paths "$NIXPKGS#go")
+          export PATH="$go_root/bin:$PATH"
           export GOTOOLCHAIN=go1.27.0
-          if [ "$PROFILE" = controlled ]; then export GOTOOLCHAIN="$(jq -r .go "$BUILD_ROOT/toolchain.json")"; fi
+          if [ "$PROFILE" = controlled ]; then
+            export GOTOOLCHAIN="go$(jq -r .go "$BUILD_ROOT/toolchain.json")"
+            echo "go-launcher=$go_root" >> "$EVIDENCE/declared-inputs.txt"
+          fi
           go version >> "$EVIDENCE/environment.txt"
           if [ "$PROFILE" = controlled ]; then go version >> "$EVIDENCE/declared-inputs.txt"; fi
           go tool gd version || true
@@ -305,7 +326,7 @@ jobs:
           done
           cat SHA256SUMS
       - name: Upload complete payload and evidence
-        if: always()
+        if: always() && env.EVIDENCE != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: official-${{ matrix.reference }}-${{ matrix.replica }}
