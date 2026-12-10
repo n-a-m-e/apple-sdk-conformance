@@ -1,0 +1,94 @@
+name: Upstream reference source inventory
+on:
+  workflow_dispatch:
+  push:
+    paths: [upstream-inventory.nix, .github/workflows/upstream-inventory.yml]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: echo "matrix=$(nix eval --json --file upstream-inventory.nix sources | jq -c '{include:.}')" >> "$GITHUB_OUTPUT"
+  inventory:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      ENTRY: ${{ toJSON(matrix) }}
+      LC_ALL: C
+    steps:
+      - name: Inspect immutable Git tree and manifests without executing upstream code
+        run: |
+          set -euo pipefail
+          mkdir -p report repo
+          printf '%s\n' "$ENTRY" > report/source.json
+          rev=$(jq -er .rev <<< "$ENTRY")
+          repo=$(jq -er .repository <<< "$ENTRY")
+          git -C repo init -q
+          git -C repo remote add origin "https://github.com/$repo.git"
+          git -C repo fetch --depth=1 --filter=blob:none origin "$rev"
+          test "$(git -C repo rev-parse FETCH_HEAD)" = "$rev"
+          mapfile -t roots < <(jq -r '.roots[]' <<< "$ENTRY")
+          : > report/missing-roots.txt
+          for root in "${roots[@]}"; do
+            if [ "$root" != . ] && ! git -C repo cat-file -e "$rev:$root"; then
+              printf '%s\n' "$root" >> report/missing-roots.txt
+            fi
+          done
+          if [ "${roots[0]}" = . ]; then roots=(); fi
+          git -C repo ls-tree -r "$rev" -- "${roots[@]}" > report/tracked-tree.tsv
+          git -C repo ls-tree -r --name-only "$rev" -- "${roots[@]}" > report/paths.txt
+          grep -E '(^|/)(BUILD(\.bazel)?|WORKSPACE(\.bazel)?|MODULE\.bazel|Package\.swift|Project\.swift|Workspace\.swift|Tuist\.swift|project\.pbxproj|[^/]+\.xcscheme|project\.ya?ml|project\.json|settings\.gradle(\.kts)?|build\.gradle(\.kts)?|CMakeLists\.txt|Makefile|makefile|build\.ninja|meson\.build|[^/]+\.xctestplan)$' report/paths.txt > report/manifests.txt || test "$?" = 1
+          grep -E '(^|/)(test|tests|Tests|Fixtures|unit-tests|samples|examples)/' report/paths.txt > report/fixture-paths.txt || test "$?" = 1
+          pattern='(name[[:space:]]*[:=]|target[[:space:]]*\(|\.target[[:space:]]*\(|\.executable(Target)?[[:space:]]*\(|\.library[[:space:]]*\(|\.testTarget[[:space:]]*\(|PBXNativeTarget|PBXAggregateTarget|productType[[:space:]]*=|BlueprintName|BuildableName|ios(Application|Arm64|X64|SimulatorArm64)|ios_application[[:space:]]*\(|swift_library[[:space:]]*\(|objc_library[[:space:]]*\(|cc_library[[:space:]]*\(|include(Build)?[[:space:]]*\(|tasks\.register|add_(executable|library|test)[[:space:]]*\(|^[[:alnum:]_.-]+:|target:|targets:)'
+          : > report/declarations.txt
+          if [ -s report/manifests.txt ]; then
+            export rev pattern
+            tr '\n' '\0' < report/manifests.txt | xargs -0 -r -n 128 bash -c 'git -C repo grep -n -I -E "$pattern" "$rev" -- "$@" || test "$?" = 1' _ >> report/declarations.txt
+          fi
+          jq -n --arg id "$(jq -r .id <<< "$ENTRY")" --argjson paths "$(wc -l < report/paths.txt)" --argjson manifests "$(wc -l < report/manifests.txt)" --argjson declarations "$(wc -l < report/declarations.txt)" --argjson missing "$(wc -l < report/missing-roots.txt)" '{id:$id,trackedPaths:$paths,manifestFiles:$manifests,declarationLines:$declarations,missingRoots:$missing,scope:"source-only-not-evaluated"}' > report/counts.json
+          cat report/counts.json
+          test ! -s report/missing-roots.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-inventory-${{ matrix.id }}
+          path: report/
+  summary:
+    needs: [plan, inventory]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: upstream-inventory-*
+          path: evidence
+      - name: Summarize every planned source
+        run: |
+          set -euo pipefail
+          printf 'source\ttracked_paths\tmanifests\tdeclaration_lines\tmissing_roots\tstatus\n' > summary.tsv
+          while read -r id; do
+            f="evidence/upstream-inventory-$id/counts.json"
+            if [ -f "$f" ]; then
+              jq -r '[.id,.trackedPaths,.manifestFiles,.declarationLines,.missingRoots,(if .missingRoots==0 then "source-inventoried" else "missing-roots" end)]|@tsv' "$f" >> summary.tsv
+            else printf '%s\t-\t-\t-\t-\tmissing-or-failed\n' "$id" >> summary.tsv; fi
+          done < <(jq -r '.include[].id' <<< "$MATRIX")
+          { echo 'Source-only inventory; not evaluated build targets.'; echo '~~~'; cat summary.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inventory-summary
+          path: summary.tsv

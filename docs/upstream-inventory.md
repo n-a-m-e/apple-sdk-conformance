@@ -1,0 +1,7 @@
+# Upstream reference inventory
+
+The [registry](../upstream-inventory.nix) pins 24 source revisions. The [workflow](../.github/workflows/upstream-inventory.yml) enumerates every tracked path inside declared roots, lists build manifests and extracts declaration lines without running upstream code. These are not evaluated build graphs. Missing roots and failures remain visible. Dynamic target names and generated tasks require native tool evaluation after provenance review.
+
+Select targets by exact upstream label/scheme/product/task, parent, source/dependency/resource delta, runtime test, licence and SDK requirements. Prefer a single independently audited capability change; keep component, negative, application and integration tests distinct. Use native Bazel query/cquery, xcodebuild -list -json, Tuist generated project inspection, SwiftPM dump-package/describe, Gradle projects/tasks, CMake File API and lit --show-tests for evaluation. Existing Handmade C priority and full-payload qualification rules remain unchanged. No application builds are scheduled.
+
+Apple Scrumdinger and Landmarks are tutorial archive sources, not Git revisions. Pin archive URLs and SHA-256 and review licences before inventorying Xcode schemes. The older Landmarks tutorial is distinct from the newer Liquid Glass sample. The canonical Kotlin networking tutorial repository is kotlin-hands-on/kmp-networking-and-data-storage. KMP Template alternate Kotlin Toolchain branch still needs a separate pinned revision and delta audit.
