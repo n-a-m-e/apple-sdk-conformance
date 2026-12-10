@@ -31,4 +31,21 @@ The reviewed source lock is committed. `official-xcode.yml` builds PadMint, KMP 
 
 `investigate-differences.yml` automatically runs after each completed official conformance run on main, including failures, without rebuilding. It verifies the originating run, downloads its existing evidence with a read-only token, checks hashes and records failed or missing builds. On archive mismatches it invokes pinned Nixpkgs diffoscopeMinimal and LLVM, publishing text/HTML reports, environment and file-list diffs, SHA-256 digests and tool exit statuses. Reports are bounded; unsupported formats or a diagnostic timeout may leave differences unexplained. A manual run accepts a completed official workflow run ID while its artifacts remain available. No application code or uploaded executable is executed by the diagnostics workflow. Diagnostic results cannot override the exact comparison gate.
 
-Next: establish an official reproducible baseline before comparing alternative SDKs. No SDK compatibility or reproducibility claims have been established yet.
+## Qualified official Apple reference: PadMint
+
+On 10 December 2026, two independent GitHub-hosted ARM64 macOS jobs built the pinned PadMint source with its upstream unsigned IPA script. The comparison job succeeded: both SHA-256 checks passed, recorded environments matched, canonical application archives matched byte-for-byte, and original upstream IPAs matched byte-for-byte.
+
+- Source: `chrissotraidis/padmint@2b97cc091e591e18c2c853534196490f9013ed2c`
+- Source NAR hash: `sha256-174clqHJ9sdm3CbE3XdfxBM13HdRL9Ks+9RIpArfoak=`
+- Experiment commit: `22d43a30a437e69bda6b6eccf1ea8f2dc42d999f`
+- [Official workflow run](https://github.com/n-a-m-e/apple-sdk-conformance/actions/runs/48441059461)
+- [Replica 1](https://github.com/n-a-m-e/apple-sdk-conformance/actions/runs/48441059461/job/148792551956), [replica 2](https://github.com/n-a-m-e/apple-sdk-conformance/actions/runs/48441059461/job/148792551913), [successful comparison](https://github.com/n-a-m-e/apple-sdk-conformance/actions/runs/48441059461/job/148794573172)
+- Runner image: `macos26/20261130.0538.1`; ARM64; macOS 26.7.2 (25G332)
+- Xcode 26.3 (17C529); iPhoneOS SDK 26.2 (23C57); XcodeGen 2.44.1
+- Nixpkgs: `300bae71132bafa9129482de1f63f66e7dd22543`
+- Canonical payload.tar SHA-256: `240c829933472f25dd61077df63566758edc27381af1e64e2d0dc8e62e4ba597`
+- Original PadMint-ios-unsigned.ipa SHA-256: `24cdbf15e6bb1ecc60664470cc05af04abe39048577cee7159eac8908dcbacdc`
+
+The machine-readable historical baseline is in `references/padmint-official.json`. It records evidence rather than vendoring the built app. CI artifacts expire; the pinned sources, build definition, digests and linked run provide the reference for independent rebuilding. This establishes repeatability for this source and tested environment, not for every Xcode version, different absolute build paths, or the Kotlin reference apps. The same-path policy intentionally follows the upstream packaging script. No runtime, alternative SDK, or production release qualification is implied. Kotlin builds in the initial run failed on an Xcode argument conflict; the corrected experiment is tracked separately.
+
+Next: reproduce this reference again, then investigate alternative SDKs against the qualified PadMint baseline; qualify Kotlin and other fixtures independently.

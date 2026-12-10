@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "reference": "padmint",
+  "status": "qualified-for-tested-environment",
+  "verifiedDate": "2026-12-10",
+  "source": {
+    "repository": "https://github.com/chrissotraidis/padmint",
+    "revision": "2b97cc091e591e18c2c853534196490f9013ed2c",
+    "narHash": "sha256-174clqHJ9sdm3CbE3XdfxBM13HdRL9Ks+9RIpArfoak="
+  },
+  "experiment": {
+    "repository": "n-a-m-e/apple-sdk-conformance",
+    "commit": "22d43a30a437e69bda6b6eccf1ea8f2dc42d999f",
+    "runId": 48441059461,
+    "buildJobIds": [
+      148792551956,
+      148792551913
+    ],
+    "comparisonJobId": 148794573172,
+    "artifactIds": [
+      16351069063,
+      16352171883
+    ]
+  },
+  "environment": {
+    "runner": "macos-26",
+    "image": "macos26/20261130.0538.1",
+    "architecture": "arm64",
+    "macOS": "26.7.2",
+    "macOSBuild": "25G332",
+    "xcode": "26.3",
+    "xcodeBuild": "17C529",
+    "sdk": "iphoneos",
+    "sdkVersion": "26.2",
+    "sdkBuild": "23C57",
+    "xcodegen": "2.44.1",
+    "nixpkgsRevision": "300bae71132bafa9129482de1f63f66e7dd22543"
+  },
+  "outputs": {
+    "payload.tar": {
+      "sha256": "240c829933472f25dd61077df63566758edc27381af1e64e2d0dc8e62e4ba597",
+      "comparison": "byte-identical",
+      "canonicalization": "GNU tar sorted names, zero mtime and uid/gid; file bytes unchanged"
+    },
+    "PadMint-ios-unsigned.ipa": {
+      "sha256": "24cdbf15e6bb1ecc60664470cc05af04abe39048577cee7159eac8908dcbacdc",
+      "comparison": "byte-identical",
+      "canonicalization": "None after upstream packaging"
+    }
+  },
+  "limitations": [
+    "Same checkout path policy on both hosts",
+    "No simulator/runtime tests",
+    "No cross-SDK comparison",
+    "Not a claim of universal or hermetic reproducibility"
+  ]
+}
