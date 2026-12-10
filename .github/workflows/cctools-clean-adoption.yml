@@ -1,6 +1,11 @@
 name: Full clean classic packaged adoption
 on:
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: Execute a fresh full classic matrix rather than inspect the pinned completed run
+        type: boolean
+        default: false
   push:
     paths: [.github/workflows/cctools-clean-adoption.yml]
 permissions:
@@ -8,14 +13,31 @@ permissions:
   actions: read
 jobs:
   fresh:
+    if: inputs.fresh
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
       scope: classic
   parity:
     needs: fresh
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - name: Verify exact completed source run for report replay
+        if: "!inputs.fresh"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48665979312" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="56b63a585f9ad86670bed414efa5a3c65794eda2" and .path==".github/workflows/cctools-clean-adoption.yml" and .status=="completed"'
+      - if: "!inputs.fresh"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48665979312
+          name: clean-classic-comparison
+          path: current
+      - if: inputs.fresh
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: clean-classic-comparison
           path: current
@@ -28,12 +50,17 @@ jobs:
       - name: Preserve all previously exact fresh candidate payloads
         run: |
           set -euo pipefail
+          cmp <(head -n1 previous/report.tsv) <(head -n1 current/report.tsv)
           for d in previous current; do
+            test "$(wc -l < "$d/report.tsv")" -gt 1
+            test "$(cut -f1-3 "$d/report.tsv" | sort -u | wc -l)" = "$(wc -l < "$d/report.tsv")"
             awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/report.tsv" | LC_ALL=C sort -u > "$d/exact.tsv"
             test -s "$d/exact.tsv"
           done
           comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
+          cat regressions.tsv
           test ! -s regressions.tsv
+          echo "Gate: exact-row parity only; nonmatching and missing SDK lanes remain unqualified." | tee -a "$GITHUB_STEP_SUMMARY"
           echo "All $(wc -l < previous/exact.tsv) previous exact fresh rows retained" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "Current exact fresh rows: $(wc -l < current/exact.tsv)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -41,6 +68,8 @@ jobs:
         with:
           name: clean-classic-adoption-report
           path: |
+            previous/report.tsv
+            current/report.tsv
             previous/exact.tsv
             current/exact.tsv
             regressions.tsv
