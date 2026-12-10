@@ -53,6 +53,7 @@ jobs:
           name: retarget-assembly-plan${{ inputs.shard != '' && inputs.shard != '-1' && format('-{0}', inputs.shard) || '' }}
           path: plan.json
   build:
+    name: retarget / ${{ matrix.sdk }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 70

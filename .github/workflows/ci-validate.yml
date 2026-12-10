@@ -123,6 +123,19 @@ jobs:
         run: |
           bash -n scripts/compare-derivation-inventory.sh
           nix-instantiate --parse ci/derivation-inventory.nix >/dev/null
+      - name: Validate linker JUnit classifications and missing report handling
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import runpy
+          from pathlib import Path
+          classify=runpy.run_path("scripts/classify-linker-results.py")["classify"]
+          assert classify("identical")=="PASS"
+          assert classify("different")=="FAIL"
+          assert classify("inputs-or-tool-provenance-differ")=="UNRESOLVED"
+          PY
+          python3 scripts/classify-linker-results.py alternative plans/no-such-linker-report.tsv plans/linker-junit
+          grep -F 'errors="1"' plans/linker-junit/linker-tests.xml
       - name: Validate expected failure classifications without real builds
         run: |
           python3 - <<'PY'

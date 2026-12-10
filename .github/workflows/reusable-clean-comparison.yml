@@ -57,6 +57,8 @@ jobs:
             done
           done
           python3 scripts/handmade-classic-clean-compare.py
+      - name: Export fresh linker replica classifications and JUnit
+        run: python3 scripts/classify-linker-results.py clean report.tsv linker-test-report
       - name: Select one verified fresh native mismatch for diagnostics
         id: mismatch
         env:
@@ -92,4 +94,6 @@ jobs:
         if: always()
         with:
           name: ${{ inputs.report-name }}
-          path: report.tsv
+          path: |
+            report.tsv
+            linker-test-report/

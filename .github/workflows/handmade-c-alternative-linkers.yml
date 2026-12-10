@@ -170,6 +170,8 @@ jobs:
           path: native
       - name: Compare intact unsigned payloads and report every attempted lane
         run: bash scripts/handmade-alternative-compare.sh
+      - name: Export linker replica classifications and JUnit
+        run: python3 scripts/classify-linker-results.py alternative report/results.tsv report
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
