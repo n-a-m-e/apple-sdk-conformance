@@ -34,7 +34,6 @@ jobs:
           name: modern-native-${{ matrix.replica }}
           path: evidence/
   linux:
-    needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -51,7 +50,9 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: modern-native-${{ matrix.replica }}
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
           path: native
       - name: Fresh original MiniDarwin release and LLVM 23 source build
         run: bash scripts/handmade-modern-llvm23.sh
@@ -173,7 +174,8 @@ jobs:
           done
           for d in "$l1" "$l2"; do (cd "$d" && sha256sum -c inputs.sha256); done
           for f in main.o xcode.txt sdk-build.txt compiler.txt linker.txt default/payload.tar; do cmp "$n1/$f" "$n2/$f"; done
-          for f in main.o inputs.sha256 release.json compiler.txt linker.txt experimental-switches.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
+          for f in main.o inputs.sha256 release.json compiler.txt linker.txt linker.sha256 reference.sha256 experimental-switches.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
+          test "$(sha256sum "$n1/default/payload.tar" | cut -d' ' -f1)" = "$(cat "$l1/reference.sha256")"
           echo "Native pair and fresh LLVM 23 pair each reproduce." | tee -a "$GITHUB_STEP_SUMMARY"
           sha256sum "$n1/default/payload.tar" "$l1/default/payload.tar" | tee -a "$GITHUB_STEP_SUMMARY"
           if cmp -s "$n1/main.o" "$l1/main.o"; then echo "Fresh objects identical"; else echo "Fresh objects differ"; fi

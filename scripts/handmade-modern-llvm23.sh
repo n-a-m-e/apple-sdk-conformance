@@ -13,10 +13,11 @@ if [ "$MODE" = native ]; then
   xcodebuild -version > "$out/xcode.txt"
   grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)" "$out/xcode.txt"
   grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)" "$out/xcode.txt"
-  sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-  test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$sdkversion"
-  xcrun --sdk iphoneos --show-sdk-build-version > "$out/sdk-build.txt"
-  cc=$(xcrun --sdk iphoneos --find clang)
+  sdkname=iphoneos; if [ "$lane" = simulator ]; then sdkname=iphonesimulator; fi
+  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
+  test "$(xcrun --sdk "$sdkname" --show-sdk-version)" = "$sdkversion"
+  xcrun --sdk "$sdkname" --show-sdk-build-version > "$out/sdk-build.txt"
+  cc=$(xcrun --sdk "$sdkname" --find clang)
   "$cc" --version > "$out/compiler.txt"
   xcrun ld -v > "$out/linker.txt" 2>&1 || true
   test -s "$out/linker.txt"
@@ -29,7 +30,7 @@ if [ "$MODE" = native ]; then
   package "$d"; diagnose "$d"
   # Vary exactly one dimension of the output path or UUID option per probe.
   printf 'probe\tstatus\n' > "$out/probes.tsv"
-  for variant in same-path repeat-path other-directory other-leaf no-uuid random-uuid; do
+  for variant in same-path repeat-path other-directory other-leaf no-uuid random-uuid headerpad-large; do
     p="$out/probes/$variant"; mkdir -p "$p"
     dest="$out/probes/same-path/handmade-ios"; extra=()
     case "$variant" in
@@ -37,6 +38,7 @@ if [ "$MODE" = native ]; then
       other-leaf) dest="$out/probes/same-path/handmade-other";;
       no-uuid) dest="$p/handmade-ios"; extra=(-Wl,-no_uuid);;
       random-uuid) dest="$p/handmade-ios"; extra=(-Wl,-random_uuid);;
+      headerpad-large) dest="$p/handmade-ios"; extra=(-Wl,-headerpad,5000);;
     esac
     if "$cc" -target "$TARGET" -isysroot "$sdk" "${unsigned[@]}" "${extra[@]}" "$out/main.o" -o "$dest" > "$p/link.log" 2>&1; then
       cp "$dest" "$p/output"
@@ -50,6 +52,7 @@ if [ "$MODE" = native ]; then
 else
   # The native output is evidence, not an SDK or an object used for linking.
   (cd native/default && sha256sum -c SHA256SUMS)
+  sha256sum native/default/payload.tar | cut -d' ' -f1 > "$out/reference.sha256"
   test "$sourcehash" = "$(cat native/source-hash.txt)"
   cmp "$out/profile.json" native/profile.json
   tag=$(nix eval --raw --file sdks.nix candidates.minidarwin.release)
@@ -85,8 +88,9 @@ else
   compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
   python3 scripts/align-libsystem-version.py "$out/original-retargeted.tbd" "$out/library/libSystem.tbd" "$current" "$compat"
   (cd "$out" && sha256sum main.o original-retargeted.tbd library/libSystem.tbd original-sdk.hash retargeted-sdk.hash > inputs.sha256)
-  linker="$(nix build --impure --file minidarwin-native-linker.nix --argstr version 23 --no-link --print-out-paths -L)/bin/ld64.lld"
+  linker="$(nix build --impure --file handmade-modern-binder.nix --argstr version 23 --no-link --print-out-paths -L)/bin/ld64.lld"
   "$linker" --version > "$out/linker.txt"
+  sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
   export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1
   env | grep '^CG_' | sort > "$out/experimental-switches.txt"
   d="$out/default"; mkdir -p "$d/handmade-ios.app"
