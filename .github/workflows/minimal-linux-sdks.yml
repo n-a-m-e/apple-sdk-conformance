@@ -1,6 +1,12 @@
 name: Minimal applications across Linux SDKs
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Full catalog or focused Graphics-GD linker repair
+        type: choice
+        options: [all, graphics-gd]
+        default: all
   push:
     paths:
       - minimal-linux-matrix.nix
@@ -18,8 +24,10 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
+        env:
+          SELECTED: ${{ inputs.scope || 'graphics-gd' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix > plan.json
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'if $scope=="all" then . else .lanes |= map(select(.sdk==$scope)) | .matrix.include |= map(select(.sdk==$scope)) end' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -115,6 +123,11 @@ jobs:
             header=$(find -L "$zig" -path '*/any-darwin-any/sys/types.h' -print -quit)
             test -n "$header"
             echo "DARWIN_INCLUDE=$(dirname "$(dirname "$header")")" >> "$GITHUB_ENV"
+            # Adapt the upstream flat overlay to the usual Darwin sysroot layout.
+            # Symlinks refer only to original SDK contents.
+            mkdir -p "$ROOT/sysroot/usr" "$ROOT/sysroot/System/Library"
+            ln -s ../lib "$ROOT/sysroot/usr/lib"
+            ln -s ../../Frameworks "$ROOT/sysroot/System/Library/Frameworks"
             echo "SYSROOT=$ROOT/sysroot" >> "$GITHUB_ENV"
           fi
       - name: Generate upstream open-header SDK without Xcode or Swift downloads
@@ -209,15 +222,17 @@ jobs:
                   link+=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign)
                   if [ "$ADAPTER" = isim ]; then link+=(-L "$SYSROOT/usr/lib/swift"); fi
                   ;;
-                graphics|zig)
+                graphics)
+                  # Use the same pinned Clang/LLD as iSim and apple-sdk-gen.
+                  # The old Zig driver rejects -no_adhoc_codesign.
+                  common+=(-isysroot "$SYSROOT" -isystem "$SYSROOT/include" -isystem "$DARWIN_INCLUDE" -F "$SYSROOT/Frameworks")
+                  link+=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -L "$SYSROOT/lib")
+                  ;;
+                zig)
                   driver=(zig cc)
                   if [[ "$target" == *simulator ]]; then ztarget=x86_64-ios.17.0-simulator; else ztarget=aarch64-ios.17.0; fi
                   common=(-target "$ztarget" -O2 -g0)
                   link+=(-Wl,-no_adhoc_codesign)
-                  if [ "$ADAPTER" = graphics ]; then
-                    common+=(-isystem "$SYSROOT/include" -isystem "$DARWIN_INCLUDE" -F "$SYSROOT/Frameworks")
-                    link+=(-L "$SYSROOT/lib")
-                  fi
                   ;;
                 touchhle)
                   common+=(-isysroot "$SYSROOT" -B"$SYSROOT/usr/bin" -Wno-incompatible-sysroot -mlinker-version=253 -mfpu=vfpv2)
