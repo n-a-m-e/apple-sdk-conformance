@@ -35,11 +35,19 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = builtins.getEnv "SCOPE"; reuseQualified = builtins.getEnv "REUSE" == "true"; }' > plan.json
-          # Check only existing pinned package references. Missing/expired
-          # artifacts select the same exact derivation for a single local-run
-          # package job, not an unverified alternative linker.
+          # An unavailable prior package selects one exact derivation rebuild.
           : > unavailable.txt
-          while IFS= plan.json | sed 's/^/packages=/'
+          while IFS=$'\t' read -r key run; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > availability.json
+            if ! jq -e --arg name "patched-llvm-$key" 'any(.artifacts[]; .name==$name and (.expired|not))' availability.json >/dev/null; then
+              printf '%s\n' "$key" >> unavailable.txt
+            fi
+          done < <(jq -r '[.matrix.include[]|select(.sourceRun!="")|{key,sourceRun}]|unique[]|[.key,.sourceRun]|@tsv' plan.json)
+          export UNAVAILABLE_KEYS=$(jq -Rsc 'split("\n")|map(select(length>0))' unavailable.txt)
+          nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = builtins.getEnv "SCOPE"; reuseQualified = builtins.getEnv "REUSE" == "true"; unavailableKeys = builtins.fromJSON (builtins.getEnv "UNAVAILABLE_KEYS"); }' > plan.json
+          jq -c --argjson unavailable "$UNAVAILABLE_KEYS" '{packageCount, unavailable: $unavailable}' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            jq -c '.packageMatrix' plan.json | sed 's/^/packages=/'
             jq -c '.matrix' plan.json | sed 's/^/matrix=/'
             jq -c '.compare' plan.json | sed 's/^/compare=/'
           } >> "$GITHUB_OUTPUT"
