@@ -7,6 +7,12 @@ let
     # Compilation recovery lanes retain the original reference and profile.
     zig-darwin-headers = { candidate = "zig-darwin"; mode = "zig-headers"; paths = [ "LICENSE" ]; };
     zig-darwin-full = { candidate = "zig-darwin"; mode = "zig-sdk"; paths = [ "LICENSE" ]; };
+    apple-oss-libmalloc = { mode = "header-syntax"; paths = [ "include" ]; header = "malloc/malloc.h"; };
+    apple-oss-libdispatch = { mode = "header-syntax"; paths = [ "dispatch" "os" "LICENSE" ]; header = "dispatch/dispatch.h"; includeRoot = "."; };
+    swift-corelibs-dispatch = { mode = "header-syntax"; paths = [ "dispatch" "os" "LICENSE" ]; header = "dispatch/dispatch.h"; includeRoot = "."; };
+    # MiniCompiler's generated tables depend on the application externs.
+    # Inspect that algorithm without treating it as an independent SDK.
+    minicompiler-contract = { candidate = "minicompiler-darwin"; mode = "source-contract"; paths = [ "src/stubs.mc" "LICENSE" ]; hostOnly = true; };
     poopterm-tcc = { mode = "headers"; paths = [ "ios/packages/tcc/include" "LICENSE" "THIRD_PARTY_NOTICES" ]; deviceOnly = true; };
     darwinator = { mode = "stub-directory"; paths = [ "tests/macho-toolchain/timer/libSystem.tbd" "LICENSE" "NOTICE" ]; simulatorOnly = true; };
     xnuwin = { mode = "stub-directory"; paths = [ "test/libSystem.tbd" "LICENSE" ]; simulatorOnly = true; };
@@ -76,14 +82,14 @@ let
   };
   # Multiple components of one upstream project remain variants, not new SDKs.
   lanes = id: let a = adapters.${id}; candidate = a.candidate or id; in
-    if a.mode == "audit" || (a.hostOnly or false) then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; header = ""; language = "c"; } ]
+    if a.mode == "audit" || (a.hostOnly or false) then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; header = ""; language = "c"; includeRoot = ""; } ]
     else builtins.concatLists (map (target: map (replica: {
       sdk = id; inherit target replica; inherit (a) mode paths; source = a.upstream or candidates.${candidate}.source;
-      header = a.header or ""; language = a.language or "c";
+      header = a.header or ""; language = a.language or "c"; includeRoot = a.includeRoot or "";
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "poopterm-tcc" "darwinator" "xnuwin" "darling-resolved" "vibedarling-resolved" "zig-darwin-full" "padmint-headers" ];
+  recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

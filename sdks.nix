@@ -671,6 +671,33 @@ rec {
       blocker = "Fixed upstream export subset; linker-only diagnostic, not independent C SDK or runtime qualification.";
       research = { scope = "linker-control"; family = "xnuwin"; };
     };
+    apple-oss-libmalloc = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/libmalloc/c49dafa25f1efe8607701ae6014a663ad2ee437f";
+      provenance = "Apple public libmalloc source; inspected APSL malloc/malloc.h.";
+      target = "Darwin allocation ABI";
+      enabled = false;
+      blocker = "Component header test only; dependencies on other public Darwin header components reported.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
+    apple-oss-libdispatch = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/libdispatch/2361ffb78a76f7ee488cd052eb0bc5c767118bf9";
+      provenance = "Public Apple libdispatch source; Apache-2.0 public dispatch headers.";
+      target = "Darwin dispatch ABI";
+      enabled = false;
+      blocker = "Component header test only; no proprietary SDK or host libc fallback.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
+    swift-corelibs-dispatch = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:swiftlang/swift-corelibs-libdispatch/20b4c8b2e168a20a661edf8ce9c2bcc6dc79793b";
+      provenance = "Open Swift corelibs dispatch fork, Apache-2.0; distinct revision of the same dispatch family.";
+      target = "Cross-platform dispatch ABI";
+      enabled = false;
+      blocker = "Compare Darwin-mode headers independently; not a standalone C SDK.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

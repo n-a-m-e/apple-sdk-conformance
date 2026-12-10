@@ -47,6 +47,7 @@ jobs:
       PATHS: ${{ toJSON(matrix.paths) }}
       HEADER: ${{ matrix.header }}
       LANGUAGE: ${{ matrix.language }}
+      INCLUDE_ROOT: ${{ matrix.includeRoot }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -79,6 +80,18 @@ jobs:
             grep -RInE --exclude-dir=.git 'libSystem|apple-sdk|MacOSX.sdk|iPhoneOS.sdk|Xcode|libobjc|libsystem|sysroot' source > evidence/provenance-hits.txt || true
             echo audit-only > evidence/result.txt
           fi
+      - name: Verify the upstream application-dependent stub generation contract
+        if: matrix.mode == 'source-contract'
+        run: |
+          set -euo pipefail
+          f=source/src/stubs.mc
+          # Capture the actual upstream algorithm and verify its dependency
+          # on parsed extern declarations. Never generate a stub from our app.
+          grep -nE 'N_EXTERN|extern_lib_find|stub_symbols|stub_tbd\(|dyld_stub_binder' "$f" > evidence/stub-contract.txt
+          grep -q 'nd_kind(n) == N_EXTERN' "$f"
+          grep -q 'extern_lib_find(name) == ord' "$f"
+          cat evidence/stub-contract.txt
+          echo application-dependent-stub-source-control > evidence/result.txt
       - name: Extract historical Darwinbuild component versions without fetching binaries
         if: matrix.mode == 'manifest-inventory'
         run: |
@@ -338,8 +351,26 @@ jobs:
           else
             cp -a source/lld/test/MachO/Inputs/iPhoneSimulator.sdk/usr/lib/. evidence/stubs/
           fi
-          if [ "$MODE" != zig-sdk ]; then
-            cp -a evidence/stubs evidence/retargeted
+          cp -a evidence/stubs evidence/retargeted
+          if [ "$MODE" = zig-sdk ]; then
+            # Retarget only actual architecture-matching macOS declarations.
+            # Preserve any other entries; do not promote arm64e into arm64.
+            # Wrapped targets lists span multiple lines in the Zig TBD.
+            python3 - <<'PY'
+          import pathlib,re
+          p=pathlib.Path("evidence/retargeted/libSystem.tbd")
+          text=p.read_text()
+          def retarget(m):
+              targets=[t.strip() for t in m.group(2).split(",") if t.strip()]
+              replacements={"arm64-macos":"arm64-ios","x86_64-macos":"x86_64-ios-simulator"}
+              targets=list(dict.fromkeys(replacements.get(t,t) for t in targets))
+              return m.group(1)+"[ "+", ".join(targets)+" ]"
+          text,n=re.subn(r"(?m)(\btargets:[ \t]*)\[([^\]]+)\]",retarget,text)
+          assert n>0
+          p.write_text(text)
+          PY
+            diff -u evidence/stubs/libSystem.tbd evidence/retargeted/libSystem.tbd > evidence/platform-input.diff || test "$?" = 1
+          else
             # Explicit platform-only diagnostic; keep original stub distinct.
             find evidence/retargeted -type f -name '*.tbd' -print0 | while IFS= read -r -d '' f; do
               sed -i -E '/targets:/ {s/arm64-macos/arm64-ios/g;s/x86_64-macos/x86_64-ios-simulator/g;}' "$f"
@@ -350,14 +381,10 @@ jobs:
           while IFS= read -r f; do args+=("$f"); done < <(jq -r --arg lane "$lane" '.unsignedFlags[], .platformFlags[$lane][]' evidence/profile.json)
           app=$(jq -er .storePath evidence/application.json)
           stages=(stubs retargeted)
-          if [ "$MODE" = zig-sdk ]; then
-            # Zig's bundled stub already carries iOS declarations; test
-            # exactly that input rather than duplicating target entries.
-            stages=(stubs)
-            if [ -f evidence/main.o ]; then
-              cp -a evidence/stubs evidence/own-stubs
-              stages+=(own-stubs)
-            fi
+          if [ "$MODE" = zig-sdk ] && [ -f evidence/main.o ]; then
+            cp -a evidence/stubs evidence/own-stubs
+            cp -a evidence/retargeted evidence/own-retargeted
+            stages+=(own-stubs own-retargeted)
           fi
           if [ "$MODE" = bitten-sdk ] && [ -f evidence/main.o ]; then
             cp -a evidence/stubs evidence/own-stubs
@@ -394,7 +421,9 @@ jobs:
             cp evidence/result.txt evidence/header-result.txt
             own=not-compiled
             if [ -f evidence/own-stubs/link.exit ]; then own=$(cat evidence/own-stubs/link.exit); fi
-            printf 'own-header:%s,own-original-link:%s,shared-object-original-link:%s\n' "$(cat evidence/header-result.txt)" "$own" "$original" | tee evidence/result.txt
+            own_retargeted=not-compiled
+            if [ -f evidence/own-retargeted/link.exit ]; then own_retargeted=$(cat evidence/own-retargeted/link.exit); fi
+            printf 'own-header:%s,own-original-link:%s,own-retargeted-link:%s,shared-object-original-link:%s,shared-object-retargeted-link:%s\n' "$(cat evidence/header-result.txt)" "$own" "$own_retargeted" "$original" "$retargeted" | tee evidence/result.txt
           elif [ "$MODE" = bitten-sdk ]; then
             cp evidence/result.txt evidence/header-result.txt
             own=not-compiled
@@ -408,6 +437,7 @@ jobs:
         run: |
           set -euo pipefail
           inc=source/$(jq -er '.[0]' <<< "$PATHS")
+          if [ -n "$INCLUDE_ROOT" ]; then inc="source/$INCLUDE_ROOT"; fi
           test -n "$HEADER"
           test -n "$LANGUAGE"
           # A one-line include is a component probe, not a reference app.
