@@ -1,4 +1,4 @@
-name: Handmade C simulator modern layout region diagnostics
+name: Handmade C padded simulator region diagnostics
 on:
   workflow_dispatch:
   push:
@@ -16,8 +16,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: 48615443603
-          pattern: alternative-llvm18-modern-layout--x86_64-*
+          run-id: 48621143708
+          pattern: alternative-llvm*-sim-headerpad-50--x86_64-*
           path: results
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -40,20 +40,36 @@ jobs:
                   assert hashlib.sha256((d/'payload.tar').read_bytes()).hexdigest()==h
               return m.pair(p/'payload.tar',q/'payload.tar')
           ref=checked(a,b)
-          a,b=(Path(f'results/alternative-llvm18-modern-layout--{target}-{i}') for i in (1,2))
-          for f in ('profile.json','source-hash.txt','tool.json','compiler.txt','linker-version.txt','switches.txt'):
-              assert (a/f).read_bytes()==(b/f).read_bytes(),f
-          for variant in ('binder-absent','metadata-aligned'):
-              p,q=(d/'minidarwin'/variant for d in (a,b))
-              assert (p/'inputs.sha256').read_bytes()==(q/'inputs.sha256').read_bytes()
-              candidate=checked(p,q)
-              print(m.compare(f'modern-simulator-{variant}',ref,candidate))
-          PY
+          for version in (18,23):
+              a,b=(Path(f'results/alternative-llvm{version}-sim-headerpad-50--{target}-{i}') for i in (1,2))
+              for f in ('profile.json','source-hash.txt','tool.json','compiler.txt','linker-version.txt','linker.sha256','switches.txt'):
+                  assert (a/f).read_bytes()==(b/f).read_bytes(),f
+              for variant in ('binder-absent','metadata-aligned'):
+                  p,q=(d/'minidarwin'/variant for d in (a,b))
+                  assert (p/'inputs.sha256').read_bytes()==(q/'inputs.sha256').read_bytes()
+                  candidate=checked(p,q)
+                  label=f'modern-simulator-llvm{version}-pad50-{variant}'
+                  print(m.compare(label,ref,candidate))
+                  ra,da=m.parse(ref); rb,db=m.parse(candidate)
+                  for k in sorted(ra.keys()|rb.keys()):
+                      x,y=ra.get(k),rb.get(k)
+                      if x!=y or da.get(k)!=db.get(k):
+                          print('REGION',k,x,y,'FIELDS',da.get(k),db.get(k))
+                      if k.startswith('section:') and x and y:
+                          av,bv=ref[slice(*x)],candidate[slice(*y)]
+                          if av!=bv: print('SECTION_BYTES',k,av.hex(),bv.hex())
+                  # Inspect raw bytes outside known Mach-O regions (padding).
+                  for k,z in [('native',ref),('candidate',candidate)]:
+                      rs=ra if k=='native' else rb
+                      mask=bytearray(len(z))
+                      for lo,hi in rs.values(): mask[lo:hi]=bytes([1])*(hi-lo)
+                      print('NONZERO_UNMAPPED',k,[(i,hex(v)) for i,v in enumerate(z) if v and not mask[i]][:256])
+                    PY
           cat simulator-diff.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: simulator-modern-region-differences
+          name: simulator-pad50-region-differences
           path: |
             report/
             simulator-diff.txt

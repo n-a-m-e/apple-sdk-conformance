@@ -25,6 +25,13 @@ let
     headerPad = pad;
     simulatorOnly = true;
   }) [ "20" "30" "40" "50" "60" ]) (builtins.filter (t: builtins.elem t.version [ "18" "23" ]) modern));
+  # Combine two independently verified source/link-option changes.
+  simulatorCombined = map (t: t // {
+    id = "llvm" + t.version + "-sim-binder-pad50";
+    headerPad = "50";
+    simulatorOnly = true;
+    combinedSimulator = true;
+  }) binder;
   tools = [
     (upstream "mold-rust" "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825" "cargo")
     (upstream "mold-macho" "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98" "cargo")
@@ -41,7 +48,7 @@ let
     (upstream "apple-zld" "github:michaeleisel/zld/519197a3bf4dbe47ea5a3bbce609df166f6f976d" "xcode-required")
     (upstream "llvm23" current "lld")
     (upstream "cctools-port" "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5" "cctools")
-  ] ++ modern ++ new ++ binder ++ simulatorPadding;
+  ] ++ modern ++ new ++ binder ++ simulatorPadding ++ simulatorCombined;
 in {
   inherit tools research;
   newIds = map (t: t.id) new;
