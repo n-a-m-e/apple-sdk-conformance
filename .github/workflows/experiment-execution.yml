@@ -84,6 +84,19 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --file ci/case-manifest.nix > inventory/case-manifest.json
           jq '{total,cohorts,counts}' inventory/case-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record selected assembly case identities for this run
+        env:
+          EXECUTE: ${{ inputs.execute && 'true' || 'false' }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          jq --arg exec "$EXECUTE" --arg event "$EVENT" --arg ref "$REF" '
+            if $event=="push" and $ref=="refs/heads/main" then .automatic
+            elif $exec=="true" and .selected!=null and (.selected.family|IN("research","retarget","minimal")) then [.selected]
+            else [] end' inventory/plan.json > inventory/assembly-selections.json
+          nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/assembly-selections.json); }' > inventory/selected-cases.json
+          nix eval --json --file ci/retry-holds.nix > inventory/retry-holds.json
       - name: Evaluate affected Nix derivations (report-only pilot)
         env:
           BEFORE: ${{ github.event.before }}
@@ -139,3 +152,30 @@ jobs:
     with:
       family: ${{ matrix.family }}
       scope: ${{ matrix.scope }}
+
+  coverage:
+    needs: [plan, research, retarget, minimal, automatic-smoke]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.automatic != '[]' || (inputs.execute && inputs.profile != 'report' && (inputs.family == 'research' || inputs.family == 'retarget' || inputs.family == 'minimal'))) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: experiment-inventory
+          path: inventory
+      - name: Reconcile actual job execution and recommend complete retry cohorts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir coverage
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > coverage/jobs.json
+          python3 scripts/reconcile-case-coverage.py inventory/selected-cases.json coverage/jobs.json inventory/retry-holds.json > coverage/report.json
+          jq '{counts,retry,unexpectedJobs}' coverage/report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: selected-case-execution-coverage
+          path: coverage/

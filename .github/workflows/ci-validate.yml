@@ -163,6 +163,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/lit-evidence-pilot.sh
+      - name: Reconcile measured smoke against exact planned case identities
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p plans/coverage
+          nix eval --json --file ci/shared-smoke-cases.nix > plans/coverage/planned.json
+          nix eval --json --file ci/retry-holds.nix > plans/coverage/holds.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48673929631" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha=="df188f247c0c687d3b7467ed85950b1fbd801902" and .conclusion=="success"'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/48673929631/jobs?per_page=100" > plans/coverage/jobs.json
+          python3 scripts/reconcile-case-coverage.py plans/coverage/planned.json plans/coverage/jobs.json plans/coverage/holds.json > plans/coverage/report.json
+          jq -e '.counts=={success:12} and .retry==[] and .unexpectedJobs==[]' plans/coverage/report.json
+          jq '{counts,retry}' plans/coverage/report.json
+          # Remove one observed replica to verify focused retry keeps both IDs.
+          jq 'map(.jobs |= map(select(.name|endswith("research / zig-darwin-014 / arm64-apple-ios17.0 / replica 1")|not)))' plans/coverage/jobs.json > plans/coverage/missing-fixture.json
+          python3 scripts/reconcile-case-coverage.py plans/coverage/planned.json plans/coverage/missing-fixture.json plans/coverage/holds.json > plans/coverage/missing-report.json
+          jq -e '.counts.missing==1 and (.retry|length)==1 and .retry[0].lane=="zig-darwin-014--arm64-apple-ios17.0" and (.retry[0].caseIds|length)==2 and (.retry[0].reviewOnly|not)' plans/coverage/missing-report.json
       - name: Validate canonical case manifest and independent replica coverage
         run: |
           set -euo pipefail
