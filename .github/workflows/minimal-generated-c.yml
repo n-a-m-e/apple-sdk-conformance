@@ -1,0 +1,185 @@
+name: Minimal generated SDK C diagnostic
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/minimal-generated-c.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
+        replica: [1, 2]
+    env:
+      TARGET: ${{ matrix.target }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch pinned upstream generator and original C reference
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/generated-c"
+          mkdir -p "$root/evidence" "$root/cache"
+          echo "ROOT=$root" >> "$GITHUB_ENV"
+          echo "OUT=$root/evidence" >> "$GITHUB_ENV"
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          for pkg in llvmPackages_22.clang-unwrapped llvmPackages_22.lld llvmPackages_22.llvm python3 coreutils gnutar; do
+            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+            echo "$p/bin" >> "$GITHUB_PATH"
+            printf '%s %s\n' "$pkg" "$p" >> "$root/evidence/tools.txt"
+          done
+          nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-sdk-gen.source)" > "$root/evidence/generator.json"
+          nix eval --json --file minimal-references.nix refs.handmade-c > "$root/evidence/reference.json"
+          nix flake prefetch --json "$(jq -er .source "$root/evidence/reference.json")" > "$root/evidence/reference-source.json"
+          nix flake prefetch --json github:apple-oss-distributions/xnu/xnu-12377.121.6 > "$root/evidence/xnu.json"
+          nix flake prefetch --json github:apple-oss-distributions/AvailabilityVersions/149b1777f3e8c2133042d8e188f72e3adf6a7110 > "$root/evidence/availability.json"
+      - name: Use generator upstream libc and Darwin stubs without framework crawling
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$(jq -er .storePath "$OUT/generator.json")"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from tools.apple_sdk_gen.supplements.libc import install_libc_headers
+          from tools.apple_sdk_gen.supplements.darwin_libs import install_darwin_lib_stubs
+          from tools.apple_sdk_gen.generators.sdk_metadata import generate_sdk_settings
+          root = Path(os.environ["ROOT"])
+          sim = os.environ["TARGET"].endswith("-simulator")
+          platform = "ios-simulator" if sim else "ios"
+          sdk = root / ("iPhoneSimulator.sdk" if sim else "iPhoneOS.sdk")
+          sdk.mkdir()
+          install_libc_headers(sdk, "26.2", root / "cache")
+          install_darwin_lib_stubs(sdk, ["arm64-ios-simulator", "x86_64-ios-simulator"] if sim else ["arm64-ios", "arm64e-ios"])
+          (sdk / "SDKSettings.json").write_text(generate_sdk_settings(platform, "26.2"))
+          PY
+          sdk=$(find "$ROOT" -maxdepth 1 -type d -name '*.sdk' -print -quit)
+          test -n "$sdk"
+          echo "SDK=$sdk" >> "$GITHUB_ENV"
+          nix hash path "$sdk" > "$OUT/original-sdk-hash.txt"
+          (cd "$ROOT/cache" && sha256sum *.zip) > "$OUT/oss-source-archives.sha256"
+      - name: Test original then generate missing headers with public upstream scripts
+        run: |
+          set -euo pipefail
+          source=$(jq -er .storePath "$OUT/reference-source.json")
+          clang --version > "$OUT/compiler.txt"
+          ld64.lld --version >> "$OUT/compiler.txt"
+          printf '%s\n' "$TARGET" > "$OUT/target.txt"
+          printf '%s\n' '-O0' '-g0' '-fstack-protector-strong' > "$OUT/profile.txt"
+          common=(-target "$TARGET" -isysroot "$SDK" -O0 -g0 -fstack-protector-strong)
+          rc=0
+          clang "${common[@]}" -c "$source/main.c" -o "$OUT/original.o" > "$OUT/original.log" 2>&1 || rc=$?
+          echo "$rc" > "$OUT/original.exit"
+          cat "$OUT/original.log"
+          xnu=$(jq -er .storePath "$OUT/xnu.json")
+          availability=$(jq -er .storePath "$OUT/availability.json")
+          mkdir -p "$ROOT/availability-sdk/usr/local/libexec"
+          ln -s "$availability/availability.pl" "$ROOT/availability-sdk/usr/local/libexec/availability.pl"
+          ln -s "$availability/availability" "$ROOT/availability-sdk/usr/local/libexec/availability"
+          ln -s "$availability/availability.dsl" "$ROOT/availability-sdk/usr/local/libexec/availability.dsl"
+          bash "$xnu/bsd/sys/make_symbol_aliasing.sh" "$ROOT/availability-sdk" "$SDK/usr/include/sys/_symbol_aliasing.h"
+          sh "$xnu/bsd/sys/make_posix_availability.sh" "$SDK/usr/include/sys/_posix_availability.h"
+          test -s "$SDK/usr/include/sys/_symbol_aliasing.h"
+          grep -q __DARWIN_ALIAS_STARTING_IPHONE_ "$SDK/usr/include/sys/_symbol_aliasing.h"
+          nix hash path "$SDK" > "$OUT/repaired-sdk-hash.txt"
+          sha256sum "$SDK/usr/include/sys/_symbol_aliasing.h" "$SDK/usr/include/sys/_posix_availability.h" > "$OUT/generated-headers.sha256"
+          rc=0
+          clang "${common[@]}" -c "$source/main.c" -o "$OUT/main.o" > "$OUT/compile.log" 2>&1 || rc=$?
+          echo "$rc" > "$OUT/compile.exit"
+          cat "$OUT/compile.log"
+          test "$rc" = 0
+          (cd "$OUT" && sha256sum main.o > object.sha256)
+          llvm-objdump --macho --private-headers "$OUT/main.o" > "$OUT/object-headers.txt"
+          llvm-objdump --macho --disassemble "$OUT/main.o" > "$OUT/object-disassembly.txt"
+          bundle="$ROOT/handmade-ios.app"
+          mkdir -p "$bundle"
+          cp "$source/handmade-ios.app/Info.plist" "$bundle/"
+          chmod 644 "$bundle/Info.plist"
+          rc=0
+          clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign "$OUT/main.o" -o "$bundle/handmade-ios" > "$OUT/link.log" 2>&1 || rc=$?
+          echo "$rc" > "$OUT/link.exit"
+          cat "$OUT/link.log"
+          test "$rc" = 0
+          chmod 755 "$bundle/handmade-ios"
+          llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$OUT/macho.txt"
+          llvm-objdump --macho --dylibs-used "$bundle/handmade-ios" > "$OUT/dependencies.txt"
+          if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then exit 1; fi
+          (cd "$bundle" && sha256sum handmade-ios Info.plist) > "$OUT/files.sha256"
+          tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/payload.tar" -C "$ROOT" handmade-ios.app
+          (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: generated-c-${{ matrix.target }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/generated-c/evidence/
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: generated-c-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48500425371
+          pattern: minimal-open-linux-*
+          path: baseline
+      - name: Compare unmodified outputs and pinned-input evidence
+        run: |
+          set -euo pipefail
+          mkdir report
+          printf 'target\tgenerated-objects\tgenerated-bundles\tvs-isim-unoptimized\n' > report/comparison.tsv
+          for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
+            a="evidence/generated-c-$target-1"; b="evidence/generated-c-$target-2"
+            obj=missing; bundle=missing; cross=not-comparable
+            if [ -s "$a/main.o" ] && [ -s "$b/main.o" ]; then
+              obj=different
+              if cmp -s "$a/main.o" "$b/main.o"; then obj=identical; fi
+            fi
+            if [ -s "$a/payload.tar" ] && [ -s "$b/payload.tar" ]; then
+              (cd "$a" && sha256sum -c SHA256SUMS)
+              (cd "$b" && sha256sum -c SHA256SUMS)
+              bundle=inputs-differ
+              if cmp -s "$a/oss-source-archives.sha256" "$b/oss-source-archives.sha256" && cmp -s "$a/repaired-sdk-hash.txt" "$b/repaired-sdk-hash.txt" && cmp -s "$a/tools.txt" "$b/tools.txt" && cmp -s "$a/reference-source.json" "$b/reference-source.json"; then
+                bundle=different
+                if cmp -s "$a/payload.tar" "$b/payload.tar"; then bundle=identical; fi
+              fi
+              if [[ "$target" == *simulator ]] && [ "$bundle" = identical ]; then
+                x=baseline/minimal-open-linux-1/handmade-c
+                y=baseline/minimal-open-linux-2/handmade-c
+                (cd "$x" && sha256sum -c SHA256SUMS)
+                (cd "$y" && sha256sum -c SHA256SUMS)
+                if cmp -s "$x/payload.tar" "$y/payload.tar" && cmp -s "$x/reference.json" "$a/reference.json"; then
+                  cross=different
+                  if cmp -s "$a/payload.tar" "$x/payload.tar"; then cross=identical; fi
+                  diff -u "$x/object-headers.txt" "$a/object-headers.txt" > report/object-headers.diff || true
+                  diff -u "$x/macho.txt" "$a/macho.txt" > report/executable-headers.diff || true
+                fi
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\n' "$target" "$obj" "$bundle" "$cross" >> report/comparison.tsv
+          done
+          { echo 'Generated libc-only SDK, public XNU header repair: exploratory provenance, not full SDK qualification.'; echo '~~~'; cat report/comparison.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: generated-c-comparison
+          path: report/
+          if-no-files-found: error
