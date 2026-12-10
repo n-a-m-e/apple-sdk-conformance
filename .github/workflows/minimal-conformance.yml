@@ -2,6 +2,11 @@ name: Minimal iOS cross-host conformance
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: Focused Apple SDK with open LLVM, or original three-route comparison
+        type: choice
+        options: [sdk-isolation, baseline]
+        default: sdk-isolation
       profile:
         description: Common compiler optimization and stack protection profile
         type: choice
@@ -25,10 +30,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'sdk-isolation' }}
         run: |
-          nix eval --json --file minimal-references.nix > minimal-plan.json
+          nix eval --json --file minimal-references.nix | jq --arg scope "$SCOPE" 'if $scope=="sdk-isolation" then .matrix.include |= map(select(.route=="apple-mac") | .route="apple-sdk-open-mac") else . end' > minimal-plan.json
           echo "matrix=$(jq -c .matrix minimal-plan.json)" >> "$GITHUB_OUTPUT"
-          jq -e '.matrix.include | length == 6' minimal-plan.json
+          jq -e --arg scope "$SCOPE" '(.matrix.include | length) == (if $scope=="sdk-isolation" then 2 else 6 end)' minimal-plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: minimal-plan
@@ -69,7 +76,7 @@ jobs:
             echo "$p/bin" >> "$GITHUB_PATH"
           done
       - name: Fetch identical digest-pinned open simulator SDK
-        if: matrix.route != 'apple-mac'
+        if: matrix.route == 'open-linux' || matrix.route == 'open-mac'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -97,7 +104,7 @@ jobs:
           { "$clang" --version; "$lld" --version; } > "$EVIDENCE/compiler-full.txt"
           { echo "$NIXPKGS"; "$clang" --version | head -n 1; "$lld" --version; } > "$EVIDENCE/toolchain.txt"
       - name: Select and record official Apple simulator toolchain
-        if: matrix.route == 'apple-mac'
+        if: matrix.route == 'apple-mac' || matrix.route == 'apple-sdk-open-mac'
         run: |
           set -euo pipefail
           xcode=$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)
@@ -112,6 +119,19 @@ jobs:
           xcrun clang --version > "$EVIDENCE/compiler-full.txt"
           xcrun clang --version | head -n 1 >> "$EVIDENCE/toolchain.txt"
           xcrun ld -v >> "$EVIDENCE/compiler-full.txt" 2>&1 || true
+      - name: Replace only compiler and linker with pinned open LLVM on Apple SDK route
+        if: matrix.route == 'apple-sdk-open-mac'
+        run: |
+          set -euo pipefail
+          clang=$(nix build --no-link --print-out-paths "$NIXPKGS#llvmPackages_22.clang-unwrapped")/bin/clang
+          lld=$(nix build --no-link --print-out-paths "$NIXPKGS#llvmPackages_22.lld")/bin/ld64.lld
+          test -x "$clang"
+          test -x "$lld"
+          echo "CC=$clang" >> "$GITHUB_ENV"
+          echo "LD64=$lld" >> "$GITHUB_ENV"
+          cp "$EVIDENCE/toolchain.txt" "$EVIDENCE/apple-sdk-toolchain.txt"
+          { "$clang" --version; "$lld" --version; } > "$EVIDENCE/compiler-full.txt"
+          { echo "$NIXPKGS"; "$clang" --version | head -n 1; "$lld" --version; } > "$EVIDENCE/toolchain.txt"
       - name: Build all three unchanged upstream references in declared order
         run: |
           set -euo pipefail
@@ -183,7 +203,7 @@ jobs:
           retention-days: 14
   compare:
     needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.scope == 'baseline' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -246,3 +266,55 @@ jobs:
       - name: Preserve strict complete-payload qualification
         if: always()
         run: test "$(cat report/strict.exit)" = 0
+  compare-sdk-isolation:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.scope != 'baseline' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minimal-apple-sdk-open-mac-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48500425371
+          pattern: minimal-open-linux-*
+          path: evidence
+      - name: Compare same LLVM and build profile across different SDKs
+        run: |
+          set -euo pipefail
+          mkdir report
+          printf 'app\tlinux-pair\tapple-sdk-pair\tobject\tcomplete-bundle\n' > report/isolation.tsv
+          l=evidence/minimal-open-linux-1; m=evidence/minimal-open-linux-2
+          a=evidence/minimal-apple-sdk-open-mac-1; b=evidence/minimal-apple-sdk-open-mac-2
+          valid() { test -s "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS); }
+          for app in handmade-c bazel-minimal handmade-uikit; do
+            lp=missing; ap=missing; obj=not-comparable; bundle=not-comparable
+            if valid "$l/$app" && valid "$m/$app" && cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/profile.json" "$m/profile.json" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
+              lp=different
+              if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then lp=identical; fi
+            fi
+            if valid "$a/$app" && valid "$b/$app" && cmp -s "$a/sdk.txt" "$b/sdk.txt" && cmp -s "$a/toolchain.txt" "$b/toolchain.txt" && cmp -s "$a/profile.json" "$b/profile.json" && cmp -s "$a/$app/source-hash.txt" "$b/$app/source-hash.txt"; then
+              ap=different
+              if cmp -s "$a/$app/payload.tar" "$b/$app/payload.tar"; then ap=identical; fi
+            fi
+            if [ "$lp" = identical ] && [ "$ap" = identical ] && cmp -s "$l/profile.json" "$a/profile.json" && cmp -s "$l/toolchain.txt" "$a/toolchain.txt" && cmp -s "$l/$app/reference.json" "$a/$app/reference.json" && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
+              obj=different; bundle=different
+              if cmp -s "$l/$app/main.o" "$a/$app/main.o"; then obj=identical; fi
+              if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then bundle=identical; fi
+              diff -u "$l/$app/object-headers.txt" "$a/$app/object-headers.txt" > "report/$app-object.diff" || true
+              diff -u "$l/$app/macho.txt" "$a/$app/macho.txt" > "report/$app-executable.diff" || true
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$lp" "$ap" "$obj" "$bundle" >> report/isolation.tsv
+          done
+          { echo 'Apple SDK vs iSim, pinned open LLVM; no default Xcode equivalence implied.'; echo '~~~'; cat report/isolation.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-apple-sdk-isolation
+          path: report/
+          if-no-files-found: error
