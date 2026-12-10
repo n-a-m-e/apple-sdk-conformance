@@ -482,6 +482,42 @@ rec {
       blocker = "Later Swift macro-specific control; not a C SDK, and use version-matched official reference.";
       research = { scope = "swift-macro-control"; family = "xtool"; };
     };
+    dyn-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:17robots/dyn/e18e7fbe85593031156d1c5852fbc7f4f1edae3b";
+      provenance = "Fixed SDK-free libSystem export table for iOS device and simulator; upstream dual MIT/Apache license files.";
+      target = "iOS/Mach-O";
+      enabled = false;
+      blocker = "Partial linker surface; compare original fixed symbols only.";
+      research = { scope = "linker-control"; family = "dyn"; };
+    };
+    neverd-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:NeverSight/NeverD/223fdd0ff1ceefbf9e78064277d04ced2a12eec4";
+      provenance = "Synthetic Darwin emulation test libSystem stub, covering iOS and simulator.";
+      target = "iOS/Mach-O";
+      enabled = false;
+      blocker = "Negative control for missing symbols; no emulator execution.";
+      research = { scope = "linker-control"; family = "neverd"; };
+    };
+    omxcode-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:abhisheksreesaila/omxcode/4c57744bced60536eb59d0871492497e00ac0170";
+      provenance = "Fixed minimal ARM64 iOS stub in apple/sdk/ios.";
+      target = "iOS/Mach-O";
+      enabled = false;
+      blocker = "App-specific subset; audit component license; no upstream build execution.";
+      research = { scope = "linker-control"; family = "omxcode"; };
+    };
+    streamside-ios = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:BananaOnGitHub/Streamside/2f81a409c143644e3e2e11f016a3de970e49ef7b";
+      provenance = "Fixed ARM64 iOS libSystem linker stub with 1336 current version and dispatch/Blocks imports.";
+      target = "iOS/Mach-O";
+      enabled = false;
+      blocker = "Partial link-only control; audit provenance; no upstream app execution.";
+      research = { scope = "linker-control"; family = "streamside"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

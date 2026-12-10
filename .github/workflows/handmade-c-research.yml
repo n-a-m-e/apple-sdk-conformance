@@ -5,7 +5,7 @@ on:
       scope:
         description: Research cohort
         type: choice
-        options: [all, new]
+        options: [all, new, recent]
         default: all
   push:
     paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
@@ -24,10 +24,11 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'new' }}
+          SCOPE: ${{ inputs.scope || 'recent' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or (.sdk as $id | ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] | index($id)!=null)))' > matrix.json
+          recent=$(nix eval --json --file handmade-c-research.nix recent)
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
@@ -102,7 +103,8 @@ jobs:
           set -euo pipefail
           inc=source/$(jq -er '.[0]' <<< "$PATHS")
           app=$(jq -er .storePath evidence/application.json)
-          args=(-target "$TARGET" -nostdinc -isystem "$inc")
+          # Keep pinned Clang intrinsic headers, but never host libc or another SDK.
+          args=(-target "$TARGET" -nostdlibinc -isystem "$inc")
           while IFS= read -r f; do args+=("$f"); done < <(jq -r '.flags[], .metadataFlags[]' evidence/profile.json)
           printf '%s\n' "${args[@]}" > evidence/flags.txt
           rc=0
@@ -141,9 +143,10 @@ jobs:
           PY
           elif [ "$MODE" = stub-directory ]; then
             d="source/$(jq -er '.[0]' <<< "$PATHS")"
-            test -f "$d/libSystem.tbd"
+            if [ -f "$d" ]; then stub="$d"; else stub="$d/libSystem.tbd"; fi
+            test -f "$stub"
             # Only the pre-existing fixed library description is a linker input.
-            cp "$d/libSystem.tbd" evidence/stubs/
+            cp "$stub" evidence/stubs/libSystem.tbd
             sha256sum evidence/stubs/libSystem.tbd > evidence/stub.sha256
             llvm-nm -u reference/main.o > evidence/imports.txt
           else
@@ -180,6 +183,22 @@ jobs:
             fi
           done
           echo shared-object-linker-diagnostic > evidence/result.txt
+      - name: Inspect existing upstream Mach-O library without executing it
+        if: matrix.mode == 'dylib-inspect'
+        run: |
+          set -euo pipefail
+          lib=source/$(jq -er '.[0]' <<< "$PATHS")
+          test -f "$lib"
+          sha256sum "$lib" > evidence/dylib.sha256
+          llvm-objdump --macho --private-headers "$lib" > evidence/dylib-macho.txt
+          llvm-nm --defined-only --extern-only "$lib" > evidence/dylib-exports.txt
+          llvm-nm -u reference/main.o > evidence/imports.txt
+          # Compare symbol sets without manufacturing a stub from these imports.
+          awk '{print $NF}' evidence/dylib-exports.txt | sort -u > evidence/exports.sorted
+          awk '{print $NF}' evidence/imports.txt | sort -u > evidence/imports.sorted
+          comm -23 evidence/imports.sorted evidence/exports.sorted > evidence/missing-symbols.txt
+          cat evidence/missing-symbols.txt
+          echo library-export-inspection-only > evidence/result.txt
       - name: Inspect original framework stubs and independently record exports
         if: matrix.mode == 'framework'
         run: |

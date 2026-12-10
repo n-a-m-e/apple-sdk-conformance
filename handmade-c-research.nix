@@ -13,12 +13,18 @@ let
     vinix-ios = { mode = "stub-directory"; paths = [ "examples/ios-2048/sdk" ]; deviceOnly = true; };
     refract-ios = { mode = "stub-directory"; paths = [ "tools/ios-minimal-sdk/lib" ]; deviceOnly = true; };
     vphone-linux-sdk = { mode = "stub-directory"; paths = [ "tools/guestbench/nosdk" ]; deviceOnly = true; };
-    kakehashi = { mode = "audit"; paths = [ "crates/kh-libsystem/Cargo.toml" "README.md" ]; };
-    finch = { mode = "audit"; paths = [ "README.md" "userland" "LICENSE-MIT" "LICENSE-APACHE" ]; };
-    asteros = { mode = "audit"; paths = [ "README.md" "LICENSE" ]; };
+    kakehashi = { mode = "dylib-inspect"; paths = [ "crates/kh-runtime/resources/libSystem.B.dylib" "crates/kh-libsystem" "scripts/stage-libsystem.sh" ]; deviceOnly = true; };
+    dyn-ios = { mode = "stub-directory"; paths = [ "runtime/libSystem.tbd" "LICENSE" ]; };
+    neverd-ios = { mode = "stub-directory"; paths = [ "unittests/emulation/fixtures/darwin_libsystem.tbd" "LICENSE" ]; };
+    omxcode-ios = { mode = "stub-directory"; paths = [ "apple/sdk/ios/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
+    streamside-ios = { mode = "stub-directory"; paths = [ "stubs/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
+    vinix-calculator = { candidate = "vinix-ios"; mode = "stub-directory"; paths = [ "examples/ios-calculator/api/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
+    refract-headers = { candidate = "refract-ios"; mode = "headers"; paths = [ "tools/ios-minimal-sdk/include" "LICENSE" ]; deviceOnly = true; };
+    finch = { mode = "headers"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
+    asteros = { mode = "headers"; paths = [ "userland/libc/include" "THIRD_PARTY_LICENSES.md" "LICENSE" ]; simulatorOnly = true; };
     burdettie-os = { mode = "audit"; paths = [ "README.md" "crates/libsystem-shims" "crates/objc-runtime" ]; };
     darwin-port = { mode = "audit"; paths = [ "README.md" "LICENSE" ]; };
-    noai-darling = { mode = "audit"; paths = [ "README.md" "basic-headers" ]; };
+    noai-darling = { mode = "headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" "LICENSE" ".gitmodules" ]; simulatorOnly = true; };
     open-apple-macros = { mode = "audit"; paths = [ "README.md" "LICENSE.md" "Package.swift" ]; };
     # Evidence-only audits: do not execute unreviewed upstream builders or
     # download Apple SDKs; these are not counted as runnable SDK adapters.
@@ -34,12 +40,14 @@ let
     gnustep-libobjc2 = { mode = "audit"; paths = [ "objc" "ABIDoc" "COPYING" ]; };
     gnustep-base = { mode = "audit"; paths = [ "Headers/Foundation" "COPYING.LIB" ]; };
   };
-  lanes = id: let a = adapters.${id}; in
-    if a.mode == "audit" then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${id}) source; } ]
+  # Multiple components of one upstream project remain variants, not new SDKs.
+  lanes = id: let a = adapters.${id}; candidate = a.candidate or id; in
+    if a.mode == "audit" then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; } ]
     else builtins.concatLists (map (target: map (replica: {
-      sdk = id; inherit target replica; inherit (a) mode paths; inherit (candidates.${id}) source;
+      sdk = id; inherit target replica; inherit (a) mode paths; inherit (candidates.${candidate}) source;
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
+  recent = [ "kakehashi" "finch" "asteros" "noai-darling" "dyn-ios" "neverd-ios" "omxcode-ios" "streamside-ios" "vinix-calculator" "refract-headers" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
