@@ -49,7 +49,8 @@ let
           id = app + "--" + sdk + "--" + target;
           appName = apps.${app}.name;
           sourceRevision = apps.${app}.source.rev;
-          sourceNarHash = apps.${app}.source.narHash;
+          sourceNarHash = apps.${app}.source.narHash or null;
+          cohort = apps.${app}.cohort or "original";
           fixture = apps.${app}.fixture or null;
           fixtureModuleRevision = apps.${app}.fixtureModuleRevision or null;
           sdkSource = sdks.${sdk}.source or null;

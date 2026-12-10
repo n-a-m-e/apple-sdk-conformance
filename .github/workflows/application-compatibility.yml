@@ -1,10 +1,17 @@
 name: Application SDK compatibility matrix
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        description: Full matrix or new Kotlin reference cohort
+        default: all
+        options: [all, kotlin-expanded]
   push:
     paths:
       - application-matrix.nix
       - references.nix
+      - kotlin-references.nix
       - .github/workflows/application-compatibility.yml
 permissions:
   contents: read
@@ -23,10 +30,24 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'kotlin-expanded' }}
         run: |
           set -euo pipefail
           mkdir plan
-          nix eval --json --file application-matrix.nix > plan/matrix.json
+          nix eval --json --file application-matrix.nix > plan/full-matrix.json
+          jq --arg scope "$SCOPE" '
+            if $scope=="all" then . + {selectedScope:$scope}
+            elif $scope=="kotlin-expanded" then
+              .officialReferences = [.rows[] | select(.cohort==$scope and .route=="official-device") | .app]
+              | .runSimulator=false
+              | .linuxPairs={include:[]}
+              | .linuxBuilds={include:[]}
+              | .rows |= map(if .status=="planned" and .cohort!=$scope then .status="not-scheduled" else . end)
+              | . + {selectedScope:$scope}
+            else error("unknown scope") end
+            | .counts.scheduledCombinations = ([.rows[] | select(.status=="planned")] | length)
+          ' plan/full-matrix.json > plan/matrix.json
           jq -e '(.rows | length) == .counts.combinations and (.rows | map(.id) | unique | length) == .counts.combinations' plan/matrix.json
           echo "official=$(jq -c .officialReferences plan/matrix.json)" >> "$GITHUB_OUTPUT"
           echo "simulator=$(jq -c .runSimulator plan/matrix.json)" >> "$GITHUB_OUTPUT"
@@ -191,7 +212,7 @@ jobs:
           retention-days: 7
   linux-compare:
     needs: [plan, linux, official]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.linuxPairs).include[0] != null }}
     name: Compare Linux application / ${{ matrix.app }} / ${{ matrix.sdk }}
     runs-on: ubuntu-24.04
     strategy:

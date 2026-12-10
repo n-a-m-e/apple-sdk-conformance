@@ -26,6 +26,6 @@ let
       simulatorDeploymentTarget = "17.0";
     };
   };
-in builtins.mapAttrs (name: node: metadata.${name} // {
+in (builtins.mapAttrs (name: node: metadata.${name} // {
   source = lock.nodes.${node}.locked;
-}) lock.nodes.root.inputs
+}) lock.nodes.root.inputs) // (import ./kotlin-references.nix)
