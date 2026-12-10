@@ -1,6 +1,12 @@
 name: Handmade C independent Mach-O linker and SDK cross-matrix
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Full matrix or focused Sold and Forged build repair
+        type: choice
+        options: [all, repair]
+        default: all
   push:
     paths: [handmade-c-alternative-linkers.nix, scripts/handmade-alternative-linkers.sh, .github/workflows/handmade-c-alternative-linkers.yml]
 permissions:
@@ -18,9 +24,11 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'repair' }}
         run: |
-          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix)" >> "$GITHUB_OUTPUT"
-          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or .tool.id=="sold" or .tool.id=="forged"))')" >> "$GITHUB_OUTPUT"
+          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix | jq -c --arg s "$SCOPE" '.include |= map(select($s=="all" or .tool.id=="sold" or .tool.id=="forged"))')" >> "$GITHUB_OUTPUT"
   sweep:
     needs: plan
     runs-on: ubuntu-24.04

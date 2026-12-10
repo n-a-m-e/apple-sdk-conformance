@@ -41,7 +41,11 @@ setup() {
           linker="$bin/ld64.mold"
         fi
       elif [ "$kind" = cmake ]; then
-        nix shell "$nixpkgs#cmake" "$nixpkgs#ninja" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#openssl" "$nixpkgs#zlib" "$nixpkgs#zstd" "$nixpkgs#tbb" -c bash -euc 'cmake -S "$1" -B "$1/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DMOLD_LTO=OFF; cmake --build "$1/build" -j2' _ "$src" || return 1
+        ssl_dev=$(nix build --no-link --print-out-paths "$nixpkgs#openssl.dev") || return 1
+        ssl_lib=$(nix build --no-link --print-out-paths "$nixpkgs#openssl.out") || return 1
+        zlib_dev=$(nix build --no-link --print-out-paths "$nixpkgs#zlib.dev") || return 1
+        zlib_lib=$(nix build --no-link --print-out-paths "$nixpkgs#zlib.out") || return 1
+        nix shell "$nixpkgs#cmake" "$nixpkgs#ninja" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#openssl.dev" "$nixpkgs#openssl.out" "$nixpkgs#zlib.dev" "$nixpkgs#zlib.out" "$nixpkgs#zstd" "$nixpkgs#tbb" -c bash -euc 'cmake -S "$1" -B "$1/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DMOLD_LTO=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPENSSL_INCLUDE_DIR="$2/include" -DOPENSSL_CRYPTO_LIBRARY="$3/lib/libcrypto.so" -DOPENSSL_SSL_LIBRARY="$3/lib/libssl.so" -DZLIB_INCLUDE_DIR="$4/include" -DZLIB_LIBRARY="$5/lib/libz.so"; cmake --build "$1/build" -j2' _ "$src" "$ssl_dev" "$ssl_lib" "$zlib_dev" "$zlib_lib" || return 1
         # Sold's Mach-O mode is selected by argv[0].
         built=$(find "$src/build" -maxdepth 2 -type f \( -name mold -o -name sold \) -perm -111 -print -quit)
         test -n "$built" || return 1
