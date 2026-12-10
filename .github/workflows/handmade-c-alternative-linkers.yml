@@ -1,0 +1,178 @@
+name: Handmade C independent Mach-O linker and SDK cross-matrix
+on:
+  workflow_dispatch:
+  push:
+    paths: [handmade-c-alternative-linkers.nix, scripts/handmade-alternative-linkers.sh, .github/workflows/handmade-c-alternative-linkers.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      compare: ${{ steps.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          echo "matrix=$(nix eval --json --file handmade-c-alternative-linkers.nix matrix)" >> "$GITHUB_OUTPUT"
+          echo "compare=$(nix eval --json --file handmade-c-alternative-linkers.nix comparisonMatrix)" >> "$GITHUB_OUTPUT"
+  sweep:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      REPLICA: ${{ matrix.replica }}
+      TOOL_JSON: ${{ toJSON(matrix.tool) }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
+          path: inputs
+      - name: Reuse independently prepared SDK inputs; test original linker
+        run: bash scripts/handmade-alternative-linkers.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: alternative-${{ matrix.tool.id }}--${{ matrix.target }}-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: [plan, sweep]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
+    env:
+      TOOL: ${{ matrix.tool.id }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: alternative-${{ matrix.tool.id }}--*
+          path: results
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          pattern: native-tools-*
+          path: native
+      - name: Compare intact unsigned payloads and report every attempted lane
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          printf 'tool\ttarget\tsdk\tclassification\tvariant\treplica1\treplica2\treproducible\tvs-native-modern\tvs-native-classic\tsha256\tqualification\n' > report/results.tsv
+          same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
+          for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
+            a="results/alternative-$TOOL--$target-1"; b="results/alternative-$TOOL--$target-2"
+            x="native/native-tools-$target-1"; y="native/native-tools-$target-2"
+            native_ok=yes
+            for f in profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar; do
+              [ "$(same "$x/$f" "$y/$f")" = identical ] || native_ok=no
+            done
+            for d in "$x" "$y"; do (cd "$d/default" && sha256sum -c SHA256SUMS); done
+            classic_ok=no
+            if [ "$(same "$x/classic/payload.tar" "$y/classic/payload.tar")" = identical ]; then
+              for d in "$x" "$y"; do (cd "$d/classic" && sha256sum -c SHA256SUMS); done
+              classic_ok=yes
+            fi
+            if [ ! -f "$a/report.tsv" ] || [ ! -f "$b/report.tsv" ]; then
+              printf '%s\t%s\t-\t-\t-\t%s\t%s\tmissing\tnot-comparable\tnot-comparable\t-\tincomplete\n' "$TOOL" "$target" "$(cat "$a/setup-status.txt" 2>/dev/null || echo missing)" "$(cat "$b/setup-status.txt" 2>/dev/null || echo missing)" >> report/results.tsv
+              continue
+            fi
+            tools_ok=yes
+            for f in tool.json profile.json source-hash.txt compiler.txt linker-version.txt switches.txt; do
+              [ "$(same "$a/$f" "$b/$f")" = identical ] || tools_ok=no
+            done
+            for d in "$a" "$b"; do
+              [ "$(same "$d/profile.json" "$x/profile.json")" = identical ] || tools_ok=no
+              [ "$(same "$d/source-hash.txt" "$x/source-hash.txt")" = identical ] || tools_ok=no
+            done
+            # Use union of observed keys; never drop a lane missing from a replica.
+            { tail -n +2 "$a/report.tsv"; tail -n +2 "$b/report.tsv"; } | cut -f1-3 | sort -u |
+            while IFS=$'\t' read -r sdk class variant; do
+              status() { awk -F '\t' -v s="$sdk" -v c="$class" -v v="$variant" '$1==s && $2==c && $3==v {print $4;found=1;exit} END{if(!found)print "missing"}' "$1"; }
+              sa=$(status "$a/report.tsv"); sb=$(status "$b/report.tsv")
+              p="$a/$sdk/$variant"; q="$b/$sdk/$variant"
+              pair=not-comparable; modern=not-comparable; classic=not-comparable; hash=-; qual=diagnostic
+              if [ "$sa" = linked ] && [ "$sb" = linked ]; then
+                for d in "$p" "$q"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+                pair=$(same "$p/payload.tar" "$q/payload.tar")
+                if [ "$pair" = identical ]; then
+                  if [ "$tools_ok" != yes ] || [ "$(same "$p/inputs.sha256" "$q/inputs.sha256")" != identical ]; then
+                    pair=inputs-or-tool-provenance-differ
+                  else
+                    hash=$(sha256sum "$p/payload.tar" | cut -d' ' -f1)
+                    if [ "$native_ok" = yes ]; then modern=$(same "$p/payload.tar" "$x/default/payload.tar"); fi
+                    if [ "$classic_ok" = yes ]; then classic=$(same "$p/payload.tar" "$x/classic/payload.tar"); fi
+                    if [ "$modern" = identical ]; then qual=modern-match-needs-fresh-build; fi
+                    if [ "$classic" = identical ] && [ "$modern" != identical ]; then qual=classic-match-needs-fresh-build; fi
+                    if [[ "$class" = shared-object* || "$class" = *mixed-stub* ]]; then qual=control-only; fi
+                  fi
+                fi
+                if [ "$modern" = different ]; then
+                  diff -u "$x/default/macho.txt" "$p/macho.txt" > "report/$target--$sdk--$variant.diff" || true
+                fi
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$TOOL" "$target" "$sdk" "$class" "$variant" "$sa" "$sb" "$pair" "$modern" "$classic" "$hash" "$qual" >> report/results.tsv
+            done
+          done
+          cat report/results.tsv
+          { echo '## Independent linker diagnostic relinks'; echo '~~~'; cat report/results.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: alternative-report-${{ matrix.tool.id }}
+          path: report/
+  summary:
+    needs: [plan, compare]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: alternative-report-*
+          path: reports
+      - name: Generate cross-linker evidence matrix
+        env:
+          EXPECTED: ${{ needs.plan.outputs.compare }}
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          printf 'tool\ttarget\tsdk\tclassification\tvariant\treplica1\treplica2\treproducible\tvs-native-modern\tvs-native-classic\tsha256\tqualification\n' > report/results.tsv
+          printf 'tool\tstatus\n' > report/completeness.tsv
+          while IFS= read -r tool; do
+            f="reports/alternative-report-$tool/results.tsv"
+            if [ -f "$f" ]; then
+              tail -n +2 "$f" >> report/results.tsv
+              printf '%s\t%s\n' "$tool" reported >> report/completeness.tsv
+            else printf '%s\t%s\n' "$tool" missing >> report/completeness.tsv; fi
+          done < <(jq -r '.include[].tool.id' <<< "$EXPECTED")
+          { echo '## Linker coverage'; echo '~~~'; cat report/completeness.tsv; echo '~~~'; echo '## Reproducible diagnostic rows matching native modern'; echo '~~~'; awk -F '\t' 'NR==1 || $9=="identical"' report/results.tsv; echo '~~~'; echo '## Matching classic separately'; echo '~~~'; awk -F '\t' 'NR==1 || $10=="identical"' report/results.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: handmade-alternative-linkers-matrix
+          path: report/
