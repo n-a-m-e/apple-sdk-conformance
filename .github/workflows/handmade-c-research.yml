@@ -10,7 +10,7 @@ on:
       scope:
         description: Research cohort
         type: choice
-        options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery, remaining-compile]
+        options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery, remaining-compile, zig-history]
         default: all
   push:
     paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
@@ -29,7 +29,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'remaining-compile' }}
+          SCOPE: ${{ inputs.scope || 'zig-history' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
@@ -38,7 +38,8 @@ jobs:
           hash_recovery=$(nix eval --json --file handmade-c-research.nix hashRecovery)
           remaining=$(nix eval --json --file handmade-c-research.nix remainingCompile)
           clean=$(nix eval --json --file handmade-c-research.nix classicClean)
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" --argjson clean "$clean" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="classic-clean" then $clean elif $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
+          history=$(nix eval --json --file handmade-c-research.nix zigHistory)
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" --argjson clean "$clean" --argjson history "$history" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="classic-clean" then $clean elif $scope=="zig-history" then $history elif $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
@@ -273,18 +274,32 @@ jobs:
             zig-headers|zig-sdk)
               # The Nixpkgs Zig package (not the unbuilt registry revision)
               # supplies the Darwin headers. No graphics.gd inputs are used.
-              pkg=$(nix build --no-link --print-out-paths "$nixpkgs#zig")
-              echo "$pkg" > evidence/zig-package.txt
-              "$pkg/bin/zig" version > evidence/zig-version.txt
-              h=$(find -L "$pkg" -path '*/any-darwin-any/unistd.h' -print -quit)
-              test -n "$h"
-              inc=$(dirname "$h")
-              nix hash path "$inc" > evidence/header-tree-hash.txt
-              if [ "$MODE" = zig-sdk ]; then
-                stub=$(find -L "$pkg" -path '*/libc/darwin/libSystem.tbd' -print -quit)
-                test -n "$stub"
+              if [[ "$SDK" = zig-darwin-0* ]]; then
+                # Older Zig releases include actual plain arm64 declarations.
+                # Use both headers and stub from the same pinned checkout.
+                inc="$GITHUB_WORKSPACE/source/lib/libc/include/any-macos-any"
+                stub="$GITHUB_WORKSPACE/source/lib/libc/darwin/libSystem.tbd"
+                test -f "$inc/unistd.h"
+                test -f "$stub"
+                git -C source rev-parse HEAD > evidence/zig-version.txt
                 cp "$stub" evidence/zig-libSystem.tbd
                 sha256sum evidence/zig-libSystem.tbd > evidence/zig-stub.sha256
+                sed -n '1,9p' "$stub"
+                nix hash path "$inc" > evidence/header-tree-hash.txt
+              else
+                pkg=$(nix build --no-link --print-out-paths "$nixpkgs#zig")
+                echo "$pkg" > evidence/zig-package.txt
+                "$pkg/bin/zig" version > evidence/zig-version.txt
+                h=$(find -L "$pkg" -path '*/any-darwin-any/unistd.h' -print -quit)
+                test -n "$h"
+                inc=$(dirname "$h")
+                nix hash path "$inc" > evidence/header-tree-hash.txt
+                if [ "$MODE" = zig-sdk ]; then
+                  stub=$(find -L "$pkg" -path '*/libc/darwin/libSystem.tbd' -print -quit)
+                  test -n "$stub"
+                  cp "$stub" evidence/zig-libSystem.tbd
+                  sha256sum evidence/zig-libSystem.tbd > evidence/zig-stub.sha256
+                fi
               fi
               ;;
             padmint-headers)

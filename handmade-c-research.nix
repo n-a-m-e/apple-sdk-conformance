@@ -20,6 +20,9 @@ let
     darling-libc-resolved = { candidate = "darling-libc"; upstream = candidates.darling.source; mode = "darling-libc-overlay"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     librecompat-scion-overlay = { candidate = "librecompat"; mode = "librecompat-overlay"; paths = [ "install-include" "README.md" "LICENSE" ]; };
     zig-darwin-headers = { candidate = "zig-darwin"; mode = "zig-headers"; paths = [ "LICENSE" ]; };
+    zig-darwin-013 = { candidate = "zig-darwin"; upstream = "github:ziglang/zig/cf90dfd3098bef5b3c22d5ab026173b3c357f2dd"; mode = "zig-sdk"; paths = [ "LICENSE" "lib/libc/include/any-macos-any" "lib/libc/darwin/libSystem.tbd" ]; deviceOnly = true; };
+    zig-darwin-014 = { candidate = "zig-darwin"; upstream = "github:ziglang/zig/d03a147ea0a590ca711b3db07106effc559b0fc6"; mode = "zig-sdk"; paths = [ "LICENSE" "lib/libc/include/any-macos-any" "lib/libc/darwin/libSystem.tbd" ]; deviceOnly = true; };
+    zig-darwin-015 = { candidate = "zig-darwin"; upstream = "github:ziglang/zig/e4cbd752c8c05f131051f8c873cff7823177d7d3"; mode = "zig-sdk"; paths = [ "LICENSE" "lib/libc/include/any-macos-any" "lib/libc/darwin/libSystem.tbd" ]; deviceOnly = true; };
     zig-darwin-full = { candidate = "zig-darwin"; mode = "zig-sdk"; paths = [ "LICENSE" ]; };
     apple-oss-libmalloc = { mode = "header-syntax"; paths = [ "include" ]; header = "malloc/malloc.h"; };
     apple-oss-libdispatch = { mode = "header-syntax"; paths = [ "dispatch" "os" "LICENSE" ]; header = "dispatch/dispatch.h"; includeRoot = "."; };
@@ -106,6 +109,7 @@ in {
   inherit adapters;
   # Reuse already-audited runnable adapters, not source-contract or firmware routes.
   classicClean = [ "bitten-darwin" "zig-darwin-full" "refract-own-sdk" "mine-darwin" "scion-darwin" "finch" "asteros" "darling-resolved" "darling-nix-platform-c" "noai-darling-platform-c" "pli-darwin" "zero-csharp-darwin" "darwinator" "xnuwin" "rocosmo-darwin" "wintosh-darwin" "vinix-ios" "vphone-linux-sdk" "dyn-ios" "neverd-ios" "omxcode-ios" "streamside-ios" "llvm-test-sdks" "silk-darwin" "rasmalai-darwin" ];
+  zigHistory = [ "zig-darwin-013" "zig-darwin-014" "zig-darwin-015" "padmint-headers" ];
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   hashRecovery = [ "noai-darling-platform-c" "darling-nix-platform-c" ];
