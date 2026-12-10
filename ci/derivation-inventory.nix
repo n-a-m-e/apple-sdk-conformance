@@ -14,5 +14,8 @@ in {
     minidarwin-x86_64 = mini "x86_64";
     scalino-aarch64 = scalino "aarch64";
     scalino-x86_64 = scalino "x86_64";
+    # Upstream package adapters: evaluation failures remain explicit.
+    puredarwin = (builtins.getFlake candidates.puredarwin.source).legacyPackages.x86_64-linux.toolchain.apple-sdk;
+    darling-nix = let upstream = builtins.getFlake candidates.darling-nix.source; pkgs = upstream.inputs.nixpkgs.legacyPackages.x86_64-linux; in (pkgs.callPackage (upstream.outPath + "/packages/darling") {}).sdk;
   };
 }
