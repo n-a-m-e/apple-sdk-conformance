@@ -17,7 +17,9 @@ rec {
       provenance = "Self-authored headers plus public objc4 headers and link stubs derived from Apple firmware or a device.";
       target = "arm64-apple-ios";
       enabled = false;
-      blocker = "Audit provenance and pin firmware build and setup dependencies; not an entirely open-source SDK.";
+      blocker = "Full linking requires firmware-derived stubs; the independent header-only probe excludes those inputs.";
+      additionalProbe = "ios-headers";
+      objc4 = "github:apple-oss-distributions/objc4/fb265098298302243cd7eeaa1f63f0ba7786dd9a";
     };
     padmint = {
       source = "github:chrissotraidis/padmint/2b97cc091e591e18c2c853534196490f9013ed2c";
@@ -76,6 +78,7 @@ rec {
       target = "arm64-apple-macos";
       enabled = false;
       blocker = "macOS-only Darwin control, not a modern iOS SDK.";
+      additionalProbe = "macos-native";
     };
     puredarwin = {
       source = "github:PureDarwin/PureDarwin/bbecbe3375280cf6770da6c95cc261ab8a46bee3";
@@ -90,6 +93,46 @@ rec {
       target = "macOS";
       enabled = false;
       blocker = "macOS-oriented; not a verified modern iOS sysroot.";
+    };
+    osxcross-open = {
+      source = "github:tpoechtrager/osxcross-open-sdk/82b266db60eb0053012a1c7fc0230386f2cf88de";
+      licence = "GPL-2.0-only generator; 0BSD authored headers/stubs; component licences";
+      provenance = "Upstream generator uses public Apple OSS releases, LLVM, and independently authored headers and stubs; upstream manifests pin component commits.";
+      target = "arm64-apple-macos26.5";
+      enabled = false;
+      additionalProbe = "macos-native";
+      blocker = "macOS core SDK; not iOS or UIKit.";
+    };
+    xenolith-open = {
+      source = "github:XenolithEngine/xenolith-engine/16f88a394bc751a67557e4ed286169b8dbaf7d97";
+      provenance = "Upstream open-sysroot.mk uses Apple OSS headers and upstream authored overlay/link stubs; some upstream symbol lists were validated against SDK.";
+      target = "arm64-apple-macos14.5";
+      enabled = false;
+      additionalProbe = "macos-native";
+      blocker = "Only macOS +open is supported upstream. Ordinary iOS targets require Apple SDK; some upstream tags/branch are not content-locked.";
+    };
+    zig-darwin = {
+      source = "github:ziglang/zig/18ce961fca33704095d3d09ddbc34703164812d0";
+      licence = "MIT compiler; individual bundled libc component licences";
+      provenance = "Use the Zig package pinned by Nixpkgs, its bundled Darwin headers and link stubs; inspected upstream revision is research provenance, not the package revision.";
+      target = "arm64-apple-macos11";
+      enabled = false;
+      additionalProbe = "macos-native";
+      blocker = "Bundled Darwin libc control, not a full iOS SDK; no UIKit.";
+    };
+    darling = {
+      source = "github:darlinghq/darling/d89c54491800b0f0e0c3aa20ffeeb32e3786a92e";
+      provenance = "Darwin/macOS compatibility runtime from Apple OSS and open framework replacements; SDK assembly uses numerous upstream dependencies.";
+      target = "Darwin/macOS runtime";
+      enabled = false;
+      blocker = "Not an iOS device SDK; inspect separately packaged SDK and dependency closure before enabling.";
+    };
+    apple-internal-headers = {
+      source = "github:Torrekie/apple_internal_sdk/eea62c4aec62808bc10c5ce94727c2ff12c3a333";
+      provenance = "Guessed internal Darwin/iOS headers; complete licence and provenance not established.";
+      target = "Darwin/iOS header supplements";
+      enabled = false;
+      blocker = "No root licence verified; no build or download of SDK contents in CI.";
     };
     scalino = {
       source = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2";
@@ -111,6 +154,12 @@ rec {
     include = builtins.concatLists (map (sdk:
       map (replica: { inherit sdk replica; }) [ 1 2 ]
     ) (builtins.filter (sdk: candidates.${sdk} ? probe) (builtins.attrNames candidates)));
+  };
+  # Separate controls: don't count macOS or compile-only results as iOS apps.
+  additionalMatrix = {
+    include = builtins.concatLists (map (sdk:
+      map (replica: { inherit sdk replica; scope = candidates.${sdk}.additionalProbe; }) [ 1 2 ]
+    ) (builtins.filter (sdk: candidates.${sdk} ? additionalProbe) (builtins.attrNames candidates)));
   };
   # The first experiment uses the same upstream Objective-C fixture on both
   # systems and the same simulator architecture. Device payloads are separate.
