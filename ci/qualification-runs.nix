@@ -19,4 +19,7 @@
   { id = "central-execution-plan-validation"; run = "48659438185"; purpose = "Unified execution planner preserved original matrices"; }
   { id = "execution-profile-validation"; run = "48659890962"; purpose = "Profile and conservative change selection tests passed"; }
   { id = "execution-inventory"; run = "48659890943"; purpose = "Generated inventory and dependency graph, report only"; }
+  { id = "standard-sdk-adapter-smoke"; run = "48659602405"; purpose = "Shared planning, independent simulator builds, sharded assembly and reference smoke passed"; }
+  { id = "minidarwin-cross-run-llvm23"; run = "48660130390"; purpose = "Both MiniDarwin LLVM23 diagnostic replicas reused pinned host closure; closest executable still differs by 20 bytes"; }
+  { id = "fresh-packaged-cctools-adoption"; run = "48660494407"; purpose = "Fresh independent Scalino parity gate, distinct from historical 126-variant replay"; }
 ]
