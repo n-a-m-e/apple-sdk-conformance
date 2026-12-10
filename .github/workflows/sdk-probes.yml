@@ -85,9 +85,25 @@ jobs:
           nix hash path "$sysroot" > "$EVIDENCE/generated-sdk.narHash"
           nix flake archive --json --no-update-lock-file "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/references.json"
           fixture="$(jq -er '.inputs.isim.path' "$RUNNER_TEMP/references.json")/isim/samples/HelloCounter/HelloCounter"
+          # First retain the normal hosted compilation test. The generated
+          # stdint.h uses include_next, but the SDK lacks a complete libc.
+          # Diagnose further with Clang's own freestanding headers, without
+          # changing the SDK or treating the diagnostic as a hosted pass.
+          rc=0
           nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
             -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
-            -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m
+            -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/hosted-compile.txt" 2>&1 || rc=$?
+          cat "$EVIDENCE/hosted-compile.txt"
+          echo "$rc" > "$EVIDENCE/hosted-compile.exit"
+          if [ "$rc" != 0 ]; then
+            diagnostic=0
+            nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
+              -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
+              -ffreestanding -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/freestanding-compile.txt" 2>&1 || diagnostic=$?
+            echo "$diagnostic" > "$EVIDENCE/freestanding-compile.exit"
+            cat "$EVIDENCE/freestanding-compile.txt"
+            exit "$rc"
+          fi
           cp "$EVIDENCE/generated-sdk.narHash" "$EVIDENCE/result.sha256"
       - name: Build upstream PadMint ARM64 iOS C and C++ module probe
         if: matrix.sdk == 'padmint'
@@ -95,7 +111,12 @@ jobs:
           cd "$SOURCE"
           # Reuse the upstream SDK assembly and native-module integration test.
           # Do not publish the pinned fixture IPA, generated SDK or modified IPA.
-          nix shell "$NIXPKGS#python3" "$NIXPKGS#llvmPackages_21.clang-unwrapped" "$NIXPKGS#llvmPackages_21.llvm" "$NIXPKGS#llvmPackages_21.lld" "$NIXPKGS#cmake" "$NIXPKGS#ninja" -c python3 scripts/ios-module-probe.py "$RUNNER_TEMP/padmint-work"
+          # Upstream retains verified completed downloads; retry a failed
+          # network fetch using the same pinned source and work directory.
+          for attempt in 1 2 3; do
+            if nix shell "$NIXPKGS#python3" "$NIXPKGS#llvmPackages_21.clang-unwrapped" "$NIXPKGS#llvmPackages_21.llvm" "$NIXPKGS#llvmPackages_21.lld" "$NIXPKGS#cmake" "$NIXPKGS#ninja" -c python3 scripts/ios-module-probe.py "$RUNNER_TEMP/padmint-work"; then break; fi
+            test "$attempt" != 3
+          done
           module="$RUNNER_TEMP/padmint-work/build/libgame.dylib"
           test -s "$module"
           nix shell "$NIXPKGS#llvmPackages_21.llvm" -c llvm-objdump --macho --private-headers "$module" > "$EVIDENCE/macho.txt"

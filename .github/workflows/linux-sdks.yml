@@ -1,6 +1,9 @@
 name: Linux SDK conformance
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/linux-sdks.yml
 permissions:
   contents: read
 env:
@@ -59,6 +62,9 @@ jobs:
           } > "$EVIDENCE/environment.txt"
           xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
           "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
+          nix eval --raw --file xcode-policy.nix xcconfig > "$RUNNER_TEMP/simulator.xcconfig"
+          export XCODE_XCCONFIG_FILE="$RUNNER_TEMP/simulator.xcconfig"
+          cp "$XCODE_XCCONFIG_FILE" "$EVIDENCE/"
           cd "$SOURCE_DIR"
           cp "$GITHUB_WORKSPACE/references/isim.yml" conformance-project.yml
           "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
@@ -103,8 +109,14 @@ jobs:
           nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
             clang --version >> "$EVIDENCE/environment.txt"
             export CLANG="$(command -v clang)" ISIM_MIN_IOS=17.0
-            test -f "$ISIM_ROOT/sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h"
-            "$ISIM_ROOT/bin/isim" cc -F "$ISIM_ROOT/sdk/System/Library/Frameworks" -O2 "$@" -framework Foundation -framework UIKit -o "$RUNNER_TEMP/products/HelloCounter.app/HelloCounter"
+            # Inspect the installed upstream SDK layout and compiler search paths.
+            sdk="$ISIM_ROOT/sdk"
+            find "$sdk" -name UIKit.h -o -name Foundation.h > "$EVIDENCE/framework-headers.txt"
+            test -f "$sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h"
+            clang -target x86_64-apple-ios17.0-simulator -isysroot "$sdk" -F "$sdk/System/Library/Frameworks" -v -E -x objective-c /dev/null > "$EVIDENCE/clang-search.txt" 2>&1
+            # Nix separates the LLVM linker from clang; select it explicitly.
+            export PATH="$(dirname "$(command -v ld64.lld)"):$PATH"
+            "$ISIM_ROOT/bin/isim" cc -F "$sdk/System/Library/Frameworks" -O2 "$@" -framework Foundation -framework UIKit -o "$RUNNER_TEMP/products/HelloCounter.app/HelloCounter"
           ' bash "$fixture/"*.m
       - name: Verify target and archive complete unsigned payload
         run: |
@@ -121,6 +133,7 @@ jobs:
           cd "$EVIDENCE"
           shasum -a 256 payload.tar > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
           name: simulator-${{ matrix.sdk }}-${{ matrix.replica }}
           path: ${{ runner.temp }}/evidence/
