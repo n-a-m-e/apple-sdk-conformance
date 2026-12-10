@@ -5,7 +5,7 @@ on:
       scope:
         description: Run all five SDKs or the focused unresolved SDKs
         type: choice
-        options: [all, unresolved]
+        options: [all, unresolved, apple-pending]
         default: all
   push:
     paths: [minimal-build-profiles.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
@@ -24,10 +24,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'unresolved' }}
+          SCOPE: ${{ inputs.scope || 'apple-pending' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or .sdk=="osxcross-open" or .sdk=="puredarwin"))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
