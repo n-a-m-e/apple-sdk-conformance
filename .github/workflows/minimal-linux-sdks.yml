@@ -1,5 +1,10 @@
 name: Minimal applications across Linux SDKs
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -29,7 +34,7 @@ jobs:
         env:
           SELECTED: ${{ inputs.scope || 'handmade-c' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" then .order=["handmade-c"] else . end' > plan.json
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: ($scope=="classic-clean" and (.adapter=="isim" or .adapter=="graphics" or .adapter=="padmint" or .adapter=="generated" or .scope=="compile-only")) or $scope=="all" or ($scope=="handmade-c" and .adapter!="generated") or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected)) | if $scope=="handmade-c" or $scope=="classic-clean" then .order=["handmade-c"] else . end' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -71,7 +76,7 @@ jobs:
           echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" then .order=["handmade-c"] else . end' > "$root/plan.json"
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" then .order=["handmade-c"] else . end' > "$root/plan.json"
           echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
@@ -188,6 +193,11 @@ jobs:
           ld64.lld --version >> "$EVIDENCE/compiler.txt"
           if command -v zig >/dev/null; then zig version >> "$EVIDENCE/compiler.txt"; fi
           if [ -n "${SYSROOT:-}" ]; then nix hash path "$SYSROOT" > "$EVIDENCE/sdk-hash.txt"; fi
+          if [ "$TEST_SCOPE" = classic-clean ] && [ -n "${SYSROOT:-}" ] && [ "$SCOPE" != compile-only ]; then
+            for stub in "$SYSROOT/usr/lib/libSystem.tbd" "$SYSROOT/lib/libSystem.tbd"; do
+              if [ -f "$stub" ]; then cp -L "$stub" "$EVIDENCE/classic-original.tbd"; break; fi
+            done
+          fi
           status=0
           while IFS= read -r app; do
             out="$EVIDENCE/$app"

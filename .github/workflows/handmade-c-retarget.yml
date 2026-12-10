@@ -1,5 +1,10 @@
 name: Handmade C experimental Darwin SDK retargeting
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -27,7 +32,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'hash-recovery' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -220,6 +225,7 @@ jobs:
           set -euo pipefail
           test -d "$SYSROOT"
           nix hash path "$SYSROOT" > "$EVIDENCE/original-sdk-hash.txt"
+          { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$EVIDENCE/host.txt"
           app=$(jq -er .storePath "$EVIDENCE/application.json")
           (cd reference && sha256sum -c SHA256SUMS)
           test "$(jq -er .hash reference/reference-source.json)" = "$(jq -er .hash "$EVIDENCE/application.json")"
@@ -246,6 +252,7 @@ jobs:
           echo "$rc" > "$EVIDENCE/compile.exit"
           cat "$EVIDENCE/compile.log"
           test "$rc" = 0
+          (cd "$EVIDENCE" && sha256sum main.o > object.sha256)
           llvm-nm -u "$EVIDENCE/main.o" > "$EVIDENCE/imports.txt"
           llvm-objdump --macho --private-headers "$EVIDENCE/main.o" > "$EVIDENCE/object-headers.txt"
           mkdir -p "$RUNNER_TEMP/handmade-ios.app"
@@ -298,6 +305,9 @@ jobs:
             cp "$overlay/libSystem.tbd" "$EVIDENCE/retargeted.tbd"
             diff -u "$EVIDENCE/original.tbd" "$EVIDENCE/retargeted.tbd" > "$EVIDENCE/retarget.diff" || true
           fi
+          if [ "$SDK" = tinygo-macos ]; then
+            cp "$overlay/libSystem.dylib" "$EVIDENCE/retargeted.dylib"
+          fi
           # MiniDarwin's umbrella reexports its own separately declared library
           # stubs. Retarget that original dependency closure, not just the umbrella.
           # The original SDK, original object and original-link evidence remain intact.
@@ -312,6 +322,10 @@ jobs:
             common[3]="$retarget_root"
             diff -ru "$SYSROOT/usr/lib" "$retarget_root/usr/lib" > "$EVIDENCE/retargeted-dependencies.diff" || test "$?" = 1
             nix hash path "$retarget_root" > "$EVIDENCE/retargeted-dependencies-hash.txt"
+            if [ "${{ inputs.scope }}" = classic-clean ]; then
+              tar -cf "$EVIDENCE/retargeted-libs.tar" -C "$retarget_root" usr/lib
+              tar -cf "$EVIDENCE/original-libs.tar" -C "$SYSROOT" usr/lib
+            fi
           fi
           nix hash path "$overlay" > "$EVIDENCE/retargeted-input-hash.txt"
           if [ -f "$EVIDENCE/retargeted-dependencies-hash.txt" ]; then cat "$EVIDENCE/retargeted-dependencies-hash.txt" >> "$EVIDENCE/retargeted-input-hash.txt"; fi
@@ -334,6 +348,7 @@ jobs:
               python3 "$GITHUB_WORKSPACE/scripts/align-libsystem-version.py" "$EVIDENCE/retargeted.tbd" "$overlay/libSystem.tbd" "$current" "$compatibility"
               cp "$overlay/libSystem.tbd" "$EVIDENCE/$stage.tbd"
             fi
+            if [ "$SDK" = tinygo-macos ]; then cp "$overlay/libSystem.dylib" "$EVIDENCE/$stage.dylib"; fi
             nix hash path "$overlay" > "$EVIDENCE/$stage-input-hash.txt"
             if [ -f "$EVIDENCE/retargeted-dependencies-hash.txt" ]; then cat "$EVIDENCE/retargeted-dependencies-hash.txt" >> "$EVIDENCE/$stage-input-hash.txt"; fi
             clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/$stage-link.log" 2>&1

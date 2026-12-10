@@ -73,6 +73,7 @@ let
     omxcode-ios = { mode = "stub-directory"; paths = [ "apple/sdk/ios/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
     streamside-ios = { mode = "stub-directory"; paths = [ "stubs/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
     vinix-calculator = { candidate = "vinix-ios"; mode = "stub-directory"; paths = [ "examples/ios-calculator/api/libSystem.tbd" "LICENSE" ]; deviceOnly = true; };
+    refract-own-sdk = { candidate = "refract-ios"; mode = "headers-and-stub"; paths = [ "tools/ios-minimal-sdk/include" "tools/ios-minimal-sdk/lib" "LICENSE" ]; deviceOnly = true; };
     refract-headers = { candidate = "refract-ios"; mode = "headers"; paths = [ "tools/ios-minimal-sdk/include" "LICENSE" ]; deviceOnly = true; };
     finch = { mode = "headers"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
     asteros = { mode = "headers"; paths = [ "userland/libc/include" "THIRD_PARTY_LICENSES.md" "LICENSE" ]; simulatorOnly = true; };
@@ -103,6 +104,8 @@ let
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
+  # Reuse already-audited runnable adapters, not source-contract or firmware routes.
+  classicClean = [ "bitten-darwin" "zig-darwin-full" "refract-own-sdk" "mine-darwin" "scion-darwin" "finch" "asteros" "darling-resolved" "darling-nix-platform-c" "noai-darling-platform-c" "pli-darwin" "zero-csharp-darwin" "darwinator" "xnuwin" "rocosmo-darwin" "wintosh-darwin" "vinix-ios" "vphone-linux-sdk" "dyn-ios" "neverd-ios" "omxcode-ios" "streamside-ios" "llvm-test-sdks" "silk-darwin" "rasmalai-darwin" ];
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   hashRecovery = [ "noai-darling-platform-c" "darling-nix-platform-c" ];

@@ -1,5 +1,10 @@
 name: Handmade C research component adapters
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -32,7 +37,8 @@ jobs:
           source_recovery=$(nix eval --json --file handmade-c-research.nix sourceRecovery)
           hash_recovery=$(nix eval --json --file handmade-c-research.nix hashRecovery)
           remaining=$(nix eval --json --file handmade-c-research.nix remainingCompile)
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
+          clean=$(nix eval --json --file handmade-c-research.nix classicClean)
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" --argjson clean "$clean" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="classic-clean" then $clean elif $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
@@ -65,6 +71,7 @@ jobs:
           mkdir -p evidence source
           printf '%s\n' "$UPSTREAM" > evidence/source.txt
           printf '%s\n' "$MODE" > evidence/mode.txt
+          { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > evidence/host.txt
           printf '%s\n' "$TARGET" > evidence/target.txt
           url=${UPSTREAM#github:}
           rev=${url##*/}
@@ -158,7 +165,7 @@ jobs:
           test "$(jq -er .hash evidence/application.json)" = "$(jq -er .hash reference/reference-source.json)"
           (cd reference && sha256sum -c object.sha256)
       - name: Probe original candidate headers without a fallback SDK
-        if: matrix.mode == 'headers' || matrix.mode == 'bitten-sdk'
+        if: matrix.mode == 'headers' || matrix.mode == 'bitten-sdk' || matrix.mode == 'headers-and-stub'
         run: |
           set -euo pipefail
           inc=source/$(jq -er '.[0]' <<< "$PATHS")
@@ -442,7 +449,7 @@ jobs:
           test -s source/build/sdk/libSystem.tbd
           sha256sum source/build/sdk/libSystem.tbd > evidence/upstream-stub.sha256
       - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk' || matrix.mode == 'zig-sdk'
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk' || matrix.mode == 'zig-sdk' || matrix.mode == 'headers-and-stub'
         run: |
           set -euo pipefail
           mkdir -p evidence/stubs
@@ -478,8 +485,9 @@ jobs:
             cp evidence/zig-libSystem.tbd evidence/stubs/libSystem.tbd
           elif [ "$MODE" = bitten-sdk ]; then
             cp source/build/sdk/libSystem.tbd evidence/stubs/libSystem.tbd
-          elif [ "$MODE" = stub-directory ]; then
-            d="source/$(jq -er '.[0]' <<< "$PATHS")"
+          elif [ "$MODE" = stub-directory ] || [ "$MODE" = headers-and-stub ]; then
+            index=0; if [ "$MODE" = headers-and-stub ]; then index=1; fi
+            d="source/$(jq -er --argjson i "$index" '.[$i]' <<< "$PATHS")"
             if [ -f "$d" ]; then stub="$d"; else stub="$d/libSystem.tbd"; fi
             test -f "$stub"
             # Only the pre-existing fixed library description is a linker input.
@@ -525,7 +533,7 @@ jobs:
             cp -a evidence/retargeted evidence/own-retargeted
             stages+=(own-stubs own-retargeted)
           fi
-          if [ "$MODE" = bitten-sdk ] && [ -f evidence/main.o ]; then
+          if { [ "$MODE" = bitten-sdk ] || [ "$MODE" = headers-and-stub ]; } && [ -f evidence/main.o ]; then
             cp -a evidence/stubs evidence/own-stubs
             cp -a evidence/retargeted evidence/own-retargeted
             stages+=(own-stubs own-retargeted)
@@ -563,7 +571,7 @@ jobs:
             own_retargeted=not-compiled
             if [ -f evidence/own-retargeted/link.exit ]; then own_retargeted=$(cat evidence/own-retargeted/link.exit); fi
             printf 'own-header:%s,own-original-link:%s,own-retargeted-link:%s,shared-object-original-link:%s,shared-object-retargeted-link:%s\n' "$(cat evidence/header-result.txt)" "$own" "$own_retargeted" "$original" "$retargeted" | tee evidence/result.txt
-          elif [ "$MODE" = bitten-sdk ]; then
+          elif [ "$MODE" = bitten-sdk ] || [ "$MODE" = headers-and-stub ]; then
             cp evidence/result.txt evidence/header-result.txt
             own=not-compiled
             if [ -f evidence/own-retargeted/link.exit ]; then own=$(cat evidence/own-retargeted/link.exit); fi
