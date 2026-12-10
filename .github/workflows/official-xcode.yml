@@ -1,5 +1,13 @@
 name: Official Xcode payload conformance
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        default: controlled-all
+      references_json:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       scope:
@@ -34,12 +42,20 @@ jobs:
       - id: plan
         env:
           SCOPE: ${{ inputs.scope || 'people-objc-small' }}
+          REFERENCE_SELECTION: ${{ inputs.references_json || '' }}
         run: |
           case "$SCOPE" in
             controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
             people-control|people-objc-small) echo 'references=["people-in-space"]' >> "$GITHUB_OUTPUT" ;;
             remaining) echo 'references=["people-in-space","graphics-gd"]' >> "$GITHUB_OUTPUT" ;;
-            controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
+            controlled-all|baseline-all)
+              allowed=$(nix eval --json --file xcode-policy.nix references)
+              refs="$allowed"
+              if [ -n "$REFERENCE_SELECTION" ]; then
+                refs=$(jq -ce --argjson allowed "$allowed" 'select(type == "array" and length > 0 and length == (unique | length)) | select(all(.[]; . as $ref | $allowed | index($ref) != null))' <<< "$REFERENCE_SELECTION")
+              fi
+              echo "references=$(jq -c . <<< "$refs")" >> "$GITHUB_OUTPUT"
+              ;;
             *) exit 1 ;;
           esac
           if [ "$SCOPE" = baseline-all ]; then
@@ -274,7 +290,7 @@ jobs:
           # This experimental route asks Xcode to build the generated Godot project.
           # The Go archive is still upstream-generated: a match is NOT a full official SDK qualification.
           echo "scope=experimental-mixed-toolchain" >> "$EVIDENCE/environment.txt"
-          sample=$(nix flake prefetch --json github:quaadgras/graphics.gd/cb9adea684265b53f7eabb6bb5d1d6d616649197)
+          sample=$(nix flake prefetch --json "$(nix eval --raw --file references.nix graphics-gd.fixture)")
           echo "$sample" | jq -r '.hash' >> "$EVIDENCE/environment.txt"
           mkdir "$BUILD_ROOT/samples"
           cp -R "$(echo "$sample" | jq -er '.storePath')/." "$BUILD_ROOT/samples/"
@@ -418,6 +434,7 @@ jobs:
           pattern: official-${{ matrix.reference }}-*
           path: evidence
       - name: Verify and compare both independent payloads
+        id: verify
         env:
           REFERENCE: ${{ matrix.reference }}
           PROFILE: ${{ needs.plan.outputs.profile }}
@@ -496,3 +513,23 @@ jobs:
             echo "::warning::Mixed-toolchain probe only; not a qualified official Apple reference."
             exit 1
           fi
+      - name: Record machine-readable comparison outcome
+        if: always()
+        env:
+          REFERENCE: ${{ matrix.reference }}
+          PROFILE: ${{ needs.plan.outputs.profile }}
+          OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          mkdir -p result
+          a="evidence/official-$REFERENCE-1"
+          b="evidence/official-$REFERENCE-2"
+          sha_a=$(awk '$2 == "payload.tar" {print $1}' "$a/SHA256SUMS" 2>/dev/null || true)
+          sha_b=$(awk '$2 == "payload.tar" {print $1}' "$b/SHA256SUMS" 2>/dev/null || true)
+          jq -n --arg app "$REFERENCE" --arg profile "$PROFILE" --arg outcome "$OUTCOME" --arg a "$sha_a" --arg b "$sha_b" --arg revision "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" '{app:$app,sdk:"apple",target:"device-arm64",profile:$profile,comparison:$outcome,payloadHashes:[$a,$b],revision:$revision,runId:$run}' > result/result.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: app-result-apple-${{ matrix.reference }}-device-arm64
+          path: result/result.json
+          if-no-files-found: error
+          retention-days: 14

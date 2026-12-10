@@ -55,7 +55,7 @@ in {
   inherit settings environment profiles;
   configurations = builtins.mapAttrs (_: render) profiles;
   utilities = [ "git" "python3" "zip" "unzip" "gnutar" "coreutils" "findutils" "diffutils" "file" "libarchive" ];
-  references = builtins.attrNames lock.nodes.root.inputs;
+  references = builtins.attrNames (import ./references.nix);
   dayToolchain = {
     xcodePath = "/Applications/Xcode_27.app/Contents/Developer";
     xcodeVersion = "27.0";

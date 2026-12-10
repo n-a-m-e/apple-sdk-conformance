@@ -1,5 +1,6 @@
 name: Linux SDK conformance
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     paths:
@@ -167,8 +168,10 @@ jobs:
             fi
           done
           if cmp evidence/simulator-apple-1/source.txt evidence/simulator-isim-1/source.txt && cmp evidence/simulator-apple-1/payload.tar evidence/simulator-isim-1/payload.tar; then
+            echo "cross=true" >> "$GITHUB_OUTPUT"
             echo "Cross-SDK payload equality: identical (qualification also requires both independent pairs)" >> report/summary.txt
           else
+            echo "cross=false" >> "$GITHUB_OUTPUT"
             echo "Cross-SDK payload equality: different or missing" >> report/summary.txt
             status=1
           fi
@@ -196,6 +199,30 @@ jobs:
           name: linux-sdk-comparison
           path: report/
           if-no-files-found: error
+      - name: Record machine-readable simulator comparison
+        if: always()
+        env:
+          APPLE: ${{ steps.compare.outputs.apple }}
+          ISIM: ${{ steps.compare.outputs.isim }}
+          CROSS: ${{ steps.compare.outputs.cross }}
+        run: |
+          mkdir -p result
+          for sdk in apple isim; do
+            a="evidence/simulator-$sdk-1"
+            b="evidence/simulator-$sdk-2"
+            sha_a=$(awk '$2 == "payload.tar" {print $1}' "$a/SHA256SUMS" 2>/dev/null || true)
+            sha_b=$(awk '$2 == "payload.tar" {print $1}' "$b/SHA256SUMS" 2>/dev/null || true)
+            pair="$APPLE"
+            if [ "$sdk" = isim ]; then pair="$ISIM"; fi
+            jq -n --arg sdk "$sdk" --arg pair "$pair" --arg cross "$CROSS" --arg apple "$APPLE" --arg isim "$ISIM" --arg a "$sha_a" --arg b "$sha_b" --arg revision "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" '{app:"isim",sdk:$sdk,target:"simulator-x86_64",comparison:(if $pair=="true" then "success" elif $pair=="false" then "failure" else "missing" end),crossApple:(if $sdk=="apple" then "reference" elif $apple=="true" and $isim=="true" then (if $cross=="true" then "identical" elif $cross=="false" then "different" else "not-compared" end) else "not-comparable" end),payloadHashes:[$a,$b],revision:$revision,runId:$run}' > "result/$sdk.json"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: app-result-simulators
+          path: result/*.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Preserve strict qualification
         if: always()
         run: test "${{ steps.compare.outputs.status }}" = 0

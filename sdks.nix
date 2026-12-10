@@ -3,6 +3,7 @@ rec {
   nixpkgs = "github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543";
   candidates = {
     isim = {
+      application = { scope = "application"; targets = [ "simulator-x86_64" ]; adapter = "isim-simulator"; };
       source = "github:kolabs-dev/isim/a9d8a1b82ef570e925c3d950706c8e8447f59a91";
       release = "0.36.0";
       releaseSha256 = "d8c53a24daa9eddbad0bc8e51efe93d3854c9f2d868f3d7f452102aa34746520";
@@ -13,6 +14,7 @@ rec {
       enabled = true;
     };
     omarchy = {
+      application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "Full linking normally needs firmware-derived stubs; header-only experiment is separate."; };
       source = "github:joshuaswarren/omarchy-apple-dev/acc1ece48ca05a67d2e185b0114cce2d060056f4";
       provenance = "Self-authored headers plus public objc4 headers and link stubs derived from Apple firmware or a device.";
       target = "arm64-apple-ios";
@@ -22,6 +24,7 @@ rec {
       objc4 = "github:apple-oss-distributions/objc4/fb265098298302243cd7eeaa1f63f0ba7786dd9a";
     };
     padmint = {
+      application = { scope = "native-module"; targets = [ "device-arm64" ]; };
       source = "github:chrissotraidis/padmint/2b97cc091e591e18c2c853534196490f9013ed2c";
       provenance = "Upstream limited native game-toolchain headers, not a full SwiftUI SDK.";
       target = "arm64-apple-ios";
@@ -30,6 +33,7 @@ rec {
       probe = "padmint";
     };
     graphics-gd = {
+      application = { scope = "application"; targets = [ "device-arm64" ]; adapter = "graphics-gd"; };
       source = "github:quaadgras/graphics.gd/ee47783dabebc22945f5586ef4901a92c3aca14e";
       provenance = "Upstream bundled stubs and Zig/LLD route; provenance audit pending.";
       target = "arm64-apple-ios";
@@ -38,6 +42,7 @@ rec {
       probe = "graphics-gd";
     };
     apple-sdk-gen = {
+      application = { scope = "generated-sdk"; targets = [ "device-arm64" ]; adapter = "generated-headers"; };
       source = "github:cerisier/apple-sdk-gen/0828b2e9f76e8ef2fd92174516b2cb860a9499ff";
       licence = "Apache-2.0 (generator; generated input provenance is separate)";
       provenance = "Public Apple documentation API, Apple OSS headers, and upstream symbol lists; do not download Xcode or Swift runtime for this probe.";
@@ -47,6 +52,7 @@ rec {
       blocker = "Live documentation inputs are not locked; generated SDK and compile results are exploratory.";
     };
     openuikit = {
+      application = { scope = "policy-blocked"; targets = [  ]; reason = "License and SDK target not verified."; };
       source = "github:Vercantez/openuikit/f039b1a9deb61fcfd97018f1f17e84cee9769b13";
       provenance = "Reimplemented UIKit/Foundation and Mach-O runtime.";
       target = "Linux runtime compatibility";
@@ -54,6 +60,7 @@ rec {
       blocker = "No root licence verified; review SDK construction and target before executing.";
     };
     oneios = {
+      application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "Firmware or proprietary SDK provenance unresolved."; };
       source = "github:akshaynexus/OneiOS/c79291798d0e15f790a8cdde35e1c6827ed287d9";
       provenance = "Firmware-derived symbol stubs and native runtime project.";
       target = "arm64-apple-ios";
@@ -61,6 +68,7 @@ rec {
       blocker = "Firmware provenance and dependencies need audit; ordinary Linux build uses Apple SDK.";
     };
     touchhle = {
+      application = { scope = "legacy"; targets = [ "device-armv7" ]; };
       source = "github:touchHLE/common-3.0-sdk/508e1eba3fd254ed6d0c6880fb555733b41e0d2c";
       release = "v0.3.7";
       licence = "MPL-2.0 build system; APSL and other component licences";
@@ -73,6 +81,7 @@ rec {
       blocker = "Legacy ARM32; no modern iOS qualification. Release digest must be permanently pinned.";
     };
     tinygo-macos = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:tinygo-org/macos-minimal-sdk/f692f37e1f8a665cabcf876fd069ec219b158586";
       provenance = "APSL/BSD Darwin headers and link-only libSystem.";
       target = "arm64-apple-macos";
@@ -81,6 +90,7 @@ rec {
       additionalProbe = "macos-native";
     };
     puredarwin = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:PureDarwin/PureDarwin/bbecbe3375280cf6770da6c95cc261ab8a46bee3";
       provenance = "Open-source Darwin SDK assembled by upstream Nix definitions.";
       target = "Darwin/macOS";
@@ -88,6 +98,7 @@ rec {
       blocker = "Darwin control; not a verified iOS UIKit SDK.";
     };
     osxcross = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:tpoechtrager/osxcross/b33c43447090a204d16faa54b0cbeccd063b8c5c";
       provenance = "Optional open SDK, distinct from proprietary Apple SDKs.";
       target = "macOS";
@@ -95,6 +106,7 @@ rec {
       blocker = "macOS-oriented; not a verified modern iOS sysroot.";
     };
     osxcross-open = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:tpoechtrager/osxcross-open-sdk/82b266db60eb0053012a1c7fc0230386f2cf88de";
       licence = "GPL-2.0-only generator; 0BSD authored headers/stubs; component licences";
       provenance = "Upstream generator uses public Apple OSS releases, LLVM, and independently authored headers and stubs; upstream manifests pin component commits.";
@@ -104,6 +116,7 @@ rec {
       blocker = "macOS core SDK; not iOS or UIKit.";
     };
     xenolith-open = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:XenolithEngine/xenolith-engine/16f88a394bc751a67557e4ed286169b8dbaf7d97";
       provenance = "Upstream open-sysroot.mk uses Apple OSS headers and upstream authored overlay/link stubs; some upstream symbol lists were validated against SDK.";
       target = "arm64-apple-macos14.5";
@@ -112,6 +125,7 @@ rec {
       blocker = "Only macOS +open is supported upstream. Ordinary iOS targets require Apple SDK; some upstream tags/branch are not content-locked.";
     };
     zig-darwin = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:ziglang/zig/18ce961fca33704095d3d09ddbc34703164812d0";
       licence = "MIT compiler; individual bundled libc component licences";
       provenance = "Use the Zig package pinned by Nixpkgs, its bundled Darwin headers and link stubs; inspected upstream revision is research provenance, not the package revision.";
@@ -121,6 +135,7 @@ rec {
       blocker = "Bundled Darwin libc control, not a full iOS SDK; no UIKit.";
     };
     darling = {
+      application = { scope = "runtime"; targets = [ "macos-runtime" ]; };
       source = "github:darlinghq/darling/d89c54491800b0f0e0c3aa20ffeeb32e3786a92e";
       provenance = "Darwin/macOS compatibility runtime from Apple OSS and open framework replacements; SDK assembly uses numerous upstream dependencies.";
       target = "Darwin/macOS runtime";
@@ -128,6 +143,7 @@ rec {
       blocker = "Not an iOS device SDK; inspect separately packaged SDK and dependency closure before enabling.";
     };
     apple-internal-headers = {
+      application = { scope = "policy-blocked"; targets = [  ]; reason = "License and header provenance unverified."; };
       source = "github:Torrekie/apple_internal_sdk/eea62c4aec62808bc10c5ce94727c2ff12c3a333";
       provenance = "Guessed internal Darwin/iOS headers; complete licence and provenance not established.";
       target = "Darwin/iOS header supplements";
@@ -135,6 +151,7 @@ rec {
       blocker = "No root licence verified; no build or download of SDK contents in CI.";
     };
     scalino = {
+      application = { scope = "macos"; targets = [ "macos-arm64" ]; };
       source = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2";
       provenance = "Zig Darwin libc headers and generated libSystem/libobjc stubs.";
       target = "macOS";
@@ -142,6 +159,7 @@ rec {
       blocker = "macOS sysroot only; not a modern UIKit SDK.";
     };
     gamepack-mini = {
+      application = { scope = "native-module"; targets = [ "device-arm64" "simulator-x86_64" ]; };
       source = "github:HFYKratos/3ds2apple/f555c7ebfe76653b676e7eaf4757fc8fbfb12f97";
       licence = "Apache-2.0; LLVM Apache-2.0 with LLVM exception";
       provenance = "Upstream hand-authored ISO C stub headers and native GamePack builder. No game ROM, firmware or Xcode input.";
@@ -151,6 +169,7 @@ rec {
       blocker = "Native dynamic-library modules only; dynamic_lookup defers imports to host; not a full UIKit or standalone app SDK.";
     };
     kuna-minimal-objc = {
+      application = { scope = "native-module"; targets = [ "device-arm64" ]; };
       source = "github:noelo-lab/kuna/7b341790e20a2994dd19a4eb14525951d0406ab3";
       licence = "Apache-2.0";
       provenance = "Upstream documented two-file ObjectiveC stand-in and Swift fixture, no Apple SDK. Reuse exact upstream recipe, without Docker.";
@@ -160,6 +179,7 @@ rec {
       blocker = "Minimal compiler fixture, not a general Swift SDK; uses dynamic_lookup and parse-stdlib; Nix compiler version differs from upstream Swift 6.0.";
     };
     ipab = {
+      application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "Requires a mirrored Apple SDK."; };
       source = "github:mezyqq/ios-compiler-for-linux/70ad180c4ee76f2ed5063b6aa4990257e173ecb7";
       licence = "GPL-3.0";
       provenance = "Open-source build orchestration, but downloads SDK from xybp888/iOS-SDKs mirror.";
@@ -168,6 +188,7 @@ rec {
       blocker = "Requires an Apple SDK mirror; not a compliant independent open SDK candidate.";
     };
     theros-recovery = {
+      application = { scope = "legacy"; targets = [ "device-armv7" ]; };
       source = "github:Bitcrusher32/theros-monumental-wsl-toolkit/8ccedc06fcc1bda63033b6ae31bb5cacbe50070b";
       provenance = "Upstream legacy ARMv7 toolchain recovery; public appliance has no SDK, full pipeline needs separately supplied iPhoneOS SDK.";
       target = "armv7-apple-ios";
@@ -175,6 +196,7 @@ rec {
       blocker = "Toolchain-only appliance; generated link aids are not full SDK; not enabled.";
     };
     cacao = {
+      application = { scope = "runtime"; targets = [ "linux-runtime" ]; };
       source = "github:PureSwift/Cacao/da069f6c93e4e22e06bdd2154ef92ac63e1901d3";
       provenance = "Pure Swift cross-platform UIKit implementation, primarily useful for host runtime API compatibility.";
       target = "Linux runtime compatibility";
@@ -182,6 +204,7 @@ rec {
       blocker = "Not an independent iOS device Mach-O sysroot.";
     };
     openswiftui = {
+      application = { scope = "runtime"; targets = [ "linux-runtime" ]; };
       source = "github:OpenSwiftUIProject/OpenSwiftUI/896071ae5e5e28eccee87d901ed121b8c094c81f";
       provenance = "Open SwiftUI framework implementation; potential framework-level compatibility control.";
       target = "Linux runtime compatibility";
@@ -189,6 +212,7 @@ rec {
       blocker = "Not a device SDK; upstream warns against production use.";
     };
     pinball-mini = {
+      application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
       provenance = "Upstream mini SDK and generated link stubs.";
       target = "arm64-apple-ios";

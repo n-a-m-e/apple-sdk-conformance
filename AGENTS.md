@@ -15,3 +15,7 @@ Follow the permanent architectural rules in [README.md](README.md#permanent-arch
 ## Existing consolidation work
 
 The current workflows contain duplicated reference job lists and inline shell orchestration from initial experiments. These are execution definitions, not a manually maintained compatibility results matrix. Consolidate them into a single declarative registry and reuse existing tooling as the next appropriate refactor, preserving verified reference evidence and strict comparison gates. Do not disrupt running experiments merely to restructure files.
+
+## Primary development priority
+
+Extend the automatically generated application × SDK × target matrix (`application-matrix.nix`) and its actual CI evidence. Add reference identity and SDK capability declarations rather than pairwise compatibility tables. Prioritise adding real upstream application build routes for applicable untested combinations. Report unsupported targets, provenance blocks, missing adapters, failed builds, strict reproducibility, cross-Apple byte equality and runtime validation distinctly. Never promote component-only results to whole-app compatibility. Reuse existing workflows and standard tools; retain historic failures and do not relax any qualification gate.
