@@ -1,4 +1,4 @@
-name: MiniDarwin multi-version LLVM source-level native linker experiments
+name: MiniDarwin multi-version LLVM chained import and linker recovery
 on:
   workflow_dispatch:
   push:
@@ -89,6 +89,8 @@ jobs:
             pair=missing; match=not-comparable
             if [ -f "$x/payload.tar" ] && [ -f "$y/payload.tar" ]; then
               for d in "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS); done
+              cmp "$x/extra-link-flags.txt" "$y/extra-link-flags.txt"
+              cmp "$x/experimental-switches.txt" "$y/experimental-switches.txt"
               pair=different
               if cmp -s "$x/payload.tar" "$y/payload.tar"; then
                 pair=identical; match=different

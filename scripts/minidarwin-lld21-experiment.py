@@ -164,3 +164,24 @@ edit("MachO/SyntheticSections.cpp",[
   emitStabs();
   uint32_t symtabIndex = stabs.size();""")
 ])
+
+# A chained-import string pool may reserve offset zero for the empty string.
+# Shift all real name offsets and include the leading NUL in the size
+# calculation; never change import ordinals, symbols or executable bytes
+# after linking. Keep the control independently switchable.
+edit("MachO/SyntheticSections.cpp",[
+    ("  uint64_t nameOffset = 0;",
+     """  uint64_t nameOffset = std::getenv("CG_CHAINED_EMPTY_STRING") ? 1 : 0;"""),
+    ("  header->symbols_offset = curOffset();",
+     """  header->symbols_offset = curOffset();
+  if (std::getenv("CG_CHAINED_EMPTY_STRING"))
+    *buf++ = 0;"""),
+    ("""void ChainedFixupsSection::finalizeContents() {
+  assert(target->wordSize == 8 && "Only 64-bit platforms are supported");
+  assert(config->emitChainedFixups);""",
+     """void ChainedFixupsSection::finalizeContents() {
+  assert(target->wordSize == 8 && "Only 64-bit platforms are supported");
+  assert(config->emitChainedFixups);
+  if (std::getenv("CG_CHAINED_EMPTY_STRING"))
+    ++symtabSize;""")
+])
