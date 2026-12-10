@@ -280,9 +280,7 @@ jobs:
           echo "$rc" > "$EVIDENCE/compile.exit"
           cat "$EVIDENCE/compile.log"
           test "$rc" = 0
-          (cd "$EVIDENCE" && sha256sum main.o > object.sha256)
-          llvm-nm -u "$EVIDENCE/main.o" > "$EVIDENCE/imports.txt"
-          llvm-objdump --macho --private-headers "$EVIDENCE/main.o" > "$EVIDENCE/object-headers.txt"
+          bash scripts/record-compiled-object.sh "$EVIDENCE"
           mkdir -p "$RUNNER_TEMP/handmade-ios.app"
           bundle="$RUNNER_TEMP/handmade-ios.app"
           cp "$app/handmade-ios.app/Info.plist" "$bundle/"

@@ -298,10 +298,8 @@ jobs:
               # Framework link options are excluded from the compile-only stage.
               for flag in "${flags[@]}"; do case "$flag" in -fobjc-*|-fblocks) compile+=("$flag");; esac; done
               "${driver[@]}" "${common[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
-              (cd "$OUT" && sha256sum main.o > object.sha256)
               echo 0 > "$OUT/compile.exit"
-              llvm-nm -u "$OUT/main.o" > "$OUT/imports.txt"
-              llvm-objdump --macho --private-headers "$OUT/main.o" > "$OUT/object-headers.txt"
+              bash "$GITHUB_WORKSPACE/scripts/record-compiled-object.sh" "$OUT"
               # Diagnostics only: explicitly align SDK metadata and stack protection
               # at compile time, without rewriting objects or changing the baseline.
               if [[ "$ADAPTER" = graphics || "$ADAPTER" = omarchy-headers ]]; then
