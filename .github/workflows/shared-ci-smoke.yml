@@ -37,11 +37,13 @@ jobs:
     with:
       scope: zig-history
       max-jobs: 4
+      timing-run: '48671974611'
   retarget:
     uses: ./.github/workflows/sharded-sdk-retarget.yml
     with:
       scope: scalino-arm
       max-jobs: 2
+      timing-run: '48671974611'
   retries:
     uses: ./.github/workflows/assembly-retries.yml
     with:

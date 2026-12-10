@@ -4,15 +4,18 @@ import json
 import re
 import sys
 from collections import defaultdict
+family = sys.argv[1] if len(sys.argv)>1 else None
 rows = defaultdict(list)
 for page in json.load(sys.stdin):
     for j in page["jobs"]:
         if j.get("conclusion") != "success":
             continue
-        m = re.search(r"(?:^| / )([^/]+) / ([A-Za-z0-9._-]+) / replica [12]$", j["name"])
+        m = re.search(r"(?:^| / )(research|retarget|minimal) / ([^/]+) / ([A-Za-z0-9._-]+) / replica [12]$", j["name"])
         if not m or not j.get("started_at") or not j.get("completed_at"):
             continue
-        sdk, target = (x.strip() for x in m.groups())
+        observed_family, sdk, target = (x.strip() for x in m.groups())
+        if family and family != observed_family:
+            continue
         if not re.fullmatch(r"[A-Za-z0-9._-]+", sdk):
             continue
         if target != "none" and "-apple-" not in target:

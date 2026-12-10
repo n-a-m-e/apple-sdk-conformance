@@ -233,6 +233,7 @@ jobs:
           nix eval --impure --json --expr 'let rows = builtins.concatLists (map (sdk: map (replica: { inherit sdk replica; target = "t"; }) [1 2]) ["a" "b" "c" "d"]); in import ./ci/shard-matrix.nix { inherit rows; maxJobs = 4; weights = { "a--t" = 100; "b--t" = 90; "c--t" = 20; "d--t" = 10; }; }' > plans/weighted-shards.json
           jq -e 'length==2 and all(.[]; .count==4) and ([.[].matrix.include[]|[.sdk,.replica]]|unique|length)==8 and ([.[].matrix.include|map(.sdk)|unique|sort]|sort)==[["a","d"],["b","c"]]' plans/weighted-shards.json
           python3 -m py_compile scripts/assembly-timing-weights.py
+          bash -n scripts/refresh-assembly-timings.sh
       - name: Verify single extraction of read-only SDK library trees
         run: |
           set -euo pipefail

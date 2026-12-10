@@ -1,0 +1,41 @@
+name: Plan SDK shards from measured job durations
+description: Shared deterministic shard planning with bounded automatic historical timing refresh
+inputs:
+  family:
+    required: true
+    description: Research or retarget
+  scope:
+    required: true
+    description: Existing SDK scope
+  max-jobs:
+    required: true
+    description: Maximum jobs per shard
+  timing-run:
+    default: ''
+    description: Optional explicit successful main run
+outputs:
+  matrix:
+    value: ${{ steps.plan.outputs.matrix }}
+    description: Planned shards
+  weights:
+    value: ${{ steps.plan.outputs.weights }}
+    description: Measured weights reused by children
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        FAMILY: ${{ inputs.family }}
+        SCOPE: ${{ inputs.scope }}
+        MAX_JOBS: ${{ inputs.max-jobs }}
+        TIMING_RUN: ${{ inputs.timing-run }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        bash scripts/refresh-assembly-timings.sh "$FAMILY" "$TIMING_RUN"
+        export WEIGHTS=$(jq -c . weights.json)
+        echo "weights=$WEIGHTS" >> "$GITHUB_OUTPUT"
+        nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = builtins.getEnv "FAMILY"; scope = builtins.getEnv "SCOPE"; allowSharding = true; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); weights = builtins.fromJSON (builtins.getEnv "WEIGHTS"); }' > shards.json
+        echo "matrix=$(jq -c '{include:map({shard,count})}' shards.json)" >> "$GITHUB_OUTPUT"
+        jq 'map({shard,count})' shards.json | tee -a "$GITHUB_STEP_SUMMARY"
