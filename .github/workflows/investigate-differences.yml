@@ -16,7 +16,24 @@ permissions:
 env:
   NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
+    outputs:
+      references: ${{ steps.plan.outputs.references }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name == $repo and .head_branch == "main" and .status == "completed" and .name == "Official Xcode payload conformance" and (.path | split("@")[0]) == ".github/workflows/official-xcode.yml"' >/dev/null
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" | jq -c '[.jobs[].name | select(test("^[a-z0-9-]+ / replica [12]$")) | split(" / ")[0]] | unique')
+          test "$refs" != '[]'
+          echo "references=$refs" >> "$GITHUB_OUTPUT"
   diagnose:
+    needs: plan
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
     name: Diagnose ${{ matrix.reference }}
     runs-on: ubuntu-24.04
@@ -24,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
+        reference: ${{ fromJSON(needs.plan.outputs.references) }}
     env:
       REFERENCE: ${{ matrix.reference }}
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
@@ -100,11 +117,27 @@ jobs:
           cp "$a/environment.txt" report/environment-1.txt
           cp "$b/environment.txt" report/environment-2.txt
           status=identical
-          for file in environment.txt payload-list.txt; do
-            if ! diff -u "$a/$file" "$b/$file" > "report/$file.diff"; then
-              status=different
-            fi
-          done
+          scope=environment.txt
+          if [ -f "$a/declared-inputs.txt" ] || [ -f "$b/declared-inputs.txt" ]; then
+            scope=declared-inputs.txt
+            for dir in "$a" "$b"; do
+              for file in declared-inputs.txt metadata-check.txt host-tools.txt; do
+                if [ ! -s "$dir/$file" ]; then
+                  echo "Missing controlled-profile evidence: $dir/$file" >> report/summary.md
+                  echo "status=incomplete" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              done
+            done
+            for file in declared-inputs.txt metadata-check.txt; do
+              diff -u "$a/$file" "$b/$file" > "report/$file.diff" || status=different
+            done
+            diff -u "$a/host-tools.txt" "$b/host-tools.txt" > report/host-tools.txt.diff || true
+            echo "- Controlled metadata profile: actual host differences are reported separately." >> report/summary.md
+          fi
+          diff -u "$a/environment.txt" "$b/environment.txt" > report/environment.txt.diff || true
+          diff -u "$a/payload-list.txt" "$b/payload-list.txt" > report/payload-list.txt.diff || status=different
+          if ! cmp -s "$a/$scope" "$b/$scope"; then status=different; fi
           for file in payload.tar; do
             if cmp -s "$a/$file" "$b/$file"; then
               echo "- $file: byte-identical." >> report/summary.md

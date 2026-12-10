@@ -1,10 +1,17 @@
 name: Official Xcode payload conformance
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "Controlled profile scope, or historical baseline"
+        type: choice
+        default: controlled-padmint
+        options: [controlled-padmint, controlled-all, baseline-all]
   push:
     paths:
       - flake.nix
       - flake.lock
+      - xcode-policy.nix
       - .github/workflows/official-xcode.yml
 permissions:
   contents: read
@@ -12,35 +19,98 @@ env:
   XCODE_PATH: /Applications/Xcode_26.3.app/Contents/Developer
   NIXPKGS: github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      references: ${{ steps.plan.outputs.references }}
+      profile: ${{ steps.plan.outputs.profile }}
+      javaKmp: ${{ steps.plan.outputs.javaKmp }}
+      javaPeople: ${{ steps.plan.outputs.javaPeople }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'controlled-padmint' }}
+        run: |
+          case "$SCOPE" in
+            controlled-padmint) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
+            controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+          if [ "$SCOPE" = baseline-all ]; then
+            echo "profile=baseline" >> "$GITHUB_OUTPUT"
+            echo "javaKmp=21" >> "$GITHUB_OUTPUT"
+            echo "javaPeople=17" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile=controlled" >> "$GITHUB_OUTPUT"
+            echo "javaKmp=$(nix eval --raw --file xcode-policy.nix toolchain.zuluKmp)" >> "$GITHUB_OUTPUT"
+            echo "javaPeople=$(nix eval --raw --file xcode-policy.nix toolchain.zuluPeople)" >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: plan
     name: ${{ matrix.reference }} / replica ${{ matrix.replica }}
     runs-on: macos-26
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
+        reference: ${{ fromJSON(needs.plan.outputs.references) }}
         replica: [1, 2]
     env:
       REFERENCE: ${{ matrix.reference }}
+      PROFILE: ${{ needs.plan.outputs.profile }}
       GRADLE_OPTS: -Dorg.gradle.caching=false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Resolve declared build policy and isolate variable inputs
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP"
+          if [ "$PROFILE" = controlled ]; then
+            root=$(nix eval --raw --file xcode-policy.nix buildRoot)
+            test ! -e "$root"
+            mkdir -p "$root"
+            nix eval --raw --file xcode-policy.nix xcconfig > "$root/reproducible.xcconfig"
+            nix eval --json --file xcode-policy.nix toolchain > "$root/toolchain.json"
+            nix eval --json --file xcode-policy.nix environment | jq -r 'to_entries[] | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
+            epoch=$(jq -er --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked.lastModified' flake.lock)
+            echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
+            echo "XCODE_XCCONFIG_FILE=$root/reproducible.xcconfig" >> "$GITHUB_ENV"
+            printf 'umask %s\n' "$(nix eval --raw --file xcode-policy.nix umask)" > "$root/build-shell.env"
+            echo "BASH_ENV=$root/build-shell.env" >> "$GITHUB_ENV"
+            echo "XCODE_PATH=$(jq -er .xcodePath "$root/toolchain.json")" >> "$GITHUB_ENV"
+            echo "NIXPKGS=$(jq -er .nixpkgs "$root/toolchain.json")" >> "$GITHUB_ENV"
+            mkdir "$root/evidence"
+            cp "$root/reproducible.xcconfig" "$root/toolchain.json" "$root/build-shell.env" "$root/evidence/"
+            {
+              echo "profile=controlled"
+              echo "sourceDateEpoch=$epoch"
+              echo "buildRoot=$root"
+              nix eval --json --file xcode-policy.nix environment | jq -Sc .
+              shasum -a 256 xcode-policy.nix flake.lock
+              shasum -a 256 "$root/reproducible.xcconfig"
+              jq -Sc . "$root/toolchain.json"
+            } > "$root/evidence/declared-inputs.txt"
+          fi
+          echo "BUILD_ROOT=$root" >> "$GITHUB_ENV"
       - name: Fetch and verify immutable reference source
         run: |
           test -f flake.lock
-          nix flake archive --json --no-update-lock-file > "$RUNNER_TEMP/sources.json"
-          source=$(jq -er --arg ref "$REFERENCE" '.inputs[$ref].path' "$RUNNER_TEMP/sources.json")
-          mkdir -p "$RUNNER_TEMP/reference" "$RUNNER_TEMP/evidence"
-          cp -R "$source/." "$RUNNER_TEMP/reference/"
-          chmod -R u+w "$RUNNER_TEMP/reference"
-          echo "SOURCE_DIR=$RUNNER_TEMP/reference" >> "$GITHUB_ENV"
-          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
-          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
-          echo "KONAN_DATA_DIR=$RUNNER_TEMP/konan" >> "$GITHUB_ENV"
+          nix flake archive --json --no-update-lock-file > "$BUILD_ROOT/sources.json"
+          source=$(jq -er --arg ref "$REFERENCE" '.inputs[$ref].path' "$BUILD_ROOT/sources.json")
+          mkdir -p "$BUILD_ROOT/reference" "$BUILD_ROOT/evidence"
+          cp -R "$source/." "$BUILD_ROOT/reference/"
+          chmod -R u+w "$BUILD_ROOT/reference"
+          echo "SOURCE_DIR=$BUILD_ROOT/reference" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$BUILD_ROOT/evidence" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$BUILD_ROOT/gradle" >> "$GITHUB_ENV"
+          echo "KONAN_DATA_DIR=$BUILD_ROOT/konan" >> "$GITHUB_ENV"
       - name: Select official Xcode and record build environment
         run: |
           test -d "$XCODE_PATH"
@@ -56,17 +126,45 @@ jobs:
             xcrun --sdk iphoneos --show-sdk-build-version
           } > "$EVIDENCE/environment.txt"
           cat "$EVIDENCE/environment.txt"
+          if [ "$PROFILE" = controlled ]; then
+            test "$(xcodebuild -version | head -1)" = "Xcode $(jq -r .xcodeVersion "$BUILD_ROOT/toolchain.json")"
+            test "$(xcodebuild -version | tail -1)" = "Build version $(jq -r .xcodeBuild "$BUILD_ROOT/toolchain.json")"
+            test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$(jq -r .iosSDKVersion "$BUILD_ROOT/toolchain.json")"
+            test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(jq -r .iosSDKBuild "$BUILD_ROOT/toolchain.json")"
+            {
+              xcodebuild -version
+              xcrun --sdk iphoneos --show-sdk-version
+              xcrun --sdk iphoneos --show-sdk-build-version
+              uname -m
+              jq -r --arg ref "$REFERENCE" '.nodes[.nodes.root.inputs[$ref]].locked | .rev, .narHash' flake.lock
+            } >> "$EVIDENCE/declared-inputs.txt"
+            # Pin external command-line tools, while leaving Apple's own tools untouched.
+            for pkg in git python3 zip unzip gnutar; do
+              path=$(nix build --no-link --print-out-paths "$NIXPKGS#$pkg")
+              echo "$path/bin" >> "$GITHUB_PATH"
+              echo "$pkg=$path" >> "$EVIDENCE/declared-inputs.txt"
+            done
+            {
+              echo "Actual host information (not overridden in provenance):"
+              sw_vers
+              uname -m
+              for tool in /usr/bin/ditto /usr/bin/plutil /usr/bin/codesign /usr/bin/touch /usr/bin/find; do
+                shasum -a 256 "$tool"
+              done
+            } > "$EVIDENCE/host-tools.txt"
+          fi
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         if: matrix.reference == 'kmp-app-template' || matrix.reference == 'people-in-space'
         with:
           distribution: zulu
-          java-version: ${{ matrix.reference == 'people-in-space' && '17' || '21' }}
+          java-version: ${{ matrix.reference == 'people-in-space' && needs.plan.outputs.javaPeople || needs.plan.outputs.javaKmp }}
       - name: Build PadMint using its existing unsigned IPA script
         if: matrix.reference == 'padmint'
         run: |
           xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
           export PATH="$xcodegen/bin:$PATH"
           xcodegen --version >> "$EVIDENCE/environment.txt"
+          if [ "$PROFILE" = controlled ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
           cd "$SOURCE_DIR"
           # The upstream script checks git status of two generated files.
           # Nix fetches a source snapshot without .git; record the unchanged
@@ -81,19 +179,21 @@ jobs:
         if: matrix.reference == 'kmp-app-template'
         run: |
           java -version >> "$EVIDENCE/environment.txt" 2>&1
+          if [ "$PROFILE" = controlled ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
             -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Build PeopleInSpace using official Xcode
         if: matrix.reference == 'people-in-space'
         run: |
           java -version >> "$EVIDENCE/environment.txt" 2>&1
+          if [ "$PROFILE" = controlled ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
           cd "$SOURCE_DIR"
           xcodebuild -workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace \
             -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            -destination 'generic/platform=iOS' -derivedDataPath "$BUILD_ROOT/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Build Day Showcase using its published dependency lock and unsigned packer
         if: matrix.reference == 'day-showcase'
@@ -104,23 +204,24 @@ jobs:
           git fetch --depth=1 origin a7c1d151061435bb2f0e359787dd9d67330c2705
           git reset --mixed FETCH_HEAD
           test -z "$(git status --porcelain)"
-          cp Cargo.lock "$RUNNER_TEMP/day-Cargo.lock"
+          cp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"
           rustup target add aarch64-apple-ios
           rustc -Vv >> "$EVIDENCE/environment.txt"
           cargo -V >> "$EVIDENCE/environment.txt"
           cargo metadata --locked --format-version 1 > /dev/null
-          cargo install day-cli --version '=0.7.20' --locked --root "$RUNNER_TEMP/day-cli"
-          day="$RUNNER_TEMP/day-cli/bin/day"
+          cargo install day-cli --version '=0.7.20' --locked --root "$BUILD_ROOT/day-cli"
+          day="$BUILD_ROOT/day-cli/bin/day"
           "$day" version >> "$EVIDENCE/environment.txt"
+          if [ "$PROFILE" = controlled ]; then { rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"; fi
           "$day" pack --target ios-uikit --no-version-in-name --format json --no-sign
-          cmp Cargo.lock "$RUNNER_TEMP/day-Cargo.lock"
+          cmp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"
           shopt -s nullglob
           ipas=(build/day/dist/*-unsigned.ipa)
           test "${#ipas[@]}" -eq 1
           cp "${ipas[0]}" "$EVIDENCE/Day-Showcase-ios-unsigned.ipa"
-          mkdir -p "$RUNNER_TEMP/day-payload"
-          unzip -q "$EVIDENCE/Day-Showcase-ios-unsigned.ipa" -d "$RUNNER_TEMP/day-payload"
-          apps=("$RUNNER_TEMP/day-payload/Payload/"*.app)
+          mkdir -p "$BUILD_ROOT/day-payload"
+          unzip -q "$EVIDENCE/Day-Showcase-ios-unsigned.ipa" -d "$BUILD_ROOT/day-payload"
+          apps=("$BUILD_ROOT/day-payload/Payload/"*.app)
           test "${#apps[@]}" -eq 1
           echo "APP_PATH=${apps[0]}" >> "$GITHUB_ENV"
       - name: Build upstream native fixtures with official Xcode
@@ -128,12 +229,13 @@ jobs:
         run: |
           xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
           "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
+          if [ "$PROFILE" = controlled ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
           cd "$SOURCE_DIR"
           cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
           "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
           xcodebuild -project Reference.xcodeproj -scheme Reference -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            -derivedDataPath "$BUILD_ROOT/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Explore official Xcode final link of graphics.gd upstream sample
         if: matrix.reference == 'graphics-gd'
         run: |
@@ -143,32 +245,33 @@ jobs:
           echo "scope=experimental-mixed-toolchain" >> "$EVIDENCE/environment.txt"
           sample=$(nix flake prefetch --json github:quaadgras/graphics.gd/cb9adea684265b53f7eabb6bb5d1d6d616649197)
           echo "$sample" | jq -r '.hash' >> "$EVIDENCE/environment.txt"
-          mkdir "$RUNNER_TEMP/samples"
-          cp -R "$(echo "$sample" | jq -er '.storePath')/." "$RUNNER_TEMP/samples/"
-          chmod -R u+w "$RUNNER_TEMP/samples"
-          cd "$RUNNER_TEMP/samples"
-          go version >> "$EVIDENCE/environment.txt"
+          mkdir "$BUILD_ROOT/samples"
+          cp -R "$(echo "$sample" | jq -er '.storePath')/." "$BUILD_ROOT/samples/"
+          chmod -R u+w "$BUILD_ROOT/samples"
+          cd "$BUILD_ROOT/samples"
           # Use the sample's own committed module graph, not a floating gd installation.
-          cp go.mod "$RUNNER_TEMP/sample-go.mod"
-          cp go.sum "$RUNNER_TEMP/sample-go.sum"
+          cp go.mod "$BUILD_ROOT/sample-go.mod"
+          cp go.sum "$BUILD_ROOT/sample-go.sum"
           export GOTOOLCHAIN=go1.27.0
+          if [ "$PROFILE" = controlled ]; then export GOTOOLCHAIN="$(jq -r .go "$BUILD_ROOT/toolchain.json")"; fi
           go version >> "$EVIDENCE/environment.txt"
+          if [ "$PROFILE" = controlled ]; then go version >> "$EVIDENCE/declared-inputs.txt"; fi
           go tool gd version || true
           cd 1d/helloworld
           GOOS=ios GOARCH=arm64 go tool gd build
-          cmp ../../go.mod "$RUNNER_TEMP/sample-go.mod"
-          cmp ../../go.sum "$RUNNER_TEMP/sample-go.sum"
-          project=$(find "$RUNNER_TEMP/samples" -name '*.xcodeproj' -type d -print | head -n1)
+          cmp ../../go.mod "$BUILD_ROOT/sample-go.mod"
+          cmp ../../go.sum "$BUILD_ROOT/sample-go.sum"
+          project=$(find "$BUILD_ROOT/samples" -name '*.xcodeproj' -type d -print | head -n1)
           test -n "$project"
           xcodebuild -project "$project" -list
           xcodebuild -project "$project" -target "$(basename "$project" .xcodeproj)" \
             -configuration Release -sdk iphoneos -arch arm64 \
-            SYMROOT="$RUNNER_TEMP/derived/Build/Products" \
+            SYMROOT="$BUILD_ROOT/derived/Build/Products" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Archive complete unsigned payload without changing its bytes
         run: |
           if [ -z "${APP_PATH:-}" ]; then
-            products="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos"
+            products="$BUILD_ROOT/derived/Build/Products/Release-iphoneos"
             shopt -s nullglob
             apps=("$products"/*.app)
             test "${#apps[@]}" -eq 1
@@ -176,6 +279,14 @@ jobs:
           fi
           test -d "$APP_PATH"
           test -f "$APP_PATH/Info.plist"
+          if [ "$PROFILE" = controlled ]; then
+            # Inspect the original output, never mutate it.
+            /usr/bin/plutil -p "$APP_PATH/Info.plist" > "$EVIDENCE/generated-info-plist.txt"
+            expected=$(nix eval --raw --file xcode-policy.nix settings.MAC_OS_X_PRODUCT_BUILD_VERSION)
+            actual=$(/usr/libexec/PlistBuddy -c 'Print BuildMachineOSBuild' "$APP_PATH/Info.plist")
+            printf 'expected=%s\nactual=%s\n' "$expected" "$actual" | tee "$EVIDENCE/metadata-check.txt"
+            test "$actual" = "$expected"
+          fi
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_PATH/Info.plist")
           test -f "$APP_PATH/$executable"
           test ! -e "$APP_PATH/embedded.mobileprovision"
@@ -194,21 +305,22 @@ jobs:
           done
           cat SHA256SUMS
       - name: Upload complete payload and evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: official-${{ matrix.reference }}-${{ matrix.replica }}
-          path: ${{ runner.temp }}/evidence/
+          path: ${{ env.EVIDENCE }}/
           if-no-files-found: error
           retention-days: 7
   compare:
     name: Compare complete payloads / ${{ matrix.reference }}
-    needs: build
-    if: ${{ !cancelled() }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
+        reference: ${{ fromJSON(needs.plan.outputs.references) }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -217,12 +329,26 @@ jobs:
       - name: Verify and compare both independent payloads
         env:
           REFERENCE: ${{ matrix.reference }}
+          PROFILE: ${{ needs.plan.outputs.profile }}
         run: |
           set -euo pipefail
           a="evidence/official-$REFERENCE-1"
           b="evidence/official-$REFERENCE-2"
           (cd "$a" && sha256sum -c SHA256SUMS)
           (cd "$b" && sha256sum -c SHA256SUMS)
+          # Baseline keeps its exact host-environment gate. Controlled runs
+          # require identical declared inputs and untouched payloads; host
+          # variation is recorded separately as the variable under test.
+          scope=environment.txt
+          if [ "$PROFILE" = controlled ]; then
+            scope=declared-inputs.txt
+            for d in "$a" "$b"; do
+              test -s "$d/metadata-check.txt"
+              test -s "$d/declared-inputs.txt"
+              test -s "$d/host-tools.txt"
+            done
+            cmp "$a/metadata-check.txt" "$b/metadata-check.txt"
+          fi
           status=0
           {
             echo "## $REFERENCE — official Xcode"
@@ -230,12 +356,19 @@ jobs:
             echo '~~~'
             cat "$a/SHA256SUMS" "$b/SHA256SUMS"
             echo '~~~'
-            if cmp -s "$a/environment.txt" "$b/environment.txt"; then
-              echo 'Recorded toolchain and environment: identical.'
+            echo "Profile: $PROFILE"
+            if cmp -s "$a/$scope" "$b/$scope"; then
+              echo "Required $scope: identical."
             else
-              echo 'Recorded toolchain/environment differs; reference not qualified.'
-              diff -u "$a/environment.txt" "$b/environment.txt" || true
+              echo "Required $scope: DIFFERENT."
+              diff -u "$a/$scope" "$b/$scope" || true
               status=1
+            fi
+            if cmp -s "$a/environment.txt" "$b/environment.txt"; then
+              echo "Actual host/toolchain records match; cross-host-version independence is not established."
+            else
+              echo "Actual environment differs:"
+              diff -u "$a/environment.txt" "$b/environment.txt" || true
             fi
             if cmp -s "$a/payload.tar" "$b/payload.tar"; then
               echo 'Complete canonical unsigned application payload: BYTE-IDENTICAL.'
@@ -253,7 +386,7 @@ jobs:
             fi
           } | tee "$GITHUB_STEP_SUMMARY"
           # The pipeline above runs in a subshell; independently enforce all gates.
-          cmp "$a/environment.txt" "$b/environment.txt"
+          cmp "$a/$scope" "$b/$scope"
           if ! cmp "$a/payload.tar" "$b/payload.tar"; then
             diff -u "$a/payload-list.txt" "$b/payload-list.txt" || true
             exit 1
