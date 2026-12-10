@@ -1,0 +1,105 @@
+name: Minimal iOS runtime controls
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Minimal conformance run with Linux artifacts
+        type: string
+        required: true
+        default: '48494569925'
+  push:
+    paths:
+      - .github/workflows/minimal-runtime.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      SOURCE_RUN: ${{ inputs.source_run || '48494569925' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: minimal-open-linux-${{ matrix.replica }}
+          path: evidence
+      - name: Verify and fetch the same pinned runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/minimal-runtime"
+          echo "REPORT=$RUNNER_TEMP/minimal-runtime" >> "$GITHUB_ENV"
+          version=$(nix eval --raw --file sdks.nix candidates.isim.release)
+          digest=$(nix eval --raw --file sdks.nix candidates.isim.releaseSha256)
+          name="isim-$version-linux-x86_64.tar.gz"
+          gh api "repos/kolabs-dev/isim/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
+          url=$(jq -er --arg n "$name" --arg d "sha256:$digest" '.assets[] | select(.name == $n and .digest == $d) | .browser_download_url' "$RUNNER_TEMP/release.json")
+          curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+          echo "ISIM_ROOT=$RUNNER_TEMP/isim-$version-linux-x86_64" >> "$GITHUB_ENV"
+          printf '%s\n' "source_run=$SOURCE_RUN" "isim=$version" "release-sha256=$digest" > "$RUNNER_TEMP/minimal-runtime/provenance.txt"
+          test "$(sed -n '2p' evidence/sdk.txt)" = "release-sha256=$digest"
+      - name: Run original payloads and assert fixture-specific behavior
+        run: |
+          set -euo pipefail
+          status=0
+          for app in handmade-c bazel-minimal handmade-uikit; do
+            out="$REPORT/$app"
+            mkdir -p "$out"
+            export APP="$app" OUT="$out"
+            rc=0
+            bash -euc '
+              input="$GITHUB_WORKSPACE/evidence/$APP"
+              test "$(cat "$input/build.exit")" = 0
+              (cd "$input" && sha256sum -c SHA256SUMS)
+              cp "$input/SHA256SUMS" "$OUT/"
+              mkdir "$OUT/products"
+              tar -xf "$input/payload.tar" -C "$OUT/products"
+              bundle=$(find "$OUT/products" -maxdepth 1 -name "*.app" -type d)
+              test -d "$bundle"
+              export ISIM_DATA="$RUNNER_TEMP/device-$APP"
+              export ISIM_STANDALONE=1
+              case "$APP" in
+                handmade-c)
+                  timeout 30s "$ISIM_ROOT/bin/isim" run "$bundle" --device iphone15 --os 18 --headless > "$OUT/runtime.log" 2>&1
+                  grep -F "hello, world!" "$OUT/runtime.log"
+                  ;;
+                bazel-minimal)
+                  timeout 30s "$ISIM_ROOT/bin/isim" run "$bundle" --device iphone15 --os 18 --headless > "$OUT/runtime.log" 2>&1
+                  # The upstream fixture only promises a successful exit.
+                  ;;
+                handmade-uikit)
+                  timeout 60s "$ISIM_ROOT/bin/isim" run "$bundle" --device iphone15 --os 18 --headless --script "wait 3; dump; shot $OUT/screen.png; quit" > "$OUT/runtime.log" 2>&1
+                  grep -F "hello, world!" "$OUT/runtime.log"
+                  test -s "$OUT/screen.png"
+                  ;;
+              esac
+              (cd "$input" && sha256sum -c SHA256SUMS)
+            ' || rc=$?
+            echo "$rc" > "$out/runtime.exit"
+            if [ -f "$out/runtime.log" ]; then cat "$out/runtime.log"; fi
+            echo "$app: runtime exit $rc" | tee -a "$GITHUB_STEP_SUMMARY"
+            rm -rf "$out/products"
+            if [ "$rc" != 0 ]; then status=1; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-runtime-${{ matrix.replica }}
+          path: ${{ runner.temp }}/minimal-runtime/
+          if-no-files-found: error
+          retention-days: 14
