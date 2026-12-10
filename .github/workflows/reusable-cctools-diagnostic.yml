@@ -43,6 +43,17 @@ jobs:
           run-id: 48550211021
           name: sdk-inputs-arm64-apple-ios17.0-${{ matrix.replica }}
           path: inputs
+      - name: Resolve qualified classic host identity
+        if: inputs.source-attr == 'classicSources'
+        id: host
+        run: |
+          echo "config=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)" >> "$GITHUB_OUTPUT"
+      - if: inputs.source-attr == 'classicSources'
+        uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(steps.host.outputs.config).run }}
+          source-commit: ${{ fromJSON(steps.host.outputs.config).commit }}
+          regression-run: ${{ fromJSON(steps.host.outputs.config).regression }}
       - name: Build the current open Linux linker and compare actual candidate inputs
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash scripts/handmade-current-cctools.sh

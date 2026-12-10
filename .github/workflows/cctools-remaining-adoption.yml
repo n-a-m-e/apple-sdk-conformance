@@ -1,0 +1,68 @@
+name: Remaining fresh classic linker adoption
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        type: choice
+        options: [ravynos, isim-device]
+        default: ravynos
+  push:
+    paths: [.github/workflows/cctools-remaining-adoption.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      baseline: ${{ steps.plan.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          EXPERIMENT: ${{ inputs.experiment || 'ravynos' }}
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/classic-recovery.nix | jq -ce --arg id "$EXPERIMENT" '.experiments[$id] | select(.!=null)' > config.json
+          echo "baseline=$(jq -r .historicalRun config.json)" >> "$GITHUB_OUTPUT"
+  recovery:
+    uses: ./.github/workflows/reusable-classic-recovery.yml
+    with:
+      experiment: ${{ inputs.experiment || 'ravynos' }}
+      packaged: true
+  parity:
+    needs: [plan, recovery]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: clean-classic-comparison
+          path: current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.baseline }}
+          name: clean-classic-comparison
+          path: previous
+      - name: Compare all previously attempted stages, including failed lanes
+        run: |
+          set -euo pipefail
+          for d in previous current; do
+            test "$(wc -l < "$d/report.tsv")" -gt 1
+            tail -n +2 "$d/report.tsv" | LC_ALL=C sort > "$d/sorted.tsv"
+          done
+          diff -u previous/sorted.tsv current/sorted.tsv > changes.diff || test "$?" = 1
+          cat changes.diff
+          test ! -s changes.diff
+          echo 'All historical comparison rows preserved; this is route parity, not new SDK qualification.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: remaining-classic-adoption-report
+          path: |
+            previous/sorted.tsv
+            current/sorted.tsv
+            changes.diff

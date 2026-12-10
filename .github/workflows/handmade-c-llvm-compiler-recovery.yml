@@ -7,9 +7,9 @@ on:
         type: string
         default: all
       packaged:
-        description: Use qualified classic host closure
+        description: Use qualified classic host closure (disable only for historical control)
         type: boolean
-        default: false
+        default: true
   push:
     paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh, scripts/handmade-llvm-classic-relink.sh]
 permissions:
