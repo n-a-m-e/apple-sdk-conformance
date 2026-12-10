@@ -118,6 +118,20 @@ jobs:
         run: |
           bash -n scripts/compare-derivation-inventory.sh
           nix-instantiate --parse ci/derivation-inventory.nix >/dev/null
+      - name: Validate expected failure classifications without real builds
+        run: |
+          python3 - <<'PY'
+          import runpy
+          classify=runpy.run_path("scripts/classify-minimal-results.py")["classify"]
+          sig="incompatible with arm64 (iOS17.0); undefined symbol: sleep; undefined symbol: write"
+          assert classify("missing-or-failed",True,[sig,sig])=="XFAIL"
+          assert classify("missing-or-failed",True,[sig,""])=="UNRESOLVED"
+          assert classify("missing-or-failed",False,[sig,sig])=="UNRESOLVED"
+          assert classify("identical",True,["",""])=="XPASS"
+          assert classify("identical",False,["",""])=="PASS"
+          assert classify("missing-or-failed",False,["HTTP 429",""])=="INFRA-FAIL"
+          assert classify("different",False,["",""])=="FAIL"
+          PY
       - name: Verify actual workflow graph and local references
         run: |
           set -euo pipefail

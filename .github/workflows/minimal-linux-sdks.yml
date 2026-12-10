@@ -382,6 +382,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: '*minimal-*'
@@ -465,6 +466,11 @@ jobs:
           done < <(jq -r '.order[]' "$plan")
           { echo '### Object diagnostics (not complete app qualification)'; echo '~~~'; cat report/object-controls.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
           cat report/object-controls.tsv
+      - name: Classify replica outcomes and export JUnit (not Apple qualification)
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/retry-holds.nix > retry-holds.json
+          python3 scripts/classify-minimal-results.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
