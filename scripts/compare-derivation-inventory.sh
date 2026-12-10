@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Evaluate previous/current definitions; never build a candidate application.
+set -euo pipefail
+before=$1
+mkdir -p inventory/derivations
+out="$PWD/inventory/derivations"
+nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+evaluate() {
+  local tree=$1 name=$2
+  if [ ! -f "$tree/ci/derivation-inventory.nix" ]; then
+    echo '[]' > "$out/$name.json"
+    printf 'inventory-not-present\n' > "$out/$name.status"
+    return
+  fi
+  if (cd "$tree"; nix run "$nixpkgs#nix-eval-jobs" -- --impure --workers 2 --show-input-drvs ci/derivation-inventory.nix) > "$out/$name.jsonl" 2> "$out/$name.log"; then
+    jq -s 'sort_by(.attr)' "$out/$name.jsonl" > "$out/$name.json"
+    if jq -e 'length>0 and all(.[]; (.drvPath|type)=="string" and (.error==null))' "$out/$name.json" >/dev/null; then
+      echo evaluated > "$out/$name.status"
+      return
+    fi
+  fi
+  echo evaluation-failed > "$out/$name.status"
+  test -f "$out/$name.json" || echo '[]' > "$out/$name.json"
+}
+evaluate "$PWD" current
+if [[ "$before" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$before^{commit}" 2>/dev/null; then
+  tree=$(mktemp -d)
+  git worktree add --detach "$tree" "$before"
+  trap 'git worktree remove --force "$tree"' EXIT
+  evaluate "$tree" previous
+else
+  echo '[]' > "$out/previous.json"
+  echo no-baseline > "$out/previous.status"
+fi
+jq -n --slurpfile previous "$out/previous.json" --slurpfile current "$out/current.json" --rawfile ps "$out/previous.status" --rawfile cs "$out/current.status" '
+  ($previous[0] | map({key:.attr,value:.drvPath}) | from_entries) as $p |
+  ($current[0] | map({key:.attr,value:.drvPath}) | from_entries) as $c |
+  {mode:"report-only", complete:($ps=="evaluated\n" and $cs=="evaluated\n"),
+   changes: [ (($p+$c)|keys[]) as $k | {id:$k, previous:$p[$k], current:$c[$k],
+     state:(if $ps!="evaluated\n" or $cs!="evaluated\n" then "unresolved" elif $p[$k]==null then "added" elif $c[$k]==null then "removed" elif $p[$k]==$c[$k] then "unchanged" else "changed" end)} ]}' > "$out/changes.json"
+jq '{complete, counts:(.changes|group_by(.state)|map({key:.[0].state,value:length})|from_entries)}' "$out/changes.json"

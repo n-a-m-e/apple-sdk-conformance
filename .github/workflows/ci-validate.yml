@@ -114,6 +114,10 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix {}' | jq -e '(.matrix.include|length)==3 and ([.matrix.include[]|select(.mode=="exact")|.expected]|add)==10 and all(.matrix.include[]; .verifiedRun!=null)'
           nix eval --impure --json --expr 'import ./ci/classic-adoption.nix { scope = "isim-device"; }' | jq -e '(.matrix.include|length)==1 and .matrix.include[0].verifiedRun==null and .matrix.include[0].mode=="all-rows"'
+      - name: Check derivation selection pilot syntax
+        run: |
+          bash -n scripts/compare-derivation-inventory.sh
+          nix-instantiate --parse ci/derivation-inventory.nix >/dev/null
       - name: Verify actual workflow graph and local references
         run: |
           set -euo pipefail
