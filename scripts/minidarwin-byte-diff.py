@@ -105,7 +105,7 @@ if os.environ.get("MULTI_VERSION") == "1":
         native=pair(a/"native.tar",b/"native.tar")
         if baseline is None:baseline=native
         assert native==baseline
-        variant="modern-unwind-symbols"
+        variant=os.environ.get("DIFF_VARIANT","modern-unwind-symbols")
         p=a/variant/"payload.tar";q=b/variant/"payload.tar"
         if not p.is_file() or not q.is_file():
             for root in (a,b):
@@ -120,6 +120,46 @@ if os.environ.get("MULTI_VERSION") == "1":
             assert hashlib.sha256((root/variant/"payload.tar").read_bytes()).hexdigest()==expected
         candidates[version]=candidate
         lines.append(compare(f"modern-llvm{version}",native,candidate))
+        # Report which absolute differences remain outside the two metadata fields.
+        nr,_=parse(native); cr,_=parse(candidate)
+        metadata=[nr["LC_1b"],nr["LC_32"]]
+        assert len(native)==len(candidate)
+        remaining=[i for i,(x,y) in enumerate(zip(native,candidate)) if x!=y and not any(lo<=i<hi for lo,hi in metadata)]
+        lines.append(f"LLVM {version}: differences outside UUID/build-version commands: {len(remaining)}")
+        # Verify that the entire application archive differs only inside its
+        # executable member, not in the plist or deterministic archive headers.
+        with tarfile.open(a/"native.tar") as nt, tarfile.open(p) as ct:
+            nm=nt.getmembers(); cm=ct.getmembers()
+            assert [(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in nm]==[(m.name,m.size,m.mode,m.mtime,m.uid,m.gid,m.type) for m in cm]
+            ex=nt.getmember("handmade-ios.app/handmade-ios")
+            offset=ex.offset_data
+            na=(a/"native.tar").read_bytes(); ca=p.read_bytes()
+            outside=sum(x!=y for x,y in zip(na[:offset],ca[:offset]))+sum(x!=y for x,y in zip(na[offset+ex.size:],ca[offset+ex.size:]))+abs(len(na)-len(ca))
+            lines.append(f"LLVM {version}: archive differences outside executable: {outside}")
+        # A read-only hash test of the reference itself. Do not copy reference
+        # UUID/version into a candidate or produce a normalized payload.
+        if version==17:
+            u0,u1=nr["LC_1b"]; u0+=8
+            uid=native[u0:u1]
+            for domain,data in (("whole-file",native),("header-and-sections",native[:nr["LC_19/__LINKEDIT"][0]])):
+                if domain!="whole-file": continue
+                matches=[]
+                for alg in ("md5","sha1","sha256","sha384","sha512"):
+                    for prefix in (b"",b"/handmade-ios",b"handmade-ios",b"handmade-ios\\0",b"/handmade-ios\\0"):
+                        for field in (b"",bytes(16)):
+                            for suffix in (b"",b"handmade-ios",b"/handmade-ios"):
+                                h=hashlib.new(alg)
+                                for piece in (prefix,data[:u0],field,data[u1:],suffix): h.update(piece)
+                                digest=h.digest()
+                                for offset in (0,len(digest)-16):
+                                    d=bytearray(digest[offset:offset+16])
+                                    for mode in ("raw","rfc4122-v3","rfc4122-v5"):
+                                        v=bytearray(d)
+                                        if mode!="raw":
+                                            v[6]=(v[6]&15)|(0x30 if mode.endswith("3") else 0x50)
+                                            v[8]=(v[8]&63)|128
+                                        if v==uid:matches.append((alg,prefix.hex(),len(field),suffix.hex(),offset,mode))
+                lines.append("Native modern UUID reference-only digest matches: "+json.dumps(matches))
     for v,a in candidates.items():
         for w,b in candidates.items():
             if v<w:
