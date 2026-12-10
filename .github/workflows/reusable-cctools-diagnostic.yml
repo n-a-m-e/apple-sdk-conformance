@@ -8,6 +8,9 @@ on:
       prefix:
         type: string
         required: true
+      packaged-current:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -52,7 +55,10 @@ jobs:
           source-run: ${{ fromJSON(steps.host.outputs.config).run }}
           source-commit: ${{ fromJSON(steps.host.outputs.config).commit }}
           regression-run: ${{ fromJSON(steps.host.outputs.config).regression }}
-      - name: Build the current open Linux linker and compare actual candidate inputs
+      - name: Import pinned current 957.1 host for diagnostic qualification
+        if: inputs.source-attr == 'sources' && inputs.packaged-current
+        uses: ./.github/actions/import-current-cctools
+      - name: Compare actual candidate inputs with selected linker
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash scripts/handmade-current-cctools.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -89,7 +95,7 @@ jobs:
               fi
               printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$variant" "$pair" "$modern" "$classic" >> report.tsv
             done
-          else echo "source build or probe incomplete" >> report.tsv; fi
+          else echo "source build or probe incomplete" >> report.tsv; exit 1; fi
           cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

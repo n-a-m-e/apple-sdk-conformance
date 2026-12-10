@@ -1,0 +1,45 @@
+name: Import pinned current cctools diagnostic host
+description: Verify the original packaged 957.1 host artifact, without claiming classic regression qualification
+runs:
+  using: composite
+  steps:
+    - id: host
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        config=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic)
+        run=$(jq -er .run <<< "$config")
+        commit=$(jq -er .commit <<< "$config")
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="main" and .path==".github/workflows/cctools-nix.yml" and .conclusion=="success"'
+        echo "run=$run" >> "$GITHUB_OUTPUT"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.host.outputs.run }}
+        name: cctools-nix-closure
+        path: tool-cache
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.host.outputs.run }}
+        name: cctools-nix-build-evidence
+        path: tool-evidence
+    - shell: bash
+      env:
+        RUN: ${{ steps.host.outputs.run }}
+        COMMIT: ${{ steps.host.outputs.commit }}
+      run: |
+        set -euo pipefail
+        test "$RUN" = "$(cat tool-evidence/run.txt)"
+        test "$COMMIT" = "$(cat tool-evidence/commit.txt)"
+        expected=$(nix eval --impure --raw --file ci/cctools-packages.nix current.outPath)
+        tapi=$(nix eval --impure --raw --file ci/cctools-packages.nix tapi.outPath)
+        test "$expected" = "$(cat tool-evidence/current.path)"
+        test "$tapi" = "$(cat tool-evidence/tapi.path)"
+        nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$tapi"
+        sha256sum -c tool-evidence/current.linker.sha256
+        grep -F 957.1 tool-evidence/current.version
+        echo "CCTOOLS_NIX=1" >> "$GITHUB_ENV"
