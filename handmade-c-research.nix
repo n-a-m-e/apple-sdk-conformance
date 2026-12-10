@@ -4,6 +4,10 @@ let
   candidates = (import ./sdks.nix).candidates;
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
+    mine-darwin = { mode = "headers"; paths = [ "sdk/include" "LICENSE" "THIRD_PARTY_NOTICES.md" ]; };
+    bitten-darwin = { mode = "bitten-sdk"; paths = [ "sdk/include" "Makefile" "src" "tools/gen-tbd.sh" "LICENSE" ]; simulatorOnly = true; };
+    apple-oss-xnu = { mode = "headers"; paths = [ "bsd" "APPLE_LICENSE" ]; };
+    morpheus-dylib = { candidate = "morpheus"; mode = "dylib-inspect"; paths = [ "darwin-libs/prefix/usr/lib/libSystem.B.dylib" "scripts/build-darwin-libs.sh" ]; deviceOnly = true; };
     morpheus = { mode = "headers"; paths = [ "darwin-libs/libmorpheussys/include/sdk" ]; };
     morpheus-library = { candidate = "morpheus"; mode = "library-objects"; paths = [ "darwin-libs/libmorpheussys/src" "darwin-libs/libmorpheussys/include" "scripts/build-darwin-libs.sh" ]; deviceOnly = true; };
     pli-darwin = { mode = "stub-directory"; paths = [ "platform/darwin-sdk/usr/lib/libSystem.tbd" "LICENSE" ]; };
@@ -28,7 +32,7 @@ let
     finch = { mode = "headers"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
     asteros = { mode = "headers"; paths = [ "userland/libc/include" "THIRD_PARTY_LICENSES.md" "LICENSE" ]; simulatorOnly = true; };
     burdettie-os = { mode = "audit"; paths = [ "README.md" "crates/libsystem-shims" "crates/objc-runtime" ]; };
-    darwin-port = { mode = "audit"; paths = [ "README.md" "LICENSE" ]; };
+    darwin-port = { mode = "host-shim"; paths = [ "src" "LICENSE" "README.md" ]; deviceOnly = true; };
     noai-darling = { mode = "headers"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" "LICENSE" ".gitmodules" ]; simulatorOnly = true; };
     open-apple-macros = { mode = "audit"; paths = [ "README.md" "LICENSE.md" "Package.swift" ]; };
     # Evidence-only audits: do not execute unreviewed upstream builders or
@@ -38,21 +42,22 @@ let
     minicompiler-darwin = { mode = "audit"; paths = [ "src/stubs.mc" "src/sysroot.mc" "LICENSE" ]; };
     darnix = { mode = "audit"; paths = [ "nix/default.nix" "flake.nix" "README.md" ]; };
     openosx = { mode = "audit"; paths = [ "README.md" ]; };
-    rosemary = { mode = "audit"; paths = [ "README.md" "crates/darwin/src/syscall/xnu" ]; };
+    rosemary = { mode = "header-syntax"; paths = [ "crates/darwin/src/rosemary/example_extension" "README.md" ]; header = "rosemary_ffi.h"; deviceOnly = true; };
     librecompat = { mode = "headers"; paths = [ "install-include" "README.md" "LICENSE" ]; };
     rasmalai-darwin = { mode = "rust-fixture-linker"; paths = [ "compiler/linker/tests/macho_link.rs" "LICENSE" ]; };
-    arcan-darwin = { mode = "audit"; paths = [ "src/platform/darwin/libc_darwin.zig" "COPYING" ]; };
-    gnustep-libobjc2 = { mode = "audit"; paths = [ "objc" "ABIDoc" "COPYING" ]; };
-    gnustep-base = { mode = "audit"; paths = [ "Headers/Foundation" "COPYING.LIB" ]; };
+    arcan-darwin = { mode = "zig-object"; paths = [ "src/platform/darwin/libc_darwin.zig" "COPYING" ]; deviceOnly = true; };
+    gnustep-libobjc2 = { mode = "header-syntax"; paths = [ "objc" "ABIDoc" "COPYING" ]; header = "runtime.h"; language = "objective-c"; };
+    gnustep-base = { mode = "header-syntax"; paths = [ "Headers" "COPYING.LIB" ]; header = "Foundation/Foundation.h"; language = "objective-c"; };
   };
   # Multiple components of one upstream project remain variants, not new SDKs.
   lanes = id: let a = adapters.${id}; candidate = a.candidate or id; in
     if a.mode == "audit" then [ { sdk = id; target = "none"; replica = 1; inherit (a) mode paths; inherit (candidates.${candidate}) source; } ]
     else builtins.concatLists (map (target: map (replica: {
       sdk = id; inherit target replica; inherit (a) mode paths; inherit (candidates.${candidate}) source;
+      header = a.header or ""; language = a.language or "c";
     }) [ 1 2 ]) (if a.simulatorOnly or false then [ profile.targets.simulator ] else if a.deviceOnly or false then [ profile.targets.device ] else [ profile.targets.device profile.targets.simulator ]));
 in {
   inherit adapters;
-  recent = [ "pli-darwin" "zero-csharp-darwin" "scion-darwin" "kova-darwin" "librecompat" "rasmalai-darwin" "morpheus-library" ];
+  recent = [ "mine-darwin" "bitten-darwin" "apple-oss-xnu" "morpheus-dylib" "darwin-port" "rosemary" "arcan-darwin" "gnustep-libobjc2" "gnustep-base" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

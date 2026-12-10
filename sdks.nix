@@ -554,6 +554,33 @@ rec {
       blocker = "Source origin of the stub not established; audit source recipe and license without fetching toolchain binary or SDK stub.";
       research = { scope = "component-audit"; family = "kova"; };
     };
+    mine-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:gfyrgu/Mine/eceacd8d641843663b61b11add8381bb371c15b3";
+      provenance = "Mine provides its own MIT SDK headers and source-built Mach-O compatibility libraries; upstream explicitly excludes proprietary macOS sysroots.";
+      target = "Darwin x86_64 and ARM64";
+      enabled = false;
+      blocker = "Header probe first; upstream full runtime assembly has a large source dependency closure.";
+      research = { scope = "header-control"; family = "mine"; };
+    };
+    bitten-darwin = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:GhouI/bitten/62fe4bcfb8221e8ff9bb89931573b4ccd724fe3e";
+      provenance = "MIT independent Linux Mach-O runtime, SDK headers and upstream gen-tbd recipe based on its own runtime exports.";
+      target = "Darwin x86_64";
+      enabled = false;
+      blocker = "Build original Linux runtime solely to list its exports and generate stub; test unchanged C source; retarget macOS declaration separately.";
+      research = { scope = "sdk-assembly"; family = "bitten"; };
+    };
+    apple-oss-xnu = {
+      application = { scope = "research-only"; targets = []; };
+      source = "github:apple-oss-distributions/xnu/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea";
+      provenance = "Apple public source distribution, APSL and individual component licenses; XNU header dependency of many SDKs.";
+      target = "Darwin kernel public headers";
+      enabled = false;
+      blocker = "Standalone header component control, not an assembled SDK; do not use host libc or Xcode.";
+      research = { scope = "header-control"; family = "apple-oss"; };
+    };
     pinball-mini = {
       application = { scope = "policy-blocked"; targets = [ "device-arm64" ]; reason = "No verified root licence."; };
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";

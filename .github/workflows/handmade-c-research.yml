@@ -44,6 +44,8 @@ jobs:
       MODE: ${{ matrix.mode }}
       UPSTREAM: ${{ matrix.source }}
       PATHS: ${{ toJSON(matrix.paths) }}
+      HEADER: ${{ matrix.header }}
+      LANGUAGE: ${{ matrix.language }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -98,7 +100,7 @@ jobs:
           test "$(jq -er .hash evidence/application.json)" = "$(jq -er .hash reference/reference-source.json)"
           (cd reference && sha256sum -c object.sha256)
       - name: Probe original candidate headers without a fallback SDK
-        if: matrix.mode == 'headers'
+        if: matrix.mode == 'headers' || matrix.mode == 'bitten-sdk'
         run: |
           set -euo pipefail
           inc=source/$(jq -er '.[0]' <<< "$PATHS")
@@ -119,8 +121,18 @@ jobs:
             if cmp -s evidence/main.o reference/main.o; then result=object-identical; fi
           fi
           echo "$result" | tee evidence/result.txt
+      - name: Assemble bitten SDK linker stub using its upstream Linux recipe
+        if: matrix.mode == 'bitten-sdk'
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          # Compile the upstream runtime, then use only its list-exports
+          # command via the existing generator. No guest application is run.
+          nix shell "$nixpkgs#llvmPackages_22.clang" "$nixpkgs#gnumake" "$nixpkgs#coreutils" "$nixpkgs#gnused" "$nixpkgs#gnugrep" --command bash -c 'cd source && make -j2 CC=clang CLANG=clang build/sdk/libSystem.tbd' 2>&1 | tee evidence/assembly.log
+          test -s source/build/sdk/libSystem.tbd
+          sha256sum source/build/sdk/libSystem.tbd > evidence/upstream-stub.sha256
       - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker'
+        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk'
         run: |
           set -euo pipefail
           mkdir -p evidence/stubs
@@ -152,6 +164,8 @@ jobs:
           assert len(stubs)==1, len(stubs)
           pathlib.Path("evidence/stubs/libSystem.tbd").write_text(stubs[0])
           PY
+          elif [ "$MODE" = bitten-sdk ]; then
+            cp source/build/sdk/libSystem.tbd evidence/stubs/libSystem.tbd
           elif [ "$MODE" = stub-directory ]; then
             d="source/$(jq -er '.[0]' <<< "$PATHS")"
             if [ -f "$d" ]; then stub="$d"; else stub="$d/libSystem.tbd"; fi
@@ -173,12 +187,21 @@ jobs:
           args=(-target "$TARGET" -nostdlib -fuse-ld=lld --ld-path="$(command -v ld64.lld)")
           while IFS= read -r f; do args+=("$f"); done < <(jq -r --arg lane "$lane" '.unsignedFlags[], .platformFlags[$lane][]' evidence/profile.json)
           app=$(jq -er .storePath evidence/application.json)
-          for stage in stubs retargeted; do
+          stages=(stubs retargeted)
+          if [ "$MODE" = bitten-sdk ] && [ -f evidence/main.o ]; then
+            cp -a evidence/stubs evidence/own-stubs
+            cp -a evidence/retargeted evidence/own-retargeted
+            stages+=(own-stubs own-retargeted)
+          fi
+          for stage in "${stages[@]}"; do
             d="evidence/$stage"
             mkdir -p "$d/handmade-ios.app"
             cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
             rc=0
-            clang "${args[@]}" -L "$d" reference/main.o -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
+            obj=reference/main.o
+            if [[ "$stage" == own-* ]]; then obj=evidence/main.o; fi
+            printf '%s\n' "$obj" > "$d/object-input.txt"
+            clang "${args[@]}" -L "$d" "$obj" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
             echo "$rc" > "$d/link.exit"
             cat "$d/link.log"
             if [ "$rc" = 0 ]; then
@@ -195,7 +218,57 @@ jobs:
           done
           original=$(cat evidence/stubs/link.exit)
           retargeted=$(cat evidence/retargeted/link.exit)
-          printf 'shared-object-linker:original=%s,retargeted=%s\n' "$original" "$retargeted" | tee evidence/result.txt
+          if [ "$MODE" = bitten-sdk ]; then
+            cp evidence/result.txt evidence/header-result.txt
+            own=not-compiled
+            if [ -f evidence/own-retargeted/link.exit ]; then own=$(cat evidence/own-retargeted/link.exit); fi
+            printf 'own-header:%s,own-retargeted-link:%s,shared-object-retargeted-link:%s\n' "$(cat evidence/header-result.txt)" "$own" "$retargeted" | tee evidence/result.txt
+          else
+            printf 'shared-object-linker:original=%s,retargeted=%s\n' "$original" "$retargeted" | tee evidence/result.txt
+          fi
+      - name: Probe SDK component header syntax independently of Handmade C
+        if: matrix.mode == 'header-syntax'
+        run: |
+          set -euo pipefail
+          inc=source/$(jq -er '.[0]' <<< "$PATHS")
+          test -n "$HEADER"
+          test -n "$LANGUAGE"
+          # A one-line include is a component probe, not a reference app.
+          printf '#include <%s>\n' "$HEADER" > evidence/header-probe.txt
+          args=(-target "$TARGET" -nostdlibinc -isystem "$inc")
+          while IFS= read -r f; do args+=("$f"); done < <(jq -r '.flags[], .metadataFlags[]' evidence/profile.json)
+          rc=0
+          clang "${args[@]}" -x "$LANGUAGE" -fsyntax-only - < evidence/header-probe.txt > evidence/header.log 2>&1 || rc=$?
+          cat evidence/header.log
+          echo "$rc" > evidence/header.exit
+          printf 'component-header-syntax:%s\n' "$rc" | tee evidence/result.txt
+      - name: Compile original Darwin ABI bridge as a Mach-O object
+        if: matrix.mode == 'zig-object'
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          zig=$(nix build --no-link --print-out-paths "$nixpkgs#zig")/bin/zig
+          "$zig" version > evidence/zig-version.txt
+          f=source/$(jq -er '.[0]' <<< "$PATHS")
+          # ABI bridge is not the Handmade C application; upstream uses LLVM.
+          rc=0
+          "$zig" build-obj "$f" -target aarch64-ios -fllvm -O Debug -femit-bin=evidence/bridge.o > evidence/bridge.log 2>&1 || rc=$?
+          cat evidence/bridge.log
+          if [ "$rc" = 0 ]; then
+            llvm-nm --defined-only --extern-only evidence/bridge.o > evidence/bridge-exports.txt
+            llvm-nm -u evidence/bridge.o > evidence/bridge-imports.txt
+          fi
+          printf 'zig-abi-object:%s\n' "$rc" | tee evidence/result.txt
+      - name: Compile original host ABI shim without running it
+        if: matrix.mode == 'host-shim'
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          rc=0
+          nix shell "$nixpkgs#llvmPackages_22.clang" --command clang -O0 -g0 -c source/src/shim.c -o evidence/host-shim.o > evidence/shim.log 2>&1 || rc=$?
+          cat evidence/shim.log
+          if [ "$rc" = 0 ]; then llvm-nm --defined-only --extern-only evidence/host-shim.o > evidence/host-shim-exports.txt; fi
+          printf 'linux-host-shim-object:%s\n' "$rc" | tee evidence/result.txt
       - name: Compile upstream freestanding Darwin library objects without SDK
         if: matrix.mode == 'library-objects'
         run: |
@@ -269,12 +342,12 @@ jobs:
       - name: Report component stages, never full SDK qualification
         run: |
           set -euo pipefail
-          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\n' > report.tsv
+          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\town-retargeted-link\n' > report.tsv
           readstatus() { if [ -f "$1" ]; then cat "$1"; else printf unavailable; fi; }
           same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then printf unavailable; elif cmp -s "$1" "$2"; then printf identical; else printf different; fi; }
           while IFS=$'\t' read -r sdk target mode; do
             a="evidence/research-$sdk--$target-1"; b="evidence/research-$sdk--$target-2"
-            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" >> report.tsv
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" "$(same "$a/own-retargeted/payload.tar" "$b/own-retargeted/payload.tar")" >> report.tsv
           done < <(jq -r '.include[] | select(.replica==1) | [.sdk,.target,.mode] | @tsv' <<< "$MATRIX")
           { echo 'Research-only component evidence; shared object and framework inventory are not independent SDK qualification.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
