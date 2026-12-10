@@ -1,0 +1,341 @@
+name: Minimal applications across Linux SDKs
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - minimal-linux-matrix.nix
+      - .github/workflows/minimal-linux-sdks.yml
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          nix eval --json --file minimal-linux-matrix.nix > plan.json
+          echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
+          jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: minimal-linux-plan
+          path: plan.json
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.sdk }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
+    env:
+      SDK: ${{ matrix.sdk }}
+      ADAPTER: ${{ matrix.adapter }}
+      TARGET: ${{ matrix.target }}
+      SCOPE: ${{ matrix.scope }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Resolve pinned tools and candidate
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/minimal-linux"
+          mkdir -p "$root/evidence" "$root/sdk-source"
+          echo "ROOT=$root" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
+          echo "SOURCE=$root/sdk-source" >> "$GITHUB_ENV"
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
+          nix eval --json --file minimal-linux-matrix.nix > "$root/plan.json"
+          echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
+          nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
+          printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
+          { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$root/evidence/host.txt"
+          for pkg in coreutils gnutar llvmPackages_22.llvm llvmPackages_22.clang-unwrapped llvmPackages_22.lld python3; do
+            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+            echo "$p/bin" >> "$GITHUB_PATH"
+            printf '%s %s\n' "$pkg" "$p" >> "$root/evidence/tools.txt"
+          done
+          if [[ "$ADAPTER" != isim && "$ADAPTER" != zig && "$ADAPTER" != touchhle ]]; then
+            nix flake prefetch --json "$(jq -er .source "$root/evidence/candidate.json")" > "$root/evidence/sdk-source.json"
+            cp -R "$(jq -er .storePath "$root/evidence/sdk-source.json")/." "$root/sdk-source/"
+            chmod -R u+w "$root/sdk-source"
+          fi
+      - name: Fetch digest-pinned iSim or legacy touchHLE release
+        if: matrix.adapter == 'isim' || matrix.adapter == 'touchhle'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$ADAPTER" = isim ]; then
+            version=$(jq -er .release "$EVIDENCE/candidate.json")
+            tag=v$version
+            name="isim-$version-linux-x86_64.tar.gz"
+            repo=kolabs-dev/isim
+            digest=$(jq -er .releaseSha256 "$EVIDENCE/candidate.json")
+            sysroot="$ROOT/isim-$version-linux-x86_64/sdk"
+          else
+            tag=$(jq -er .release "$EVIDENCE/candidate.json")
+            name=common-3.0.sdk-linux-x86_64.tar.gz
+            repo=touchHLE/common-3.0-sdk
+            digest=b72fdbe2f9104ee4886fb76a977fd617cb5d5b168b4225e1b4fd582d99c65e9b
+            sysroot="$ROOT/common-3.0.sdk"
+          fi
+          gh api "repos/$repo/releases/tags/$tag" > "$ROOT/release.json"
+          url=$(jq -er --arg n "$name" --arg d "sha256:$digest" '.assets[] | select(.name == $n and .digest == $d) | .browser_download_url' "$ROOT/release.json")
+          curl -fL --retry 3 "$url" -o "$ROOT/$name"
+          echo "$digest  $ROOT/$name" | sha256sum -c -
+          tar -xzf "$ROOT/$name" -C "$ROOT"
+          test -d "$sysroot"
+          echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
+          printf '%s\n' "$repo $tag" "$digest" > "$EVIDENCE/release.txt"
+      - name: Assemble upstream graphics.gd overlay and Zig Darwin headers
+        if: matrix.adapter == 'graphics' || matrix.adapter == 'zig'
+        run: |
+          set -euo pipefail
+          zig=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
+          echo "$zig/bin" >> "$GITHUB_PATH"
+          echo "$zig" > "$EVIDENCE/zig-package.txt"
+          if [ "$ADAPTER" = graphics ]; then
+            bundled="$SOURCE/cmd/gd/internal/builder/bundled"
+            mkdir "$ROOT/sysroot"
+            cp -R "$bundled/macos/." "$ROOT/sysroot/"
+            cp -R "$bundled/ios/." "$ROOT/sysroot/"
+            header=$(find -L "$zig" -path '*/any-darwin-any/sys/types.h' -print -quit)
+            test -n "$header"
+            echo "DARWIN_INCLUDE=$(dirname "$(dirname "$header")")" >> "$GITHUB_ENV"
+            echo "SYSROOT=$ROOT/sysroot" >> "$GITHUB_ENV"
+          fi
+      - name: Generate upstream open-header SDK without Xcode or Swift downloads
+        if: matrix.adapter == 'generated'
+        run: |
+          set -euo pipefail
+          cd "$SOURCE"
+          nix shell --impure --expr 'let pkgs = import (builtins.getFlake (builtins.getEnv "NIXPKGS")) { system = "x86_64-linux"; }; in pkgs.python3.withPackages (p: [ p.httpx p.h2 ])' -c python3 -m tools.apple_sdk_gen --sdk-version 26.2 --platforms ios --include-simulators --frameworks Foundation,UIKit,CoreFoundation,CoreGraphics,QuartzCore --include-libc --output "$ROOT/generated"
+          platform=iPhoneOS
+          if [[ "$TARGET" == *simulator ]]; then platform=iPhoneSimulator; fi
+          sysroot="$ROOT/generated/Xcode.app/Contents/Developer/Platforms/$platform.platform/Developer/SDKs/$platform.sdk"
+          test -d "$sysroot"
+          echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
+      - name: Assemble PadMint open module SDK without an IPA
+        if: matrix.adapter == 'padmint'
+        run: |
+          set -euo pipefail
+          cd "$SOURCE"
+          python3 -c 'import sys; from pathlib import Path; from padmint import ios_module,tools; from padmint.manifest import host_id; host=host_id(); tools.install(["libcxx","cmake","ninja"],host,any_host=True); env=tools.environment(["libcxx","cmake","ninja"],host,any_host=True); ios_module.assemble(Path(sys.argv[1]),ios_module.source_roots(env))' "$ROOT/sysroot"
+          echo "SYSROOT=$ROOT/sysroot" >> "$GITHUB_ENV"
+      - name: Assemble Omarchy header-only control without firmware
+        if: matrix.adapter == 'omarchy-headers'
+        run: |
+          set -euo pipefail
+          nix flake prefetch --json "$(jq -er .objc4 "$EVIDENCE/candidate.json")" > "$EVIDENCE/objc4-source.json"
+          objc=$(jq -er .storePath "$EVIDENCE/objc4-source.json")
+          sysroot="$ROOT/headers"
+          mkdir -p "$sysroot/usr/include/objc"
+          for h in objc.h objc-api.h NSObject.h NSObjCRuntime.h runtime.h message.h Protocol.h; do cp "$objc/runtime/$h" "$sysroot/usr/include/objc/"; done
+          cp "$SOURCE/sdk-free/headers/." "$sysroot/" -R
+          chmod -R u+w "$sysroot"
+          echo "SYSROOT=$sysroot" >> "$GITHUB_ENV"
+      - name: Prepare upstream GamePack or Kuna header-only control
+        if: matrix.adapter == 'gamepack-headers' || matrix.adapter == 'kuna-headers'
+        run: |
+          set -euo pipefail
+          if [ "$ADAPTER" = gamepack-headers ]; then
+            echo "SYSROOT=$SOURCE/tools/winbuild/darwin-stubs/include" >> "$GITHUB_ENV"
+          else
+            cd "$ROOT"
+            fixture="$SOURCE/decompiler/crates/kuna-analysis/tests/fixtures"
+            sed -n '/^mkdir -p sdk\/usr\/include\/objc$/,/^D="docker run/p' "$fixture/README.md" | sed '$d' > upstream-sdk-recipe.sh
+            test -s upstream-sdk-recipe.sh
+            bash upstream-sdk-recipe.sh
+            test -s sdk/usr/include/objc/NSObject.h
+            echo "SYSROOT=$ROOT/sdk" >> "$GITHUB_ENV"
+          fi
+      - name: Compile and link each minimal upstream reference
+        run: |
+          set -euo pipefail
+          clang --version > "$EVIDENCE/compiler.txt"
+          ld64.lld --version >> "$EVIDENCE/compiler.txt"
+          if command -v zig >/dev/null; then zig version >> "$EVIDENCE/compiler.txt"; fi
+          if [ -n "${SYSROOT:-}" ]; then nix hash path "$SYSROOT" > "$EVIDENCE/sdk-hash.txt"; fi
+          status=0
+          while IFS= read -r app; do
+            out="$EVIDENCE/$app"
+            mkdir -p "$out"
+            export APP="$app" OUT="$out"
+            rc=0
+            bash -euc '
+              jq -e --arg app "$APP" ".refs[\$app]" "$PLAN" > "$OUT/reference.json"
+              nix flake prefetch --json "$(jq -er .source "$OUT/reference.json")" > "$OUT/source-prefetch.json"
+              jq -er .hash "$OUT/source-prefetch.json" > "$OUT/source-hash.txt"
+              source=$(jq -er .storePath "$OUT/source-prefetch.json")
+              executable=$(jq -er .executable "$OUT/reference.json")
+              fixture=$(jq -er .file "$OUT/reference.json")
+              plist=$(jq -er .plist "$OUT/reference.json")
+              target="$TARGET"
+              bundle="$RUNNER_TEMP/minimal-products/$APP/$executable.app"
+              mkdir -p "$bundle"
+              # Preserve the Handmade plist exactly. Bazel supplies a template:
+              # resolve only its declared variables, with identical packaging on all hosts.
+              if [ "$(jq -r .template "$OUT/reference.json")" = true ]; then
+                sed -e "s/\$(PRODUCT_NAME)/$executable/g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/org.example.$executable/g" -e "s/\$(PRODUCT_BUNDLE_PACKAGE_TYPE)/AAPL/g" "$source/$plist" > "$bundle/Info.plist"
+                python3 -c "import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,\"rb\")); d[\"CFBundleExecutable\"]=sys.argv[2]; plistlib.dump(d,open(p,\"wb\"))" "$bundle/Info.plist" "$executable"
+              else
+                cp "$source/$plist" "$bundle/Info.plist"
+              fi
+              chmod 644 "$bundle/Info.plist"
+              flags=()
+              while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r ".flags[]" "$OUT/reference.json")
+              cd "$source"
+              # Compile separately to preserve diagnostic object evidence even when linking fails.
+              common=(-target "$target" -O2 -g0)
+              compile=()
+              link=()
+              driver=(clang)
+              case "$ADAPTER" in
+                isim|generated|padmint)
+                  common+=(-isysroot "$SYSROOT" -F "$SYSROOT/System/Library/Frameworks")
+                  link+=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign)
+                  if [ "$ADAPTER" = isim ]; then link+=(-L "$SYSROOT/usr/lib/swift"); fi
+                  ;;
+                graphics|zig)
+                  driver=(zig cc)
+                  if [[ "$target" == *simulator ]]; then ztarget=x86_64-ios.17.0-simulator; else ztarget=aarch64-ios.17.0; fi
+                  common=(-target "$ztarget" -O2 -g0)
+                  link+=(-Wl,-no_adhoc_codesign)
+                  if [ "$ADAPTER" = graphics ]; then
+                    common+=(-isystem "$SYSROOT/include" -isystem "$DARWIN_INCLUDE" -F "$SYSROOT/Frameworks")
+                    link+=(-L "$SYSROOT/lib")
+                  fi
+                  ;;
+                touchhle)
+                  common+=(-isysroot "$SYSROOT" -B"$SYSROOT/usr/bin" -Wno-incompatible-sysroot -mlinker-version=253 -mfpu=vfpv2)
+                  ;;
+                omarchy-headers)
+                  driver=(bash "$SOURCE/sdk-free/cc.sh")
+                  export NOSDK_SYSROOT="$SYSROOT" SDKFREE_CLANG="$(command -v clang)" NOSDK_MIN=17.0
+                  common=(-O2 -g0)
+                  ;;
+                gamepack-headers)
+                  common+=(-nostdinc -isystem "$(clang -print-resource-dir)/include" -isystem "$SYSROOT")
+                  ;;
+                kuna-headers)
+                  common+=(-isysroot "$SYSROOT")
+                  ;;
+              esac
+              # Framework link options are excluded from the compile-only stage.
+              for flag in "${flags[@]}"; do case "$flag" in -f*) compile+=("$flag");; esac; done
+              "${driver[@]}" "${common[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
+              (cd "$OUT" && sha256sum main.o > object.sha256)
+              echo 0 > "$OUT/compile.exit"
+              if [ "$SCOPE" = compile-only ]; then
+                echo "No standalone link: upstream supplies headers/module controls only."
+                exit 0
+              fi
+              # Link directly from source, matching the existing cross-host baseline.
+              "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
+              test -s "$bundle/$executable"
+              chmod 755 "$bundle/$executable"
+              llvm-objdump --macho --private-headers "$bundle/$executable" > "$OUT/macho.txt"
+              llvm-objdump --macho --dylibs-used "$bundle/$executable" > "$OUT/dependencies.txt"
+              case "$target" in
+                x86_64*) grep -Ei "X86_64" "$OUT/macho.txt"; grep -Ei "IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7" "$OUT/macho.txt";;
+                arm64*) grep -Ei "ARM64" "$OUT/macho.txt"; grep -Ei "platform[[:space:]]+(IOS|2)([[:space:]]|$)" "$OUT/macho.txt";;
+                armv7*) grep -Ei "ARM" "$OUT/macho.txt"; grep -Ei "LC_VERSION_MIN_IPHONEOS|platform[[:space:]]+(IOS|2)([[:space:]]|$)" "$OUT/macho.txt";;
+              esac
+              grep -q MH_EXECUTE "$OUT/macho.txt" || grep -Eiq "[[:space:]]EXECUTE[[:space:]]" "$OUT/macho.txt"
+              if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then echo "Unexpected code signature"; exit 1; fi
+              (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
+              tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
+              (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+            ' > "$out/build.log" 2>&1 || rc=$?
+            cat "$out/build.log"
+            echo "$rc" > "$out/build.exit"
+            if [ "$rc" != 0 ]; then status=1; fi
+          done < <(jq -r '.order[]' "$PLAN")
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-minimal-${{ matrix.id }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/minimal-linux/evidence/
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: '*minimal-*'
+          path: evidence
+      - name: Generate all pairwise target-matched SDK comparisons
+        run: |
+          set -euo pipefail
+          mkdir report
+          plan=evidence/minimal-linux-plan/plan.json
+          printf 'app\ttarget\tsdk\tstatus\tpayload1\tpayload2\n' > report/replicas.tsv
+          printf 'app\ttarget\tsdk1\tsdk2\tpayload\texecutable\n' > report/cross-sdk.tsv
+          valid() {
+            test -f "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS >&2)
+          }
+          same_inputs() {
+            local a="$1" b="$2" f
+            for f in candidate.json target.txt tools.txt compiler.txt sdk-hash.txt sdk-source.json release.txt zig-package.txt objc4-source.json; do
+              if [ -e "$a/$f" ] || [ -e "$b/$f" ]; then cmp -s "$a/$f" "$b/$f" || return 1; fi
+            done
+          }
+          while IFS=$'\t' read -r sdk target id scope; do
+            a="evidence/linux-minimal-$id-1"; b="evidence/linux-minimal-$id-2"
+            while IFS= read -r app; do
+              x="$a/$app"; y="$b/$app"; p1=-; p2=-; state=missing-or-failed
+              if valid "$x"; then p1=$(awk '{print $1}' "$x/SHA256SUMS"); fi
+              if valid "$y"; then p2=$(awk '{print $1}' "$y/SHA256SUMS"); fi
+              if [ "$p1" != - ] && [ "$p2" != - ]; then
+                state=inputs-differ
+                if same_inputs "$a" "$b" && cmp -s "$x/reference.json" "$y/reference.json" && cmp -s "$x/source-hash.txt" "$y/source-hash.txt"; then
+                  state=different
+                  if cmp -s "$x/payload.tar" "$y/payload.tar"; then state=identical; fi
+                fi
+              elif [ "$scope" = compile-only ] && [ -s "$x/object.sha256" ] && [ -s "$y/object.sha256" ]; then
+                state=compile-only
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$app" "$target" "$sdk" "$state" "$p1" "$p2" >> report/replicas.tsv
+            done < <(jq -r '.order[]' "$plan")
+          done < <(jq -r '.lanes[] | [.sdk,.target,.id,.scope] | @tsv' "$plan")
+          # Compare all unordered SDK pairs for each app and exact target.
+          while IFS=$'\t' read -r app target sdk1 sdk2 state1 state2; do
+            payload=not-comparable; executable=not-comparable
+            if [ "$state1" = identical ] && [ "$state2" = identical ]; then
+              a="evidence/linux-minimal-$sdk1--$target-1/$app"
+              b="evidence/linux-minimal-$sdk2--$target-1/$app"
+              if cmp -s "$a/reference.json" "$b/reference.json" && cmp -s "$a/source-hash.txt" "$b/source-hash.txt"; then
+                payload=different; executable=different
+                if cmp -s "$a/payload.tar" "$b/payload.tar"; then payload=identical; fi
+                if cmp -s <(head -n 1 "$a/files.sha256") <(head -n 1 "$b/files.sha256"); then executable=identical; fi
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$app" "$target" "$sdk1" "$sdk2" "$payload" "$executable" >> report/cross-sdk.tsv
+          done < <(awk -F '\t' 'NR>1 {a[NR]=$0} END {for(i=2;i<=NR;i++) for(j=i+1;j<=NR;j++){split(a[i],x,"\t");split(a[j],y,"\t");if(x[1]==y[1] && x[2]==y[2] && x[3]!=y[3])print x[1]"\t"x[2]"\t"x[3]"\t"y[3]"\t"x[4]"\t"y[4]}}' report/replicas.tsv)
+          jq -r '.catalog | to_entries[] | select(.value.adapter==null) | [.key,.value.scope,.value.reason] | @tsv' "$plan" > report/not-scheduled.tsv
+          { echo '### Independent replicas'; echo '~~~'; cat report/replicas.tsv; echo '~~~'; echo '### Cross-SDK same-target comparisons'; echo '~~~'; cat report/cross-sdk.tsv; echo '~~~'; echo '### Non-executable candidates'; echo '~~~'; cat report/not-scheduled.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          cat report/replicas.tsv report/cross-sdk.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-linux-comparison
+          path: report/
+          if-no-files-found: error
+          retention-days: 14
