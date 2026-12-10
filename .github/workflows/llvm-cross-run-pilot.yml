@@ -1,0 +1,39 @@
+name: Reuse qualified LLVM closure across workflow runs
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/llvm-cross-run-pilot.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reuse:
+    uses: ./.github/workflows/handmade-c-alternative-linkers.yml
+    with:
+      scope: tinygo
+      package-source-run: '48647878558'
+      package-source-commit: '8ede4b3061a2d8b332b4c58da3818216884ced0b'
+  compare:
+    needs: reuse
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: handmade-alternative-linkers-matrix
+          path: new
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48647878558
+          name: handmade-alternative-linkers-matrix
+          path: previous
+      - name: Require historical diagnostic rows and raw payload hashes to remain unchanged
+        run: |
+          set -euo pipefail
+          for f in results.tsv byte-differences.tsv completeness.tsv; do
+            LC_ALL=C sort "new/$f" > "new/$f.sorted"
+            LC_ALL=C sort "previous/$f" > "previous/$f.sorted"
+            cmp "new/$f.sorted" "previous/$f.sorted"
+          done
+          test "$(awk -F '\t' '$8=="identical" {n++} END {print n+0}' new/results.tsv)" -gt 0
+          echo "Cross-run host closure reuse retained all previous TinyGo diagnostic comparison rows." | tee -a "$GITHUB_STEP_SUMMARY"

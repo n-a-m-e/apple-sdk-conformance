@@ -103,3 +103,7 @@ MiniDarwin adoption 48652230824 passed all four fresh assembly jobs and the comp
 ## Additional release SDK preparation parity
 
 The proven release-tree preparation pattern is extended to RavynOS, iSim and legacy touchHLE, with a small declarative release layout registry. The touchHLE digest is the existing minimal workflow pin, not a newly selected release. The new derivation only extracts the original SDK tree; it does not retarget or alter SDK exports, claim device compatibility for iSim, or claim modern support for touchHLE. Both replicas independently fetch and hash the legacy tree and compare it to the Nix output. The report preserves missing/failed cases. Consumers remain on the previous route until this parity test passes. The earlier MiniDarwin route is unchanged.
+
+## Cross-run host-tool reuse pilot
+
+The shared LLVM importer supports explicit prior run/commit pins. It accepts only a successful same-repository main-branch package-producing workflow, verifies the artifact source envelope, expected current Nix outPath and actual linker SHA-256, and records the originating run/commit in sweep evidence. It never falls back to a different linker when the pinned prior closure is absent. The bounded TinyGo pilot reuses the already successful LLVM23 layout closure from run 48647878558 (no package build) and compares all historical diagnostic report rows and payload hashes, not only the version banner. This remains a diagnostic replay and does not satisfy the fresh SDK gate. The default same-run package behavior is unchanged.

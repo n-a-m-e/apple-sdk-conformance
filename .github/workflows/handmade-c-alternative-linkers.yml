@@ -8,6 +8,12 @@ on:
       focus:
         type: string
         default: '[]'
+      package-source-run:
+        type: string
+        default: ''
+      package-source-commit:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       scope:
@@ -51,6 +57,7 @@ jobs:
           path: plan.json
   package:
     needs: plan
+    if: inputs.package-source-run == ''
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -99,8 +106,15 @@ jobs:
         with:
           tool: ${{ toJSON(matrix.tool) }}
           allow-missing: 'true'
+          source-run: ${{ inputs.package-source-run }}
+          source-commit: ${{ inputs.package-source-commit }}
       - name: Reuse independently prepared SDK inputs; test selected linker configuration
-        run: bash scripts/handmade-alternative-linkers.sh
+        run: |
+          set -euo pipefail
+          bash scripts/handmade-alternative-linkers.sh
+          if [ -n "${SHARED_LLVM_SOURCE_RUN:-}" ]; then
+            jq -n --arg run "$SHARED_LLVM_SOURCE_RUN" --arg commit "$SHARED_LLVM_SOURCE_COMMIT" --arg path "$SHARED_LLVM_PATH" '{run:$run,commit:$commit,path:$path}' > results/shared-linker-source.json
+          fi
       - name: Record immutable diagnostic evidence
         if: always()
         uses: ./.github/actions/record-evidence
