@@ -235,6 +235,20 @@ jobs:
           jq -e 'length==2 and all(.[]; .count==4) and ([.[].matrix.include[]|[.sdk,.replica]]|unique|length)==8 and ([.[].matrix.include|map(.sdk)|unique|sort]|sort)==[["a","d"],["b","c"]]' plans/weighted-shards.json
           python3 -m py_compile scripts/assembly-timing-weights.py scripts/compare-shard-timings.py
           bash -n scripts/refresh-assembly-timings.sh
+      - name: Recheck all 36 missing classic rows against the successful focused recovery
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48673582663" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="3c8376f34ac814e70e12391a989dd511277298cd" and .conclusion=="success"'
+          mkdir -p plans/focused-recovery
+          gh run download 48673582663 -n clean-classic-adoption-report -D plans/focused-recovery
+          d=plans/focused-recovery
+          test "$(wc -l < "$d/previous/exact.tsv")" -ge 36
+          LC_ALL=C comm -23 "$d/previous/exact.tsv" "$d/current/exact.tsv" > "$d/recheck-regressions.tsv"
+          test ! -s "$d/recheck-regressions.tsv"
+          printf 'Focused exact prior rows: %s; current exact rows: %s; missing: 0\n' "$(wc -l < "$d/previous/exact.tsv")" "$(wc -l < "$d/current/exact.tsv")" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verify single extraction of read-only SDK library trees
         run: |
           set -euo pipefail
