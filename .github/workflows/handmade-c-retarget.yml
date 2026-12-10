@@ -5,7 +5,7 @@ on:
       scope:
         description: Run all retargeting SDKs or a focused cohort
         type: choice
-        options: [all, unresolved, apple-pending, new-releases, darling]
+        options: [all, unresolved, apple-pending, new-releases, darling, apple-arm]
         default: all
   push:
     paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
@@ -24,10 +24,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'new-releases' }}
+          SCOPE: ${{ inputs.scope || 'apple-arm' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix")))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -62,6 +62,13 @@ jobs:
           run-id: 48506578591
           name: minimal-apple-sdk-open-mac-${{ matrix.replica }}
           path: apple
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.target == 'arm64-apple-ios17.0'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48525512643
+          name: apple-reference-${{ matrix.target }}-${{ matrix.replica }}
+          path: apple-device
       - name: Resolve original upstream sources and common tools
         run: |
           set -euo pipefail
@@ -321,7 +328,7 @@ jobs:
             if [ "$SDK" = tinygo-macos ]; then
               clang -target "$TARGET" -dynamiclib -fuse-ld=lld -nostdlib -Wl,-no_adhoc_codesign -Wl,-install_name,/usr/lib/libSystem.B.dylib "-Wl,-compatibility_version,$compatibility" "-Wl,-current_version,$current" "$SOURCE/src/x86_64/libSystem.s" -o "$overlay/libSystem.dylib"
             else
-              awk -v current="$current" -v compatibility="$compatibility" '/^current-version:|^compatibility-version:/{next} {print} /^install-name:/{print "current-version: " current; print "compatibility-version: " compatibility; count++} END{if(count!=1)exit 1}' "$EVIDENCE/retargeted.tbd" > "$overlay/libSystem.tbd"
+              python3 "$GITHUB_WORKSPACE/scripts/align-libsystem-version.py" "$EVIDENCE/retargeted.tbd" "$overlay/libSystem.tbd" "$current" "$compatibility"
               cp "$overlay/libSystem.tbd" "$EVIDENCE/$stage.tbd"
             fi
             nix hash path "$overlay" > "$EVIDENCE/$stage-input-hash.txt"
@@ -334,6 +341,25 @@ jobs:
             (cd apple/handmade-c && sha256sum -c SHA256SUMS)
             test "$(cat apple/handmade-c/source-hash.txt)" = "$(jq -er .hash "$EVIDENCE/application.json")"
             align apple/handmade-c apple-aligned
+          else
+            (cd apple-device/open-llvm && sha256sum -c SHA256SUMS)
+            test "$(cat apple-device/source-hash.txt)" = "$(jq -er .hash "$EVIDENCE/application.json")"
+            cmp apple-device/profile.json "$PROFILE_JSON"
+            align apple-device/open-llvm apple-aligned
+          fi
+          # Diagnostic only: explicit undefined-symbol insertion can change
+          # LLD's symbol table order. Do not count this as shared-profile equality.
+          if [ "$SDK" = osxcross-open ]; then
+            grep -nE 'dyld_stub_binder|_mh_execute_header' "$EVIDENCE/apple-aligned.tbd" > "$EVIDENCE/synthetic-symbols.txt" || true
+            cat "$EVIDENCE/synthetic-symbols.txt"
+            for symbol in dyld_stub_binder _mh_execute_header; do
+              d="$EVIDENCE/order-$symbol"
+              mkdir -p "$d"
+              rc=0
+              clang "${common[@]}" "${link[@]}" -L "$overlay" "-Wl,-u,$symbol" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$d/link.log" 2>&1 || rc=$?
+              echo "$rc" > "$d/link.exit"
+              if [ "$rc" = 0 ]; then package "$d"; fi
+            done
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -365,6 +391,12 @@ jobs:
           run-id: 48506578591
           pattern: minimal-apple-sdk-open-mac-*
           path: apple
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48525512643
+          pattern: apple-reference-arm64-apple-ios17.0-*
+          path: apple-device
       - name: Compare same-target object and full payload evidence
         run: |
           set -euo pipefail
@@ -385,8 +417,18 @@ jobs:
               cmp "$aa/payload.tar" "$ab/payload.tar"
               cmp "$aa/source-hash.txt" "$ab/source-hash.txt"
               test "$(cat "$aa/source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
-              stages+=(apple-aligned)
+            else
+              aa=apple-device/apple-reference-$target-1/open-llvm
+              ab=apple-device/apple-reference-$target-2/open-llvm
+              (cd "$aa" && sha256sum -c SHA256SUMS)
+              (cd "$ab" && sha256sum -c SHA256SUMS)
+              cmp "$aa/payload.tar" "$ab/payload.tar"
+              cmp "$aa/../source-hash.txt" "$ab/../source-hash.txt"
+              cmp "$aa/../profile.json" "$ab/../profile.json"
+              test "$(cat "$aa/../source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
             fi
+            stages+=(apple-aligned)
+            if [ "$sdk" = osxcross-open ]; then stages+=(order-dyld_stub_binder order-_mh_execute_header); fi
             for stage in "${stages[@]}"; do
               file="$stage/payload.tar"; ref=payload.tar
               if [ "$stage" = object ]; then file=main.o; ref=main.o; fi
@@ -399,11 +441,12 @@ jobs:
                   case "$stage" in
                     retargeted) input=retargeted-input-hash.txt;;
                     aligned|apple-aligned) input="$stage-input-hash.txt";;
+                    order-*) input=apple-aligned-input-hash.txt;;
                     *) input=original-sdk-hash.txt;;
                   esac
                   if cmp -s "$a/$input" "$b/$input"; then
                      cross=$(same "$a/$file" "$x/$ref")
-                     if [[ "$target" == *simulator ]]; then apple_cross=$(same "$a/$file" "$aa/$ref"); fi
+                     apple_cross=$(same "$a/$file" "$aa/$ref")
                    else pair=inputs-differ; fi
                 else pair=inputs-differ; fi
               fi
