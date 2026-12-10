@@ -42,6 +42,20 @@
           "__TEXT,__objc_stubs": 351
         },
         "remainingDifference": "LC_UUID; actual code uses two different offsets for _objc_msgSend GOT access (0x468 vs 0x460). Linker stub generation or binding selection is suspected; cause not yet proven."
+      },
+      "objcSmall": {
+        "runId": 48482139693,
+        "comparisonJobId": 148938898267,
+        "buildJobs": [
+          148932174613,
+          148932174545
+        ],
+        "artifacts": [
+          16370069720,
+          16370939139
+        ],
+        "payloadSha256": "48ea4c0f8ec5778e5a7aab4ecc6d53bd5dc2724cd92a9f1536f707153b9f5c8e",
+        "scope": "First independent pair with -objc_stubs_small passed. Previous intermittent mismatch remains historically recorded; repeat before qualification as a fix."
       }
     },
     "day-showcase": {

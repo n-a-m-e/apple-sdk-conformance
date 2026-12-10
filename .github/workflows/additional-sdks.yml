@@ -1,6 +1,12 @@
 name: Additional open SDK controls
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        description: Select all controls or the unresolved controls
+        default: all
+        options: [all, unresolved]
   push:
     paths:
       - .github/workflows/additional-sdks.yml
@@ -17,7 +23,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --file sdks.nix additionalMatrix | jq -c .)" >> "$GITHUB_OUTPUT"
+        env:
+          SELECTED: ${{ inputs.scope || 'unresolved' }}
+        run: |
+          matrix=$(nix eval --json --file sdks.nix additionalMatrix | jq -c --arg scope "$SELECTED" '{include: [.include[] | select($scope == "all" or .sdk == "osxcross-open" or .sdk == "zig-darwin")]}')
+          test "$(jq '.include | length' <<< "$matrix")" -gt 0
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
     runs-on: ubuntu-24.04
@@ -105,10 +116,18 @@ jobs:
           git fetch --depth=1 origin 82b266db60eb0053012a1c7fc0230386f2cf88de
           git reset --mixed FETCH_HEAD
           test -z "$(git status --porcelain)"
-          nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.clang-unwrapped" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
+          nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.clang" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
+            set -o pipefail
             clang --version > "$EVIDENCE/compiler.txt"
+            # The generator compiles Linux host utilities. Use Nix wrapped
+            # clang (host libc/linker); keep unwrapped clang for target builds.
             bash make-open-sdk.sh --core --macos 26.5 --tree-hash 2>&1 | tee "$EVIDENCE/generator.log"
-          '
+          ' || {
+            if [ -f build/build.log ]; then cp build/build.log "$EVIDENCE/generator-detail.log"; fi
+            exit 1
+          }
+          # The preceding command must succeed before inspecting the archive.
+          test -s "$EVIDENCE/generator.log"
           mkdir "$RUNNER_TEMP/sysroot"
           archives=(out/MacOSX26.5-open-core-sdk-*.tar.xz)
           test "${#archives[@]}" = 1
@@ -142,9 +161,19 @@ jobs:
           printf '%s\n' "$zig" > "$EVIDENCE/package.txt"
           "$zig/bin/zig" version > "$EVIDENCE/compiler.txt"
           "$zig/bin/zig" env > "$EVIDENCE/zig-env.json"
+          # Preserve the original one-step route as diagnostic evidence.
+          # The separate experiment controls the mtime of the object INPUT
+          # to the Mach-O linker; no executable bytes or UUID are edited.
+          mkdir -p "$RUNNER_TEMP/objects" "$RUNNER_TEMP/default"
           for name in hello socket spawn; do
-            "$zig/bin/zig" cc -target aarch64-macos.11.0 -O2 -o "$OUTPUT/$name" "$FIXTURE/$name.c"
+            "$zig/bin/zig" cc -target aarch64-macos.11.0 -O2 -o "$RUNNER_TEMP/default/$name" "$FIXTURE/$name.c"
+            "$zig/bin/zig" cc -target aarch64-macos.11.0 -O2 -c "$FIXTURE/$name.c" -o "$RUNNER_TEMP/objects/$name.o"
+            touch -d @1 "$RUNNER_TEMP/objects/$name.o"
+            "$zig/bin/zig" cc -target aarch64-macos.11.0 -o "$OUTPUT/$name" "$RUNNER_TEMP/objects/$name.o"
           done
+          (cd "$RUNNER_TEMP/default" && sha256sum *) > "$EVIDENCE/default.sha256"
+          (cd "$RUNNER_TEMP/objects" && sha256sum *) > "$EVIDENCE/objects.sha256"
+          (cd "$RUNNER_TEMP/objects" && stat -c '%n %Y' *.o) > "$EVIDENCE/object-mtimes.txt"
       - name: Record complete original probe outputs
         run: |
           set -euo pipefail
@@ -193,7 +222,7 @@ jobs:
               echo "$sdk ($scope): missing or differing outputs" | tee -a "$GITHUB_STEP_SUMMARY"
               status=1
             fi
-            for file in sysroot.narHash headers.narHash objc4-source.json; do
+            for file in sysroot.narHash headers.narHash objc4-source.json objects.sha256 object-mtimes.txt; do
               if [ -e "$a/$file" ] || [ -e "$b/$file" ]; then
                 if ! cmp -s "$a/$file" "$b/$file"; then
                   echo "$sdk: $file differs or is missing" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,58 @@
+{
+  "nativeModules": {
+    "runId": 48484196371,
+    "comparisonJobId": 148939470527,
+    "kuna": {
+      "artifacts": [
+        16370924914,
+        16371274904
+      ],
+      "compiler": "Swift 6.4.2, LLD 22.1.8",
+      "moduleArchiveSha256": "1c30836a7ab2f224f0c976a46d07293da7607aafca0b55f546e2008c6aba1b5f",
+      "dylibSha256": "e4d379aa9e63376497decffb22333ba66176e65195867499d38d67f0124b3dbe",
+      "objectSha256": "e96bbc1b834d0de352d49621cb914a67c0bc1f30e3a7fe8a6a21b9cbcba0b998",
+      "independentMatch": true,
+      "scope": "Minimal SDK-free compiler fixture only; unresolved host imports; not full app."
+    },
+    "gamepack": {
+      "scope": "Download checksum passed; zstd requires 1 GiB window; no compilation occurred."
+    }
+  },
+  "darwin": {
+    "runId": 48483232571,
+    "comparisonJobId": 148936560533,
+    "tinygo": {
+      "artifacts": [
+        16371497369,
+        16370918753
+      ],
+      "independentMatch": true
+    },
+    "xenolith": {
+      "artifacts": [
+        16369669674,
+        16371980181
+      ],
+      "independentMatch": true
+    },
+    "zig": {
+      "artifacts": [
+        16369849159,
+        16369669647
+      ],
+      "independentMatch": false,
+      "bytesDiffering": {
+        "hello": 81,
+        "socket": 80,
+        "spawn": 80
+      },
+      "scope": "UUID, one OSO timestamp byte and code-signature hashes differ. Test fixed input object mtime prior to linking."
+    },
+    "omarchy": {
+      "scope": "Missing UISceneSession.role and UISceneConfiguration initWithName:sessionRole: in upstream headers. No custom declarations added."
+    },
+    "osxcross": {
+      "scope": "Generator failed to produce Linux host unifdef utility with unwrapped clang; retry wrapped clang and capture full log."
+    }
+  }
+}

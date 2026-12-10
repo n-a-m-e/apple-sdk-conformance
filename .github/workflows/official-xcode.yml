@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "Controlled profile scope, or historical baseline"
+        description: "Controlled profile scope, or historical baseline (repeat small Objective-C stub test)"
         type: choice
         default: controlled-padmint
         options: [controlled-padmint, controlled-all, baseline-all, day-flags, link-diagnostics, remaining, people-control, people-objc-small]

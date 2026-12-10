@@ -1,6 +1,12 @@
 name: SDK-free iOS native module controls
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        description: Native-module experiments to run
+        default: all
+        options: [all, gamepack-mini, kuna-minimal-objc]
   push:
     paths:
       - .github/workflows/ios-native-modules.yml
@@ -17,7 +23,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --file sdks.nix iosModuleMatrix | jq -c .)" >> "$GITHUB_OUTPUT"
+        env:
+          SELECTED: ${{ inputs.scope || 'gamepack-mini' }}
+        run: |
+          matrix=$(nix eval --json --file sdks.nix iosModuleMatrix | jq -c --arg sdk "$SELECTED" '{include: [.include[] | select($sdk == "all" or .sdk == $sdk)]}')
+          test "$(jq '.include | length' <<< "$matrix")" -gt 0
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
     name: ${{ matrix.sdk }} / replica ${{ matrix.replica }}
@@ -65,7 +76,7 @@ jobs:
           curl -fL --retry 3 --retry-all-errors "$url" -o "$ROOT/llvm.tar.zst"
           echo "$digest  $ROOT/llvm.tar.zst" | sha256sum -c -
           mkdir "$ROOT/llvm"
-          tar --zstd -xf "$ROOT/llvm.tar.zst" -C "$ROOT/llvm" --strip-components=1
+          tar --use-compress-program="zstd -d --long=30" -xf "$ROOT/llvm.tar.zst" -C "$ROOT/llvm" --strip-components=1
           rm "$ROOT/llvm.tar.zst"
           llvm="$ROOT/llvm/bin"
           "$llvm/clang" --version > "$EVIDENCE/compiler.txt"
