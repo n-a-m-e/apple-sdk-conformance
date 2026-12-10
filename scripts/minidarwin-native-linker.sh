@@ -53,7 +53,7 @@ for variant in baseline unwind4 unwind8 unwind16 unwind32 page-linkedit stubs-fi
     printf '%s\tfailed\t-\t-\t-\t-\t-\n' "$variant" >> evidence/report.tsv
     continue
   fi
-  if [ "$variant" = baseline ]; then
+  if [ "$variant" = baseline ] && [ "${LLD_VERSION:-21}" = 21 ]; then
     # The patched build with all experiments off must reproduce the old LLD 21 output.
     cmp "$d/payload.tar" baseline/minidarwin/original-binder-absent/payload.tar
   fi

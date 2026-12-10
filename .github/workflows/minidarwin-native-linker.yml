@@ -1,4 +1,4 @@
-name: MiniDarwin LLVM21 source-level native linker experiments
+name: MiniDarwin multi-version LLVM source-level native linker experiments
 on:
   workflow_dispatch:
   push:
@@ -14,9 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         replica: [1, 2]
+        version: ['17', '18', '19', '20', '21', '22', '23']
     env:
       TARGET: arm64-apple-ios17.0
       REPLICA: ${{ matrix.replica }}
+      LLD_VERSION: ${{ matrix.version }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -43,36 +45,44 @@ jobs:
           run-id: 48551137300
           name: sweep-llvm21--arm64-apple-ios17.0-${{ matrix.replica }}
           path: baseline
-      - name: Build LLD 21 with independently switchable compatibility experiments
+      - name: Build pinned LLD with independently switchable compatibility experiments
         run: |
+          set -euo pipefail
           mkdir -p evidence
-          nix build --impure --file minidarwin-native-linker.nix --no-link --print-out-paths -L | tee evidence/linker-store.txt
+          nix build --impure --file minidarwin-native-linker.nix --argstr version "$LLD_VERSION" --no-link --print-out-paths -L | tee evidence/linker-store.txt
       - name: Link original MiniDarwin inputs without post-processing
         run: bash scripts/minidarwin-native-linker.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: minidarwin-native-experiment-${{ matrix.replica }}
+          name: minidarwin-native-experiment-llvm${{ matrix.version }}-${{ matrix.replica }}
           path: evidence/
   compare:
     needs: test
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['17', '18', '19', '20', '21', '22', '23']
+    env:
+      LLD_VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: minidarwin-native-experiment-*
+          pattern: minidarwin-native-experiment-llvm${{ matrix.version }}-*
           path: results
       - name: Verify replica hashes and rank raw Mach-O differences
         run: |
           set -euo pipefail
-          a=results/minidarwin-native-experiment-1
-          b=results/minidarwin-native-experiment-2
+          a=results/minidarwin-native-experiment-llvm$LLD_VERSION-1
+          b=results/minidarwin-native-experiment-llvm$LLD_VERSION-2
           if [ ! -f "$a/report.tsv" ] || [ ! -f "$b/report.tsv" ]; then
             echo "Linker build or probe incomplete" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           for f in inputs.sha256 profile.json source-hash.txt linker-version.txt native.tar; do cmp "$a/$f" "$b/$f"; done
+          for d in "$a" "$b"; do (cd "$d" && sha256sum -c inputs.sha256); done
           printf 'variant\treplicas\tvs-native\tbyte-differences\tunwind-size\tload-commands-match\tlinkedit-vmsize\tindirect-table-match\n' > report.tsv
           tail -n +2 "$a/report.tsv" | while IFS=$'\t' read -r variant status bytes unwind commands vm indirect; do
             x="$a/$variant"; y="$b/$variant"
@@ -91,5 +101,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: minidarwin-native-comparison
+          name: minidarwin-native-comparison-llvm${{ matrix.version }}
           path: report.tsv

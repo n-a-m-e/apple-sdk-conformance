@@ -1,0 +1,83 @@
+name: Handmade C LLVM compiler version recovery
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['17', '18', '19', '20', '21', '22', '23']
+        replica: [1, 2]
+    env:
+      TARGET: arm64-apple-ios17.0
+      VERSION: ${{ matrix.version }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-arm64-apple-ios17.0-${{ matrix.replica }}
+          path: native
+      - run: bash scripts/handmade-llvm-compiler-recovery.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compiler-recovery-llvm${{ matrix.version }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: compile
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['17', '18', '19', '20', '21', '22', '23']
+    env:
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: compiler-recovery-llvm${{ matrix.version }}-*
+          path: results
+      - name: Compare original compiler objects across both runners and Apple
+        run: |
+          set -euo pipefail
+          a=results/compiler-recovery-llvm$VERSION-1
+          b=results/compiler-recovery-llvm$VERSION-2
+          for f in profile.json source-hash.txt header-hash.txt compiler.txt compiler-pin.txt native.o; do cmp "$a/$f" "$b/$f"; done
+          printf 'variant\treplicas\tvs-apple\tsha256\n' > report.tsv
+          for d in "$a"/variants/*; do
+            v=$(basename "$d"); x="$d/main.o"; y="$b/variants/$v/main.o"
+            pair=missing; apple=not-comparable; hash=-
+            if [ -f "$x" ] && [ -f "$y" ]; then
+              for p in "$d" "$b/variants/$v"; do (cd "$p" && sha256sum -c SHA256SUMS); done
+              cmp "$d/flags.txt" "$b/variants/$v/flags.txt"
+              pair=different
+              if cmp -s "$x" "$y"; then
+                pair=identical; apple=different
+                if cmp -s "$x" "$a/native.o"; then apple=identical; fi
+                hash=$(sha256sum "$x" | cut -d' ' -f1)
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\n' "$v" "$pair" "$apple" "$hash" >> report.tsv
+          done
+          cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compiler-recovery-comparison-llvm${{ matrix.version }}
+          path: report.tsv
