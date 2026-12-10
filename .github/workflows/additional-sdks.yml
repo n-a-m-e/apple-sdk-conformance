@@ -121,7 +121,13 @@ jobs:
           export OPEN_SDK_CLANG=/usr/bin/clang
           test -x "$OPEN_SDK_CLANG"
           "$OPEN_SDK_CLANG" --version > "$EVIDENCE/compiler.txt"
-          dpkg-query -W clang > "$EVIDENCE/host-clang-package.txt"
+          # GitHub runners install versioned Clang packages, not necessarily
+          # the unversioned clang metapackage. Record the actual binary owner.
+          clang_binary=$(readlink -f "$OPEN_SDK_CLANG")
+          clang_package=$(dpkg-query -S "$clang_binary" | head -n 1 | sed 's/: .*//')
+          test -n "$clang_package"
+          dpkg-query -W "$clang_package" > "$EVIDENCE/host-clang-package.txt"
+          sha256sum "$clang_binary" | awk '{print $1}' >> "$EVIDENCE/host-clang-package.txt"
           nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
             set -o pipefail
             bash make-open-sdk.sh --clang "$OPEN_SDK_CLANG" --core --macos 26.5 --tree-hash 2>&1 | tee "$EVIDENCE/generator.log"
