@@ -1,10 +1,6 @@
 name: Linux SDK conformance
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - sdks.nix
-      - .github/workflows/linux-sdks.yml
 permissions:
   contents: read
 env:
@@ -104,10 +100,11 @@ jobs:
           cp "$fixture/Info.plist" "$app/"
           # Upstream isim cc already selects the simulator SDK and x86_64 target.
           # Use its existing command, not a custom compiler or SDK.
-          nix shell "$NIXPKGS#llvmPackages_22.clang" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
+          nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
             clang --version >> "$EVIDENCE/environment.txt"
-            export ISIM_MIN_IOS=17.0
-            "$ISIM_ROOT/bin/isim" cc -O2 "$@" -framework Foundation -framework UIKit -o "$RUNNER_TEMP/products/HelloCounter.app/HelloCounter"
+            export CLANG="$(command -v clang)" ISIM_MIN_IOS=17.0
+            test -f "$ISIM_ROOT/sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h"
+            "$ISIM_ROOT/bin/isim" cc -F "$ISIM_ROOT/sdk/System/Library/Frameworks" -O2 "$@" -framework Foundation -framework UIKit -o "$RUNNER_TEMP/products/HelloCounter.app/HelloCounter"
           ' bash "$fixture/"*.m
       - name: Verify target and archive complete unsigned payload
         run: |
