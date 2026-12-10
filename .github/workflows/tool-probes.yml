@@ -53,19 +53,27 @@ jobs:
           echo "OUTPUT=$RUNNER_TEMP/output" >> "$GITHUB_ENV"
           echo "PLATFORM=$(nix eval --raw --file tool-probes.nix platform)" >> "$GITHUB_ENV"
           echo "MIN_OS=$(nix eval --raw --file tool-probes.nix deploymentTarget)" >> "$GITHUB_ENV"
-          if [ "$TOOL" != apple ]; then
+          if [ "$TOOL" != apple ] && [ "$TOOL" != apple27 ]; then
             nix flake prefetch --json "$(nix eval --raw --file tool-probes.nix "sources.$TOOL")" > "$RUNNER_TEMP/evidence/tool-source.json"
             mkdir "$RUNNER_TEMP/tool"
             cp -R "$(jq -er .storePath "$RUNNER_TEMP/evidence/tool-source.json")/." "$RUNNER_TEMP/tool/"
             chmod -R u+w "$RUNNER_TEMP/tool"
           fi
       - name: Official Apple asset compiler
-        if: matrix.tool == 'apple'
+        if: matrix.tool == 'apple' || matrix.tool == 'apple27'
         run: |
-          sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)"
+          profile=toolchain
+          if [ "$TOOL" = apple27 ]; then profile=dayToolchain; fi
+          sudo xcode-select -s "$(nix eval --raw --file xcode-policy.nix "$profile.xcodePath")"
           xcodebuild -version > "$EVIDENCE/toolchain.txt"
-          test "$(xcodebuild -version | tail -1)" = "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)"
-          test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(nix eval --raw --file xcode-policy.nix toolchain.iosSDKBuild)"
+          test "$(xcodebuild -version | tail -1)" = "Build version $(nix eval --raw --file xcode-policy.nix "$profile.xcodeBuild")"
+          xcrun --sdk iphoneos --show-sdk-version >> "$EVIDENCE/toolchain.txt"
+          xcrun --sdk iphoneos --show-sdk-build-version >> "$EVIDENCE/toolchain.txt"
+          if [ "$TOOL" = apple ]; then
+            test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "$(nix eval --raw --file xcode-policy.nix toolchain.iosSDKBuild)"
+          else
+            test "$(xcrun --sdk iphoneos --show-sdk-version)" = "$(nix eval --raw --file xcode-policy.nix dayToolchain.iosSDKVersion)"
+          fi
           sw_vers > "$EVIDENCE/host.txt"
           echo "ACTOOL=$(xcrun --find actool)" >> "$GITHUB_ENV"
       - name: Build upstream viraptor with Cargo lock
@@ -137,7 +145,7 @@ jobs:
         run: |
           mkdir report
           status=0
-          for tool in apple viraptor applecross; do
+          for tool in apple apple27 viraptor applecross; do
             a="evidence/resources-$tool-1"
             b="evidence/resources-$tool-2"
             if (cd "$a" && sha256sum -c SHA256SUMS) && (cd "$b" && sha256sum -c SHA256SUMS) && cmp -s "$a/fixture-source.json" "$b/fixture-source.json" && cmp -s "$a/resources.tar" "$b/resources.tar" && grep -q "/Assets.car$" "$a/output-files.txt" && grep -q "/Assets.car$" "$b/output-files.txt"; then
@@ -146,11 +154,13 @@ jobs:
               echo "$tool: missing or different independent outputs" | tee -a "$GITHUB_STEP_SUMMARY"
               status=1
             fi
-            if [ "$tool" != apple ] && ! cmp -s evidence/resources-apple-1/resources.tar "$a/resources.tar"; then
-              echo "$tool: not byte-identical to Apple" | tee -a "$GITHUB_STEP_SUMMARY"
+            reference=apple
+            if [ "$tool" = applecross ]; then reference=apple27; fi
+            if [ "$tool" != apple ] && [ "$tool" != apple27 ] && ! cmp -s "evidence/resources-$reference-1/resources.tar" "$a/resources.tar"; then
+              echo "$tool: not byte-identical to $reference" | tee -a "$GITHUB_STEP_SUMMARY"
               status=1
               if [ -f evidence/resources-apple-1/resources.tar ] && [ -f "$a/resources.tar" ]; then
-                nix shell "$NIXPKGS#diffoscopeMinimal" -c diffoscope --timeout 120 --text "report/$tool.txt" evidence/resources-apple-1/resources.tar "$a/resources.tar" || true
+                nix shell "$NIXPKGS#diffoscopeMinimal" -c diffoscope --timeout 120 --text "report/$tool.txt" "evidence/resources-$reference-1/resources.tar" "$a/resources.tar" || true
               fi
             fi
           done
@@ -233,6 +243,11 @@ jobs:
   signing:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    name: rcodesign / replica ${{ matrix.replica }}
     steps:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Inspect pinned rcodesign capabilities
@@ -250,7 +265,8 @@ jobs:
           gh run download 48451238876 --repo "$GITHUB_REPOSITORY" --name official-padmint-1 --dir "$RUNNER_TEMP/unsigned"
           cd "$RUNNER_TEMP/unsigned"
           sha256sum -c SHA256SUMS
-          for replica in 1 2; do
+          replica=${{ matrix.replica }}
+          for replica in "$replica"; do
             mkdir "$RUNNER_TEMP/signed-$replica"
             tar -xf payload.tar -C "$RUNNER_TEMP/signed-$replica"
             nix shell "$NIXPKGS#rcodesign" -c rcodesign sign "$RUNNER_TEMP/signed-$replica/PadMint.app"
@@ -261,11 +277,10 @@ jobs:
           done
           cd "$RUNNER_TEMP/evidence"
           sha256sum signed-*.tar > signed.sha256
-          cmp signed-1.tar signed-2.tar
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: rcodesign-capabilities
+          name: rcodesign-capabilities-${{ matrix.replica }}
           path: ${{ runner.temp }}/evidence/
   verify-signatures:
     needs: signing
@@ -275,15 +290,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: rcodesign-capabilities
+          pattern: rcodesign-capabilities-*
           path: evidence
       - name: Independently verify Linux-generated ad-hoc signatures with Apple
         run: |
           cd evidence
-          shasum -a 256 -c signed.sha256
           for replica in 1 2; do
+            cd "$GITHUB_WORKSPACE/evidence/rcodesign-capabilities-$replica"
+            shasum -a 256 -c signed.sha256
             mkdir "$RUNNER_TEMP/signed-$replica"
             tar -xf "signed-$replica.tar" -C "$RUNNER_TEMP/signed-$replica"
             /usr/bin/codesign --verify --deep --strict --verbose=4 "$RUNNER_TEMP/signed-$replica/PadMint.app"
           done
-          cmp signed-1.tar signed-2.tar
+          cmp "$GITHUB_WORKSPACE/evidence/rcodesign-capabilities-1/signed-1.tar" "$GITHUB_WORKSPACE/evidence/rcodesign-capabilities-2/signed-2.tar"

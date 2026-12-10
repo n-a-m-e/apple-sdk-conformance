@@ -1,0 +1,37 @@
+{
+  "runId": 48472388843,
+  "commit": "ffdcddc1176aa1a76b81e1dcd2c4c0a582ab10d1",
+  "references": {
+    "people-in-space": {
+      "comparisonJobId": 148908548162,
+      "buildJobs": [
+        148899722482,
+        148899722375
+      ],
+      "artifacts": [
+        16366578166,
+        16366946981
+      ],
+      "canonicalPayloadSha256": "bb57d3f708bdadf2590cf3c2150b3d90746664dcdd19c763a8ce4cef1b624e5f",
+      "intermediateHashesMatched": 51,
+      "scope": "Successful pair; earlier nondeterminism unresolved."
+    },
+    "day-showcase": {
+      "comparisonJobId": 148908548179,
+      "buildJobs": [
+        148899722424,
+        148899722436
+      ],
+      "artifacts": [
+        16367678218,
+        16367612862
+      ],
+      "canonicalPayloadSha256": "7a6b2c1be6f182e07e999c15dff9ccd93cbcadbc291e9cdd125fa620ca651945",
+      "originalIpaSha256": "a4e61213ba2dc0849f97716d83563da2d2ba024bb5f4a1688c06f929a968e554",
+      "scope": "Xcode 27.0, successful pair on matching actual environments."
+    }
+  },
+  "toolRunId": 48472388918,
+  "appleSignatureVerificationJobId": 148899871258,
+  "signingScope": "Identical ad-hoc signed copies on one Linux runner; official codesign verified both."
+}

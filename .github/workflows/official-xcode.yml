@@ -37,7 +37,7 @@ jobs:
         run: |
           case "$SCOPE" in
             controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
-            remaining) echo 'references=["people-in-space","day-showcase","graphics-gd"]' >> "$GITHUB_OUTPUT" ;;
+            remaining) echo 'references=["people-in-space","graphics-gd"]' >> "$GITHUB_OUTPUT" ;;
             controlled-all|baseline-all) echo "references=$(nix eval --json --file xcode-policy.nix references | jq -c .)" >> "$GITHUB_OUTPUT" ;;
             *) exit 1 ;;
           esac
@@ -289,6 +289,11 @@ jobs:
           cd 1d/helloworld
           # Build the build tool for the host before setting target GOOS.
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -o "$BUILD_ROOT/gd" graphics.gd/cmd/gd
+          # The upstream macOS run path builds darwin_universal.dylib before
+          # starting Godot. Import in headless editor mode before device export.
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 "$BUILD_ROOT/gd" run -- --headless --import
+          test -s graphics/darwin_universal.dylib
+          test -s graphics/icon.svg.import
           GOOS=ios GOARCH=arm64 CGO_ENABLED=1 "$BUILD_ROOT/gd" build
           cmp ../../go.mod "$BUILD_ROOT/sample-go.mod"
           cmp ../../go.sum "$BUILD_ROOT/sample-go.sum"

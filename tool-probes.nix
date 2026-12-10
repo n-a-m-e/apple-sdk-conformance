@@ -13,6 +13,8 @@
       { tool = "apple"; os = "macos-26"; replica = 2; }
       { tool = "viraptor"; os = "ubuntu-24.04"; replica = 1; }
       { tool = "viraptor"; os = "ubuntu-24.04"; replica = 2; }
+      { tool = "apple27"; os = "xcode-27"; replica = 1; }
+      { tool = "apple27"; os = "xcode-27"; replica = 2; }
       { tool = "applecross"; os = "ubuntu-24.04"; replica = 1; }
       { tool = "applecross"; os = "ubuntu-24.04"; replica = 2; }
     ];
