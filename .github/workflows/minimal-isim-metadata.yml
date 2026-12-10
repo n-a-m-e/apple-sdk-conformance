@@ -2,7 +2,7 @@ name: iSim SDK metadata alignment diagnostic
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/minimal-isim-metadata.yml]
+    paths: [minimal-build-profiles.nix, .github/workflows/minimal-isim-metadata.yml]
 permissions:
   contents: read
   actions: read
@@ -36,9 +36,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir report
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > report/handmade-profile.json
+          PROFILE_JSON="$PWD/report/handmade-profile.json"
           (cd generated && sha256sum -c SHA256SUMS)
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          for pkg in llvmPackages_22.clang-unwrapped llvmPackages_22.lld llvmPackages_22.llvm coreutils gnutar; do
+          for pkg in $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") $(jq -er .llvm.llvm "$PROFILE_JSON") coreutils gnutar; do
             p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
             export PATH="$p/bin:$PATH"
             printf '%s %s\n' "$pkg" "$p" >> report/tools.txt
@@ -55,7 +57,17 @@ jobs:
           nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > report/source.json
           cmp -s <(jq -r .hash report/source.json) <(jq -r .hash generated/reference-source.json)
           source=$(jq -er .storePath report/source.json)
-          common=(-target x86_64-apple-ios17.0-simulator -isysroot "$sdk" -O0 -g0 -fstack-protector-strong -Xclang -target-sdk-version=26.2)
+          profile=()
+          while IFS= read -r flag; do profile+=("$flag"); done < <(jq -r ".flags[]" "$PROFILE_JSON")
+          metadata=()
+          while IFS= read -r flag; do metadata+=("$flag"); done < <(jq -r ".metadataFlags[]" "$PROFILE_JSON")
+          platform_flags=()
+          while IFS= read -r flag; do platform_flags+=("$flag"); done < <(jq -r ".platformFlags.simulator[]" "$PROFILE_JSON")
+          open_link=()
+          while IFS= read -r flag; do open_link+=("$flag"); done < <(jq -r ".openLinkFlags[]" "$PROFILE_JSON")
+          unsigned=()
+          while IFS= read -r flag; do unsigned+=("$flag"); done < <(jq -r ".unsignedFlags[]" "$PROFILE_JSON")
+          common=(-target "$(jq -er .targets.simulator "$PROFILE_JSON")" -isysroot "$sdk" "${profile[@]}" "${metadata[@]}")
           clang "${common[@]}" -c "$source/main.c" -o report/main.o
           (cd report && sha256sum main.o > object.sha256)
           llvm-objdump --macho --private-headers report/main.o > report/object-headers.txt
@@ -65,11 +77,13 @@ jobs:
           cp "$source/handmade-ios.app/Info.plist" "$bundle/"
           chmod 644 "$bundle/Info.plist"
           # Explicit target SDK version is a diagnostic setting; libraries are never patched.
-          clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -Wl,-platform_version,ios-simulator,17.0,26.2 -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
+          clang "${common[@]}" "${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" "${platform_flags[@]}" -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
           chmod 755 "$bundle/handmade-ios"
           llvm-objdump --macho --private-headers "$bundle/handmade-ios" > report/macho.txt
           if grep -q LC_CODE_SIGNATURE report/macho.txt; then exit 1; fi
-          tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf report/payload.tar -C "$RUNNER_TEMP" handmade-ios.app
+          tar_flags=()
+          while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
+          tar "${tar_flags[@]}" -cf report/payload.tar -C "$RUNNER_TEMP" handmade-ios.app
           (cd report && sha256sum payload.tar > SHA256SUMS)
           diff -u generated/macho.txt report/macho.txt > report/macho.diff || true
           payload=different; if cmp -s report/payload.tar generated/payload.tar; then payload=identical; fi
@@ -105,13 +119,15 @@ jobs:
             test "$(grep -c '^current-version:' "$out/libSystem.tbd")" = 1
             diff -u "$out/original.tbd" "$out/libSystem.tbd" > "$out/input-version.diff" || true
             sha256sum "$out/original.tbd" "$out/libSystem.tbd" > "$out/stubs.sha256"
-            clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -Wl,-platform_version,ios-simulator,17.0,26.2 -L "$PWD/$out" -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
+            clang "${common[@]}" "${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" "${platform_flags[@]}" -L "$PWD/$out" -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
             chmod 755 "$bundle/handmade-ios"
             llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$out/macho.txt"
             actual=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$out/macho.txt")
             test "$actual" = "$current"
             if grep -q LC_CODE_SIGNATURE "$out/macho.txt"; then exit 1; fi
-            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
+            tar_flags=()
+            while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
+            tar "${tar_flags[@]}" -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
             (cd "$out" && sha256sum payload.tar > SHA256SUMS)
             diff -u "$ref/macho.txt" "$out/macho.txt" > "$out/macho.diff" || true
             obj=different; payload=different

@@ -9,6 +9,7 @@ on:
         default: handmade-c
   push:
     paths:
+      - minimal-build-profiles.nix
       - minimal-linux-matrix.nix
       - .github/workflows/minimal-linux-sdks.yml
 permissions:
@@ -65,6 +66,9 @@ jobs:
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
           echo "SOURCE=$root/sdk-source" >> "$GITHUB_ENV"
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$root/evidence/handmade-profile.json"
+          PROFILE_JSON="$root/evidence/handmade-profile.json"
+          echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
           nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" then .order=["handmade-c"] else . end' > "$root/plan.json"
@@ -72,7 +76,7 @@ jobs:
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           printf '%s\n' "$TARGET" > "$root/evidence/target.txt"
           { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$root/evidence/host.txt"
-          for pkg in coreutils gnutar llvmPackages_22.llvm llvmPackages_22.clang-unwrapped llvmPackages_22.lld python3; do
+          for pkg in coreutils gnutar $(jq -er .llvm.llvm "$PROFILE_JSON") $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") python3; do
             p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
             echo "$p/bin" >> "$GITHUB_PATH"
             printf '%s %s\n' "$pkg" "$p" >> "$root/evidence/tools.txt"
@@ -214,27 +218,37 @@ jobs:
               while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r ".flags[]" "$OUT/reference.json")
               cd "$source"
               # Compile separately to preserve diagnostic object evidence even when linking fails.
-              common=(-target "$target" -O2 -g0)
+              profile=()
+              profile_name=optimized
+              if [ "$APP" = handmade-c ]; then profile_name=unoptimized-strong; fi
+              while IFS= read -r flag; do profile+=("$flag"); done < <(nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" "$profile_name" | jq -r ".[]")
+              metadata=()
+              while IFS= read -r flag; do metadata+=("$flag"); done < <(jq -r ".metadataFlags[]" "$PROFILE_JSON")
+              open_link=()
+              while IFS= read -r flag; do open_link+=("$flag"); done < <(jq -r ".openLinkFlags[]" "$PROFILE_JSON")
+              unsigned=()
+              while IFS= read -r flag; do unsigned+=("$flag"); done < <(jq -r ".unsignedFlags[]" "$PROFILE_JSON")
+              common=(-target "$target" "${profile[@]}")
               compile=()
               link=()
               driver=(clang)
               case "$ADAPTER" in
                 isim|generated|padmint)
                   common+=(-isysroot "$SYSROOT" -F "$SYSROOT/System/Library/Frameworks")
-                  link+=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign)
+                  link+=("${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}")
                   if [ "$ADAPTER" = isim ]; then link+=(-L "$SYSROOT/usr/lib/swift"); fi
                   ;;
                 graphics)
                   # Use the same pinned Clang/LLD as iSim and apple-sdk-gen.
                   # The old Zig driver rejects -no_adhoc_codesign.
                   common+=(-isysroot "$SYSROOT" -isystem "$SYSROOT/include" -isystem "$DARWIN_INCLUDE" -F "$SYSROOT/Frameworks")
-                  link+=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -L "$SYSROOT/lib")
+                  link+=("${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" -L "$SYSROOT/lib")
                   ;;
                 zig)
                   driver=(zig cc)
                   if [[ "$target" == *simulator ]]; then ztarget=x86_64-ios.17.0-simulator; else ztarget=aarch64-ios.17.0; fi
-                  common=(-target "$ztarget" -O2 -g0)
-                  link+=(-Wl,-no_adhoc_codesign)
+                  common=(-target "$ztarget" "${profile[@]}")
+                  link+=("${unsigned[@]}")
                   ;;
                 touchhle)
                   common+=(-isysroot "$SYSROOT" -B"$SYSROOT/usr/bin" -Wno-incompatible-sysroot -mlinker-version=253 -mfpu=vfpv2)
@@ -242,7 +256,7 @@ jobs:
                 omarchy-headers)
                   driver=(bash "$SOURCE/sdk-free/cc.sh")
                   export NOSDK_SYSROOT="$SYSROOT" SDKFREE_CLANG="$(command -v clang)" NOSDK_MIN=17.0
-                  common=(-O2 -g0)
+                  common=("${profile[@]}")
                   ;;
                 gamepack-headers)
                   common+=(-nostdinc -isystem "$(clang -print-resource-dir)/include" -isystem "$SYSROOT")
@@ -251,9 +265,8 @@ jobs:
                   common+=(-isysroot "$SYSROOT")
                   ;;
               esac
-              if [ "$TEST_SCOPE" = handmade-c ]; then
-                common+=(-O0 -fstack-protector-strong)
-                if [ "$ADAPTER" != zig ]; then common+=(-Xclang -target-sdk-version=26.2); fi
+              if [ "$APP" = handmade-c ]; then
+                if [ "$ADAPTER" != zig ] && [ "$ADAPTER" != touchhle ]; then common+=("${metadata[@]}"); fi
                 printf "%s\n" "${common[@]}" > "$OUT/actual-flags.txt"
               fi
               # Framework link options are excluded from the compile-only stage.
@@ -285,11 +298,8 @@ jobs:
                   "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" -E "$fixture" > "$OUT/preprocessed.i" 2> "$OUT/preprocess.log" || true
                   "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" -S -emit-llvm "$fixture" -o "$OUT/optimized.ll" > "$OUT/ir.log" 2>&1 || true
                   for profile in unoptimized-strong optimized-all unoptimized-all; do
-                    case "$profile" in
-                      unoptimized-strong) extra=(-O0 -fstack-protector-strong);;
-                      optimized-all) extra=(-O2 -fstack-protector-all);;
-                      unoptimized-all) extra=(-O0 -fstack-protector-all);;
-                    esac
+                    extra=()
+                    while IFS= read -r flag; do extra+=("$flag"); done < <(nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" "$profile" | jq -r ".[]")
                     diagnostic=0
                     "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" "${extra[@]}" -c "$fixture" -o "$OUT/$profile.o" > "$OUT/$profile.log" 2>&1 || diagnostic=$?
                     echo "$diagnostic" > "$OUT/$profile.exit"
@@ -305,10 +315,10 @@ jobs:
                 echo "No standalone link: upstream supplies headers/module controls only."
                 exit 0
               fi
-              if [ "$TEST_SCOPE" = handmade-c ] && [[ "$ADAPTER" == isim || "$ADAPTER" == graphics || "$ADAPTER" == padmint ]]; then
-                platform=ios
-                if [[ "$target" == *simulator ]]; then platform=ios-simulator; fi
-                link+=("-Wl,-platform_version,$platform,17.0,26.2")
+              if [ "$APP" = handmade-c ] && [[ "$ADAPTER" == isim || "$ADAPTER" == graphics || "$ADAPTER" == padmint || "$ADAPTER" == generated ]]; then
+                lane=device; if [[ "$target" == *simulator ]]; then lane=simulator; fi
+                test "$target" = "$(jq -er ".targets.$lane" "$PROFILE_JSON")"
+                while IFS= read -r flag; do link+=("$flag"); done < <(jq -r ".platformFlags.$lane[]" "$PROFILE_JSON")
               fi
               # Link directly from source, matching the existing cross-host baseline.
               "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
@@ -324,7 +334,9 @@ jobs:
               grep -q MH_EXECUTE "$OUT/macho.txt" || grep -Eiq "[[:space:]]EXECUTE[[:space:]]" "$OUT/macho.txt"
               if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then echo "Unexpected code signature"; exit 1; fi
               (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
-              tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
+              tar_flags=()
+              while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
+              tar "${tar_flags[@]}" -cf "$OUT/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
               (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
             ' > "$out/build.log" 2>&1 || rc=$?
             cat "$out/build.log"

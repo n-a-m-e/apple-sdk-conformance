@@ -2,7 +2,7 @@ name: Handmade C experimental Darwin SDK retargeting
 on:
   workflow_dispatch:
   push:
-    paths: [handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
+    paths: [minimal-build-profiles.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
 permissions:
   contents: read
   actions: read
@@ -50,6 +50,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/source"
           echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
           echo "SOURCE=$RUNNER_TEMP/source" >> "$GITHUB_ENV"
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$RUNNER_TEMP/evidence/handmade-profile.json"
+          PROFILE_JSON="$RUNNER_TEMP/evidence/handmade-profile.json"
+          echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
           echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
           nix flake prefetch --json "$SDK_SOURCE" > "$RUNNER_TEMP/evidence/source.json"
@@ -57,7 +60,7 @@ jobs:
           chmod -R u+w "$RUNNER_TEMP/source"
           nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > "$RUNNER_TEMP/evidence/application.json"
           printf '%s\n' "$TARGET" > "$RUNNER_TEMP/evidence/target.txt"
-          for pkg in llvmPackages_22.clang-unwrapped llvmPackages_22.lld llvmPackages_22.llvm coreutils gnutar gnumake; do
+          for pkg in $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") $(jq -er .llvm.llvm "$PROFILE_JSON") coreutils gnutar gnumake; do
             p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
             echo "$p/bin" >> "$GITHUB_PATH"
             printf '%s %s\n' "$pkg" "$p" >> "$RUNNER_TEMP/evidence/tools.txt"
@@ -153,11 +156,21 @@ jobs:
           test "$(jq -er .hash reference/reference-source.json)" = "$(jq -er .hash "$EVIDENCE/application.json")"
           clang --version > "$EVIDENCE/compiler.txt"
           ld64.lld --version >> "$EVIDENCE/compiler.txt"
-          platform=ios
-          if [[ "$TARGET" == *simulator ]]; then platform=ios-simulator; fi
-          common=(-target "$TARGET" -isysroot "$SYSROOT" -O0 -g0 -fstack-protector-strong -Xclang -target-sdk-version=26.2)
+          profile=()
+          while IFS= read -r flag; do profile+=("$flag"); done < <(jq -r ".flags[]" "$PROFILE_JSON")
+          metadata=()
+          while IFS= read -r flag; do metadata+=("$flag"); done < <(jq -r ".metadataFlags[]" "$PROFILE_JSON")
+          open_link=()
+          while IFS= read -r flag; do open_link+=("$flag"); done < <(jq -r ".openLinkFlags[]" "$PROFILE_JSON")
+          unsigned=()
+          while IFS= read -r flag; do unsigned+=("$flag"); done < <(jq -r ".unsignedFlags[]" "$PROFILE_JSON")
+          lane=device; if [[ "$TARGET" == *simulator ]]; then lane=simulator; fi
+          platform_flags=()
+          while IFS= read -r flag; do platform_flags+=("$flag"); done < <(jq -r ".platformFlags.$lane[]" "$PROFILE_JSON")
+          test "$TARGET" = "$(jq -er ".targets.$lane" "$PROFILE_JSON")"
+          common=(-target "$TARGET" -isysroot "$SYSROOT" "${profile[@]}" "${metadata[@]}")
           if [ "$SDK" = xenolith-open ]; then common+=(-isystem "$SYSROOT/include_libc"); fi
-          link=(-fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign "-Wl,-platform_version,$platform,17.0,26.2")
+          link=("${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" "${platform_flags[@]}")
           printf '%s\n' "${common[@]}" "${link[@]}" > "$EVIDENCE/flags.txt"
           rc=0
           clang "${common[@]}" -c "$app/main.c" -o "$EVIDENCE/main.o" > "$EVIDENCE/compile.log" 2>&1 || rc=$?
@@ -178,7 +191,9 @@ jobs:
             grep -q MH_EXECUTE "$out/macho.txt" || grep -Eiq '[[:space:]]EXECUTE[[:space:]]' "$out/macho.txt"
             if grep -q LC_CODE_SIGNATURE "$out/macho.txt"; then return 1; fi
             if [[ "$TARGET" == *simulator ]]; then grep -Ei 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' "$out/macho.txt"; else grep -Ei 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' "$out/macho.txt"; fi
-            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
+            tar_flags=()
+            while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
+            tar "${tar_flags[@]}" -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
             (cd "$out" && sha256sum payload.tar > SHA256SUMS)
             diff -u reference/macho.txt "$out/macho.txt" > "$out/macho.diff" || true
           }
@@ -266,8 +281,13 @@ jobs:
               cross=not-comparable
               if [ "$pair" = identical ]; then
                 for d in "$a" "$b"; do if [ "$stage" != object ]; then (cd "$d/$stage" && sha256sum -c SHA256SUMS); fi; done
-                if cmp -s "$a/application.json" "$b/application.json" && cmp -s "$a/source.json" "$b/source.json" && cmp -s "$a/original-sdk-hash.txt" "$b/original-sdk-hash.txt" && cmp -s "$a/tools.txt" "$b/tools.txt"; then
-                  cross=$(same "$a/$file" "$x/$ref")
+                if cmp -s "$a/application.json" "$b/application.json" && cmp -s "$a/source.json" "$b/source.json" && cmp -s "$a/original-sdk-hash.txt" "$b/original-sdk-hash.txt" && cmp -s "$a/tools.txt" "$b/tools.txt" && cmp -s "$a/handmade-profile.json" "$b/handmade-profile.json"; then
+                  case "$stage" in
+                    retargeted) input=retargeted-input-hash.txt;;
+                    aligned) input=aligned-input-hash.txt;;
+                    *) input=original-sdk-hash.txt;;
+                  esac
+                  if cmp -s "$a/$input" "$b/$input"; then cross=$(same "$a/$file" "$x/$ref"); else pair=inputs-differ; fi
                 else pair=inputs-differ; fi
               fi
               printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$stage" "$pair" "$cross" >> report.tsv

@@ -45,7 +45,7 @@ let
   ];
 in {
   inherit refs order routes;
-  target = "x86_64-apple-ios17.0-simulator";
+  target = (import ./minimal-build-profiles.nix).handmade.targets.simulator;
   matrix.include = builtins.concatLists (map (route:
     map (replica: route // { inherit replica; }) [ 1 2 ]
   ) routes);

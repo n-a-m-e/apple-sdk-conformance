@@ -3,8 +3,9 @@
 let
   refs = import ./minimal-references.nix;
   candidates = (import ./sdks.nix).candidates;
-  sim = "x86_64-apple-ios17.0-simulator";
-  dev = "arm64-apple-ios17.0";
+  targets = (import ./minimal-build-profiles.nix).handmade.targets;
+  sim = targets.simulator;
+  dev = targets.device;
   legacy = "armv7-apple-ios3.0";
   routes = {
     isim = { targets = [ sim ]; adapter = "isim"; scope = "application"; };

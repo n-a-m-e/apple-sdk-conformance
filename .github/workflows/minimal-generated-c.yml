@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - minimal-build-profiles.nix
       - .github/workflows/minimal-generated-c.yml
 permissions:
   contents: read
@@ -32,8 +33,11 @@ jobs:
           mkdir -p "$root/evidence" "$root/cache"
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "OUT=$root/evidence" >> "$GITHUB_ENV"
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$root/evidence/handmade-profile.json"
+          PROFILE_JSON="$root/evidence/handmade-profile.json"
+          echo "PROFILE_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          for pkg in llvmPackages_22.clang-unwrapped llvmPackages_22.lld llvmPackages_22.llvm python3 coreutils gnutar; do
+          for pkg in $(jq -er .llvm.clang "$PROFILE_JSON") $(jq -er .llvm.lld "$PROFILE_JSON") $(jq -er .llvm.llvm "$PROFILE_JSON") python3 coreutils gnutar; do
             p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
             echo "$p/bin" >> "$GITHUB_PATH"
             printf '%s %s\n' "$pkg" "$p" >> "$root/evidence/tools.txt"
@@ -46,6 +50,7 @@ jobs:
       - name: Use generator upstream libc and Darwin stubs without framework crawling
         run: |
           set -euo pipefail
+          export SDK_VERSION="$(jq -er .sdkVersion "$PROFILE_JSON")"
           export PYTHONPATH="$(jq -er .storePath "$OUT/generator.json")"
           python3 - <<'PY'
           import os
@@ -58,9 +63,9 @@ jobs:
           platform = "ios-simulator" if sim else "ios"
           sdk = root / ("iPhoneSimulator.sdk" if sim else "iPhoneOS.sdk")
           sdk.mkdir()
-          install_libc_headers(sdk, "26.2", root / "cache")
+          install_libc_headers(sdk, os.environ["SDK_VERSION"], root / "cache")
           install_darwin_lib_stubs(sdk, ["arm64-ios-simulator", "x86_64-ios-simulator"] if sim else ["arm64-ios", "arm64e-ios"])
-          (sdk / "SDKSettings.json").write_text(generate_sdk_settings(platform, "26.2"))
+          (sdk / "SDKSettings.json").write_text(generate_sdk_settings(platform, os.environ["SDK_VERSION"]))
           PY
           sdk=$(find "$ROOT" -maxdepth 1 -type d -name '*.sdk' -print -quit)
           test -n "$sdk"
@@ -74,8 +79,14 @@ jobs:
           clang --version > "$OUT/compiler.txt"
           ld64.lld --version >> "$OUT/compiler.txt"
           printf '%s\n' "$TARGET" > "$OUT/target.txt"
-          printf '%s\n' '-O0' '-g0' '-fstack-protector-strong' > "$OUT/profile.txt"
-          common=(-target "$TARGET" -isysroot "$SDK" -O0 -g0 -fstack-protector-strong)
+          profile=()
+          while IFS= read -r flag; do profile+=("$flag"); done < <(jq -r ".flags[]" "$PROFILE_JSON")
+          open_link=()
+          while IFS= read -r flag; do open_link+=("$flag"); done < <(jq -r ".openLinkFlags[]" "$PROFILE_JSON")
+          unsigned=()
+          while IFS= read -r flag; do unsigned+=("$flag"); done < <(jq -r ".unsignedFlags[]" "$PROFILE_JSON")
+          printf '%s\n' "${profile[@]}" > "$OUT/profile.txt"
+          common=(-target "$TARGET" -isysroot "$SDK" "${profile[@]}")
           rc=0
           clang "${common[@]}" -c "$source/main.c" -o "$OUT/original.o" > "$OUT/original.log" 2>&1 || rc=$?
           echo "$rc" > "$OUT/original.exit"
@@ -125,7 +136,7 @@ jobs:
           cp "$source/handmade-ios.app/Info.plist" "$bundle/"
           chmod 644 "$bundle/Info.plist"
           rc=0
-          clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign "$OUT/main.o" -o "$bundle/handmade-ios" > "$OUT/link.log" 2>&1 || rc=$?
+          clang "${common[@]}" "${open_link[@]}" --ld-path="$(command -v ld64.lld)" "${unsigned[@]}" "$OUT/main.o" -o "$bundle/handmade-ios" > "$OUT/link.log" 2>&1 || rc=$?
           echo "$rc" > "$OUT/link.exit"
           cat "$OUT/link.log"
           test "$rc" = 0
@@ -134,7 +145,9 @@ jobs:
           llvm-objdump --macho --dylibs-used "$bundle/handmade-ios" > "$OUT/dependencies.txt"
           if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then exit 1; fi
           (cd "$bundle" && sha256sum handmade-ios Info.plist) > "$OUT/files.sha256"
-          tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/payload.tar" -C "$ROOT" handmade-ios.app
+          tar_flags=()
+          while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
+          tar "${tar_flags[@]}" -cf "$OUT/payload.tar" -C "$ROOT" handmade-ios.app
           (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
