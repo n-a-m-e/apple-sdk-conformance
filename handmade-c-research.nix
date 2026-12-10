@@ -5,6 +5,11 @@ let
   profile = (import ./minimal-build-profiles.nix).handmade;
   adapters = {
     # Compilation recovery lanes retain the original reference and profile.
+    # Public-source assemblies and overlays are explicit composite controls.
+    apple-oss-libc-assembled = { candidate = "apple-oss-libc"; mode = "oss-assembly"; paths = [ "include" "APPLE_LICENSE" ]; };
+    finch-oss-overlay = { candidate = "finch"; mode = "oss-assembly"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
+    darling-libc-resolved = { candidate = "darling-libc"; upstream = candidates.darling.source; mode = "darling-libc-overlay"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
+    librecompat-scion-overlay = { candidate = "librecompat"; mode = "librecompat-overlay"; paths = [ "install-include" "README.md" "LICENSE" ]; };
     zig-darwin-headers = { candidate = "zig-darwin"; mode = "zig-headers"; paths = [ "LICENSE" ]; };
     zig-darwin-full = { candidate = "zig-darwin"; mode = "zig-sdk"; paths = [ "LICENSE" ]; };
     apple-oss-libmalloc = { mode = "header-syntax"; paths = [ "include" ]; header = "malloc/malloc.h"; };
@@ -91,5 +96,6 @@ in {
   inherit adapters;
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
+  sourceRecovery = [ "apple-oss-libc-assembled" "finch-oss-overlay" "darling-libc-resolved" "librecompat-scion-overlay" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }
