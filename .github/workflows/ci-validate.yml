@@ -89,6 +89,8 @@ jobs:
           nix eval --impure --json --expr 'import ./ci/llvm-versions.nix {}' | jq -e '.==["17","18","19","20","21","22","23"]'
           nix eval --impure --json --expr 'import ./ci/llvm-versions.nix { scope = "23"; }' | jq -e '.==["23"]'
           bash -n scripts/handmade-llvm-classic-relink.sh
+      - name: Parse declarative Scalino upstream adapter
+        run: nix-instantiate --parse ci/scalino-sdk.nix >/dev/null
       - name: Validate shared LLVM version matrix and exact closure selection
         run: |
           set -euo pipefail

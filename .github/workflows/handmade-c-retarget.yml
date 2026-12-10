@@ -230,20 +230,16 @@ jobs:
           arch=x86_64
           if [[ "$TARGET" == arm64* ]]; then arch=aarch64; fi
           export TRIPLE="$arch-apple-darwin"
-          expr='(builtins.getFlake ((builtins.getEnv "SDK_SOURCE") + "?dir=packaging/nix")).lib.x86_64-linux.mkScalinoSysroot { triple = builtins.getEnv "TRIPLE"; }'
-          # Scalino's upstream fixed-output fetches pin these IDE source jars,
-          # but repo1.maven.org repeatedly returns HTTP 429 on hosted runners.
-          # Realise the identical fixed-output paths via Maven Central's other
-          # official endpoint, using the upstream lock hashes and Nixpkgs.
-          # Do not change the upstream sources, hashes or SDK derivation.
-          mirrors='let f = builtins.getFlake ((builtins.getEnv "SDK_SOURCE") + "?dir=packaging/nix"); p = f.inputs.nixpkgs.legacyPackages.x86_64-linux; s = builtins.fromJSON (builtins.readFile (f.outPath + "/sources.json")); in builtins.map (name: let filename = name + "-" + s.scalaVersion + "-sources.jar"; in p.fetchurl { name = filename; url = "https://repo.maven.apache.org/maven2/org/scala-lang/" + name + "/" + s.scalaVersion + "/" + filename; sha256 = s.stdlibSources.${name}.sha256; }) (builtins.attrNames s.stdlibSources)'
-          printf '%s\n' "$mirrors" > "$EVIDENCE/mirror-expression.txt"
-          if ! nix build --impure --no-link --print-out-paths --expr "$mirrors" > "$EVIDENCE/mirror-paths.txt"; then
-            echo "Alternate Maven Central endpoint unavailable; continue with upstream fetches"
+          expr='import ./ci/scalino-sdk.nix { source = builtins.getEnv "SDK_SOURCE"; triple = builtins.getEnv "TRIPLE"; }'
+          # Realise upstream fixed-output source jars via multiple mirrors;
+          # exact upstream names and lock hashes still identify every input.
+          printf '%s\n' "$expr" > "$EVIDENCE/mirror-expression.txt"
+          if ! nix build --impure --no-link --print-out-paths --expr "($expr).mirrors" > "$EVIDENCE/mirror-paths.txt"; then
+            echo "Alternate Maven Central mirrors unavailable; continue with upstream fetches"
           fi
           p=""
           for attempt in 1 2 3; do
-            if p=$(nix build --impure --no-link --print-out-paths --expr "$expr"); then break; fi
+            if p=$(nix build --impure --no-link --print-out-paths --expr "($expr).sysroot"); then break; fi
             echo "Scalino build attempt $attempt failed; retry pinned input once rate limit clears"
             p=""; sleep "$((attempt * 20))"
           done
