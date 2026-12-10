@@ -90,6 +90,12 @@ jobs:
           print("Prior exact fresh rows:",len(prior))
           print("Current exact fresh rows:",sum(r["classification"]=="fresh-candidate-object" and r["replicas"]=="identical" and r["vs-classic"]=="identical" for r in current))
           print("Lost verbatim rows by reason:",dict(kinds))
+          affected={r["candidate"] for r in prior if index.get(key(r))!=r}
+          print("Observed rows for affected candidates:")
+          for row in current:
+              if row["candidate"] in affected:
+                  print(row["target"],row["candidate"],row["stage"],row["replicas"],row["vs-classic"],row["status1"],row["status2"],sep="\t")
+
           print(Path("regression-detail.tsv").read_text())
           PY
           test ! -s regressions.tsv
