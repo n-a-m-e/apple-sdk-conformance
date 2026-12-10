@@ -1,0 +1,94 @@
+name: Handmade C TinyGo classic linker recovery
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-c-tinygo-classic.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+        target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
+    env:
+      CCTOOLS_SOURCE_ATTR: classicSources
+      CCTOOLS_BUILD_ONLY: '1'
+      TARGET: ${{ matrix.target }}
+      REPLICA: ${{ matrix.replica }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
+          path: inputs
+      - name: Build classic linker and isolate TinyGo stub construction
+        run: |
+          nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-tinygo-classic.sh'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tinygo-classic-${{ matrix.target }}-${{ matrix.replica }}
+          path: results/
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: tinygo-classic-${{ matrix.target }}-*
+          path: evidence
+      - name: Verify replica input and output equality
+        run: |
+          set -euo pipefail
+          a=evidence/tinygo-classic-$TARGET-1; b=evidence/tinygo-classic-$TARGET-2
+          for f in native-classic.tar source-inputs.json linker-version.txt profile.json tinygo/provenance.json tinygo/source-hash.txt tinygo/compiler.txt tinygo/stub-linker.txt; do cmp "$a/$f" "$b/$f"; done
+          printf 'assembly\tstub-linker\tobject\tvariant\treplicas\tvs-classic\tsha256\n' > report.tsv
+          tail -n +2 "$a/tinygo/report.tsv" | while IFS=$'\t' read -r asm tool object variant state; do
+            x="$a/tinygo/$asm/$tool/$object/$variant"; y="$b/tinygo/$asm/$tool/$object/$variant"
+            pair=missing; match=not-comparable; hash=-
+            if [ -f "$x/payload.tar" ] && [ -f "$y/payload.tar" ]; then
+              for d in "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+              pair=inputs-differ
+              if cmp -s "$x/inputs.sha256" "$y/inputs.sha256"; then
+                pair=different
+                if cmp -s "$x/payload.tar" "$y/payload.tar"; then
+                  pair=identical; match=different
+                  if cmp -s "$x/payload.tar" "$a/native-classic.tar"; then match=identical; fi
+                  hash=$(sha256sum "$x/payload.tar" | cut -d' ' -f1)
+                fi
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$asm" "$tool" "$object" "$variant" "$pair" "$match" "$hash" >> report.tsv
+          done
+          cat report.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tinygo-classic-comparison-${{ matrix.target }}
+          path: report.tsv

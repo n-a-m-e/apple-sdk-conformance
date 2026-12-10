@@ -36,6 +36,7 @@ test -x "$linker"
 printf '%s\n' "$linker" > "$out/linker-path.txt"
 "$linker" -v > "$out/linker-version.txt" 2>&1 || true
 cat "$out/linker-version.txt"
+if [ "${CCTOOLS_BUILD_ONLY:-0}" = 1 ]; then exit 0; fi
 current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/default/macho.txt)
 compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
 # Prepare the same four candidate lanes as the direct-linker experiment;
