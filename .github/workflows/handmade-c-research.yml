@@ -562,10 +562,7 @@ jobs:
               chmod 644 "$d/handmade-ios.app/Info.plist"
               llvm-objdump --macho --private-headers "$d/handmade-ios.app/handmade-ios" > "$d/macho.txt"
               if grep -q LC_CODE_SIGNATURE "$d/macho.txt"; then exit 1; fi
-              tarflags=()
-              while IFS= read -r f; do tarflags+=("$f"); done < <(jq -r '.tarFlags[]' evidence/profile.json)
-              tar "${tarflags[@]}" -cf "$d/payload.tar" -C "$d" handmade-ios.app
-              (cd "$d" && sha256sum payload.tar > SHA256SUMS)
+              bash scripts/package-canonical-app.sh evidence/profile.json "$d/handmade-ios.app" "$d"
               if cmp -s "$d/payload.tar" reference/payload.tar; then echo identical-to-generated; else echo different-from-generated; fi > "$d/comparison.txt"
             fi
           done

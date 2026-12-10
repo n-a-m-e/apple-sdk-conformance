@@ -209,6 +209,20 @@ jobs:
           if bash scripts/verify-assembly-evidence.sh fixture research arm64-apple-ios17.0 2; then exit 1; fi
           printf 'tampered\n' >> fixture/research-smoke--arm64-apple-ios17.0-1/object.txt
           if bash scripts/verify-assembly-evidence.sh fixture research arm64-apple-ios17.0 1; then exit 1; fi
+      - name: Require byte-identical canonical archive from shared packaging helper
+        run: |
+          set -euo pipefail
+          mkdir -p fixture/app/handmade-ios.app fixture/old fixture/new
+          printf 'synthetic executable\n' > fixture/app/handmade-ios.app/handmade-ios
+          printf 'synthetic plist\n' > fixture/app/handmade-ios.app/Info.plist
+          chmod 755 fixture/app/handmade-ios.app/handmade-ios
+          chmod 644 fixture/app/handmade-ios.app/Info.plist
+          mapfile -t flags < <(jq -r '.tarFlags[]' plans/tool-profile.json)
+          tar "${flags[@]}" -cf fixture/old/payload.tar -C fixture/app handmade-ios.app
+          (cd fixture/old && sha256sum payload.tar > SHA256SUMS)
+          bash scripts/package-canonical-app.sh plans/tool-profile.json fixture/app/handmade-ios.app fixture/new
+          cmp fixture/old/payload.tar fixture/new/payload.tar
+          cmp fixture/old/SHA256SUMS fixture/new/SHA256SUMS
       - name: Verify resolved tools
         run: |
           test "$(wc -l < plans/tool-smoke.txt)" = 2

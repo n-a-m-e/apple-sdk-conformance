@@ -295,10 +295,7 @@ jobs:
             grep -q MH_EXECUTE "$out/macho.txt" || grep -Eiq '[[:space:]]EXECUTE[[:space:]]' "$out/macho.txt"
             if grep -q LC_CODE_SIGNATURE "$out/macho.txt"; then return 1; fi
             if [[ "$TARGET" == *simulator ]]; then grep -Ei 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' "$out/macho.txt"; else grep -Ei 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' "$out/macho.txt"; fi
-            tar_flags=()
-            while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
-            tar "${tar_flags[@]}" -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
-            (cd "$out" && sha256sum payload.tar > SHA256SUMS)
+            bash scripts/package-canonical-app.sh "$PROFILE_JSON" "$bundle" "$out"
             diff -u reference/macho.txt "$out/macho.txt" > "$out/macho.diff" || true
             echo "Payload SHA-256 ($(basename "$out")):"
             cat "$out/SHA256SUMS"

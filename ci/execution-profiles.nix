@@ -28,7 +28,7 @@ let
   }) ids;
   # Only bounded, explicitly audited smoke paths execute on main pushes.
   # Existing registry push triggers remain responsible for their own cohorts.
-  automaticPaths = [ "scripts/assemble-padmint-sdk.py" ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
+  automaticPaths = [ "scripts/package-canonical-app.sh" "scripts/assemble-padmint-sdk.py" ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
   directPaths = [ "handmade-c-research.nix" "handmade-c-retarget.nix" "minimal-linux-matrix.nix" "minimal-build-profiles.nix" "sdks.nix" ];
   autoEnabled = changedPaths != [] && !(builtins.any (p: builtins.elem p directPaths) changedPaths);
   autoFamilies = if autoEnabled && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]

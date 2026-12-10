@@ -360,10 +360,7 @@ jobs:
               grep -q MH_EXECUTE "$OUT/macho.txt" || grep -Eiq "[[:space:]]EXECUTE[[:space:]]" "$OUT/macho.txt"
               if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then echo "Unexpected code signature"; exit 1; fi
               (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
-              tar_flags=()
-              while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
-              tar "${tar_flags[@]}" -cf "$OUT/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
-              (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+              bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" "$bundle" "$OUT"
             ' > "$out/build.log" 2>&1 || rc=$?
             cat "$out/build.log"
             echo "$rc" > "$out/build.exit"
