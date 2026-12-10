@@ -6,6 +6,7 @@
   releaseSdkSources = import ./release-sdk-sources.nix;
   sdkPreparation = import ./minidarwin-sdk.nix;
   execution = import ./execution-plan.nix;
+  profiles = import ./execution-profiles.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;
   cleanLink = import ./clean-link-plan.nix;

@@ -1,0 +1,112 @@
+name: Central conformance execution plan and inventory
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [report, smoke, focused, full]
+        default: report
+      family:
+        type: choice
+        options: [research, retarget, minimal, linker, clean-link]
+        default: research
+      scope:
+        description: Existing scope for focused mode
+        type: string
+        default: ''
+      execute:
+        description: Execute selected family (otherwise report only)
+        type: boolean
+        default: false
+  push:
+    paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      selected: ${{ steps.plan.outputs.selected }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          PROFILE: ${{ inputs.profile || 'report' }}
+          FAMILY: ${{ inputs.family || 'research' }}
+          SCOPE: ${{ inputs.scope }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir inventory
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git diff --name-only -z "$BEFORE" HEAD | jq -Rs 'split("\u0000")|map(select(length>0))' > inventory/changed.json
+          else
+            echo '[]' > inventory/changed.json
+          fi
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix {
+            profile = builtins.getEnv "PROFILE";
+            family = builtins.getEnv "FAMILY";
+            scope = builtins.getEnv "SCOPE";
+            changedPaths = builtins.fromJSON (builtins.readFile ./inventory/changed.json);
+          }' > inventory/plan.json
+          echo "selected=$(jq -c .selected inventory/plan.json)" >> "$GITHUB_OUTPUT"
+          git ls-files -- '.github/workflows/*.yml' '.github/workflows/*.yaml' > inventory/workflows.txt
+          {
+            echo '# Generated experiment inventory'
+            echo "Workflow files: $(wc -l < inventory/workflows.txt)"
+            echo '## Planned family coverage (not results)'
+            echo '| Family | Build jobs in full family scope | Smoke scope |'
+            echo '|---|---:|---|'
+            jq -r '.inventory[]| "| \(.family) | \(.jobs) | \(.smoke) |"' inventory/plan.json
+            echo 'Minimal full scope excludes the separate experimental iSim device scope.'
+            echo '## Affected families (conservative report only)'
+            jq -r '.affected[]| "- "+.' inventory/plan.json
+            echo '## Workflow dependency stages (conceptual)'
+            echo '~~~mermaid'
+            echo 'graph TD'
+            jq -r '.graph[]| "\(.from) --> \(.to)"' inventory/plan.json
+            echo '~~~'
+            echo '## Tracked workflow files'
+            sed 's/^/- /' inventory/workflows.txt
+          } > inventory/README.md
+          cat inventory/README.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experiment-inventory
+          path: inventory/
+  research:
+    needs: plan
+    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'research'
+    uses: ./.github/workflows/sharded-sdk-research.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
+  retarget:
+    needs: plan
+    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'retarget'
+    uses: ./.github/workflows/sharded-sdk-retarget.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
+  minimal:
+    needs: plan
+    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'minimal'
+    uses: ./.github/workflows/reusable-sdk-assembly.yml
+    with:
+      family: minimal
+      scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
+  linker:
+    needs: plan
+    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'linker'
+    uses: ./.github/workflows/handmade-c-alternative-linkers.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
+  clean:
+    needs: plan
+    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'clean-link'
+    uses: ./.github/workflows/reusable-clean-link.yml
+    with:
+      scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}

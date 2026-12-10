@@ -1,0 +1,49 @@
+# Execution policy, not qualification evidence. Existing family planners remain authoritative.
+{ profile ? "report", family ? "research", scope ? "", changedPaths ? [] }:
+let
+  families = {
+    research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
+    retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
+    minimal = { smoke = "isim-device"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" ".github/workflows/minimal-linux-sdks.yml" ]; };
+    linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "handmade-c-toolchains.nix" "scripts/handmade-alternative" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
+    clean-link = { smoke = "classic"; full = "both"; dependencies = [ ".github/workflows/reusable-clean-link.yml" "ci/clean-link-plan.nix" ]; };
+  };
+  ids = builtins.attrNames families;
+  prefix = p: s: builtins.substring 0 (builtins.stringLength p) s == p;
+  owners = path: builtins.filter (id: builtins.any (p: prefix p path) families.${id}.dependencies) ids;
+  # Unknown executable/config changes conservatively affect every family.
+  impacted = path: if prefix "docs/" path || path == "README.md" then []
+    else let direct = owners path; in
+      if direct == [] then ids else builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
+        (direct ++ (if builtins.any (id: builtins.elem id [ "research" "retarget" "minimal" ]) direct then [ "clean-link" ] else []))));
+  affected = if changedPaths == [] then ids else builtins.filter (id: builtins.any (path: builtins.elem id (impacted path)) changedPaths) ids;
+  selectedScope = if profile == "smoke" then families.${family}.smoke
+    else if profile == "full" then families.${family}.full else scope;
+  plan = id: s: if builtins.elem id [ "research" "retarget" ] then import ./assembly-plan.nix { family = id; scope = s; allowSharding = true; }
+    else import ./execution-plan.nix { family = id; scope = s; };
+  inventory = map (id: let p = plan id families.${id}.full; in {
+    family = id; inherit (families.${id}) smoke full;
+    jobs = builtins.length p.matrix.include;
+    specialScopes = if id == "minimal" then [ "isim-device" ] else [];
+  }) ids;
+  selected = if profile == "report" then null else {
+    inherit family; scope = selectedScope;
+    jobs = builtins.length (plan family selectedScope).matrix.include;
+  };
+  graph = [
+    { from = "registry"; to = "plan"; }
+    { from = "plan"; to = "sdk-assembly"; }
+    { from = "plan"; to = "host-toolchain"; }
+    { from = "plan"; to = "native-reference"; }
+    { from = "sdk-assembly"; to = "link-replicas"; }
+    { from = "host-toolchain"; to = "link-replicas"; }
+    { from = "native-reference"; to = "comparison"; }
+    { from = "link-replicas"; to = "comparison"; }
+    { from = "comparison"; to = "dashboard"; }
+    { from = "dashboard"; to = "focused-retry-plan"; }
+  ];
+in
+assert builtins.elem profile [ "report" "smoke" "focused" "full" ];
+assert builtins.hasAttr family families;
+assert profile != "focused" || scope != "";
+{ inherit profile affected inventory selected graph; qualification = false; }
