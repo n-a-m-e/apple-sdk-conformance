@@ -10,7 +10,7 @@ on:
       scope:
         description: Run all retargeting SDKs or a focused cohort
         type: choice
-        options: [all, unresolved, apple-pending, new-releases, darling, apple-arm, hash-recovery]
+        options: [all, unresolved, apple-pending, new-releases, darling, apple-arm, hash-recovery, sdk-recovery]
         default: all
   push:
     paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix, .github/workflows/handmade-c-retarget.yml]
@@ -29,10 +29,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'hash-recovery' }}
+          SCOPE: ${{ inputs.scope || 'sdk-recovery' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="ravynos-recovery" and .sdk=="ravynos") or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="sdk-recovery" and (.sdk=="darling-nix" or (.sdk=="scalino" and .target=="arm64-apple-ios17.0"))) or ($scope=="ravynos-recovery" and .sdk=="ravynos") or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -126,13 +126,19 @@ jobs:
         run: |
           set -euo pipefail
           # Reuse the upstream pinned SDK output; no Apple SDK is fetched for this adapter.
-          nix derivation show --recursive "$SDK_SOURCE#darling^sdk" > "$EVIDENCE/derivation.json"
+          # The upstream overlay overrides compilers even for Linux: the
+          # locked Nixpkgs rejects its unexpected clang override arguments.
+          # Import the upstream package directly against its own pinned
+          # Nixpkgs input, without activating its cross-toolchain overlay.
+          expr='let upstream = builtins.getFlake (builtins.getEnv "SDK_SOURCE"); pkgs = upstream.inputs.nixpkgs.legacyPackages.x86_64-linux; in (pkgs.callPackage (upstream.outPath + "/packages/darling") {}).sdk'
+          printf '%s\n' "$expr" > "$EVIDENCE/darling-package-expression.txt"
+          nix derivation show --recursive --impure --expr "$expr" > "$EVIDENCE/derivation.json"
           # Reject explicitly named Apple SDK derivations (Darling's own SDK is separate).
           if jq -r 'keys[]' "$EVIDENCE/derivation.json" | grep -Ei '/[^/]*-(apple-sdk|MacOSX[0-9]+[.][0-9]+[.]sdk)' > "$EVIDENCE/proprietary-sdk-block.txt"; then
             cat "$EVIDENCE/proprietary-sdk-block.txt"
             exit 1
           fi
-          p=$(nix build --no-link --print-out-paths --no-write-lock-file "$SDK_SOURCE#darling^sdk")
+          p=$(nix build --impure --no-link --print-out-paths --expr "$expr")
           echo "$p" > "$EVIDENCE/package.txt"
           sysroot="$p/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
           test -d "$sysroot"
@@ -215,7 +221,14 @@ jobs:
           arch=x86_64
           if [[ "$TARGET" == arm64* ]]; then arch=aarch64; fi
           export TRIPLE="$arch-apple-darwin"
-          p=$(nix build --impure --no-link --print-out-paths --expr '(builtins.getFlake ((builtins.getEnv "SDK_SOURCE") + "?dir=packaging/nix")).lib.x86_64-linux.mkScalinoSysroot { triple = builtins.getEnv "TRIPLE"; }')
+          expr='(builtins.getFlake ((builtins.getEnv "SDK_SOURCE") + "?dir=packaging/nix")).lib.x86_64-linux.mkScalinoSysroot { triple = builtins.getEnv "TRIPLE"; }'
+          p=""
+          for attempt in 1 2 3; do
+            if p=$(nix build --impure --no-link --print-out-paths --expr "$expr"); then break; fi
+            echo "Scalino build attempt $attempt failed; retry pinned input once rate limit clears"
+            p=""; sleep "$((attempt * 20))"
+          done
+          test -n "$p"
           echo "$p" > "$EVIDENCE/package.txt"
           header=$(find -L "$p" -path '*/usr/include/unistd.h' -print -quit)
           test -n "$header"

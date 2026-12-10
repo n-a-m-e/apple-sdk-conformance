@@ -62,8 +62,12 @@ for src in fresh/*; do
     tapi="$RUNNER_TEMP/current-cctools/bin/tapi"
     if [ -x "$tapi" ]; then
       sha256sum "$src/original.dylib" | cut -d' ' -f1 > "$d/original-library-hash.txt"
-      if "$tapi" stubify -o "$src/stubified-original.tbd" "$src/original.dylib" > "$d/stubify.log" 2>&1; then
+      if "$tapi" stubify -filetype tbd-v4 -o "$src/stubified-original.tbd" "$src/original.dylib" > "$d/stubify.log" 2>&1; then
         sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$src/stubified-original.tbd" > "$src/stubified-retargeted.tbd"
+        echo "RavynOS TAPI v4 metadata (original and retargeted):"
+        for t in "$src/stubified-original.tbd" "$src/stubified-retargeted.tbd"; do grep -E '^(---|targets:|platform:|install-name:|current-version:|compatibility-version:)' "$t" || true; done
+        cp "$src/stubified-original.tbd" "$d/"
+        cp "$src/stubified-retargeted.tbd" "$d/"
       else cat "$d/stubify.log"; fi
     fi
   fi
@@ -92,6 +96,7 @@ for src in fresh/*; do
       lib=libSystem.tbd; [[ "$f" != *.dylib ]] || lib=libSystem.dylib
       if [ "$alignment" = metadata-aligned ]; then
         if ! python3 scripts/align-libsystem-version.py "$src/$f" "$dest/$lib" "$current" "$compat" > "$dest/metadata.log" 2>&1; then
+          cat "$dest/metadata.log"
           printf '%s\t%s\t%s\tmetadata-failed\t%s\n' "$id" "$v" "$classification" "$objmatch" >> "$out/report.tsv"; continue
         fi
       else cp "$src/$f" "$dest/$lib"; fi
