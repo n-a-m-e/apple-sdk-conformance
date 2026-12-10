@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space]
+        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
     env:
       REFERENCE: ${{ matrix.reference }}
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
@@ -68,6 +68,11 @@ jobs:
             "- " + .name + ": " + (.conclusion // "unknown") +
             ([.steps[] | select(.conclusion == "failure") | .name] | if length > 0 then " (failed: " + join(", ") + ")" else "" end)
           ' >> report/summary.md
+          ipa=""
+          case "$REFERENCE" in
+            padmint) ipa=PadMint-ios-unsigned.ipa ;;
+            day-showcase) ipa=Day-Showcase-ios-unsigned.ipa ;;
+          esac
           for dir in "$a" "$b"; do
             for file in payload.tar SHA256SUMS environment.txt payload-list.txt; do
               if [ ! -f "$dir/$file" ]; then
@@ -77,8 +82,8 @@ jobs:
                 exit 0
               fi
             done
-            if [ "$REFERENCE" = padmint ] && [ ! -f "$dir/PadMint-ios-unsigned.ipa" ]; then
-              echo "Missing original PadMint IPA: $dir. No reproducibility claim." >> report/summary.md
+            if [ -n "$ipa" ] && [ ! -f "$dir/$ipa" ]; then
+              echo "Missing original upstream IPA: $dir. No reproducibility claim." >> report/summary.md
               echo "status=incomplete" >> "$GITHUB_OUTPUT"
               cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
               exit 0
@@ -109,9 +114,9 @@ jobs:
               echo "payload=true" >> "$GITHUB_OUTPUT"
             fi
           done
-          if [ "$REFERENCE" = padmint ]; then
-            sha256sum "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa" >> report/payload-sha256.txt
-            if cmp -s "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa"; then
+          if [ -n "$ipa" ]; then
+            sha256sum "$a/$ipa" "$b/$ipa" >> report/payload-sha256.txt
+            if cmp -s "$a/$ipa" "$b/$ipa"; then
               echo "- Original unsigned IPA: byte-identical." >> report/summary.md
             else
               echo "- Original unsigned IPA: DIFFERENT." >> report/summary.md
@@ -123,6 +128,10 @@ jobs:
             echo "- Recorded build environment: DIFFERENT." >> report/summary.md
           else
             echo "- Recorded build environment: identical." >> report/summary.md
+          fi
+          if [ "$REFERENCE" = graphics-gd ]; then
+            echo "- Experimental mixed-toolchain build; not qualified as an official Apple reference." >> report/summary.md
+            status=mixed-toolchain
           fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
           cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -155,7 +164,12 @@ jobs:
             esac
           }
           if [ "$PAYLOAD_DIFF" = true ]; then investigate payload.tar payload; fi
-          if [ "$IPA_DIFF" = true ]; then investigate PadMint-ios-unsigned.ipa ipa; fi
+          if [ "$IPA_DIFF" = true ]; then
+            case "$REFERENCE" in
+              padmint) investigate PadMint-ios-unsigned.ipa ipa ;;
+              day-showcase) investigate Day-Showcase-ios-unsigned.ipa ipa ;;
+            esac
+          fi
       - name: Publish diagnostic artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

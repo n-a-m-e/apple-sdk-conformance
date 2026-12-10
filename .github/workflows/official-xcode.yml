@@ -15,11 +15,11 @@ jobs:
   build:
     name: ${{ matrix.reference }} / replica ${{ matrix.replica }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space]
+        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
         replica: [1, 2]
     env:
       REFERENCE: ${{ matrix.reference }}
@@ -57,7 +57,7 @@ jobs:
           } > "$EVIDENCE/environment.txt"
           cat "$EVIDENCE/environment.txt"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
-        if: matrix.reference != 'padmint'
+        if: matrix.reference == 'kmp-app-template' || matrix.reference == 'people-in-space'
         with:
           distribution: zulu
           java-version: ${{ matrix.reference == 'people-in-space' && '17' || '21' }}
@@ -95,9 +95,79 @@ jobs:
             -scheme PeopleInSpaceSwiftUI -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Build Day Showcase using its published dependency lock and unsigned packer
+        if: matrix.reference == 'day-showcase'
+        run: |
+          cd "$SOURCE_DIR"
+          git init -q
+          git remote add origin https://github.com/daybrite/Day-Showcase.git
+          git fetch --depth=1 origin a7c1d151061435bb2f0e359787dd9d67330c2705
+          git reset --mixed FETCH_HEAD
+          test -z "$(git status --porcelain)"
+          cp Cargo.lock "$RUNNER_TEMP/day-Cargo.lock"
+          rustup target add aarch64-apple-ios
+          rustc -Vv >> "$EVIDENCE/environment.txt"
+          cargo -V >> "$EVIDENCE/environment.txt"
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo install day-cli --version '=0.7.20' --locked --root "$RUNNER_TEMP/day-cli"
+          day="$RUNNER_TEMP/day-cli/bin/day"
+          "$day" version >> "$EVIDENCE/environment.txt"
+          "$day" pack --target ios-uikit --no-version-in-name --format json --no-sign
+          cmp Cargo.lock "$RUNNER_TEMP/day-Cargo.lock"
+          shopt -s nullglob
+          ipas=(build/day/dist/*-unsigned.ipa)
+          test "${#ipas[@]}" -eq 1
+          cp "${ipas[0]}" "$EVIDENCE/Day-Showcase-ios-unsigned.ipa"
+          mkdir -p "$RUNNER_TEMP/day-payload"
+          unzip -q "$EVIDENCE/Day-Showcase-ios-unsigned.ipa" -d "$RUNNER_TEMP/day-payload"
+          apps=("$RUNNER_TEMP/day-payload/Payload/"*.app)
+          test "${#apps[@]}" -eq 1
+          echo "APP_PATH=${apps[0]}" >> "$GITHUB_ENV"
+      - name: Build upstream native fixtures with official Xcode
+        if: matrix.reference == 'omarchy-apple-dev' || matrix.reference == 'isim'
+        run: |
+          xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
+          "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
+          cd "$SOURCE_DIR"
+          cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
+          "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
+          xcodebuild -project Reference.xcodeproj -scheme Reference -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Explore official Xcode final link of graphics.gd upstream sample
+        if: matrix.reference == 'graphics-gd'
+        run: |
+          # gd's ordinary iOS route uses its own SDK and linker, even on Mac.
+          # This experimental route asks Xcode to build the generated Godot project.
+          # The Go archive is still upstream-generated: a match is NOT a full official SDK qualification.
+          echo "scope=experimental-mixed-toolchain" >> "$EVIDENCE/environment.txt"
+          sample=$(nix flake prefetch --json github:quaadgras/graphics.gd/cb9adea684265b53f7eabb6bb5d1d6d616649197)
+          echo "$sample" | jq -r '.hash' >> "$EVIDENCE/environment.txt"
+          mkdir "$RUNNER_TEMP/samples"
+          cp -R "$(echo "$sample" | jq -er '.storePath')/." "$RUNNER_TEMP/samples/"
+          chmod -R u+w "$RUNNER_TEMP/samples"
+          cd "$RUNNER_TEMP/samples"
+          go version >> "$EVIDENCE/environment.txt"
+          # Use the sample's own committed module graph, not a floating gd installation.
+          cp go.mod "$RUNNER_TEMP/sample-go.mod"
+          cp go.sum "$RUNNER_TEMP/sample-go.sum"
+          export GOTOOLCHAIN=go1.27.0
+          go version >> "$EVIDENCE/environment.txt"
+          go tool gd version || true
+          cd 1d/helloworld
+          GOOS=ios GOARCH=arm64 go tool gd build
+          cmp ../../go.mod "$RUNNER_TEMP/sample-go.mod"
+          cmp ../../go.sum "$RUNNER_TEMP/sample-go.sum"
+          project=$(find "$RUNNER_TEMP/samples" -name '*.xcodeproj' -type d -print | head -n1)
+          test -n "$project"
+          xcodebuild -project "$project" -list
+          xcodebuild -project "$project" -target "$(basename "$project" .xcodeproj)" \
+            -configuration Release -sdk iphoneos -arch arm64 \
+            SYMROOT="$RUNNER_TEMP/derived/Build/Products" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Archive complete unsigned payload without changing its bytes
         run: |
-          if [ "$REFERENCE" != padmint ]; then
+          if [ -z "${APP_PATH:-}" ]; then
             products="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos"
             shopt -s nullglob
             apps=("$products"/*.app)
@@ -119,9 +189,9 @@ jobs:
           "$gnu/bin/tar" --numeric-owner -tvf "$EVIDENCE/payload.tar" > "$EVIDENCE/payload-list.txt"
           cd "$EVIDENCE"
           shasum -a 256 payload.tar > SHA256SUMS
-          if [ -f PadMint-ios-unsigned.ipa ]; then
-            shasum -a 256 PadMint-ios-unsigned.ipa >> SHA256SUMS
-          fi
+          for ipa in PadMint-ios-unsigned.ipa Day-Showcase-ios-unsigned.ipa; do
+            if [ -f "$ipa" ]; then shasum -a 256 "$ipa" >> SHA256SUMS; fi
+          done
           cat SHA256SUMS
       - name: Upload complete payload and evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -138,7 +208,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reference: [padmint, kmp-app-template, people-in-space]
+        reference: [padmint, kmp-app-template, people-in-space, day-showcase, omarchy-apple-dev, isim, graphics-gd]
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -190,4 +260,11 @@ jobs:
           fi
           if [ "$REFERENCE" = padmint ]; then
             cmp "$a/PadMint-ios-unsigned.ipa" "$b/PadMint-ios-unsigned.ipa"
+          fi
+          if [ "$REFERENCE" = day-showcase ]; then
+            cmp "$a/Day-Showcase-ios-unsigned.ipa" "$b/Day-Showcase-ios-unsigned.ipa"
+          fi
+          if [ "$REFERENCE" = graphics-gd ]; then
+            echo "::warning::Mixed-toolchain probe only; not a qualified official Apple reference."
+            exit 1
           fi
