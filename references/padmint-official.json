@@ -53,5 +53,20 @@
     "No simulator/runtime tests",
     "No cross-SDK comparison",
     "Not a claim of universal or hermetic reproducibility"
+  ],
+  "additionalEvidence": [
+    {
+      "runId": 48441536197,
+      "experimentCommit": "42c13a529e7432cd8e7c39a099a3bae337427d14",
+      "buildJobIds": [
+        148794235759,
+        148794235658
+      ],
+      "observed": "2026-12-10",
+      "builds": "both successful",
+      "payloadSha256": "240c829933472f25dd61077df63566758edc27381af1e64e2d0dc8e62e4ba597",
+      "ipaSha256": "24cdbf15e6bb1ecc60664470cc05af04abe39048577cee7159eac8908dcbacdc",
+      "scope": "Both build logs independently report the same hashes as the qualified baseline. The second run's comparison job was not completed at the time of observation."
+    }
   ]
 }

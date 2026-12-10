@@ -71,6 +71,8 @@ The machine-readable historical baseline is in `references/padmint-official.json
 
 Next: reproduce this reference again, then investigate alternative SDKs against the qualified PadMint baseline; qualify Kotlin and other fixtures independently.
 
+The second official experiment ([run 48441536197](https://github.com/n-a-m-e/apple-sdk-conformance/actions/runs/48441536197)) produced two more successful PadMint builds whose individual payload and IPA hashes match the qualified baseline. The historical record distinguishes these log observations from the completed original exact comparison gate. No additional qualification is claimed for other references until their independent comparisons complete.
+
 ## Expanded reference suite
 
 All seven source repositories now have explicit experimental build entries. Day Showcase uses its published Cargo.lock and the matching Day CLI 0.7.20, with no signing; any dependency lock mutation is a failure. Omarchy's upstream HelloApp.swift and isim's upstream HelloCounter Objective-C sample use small XcodeGen project specifications (no copied application source). The graphics.gd Hello World example is fetched at pinned samples-branch commit cb9adea684265b53f7eabb6bb5d1d6d616649197; its own go.mod/go.sum lock the graph, including the graphics.gd library revision (which differs from the repository's separately pinned release input). Its normal export uses Zig/LLD and its own SDK even on macOS. The experimental job tries the generated Godot Xcode project using Apple's final linker, but cannot qualify as an official Apple-only reference until the Go/native archives have an audited official-SDK route. The existing diagnostic job reports that distinction. No additional reproducibility results are claimed until pairs complete.
