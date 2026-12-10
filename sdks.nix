@@ -141,6 +141,53 @@ rec {
       enabled = false;
       blocker = "macOS sysroot only; not a modern UIKit SDK.";
     };
+    gamepack-mini = {
+      source = "github:HFYKratos/3ds2apple/f555c7ebfe76653b676e7eaf4757fc8fbfb12f97";
+      licence = "Apache-2.0; LLVM Apache-2.0 with LLVM exception";
+      provenance = "Upstream hand-authored ISO C stub headers and native GamePack builder. No game ROM, firmware or Xcode input.";
+      target = "arm64-apple-ios16.0 and x86_64-apple-ios16.0-simulator";
+      enabled = false;
+      iosModuleProbe = "gamepack";
+      blocker = "Native dynamic-library modules only; dynamic_lookup defers imports to host; not a full UIKit or standalone app SDK.";
+    };
+    kuna-minimal-objc = {
+      source = "github:noelo-lab/kuna/7b341790e20a2994dd19a4eb14525951d0406ab3";
+      licence = "Apache-2.0";
+      provenance = "Upstream documented two-file ObjectiveC stand-in and Swift fixture, no Apple SDK. Reuse exact upstream recipe, without Docker.";
+      target = "arm64-apple-ios16.0";
+      enabled = false;
+      iosModuleProbe = "swift-objc";
+      blocker = "Minimal compiler fixture, not a general Swift SDK; uses dynamic_lookup and parse-stdlib; Nix compiler version differs from upstream Swift 6.0.";
+    };
+    ipab = {
+      source = "github:mezyqq/ios-compiler-for-linux/70ad180c4ee76f2ed5063b6aa4990257e173ecb7";
+      licence = "GPL-3.0";
+      provenance = "Open-source build orchestration, but downloads SDK from xybp888/iOS-SDKs mirror.";
+      target = "arm64-apple-ios";
+      enabled = false;
+      blocker = "Requires an Apple SDK mirror; not a compliant independent open SDK candidate.";
+    };
+    theros-recovery = {
+      source = "github:Bitcrusher32/theros-monumental-wsl-toolkit/8ccedc06fcc1bda63033b6ae31bb5cacbe50070b";
+      provenance = "Upstream legacy ARMv7 toolchain recovery; public appliance has no SDK, full pipeline needs separately supplied iPhoneOS SDK.";
+      target = "armv7-apple-ios";
+      enabled = false;
+      blocker = "Toolchain-only appliance; generated link aids are not full SDK; not enabled.";
+    };
+    cacao = {
+      source = "github:PureSwift/Cacao/da069f6c93e4e22e06bdd2154ef92ac63e1901d3";
+      provenance = "Pure Swift cross-platform UIKit implementation, primarily useful for host runtime API compatibility.";
+      target = "Linux runtime compatibility";
+      enabled = false;
+      blocker = "Not an independent iOS device Mach-O sysroot.";
+    };
+    openswiftui = {
+      source = "github:OpenSwiftUIProject/OpenSwiftUI/896071ae5e5e28eccee87d901ed121b8c094c81f";
+      provenance = "Open SwiftUI framework implementation; potential framework-level compatibility control.";
+      target = "Linux runtime compatibility";
+      enabled = false;
+      blocker = "Not a device SDK; upstream warns against production use.";
+    };
     pinball-mini = {
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
       provenance = "Upstream mini SDK and generated link stubs.";
@@ -160,6 +207,11 @@ rec {
     include = builtins.concatLists (map (sdk:
       map (replica: { inherit sdk replica; scope = candidates.${sdk}.additionalProbe; }) [ 1 2 ]
     ) (builtins.filter (sdk: candidates.${sdk} ? additionalProbe) (builtins.attrNames candidates)));
+  };
+  iosModuleMatrix = {
+    include = builtins.concatLists (map (sdk:
+      map (replica: { inherit sdk replica; scope = candidates.${sdk}.iosModuleProbe; }) [ 1 2 ]
+    ) (builtins.filter (sdk: candidates.${sdk} ? iosModuleProbe) (builtins.attrNames candidates)));
   };
   # The first experiment uses the same upstream Objective-C fixture on both
   # systems and the same simulator architecture. Device payloads are separate.
