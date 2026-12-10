@@ -278,7 +278,7 @@ jobs:
         run: |
           set -euo pipefail
           for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml; do
-            if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml'; then
+            if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
               echo "Live reference to $alias"; exit 1
             fi
           done
