@@ -34,7 +34,8 @@ package() {
   (cd "$d" && sha256sum payload.tar > SHA256SUMS)
 }
 diagnose() {
-  local d="$1" exe="$d/handmade-ios.app/handmade-ios"
+  local d="$1"
+  local exe="$d/handmade-ios.app/handmade-ios"
   "$objdump" --macho --unwind-info "$exe" > "$d/unwind.txt" 2>&1 || true
   "$objdump" --macho --bind --lazy-bind --indirect-symbols "$exe" > "$d/bindings.txt" 2>&1 || true
   "$objdump" --macho --disassemble "$exe" > "$d/instructions.txt" 2>&1 || true

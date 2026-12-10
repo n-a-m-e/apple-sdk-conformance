@@ -3,11 +3,24 @@ set -euo pipefail
 mkdir -p report
 printf 'tool\ttarget\tcompiler-pair\tcompiler-vs-apple\tsdk\tclassification\tvariant\treplicas\tvs-native\tvs-classic\n' > report/results.tsv
 echo '[]' > report/winners.json
+printf 'target\troute\treplicas\tvs-native-default\tsha256\n' > report/native.tsv
 same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
 while IFS= read -r row; do
   tool=$(jq -er .tool.id <<< "$row"); target=$(jq -er .target <<< "$row")
   a="evidence/sweep-$tool--$target-1"; b="evidence/sweep-$tool--$target-2"
   x="evidence/native-tools-$target-1"; y="evidence/native-tools-$target-2"
+  if [ "$tool" = llvm17 ]; then
+    for route in default classic modern prime open-ld64; do
+      pair=$(same "$x/$route/payload.tar" "$y/$route/payload.tar")
+      match=not-comparable; hash=-
+      if [ "$pair" = identical ]; then
+        for d in "$x" "$y"; do (cd "$d/$route" && sha256sum -c SHA256SUMS); done
+        match=$(same "$x/$route/payload.tar" "$x/default/payload.tar")
+        hash=$(sha256sum "$x/$route/payload.tar" | cut -d' ' -f1)
+      fi
+      printf '%s\t%s\t%s\t%s\t%s\n' "$target" "$route" "$pair" "$match" "$hash" >> report/native.tsv
+    done
+  fi
   if [ ! -f "$a/report.tsv" ] || [ ! -f "$b/report.tsv" ]; then
     printf '%s\t%s\tmissing\tmissing\t-\t-\t-\tmissing\tnot-comparable\tnot-comparable\n' "$tool" "$target" >> report/results.tsv; continue
   fi
@@ -45,4 +58,4 @@ done < <(jq -c '.include[]|select(.replica==1)' <<< "$SWEEP_MATRIX")
 jq -c '{include:[.[]|select(.kind=="lld" and (.sdk=="tinygo-macos" or .sdk=="isim"))|. as $w|["ubuntu-24.04","macos-26"][] as $h|[1,2][] as $r|$w+{host:$h,replica:$r}]}' report/winners.json > report/verification.json
 echo "verification=$(cat report/verification.json)" >> "$GITHUB_OUTPUT"
 echo "has_winner=$(jq -r '.include|length>0' report/verification.json)" >> "$GITHUB_OUTPUT"
-{ echo '## Alternative toolchains'; echo 'Raw payload comparison; no binary rewriting. Shared-object linker controls are not independently compiling SDKs.'; echo '~~~'; cat report/results.tsv; echo '~~~'; echo 'Native matching candidate/variant combinations:'; cat report/winners.json; } >> "$GITHUB_STEP_SUMMARY"
+{ echo '## Native linker controls'; echo '~~~'; cat report/native.tsv; echo '~~~'; echo '## Alternative toolchains'; echo 'Raw payload comparison; no binary rewriting. Shared-object linker controls are not independently compiling SDKs.'; echo '~~~'; cat report/results.tsv; echo '~~~'; echo 'Native matching candidate/variant combinations:'; cat report/winners.json; } >> "$GITHUB_STEP_SUMMARY"

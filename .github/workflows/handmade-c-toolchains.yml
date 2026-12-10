@@ -39,7 +39,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - run: bash scripts/handmade-toolchain-native.sh
+      - name: Run native experiments with pinned modern Bash
+        run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-toolchain-native.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -164,7 +165,8 @@ jobs:
         with:
           name: native-tools-${{ matrix.target }}-${{ matrix.replica }}
           path: native
-      - run: bash scripts/handmade-toolchain-clean.sh
+      - name: Rebuild from source using pinned Bash
+        run: nix shell "$(nix eval --raw --file sdks.nix nixpkgs)#bash" --command bash scripts/handmade-toolchain-clean.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
