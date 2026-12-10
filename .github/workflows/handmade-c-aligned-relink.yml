@@ -4,7 +4,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [all, osxcross]
+        options: [all, osxcross, zig]
         default: all
   push:
     paths: [.github/workflows/handmade-c-aligned-relink.yml, scripts/align-libsystem-version.py]
@@ -19,10 +19,10 @@ jobs:
     steps:
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'osxcross' }}
+          SCOPE: ${{ inputs.scope || 'zig' }}
         run: |
           set -euo pipefail
-          matrix=$(jq -nc --arg scope "$SCOPE" '[{sdk:"bitten-darwin",target:"x86_64-apple-ios17.0-simulator",run:48534062567,artifact:"research-bitten-darwin--x86_64-apple-ios17.0-simulator"},{sdk:"graphics-gd",target:"arm64-apple-ios17.0",run:48523197618,artifact:"linux-minimal-graphics-gd--arm64-apple-ios17.0"},{sdk:"osxcross-open",target:"x86_64-apple-ios17.0-simulator",run:48523990058,artifact:"retarget-osxcross-open--x86_64-apple-ios17.0-simulator"}] | {include:[.[] | select($scope=="all" or .sdk=="osxcross-open") | . as $c | [1,2][] | {candidate:$c,replica:.}]}')
+          matrix=$(jq -nc --arg scope "$SCOPE" '[{sdk:"bitten-darwin",target:"x86_64-apple-ios17.0-simulator",run:48534062567,artifact:"research-bitten-darwin--x86_64-apple-ios17.0-simulator"},{sdk:"graphics-gd",target:"arm64-apple-ios17.0",run:48523197618,artifact:"linux-minimal-graphics-gd--arm64-apple-ios17.0"},{sdk:"osxcross-open",target:"x86_64-apple-ios17.0-simulator",run:48523990058,artifact:"retarget-osxcross-open--x86_64-apple-ios17.0-simulator"},{sdk:"zig-darwin",target:"x86_64-apple-ios17.0-simulator",run:48543146690,artifact:"research-zig-darwin-full--x86_64-apple-ios17.0-simulator"}] | {include:[.[] | select($scope=="all" or ($scope=="osxcross" and .sdk=="osxcross-open") or ($scope=="zig" and .sdk=="zig-darwin")) | . as $c | [1,2][] | {candidate:$c,replica:.}]}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   relink:
     needs: plan
@@ -77,7 +77,7 @@ jobs:
           nix flake prefetch --json "$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)" > evidence/application.json
           app=$(jq -er .storePath evidence/application.json)
           sourcehash=$(jq -er .hash evidence/application.json)
-          if [ "$SDK" = bitten-darwin ]; then
+          if [ "$SDK" = bitten-darwin ] || [ "$SDK" = zig-darwin ]; then
             ref=apple/handmade-c
             cmp candidate/profile.json evidence/profile.json
             test "$(jq -er .hash candidate/application.json)" = "$sourcehash"
@@ -89,7 +89,13 @@ jobs:
             cp candidate/own-retargeted/libSystem.tbd evidence/original.tbd
             cp candidate/own-retargeted/payload.tar evidence/original-payload.tar
             cp candidate/inputs.sha256 evidence/candidate-inputs.txt
-            cp candidate/upstream-stub.sha256 evidence/upstream-stub.sha256
+            if [ "$SDK" = zig-darwin ]; then
+              cp candidate/zig-stub.sha256 evidence/upstream-stub.sha256
+              cp candidate/zig-package.txt evidence/zig-package.txt
+              cat candidate/zig-package.txt candidate/header-tree-hash.txt candidate/zig-stub.sha256 >> evidence/candidate-inputs.txt
+            else
+              cp candidate/upstream-stub.sha256 evidence/upstream-stub.sha256
+            fi
           elif [ "$SDK" = osxcross-open ]; then
             ref=apple/handmade-c
             cmp candidate/handmade-profile.json evidence/profile.json
@@ -177,7 +183,7 @@ jobs:
           set -euo pipefail
           printf 'sdk\toriginal-pair\tobject-vs-apple\taligned-pair\taligned-vs-apple\n' > report.tsv
           same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
-          for sdk in bitten-darwin graphics-gd osxcross-open; do
+          for sdk in bitten-darwin graphics-gd osxcross-open zig-darwin; do
             a="results/relink-$sdk-1"; b="results/relink-$sdk-2"
             if [ ! -d "$a" ] && [ ! -d "$b" ]; then continue; fi
             original=$(same "$a/original-payload.tar" "$b/original-payload.tar")
@@ -192,7 +198,7 @@ jobs:
             fi
             printf '%s\t%s\t%s\t%s\t%s\n' "$sdk" "$original" "$obj" "$pair" "$match" >> report.tsv
           done
-          { echo 'Metadata-aligned relink of previously independently compiled objects, not new clean full SDK builds. Graphics.gd is a composite SDK with unresolved provenance. OSXCross additionally excludes an executable-only synthetic export; its result is a separate corrected-input diagnostic.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo 'Metadata-aligned relink of previously independently compiled objects, not new clean full SDK builds. Graphics.gd is a composite SDK with unresolved provenance. OSXCross additionally excludes an executable-only synthetic export; its result is a separate corrected-input diagnostic. Zig uses its bundled macOS-derived stubs retargeted to the simulator; stub provenance is not independently established.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: aligned-relink-comparison
