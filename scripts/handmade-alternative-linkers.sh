@@ -121,6 +121,7 @@ current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /cur
 compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
 while IFS= read -r row; do
   sdk=$(jq -er .sdk <<< "$row"); class=$(jq -er .classification <<< "$row")
+  if [ -n "${SDK_FILTER:-}" ] && [ "$sdk" != "$SDK_FILTER" ]; then continue; fi
   src="inputs/$sdk"; d="$out/$sdk"; mkdir -p "$d"
   if [ ! -f "$src/status.txt" ] || [ "$(cat "$src/status.txt")" != ready ]; then
     printf '%s\t%s\t-\tinput-unavailable\t-\n' "$sdk" "$class" >> "$out/report.tsv"; continue
@@ -141,7 +142,14 @@ while IFS= read -r row; do
       # Stub construction is an explicit mixed-toolchain diagnostic; no
       # claim is made that the tested linker built the SDK itself.
       stubld="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.lld")/bin/ld64.lld"
-      if ! "$cc" -target "$TARGET" --ld-path="$stubld" -nostdlib -dynamiclib "${unsigned[@]}" -Wl,-install_name,/usr/lib/libSystem.B.dylib "-Wl,-compatibility_version,$compat" "-Wl,-current_version,$current" "$src/libSystem.s" -o "$lib/libSystem.dylib" > "$dest/stub.log" 2>&1; then
+      # Use the previously verified two-step assembly/link path, with an
+      # explicit platform version instead of Clang driver's dylib defaults.
+      stubcc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.clang-unwrapped")/bin/clang"
+      "$stubcc" --version > "$dest/stub-compiler.txt"
+      "$stubld" --version > "$dest/stub-linker.txt"
+      if ! "$stubcc" -target "$TARGET" -c "$src/libSystem.s" -o "$dest/stub.o" > "$dest/stub.log" 2>&1 ||
+         ! "$stubld" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -dylib -install_name /usr/lib/libSystem.B.dylib -compatibility_version "$compat" -current_version "$current" -no_adhoc_codesign "$dest/stub.o" -o "$lib/libSystem.dylib" >> "$dest/stub.log" 2>&1; then
+        cat "$dest/stub.log"
         printf '%s\t%s\t%s\tstub-build-failed\t%s\n' "$sdk" "$class" "$v" "$objmatch" >> "$out/report.tsv"; continue
       fi
       routeclass="$class-mixed-stub-linker"
@@ -153,7 +161,7 @@ while IFS= read -r row; do
       fi
     fi
     cp "$app/handmade-ios.app/Info.plist" "$dest/handmade-ios.app/"
-    (cd "$dest" && sha256sum ../main.o ../provenance.json ../sysroot.hash library/* > inputs.sha256)
+    (cd "$dest" && extra_inputs=(); if [ "$v" = upstream-assembly-stub ]; then extra_inputs=(stub.o stub-compiler.txt stub-linker.txt); fi; sha256sum ../main.o ../provenance.json ../sysroot.hash library/* "${extra_inputs[@]}" > inputs.sha256)
     exe="$dest/handmade-ios.app/handmade-ios"
     extra=()
     if [ "$kind" = patched-lld ] && [[ "$version" = 17 || "$version" = 18 ]]; then extra=(-fixup_chains); fi
