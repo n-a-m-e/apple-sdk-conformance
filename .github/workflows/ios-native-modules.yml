@@ -87,7 +87,8 @@ jobs:
           # The upstream selfcheck cleans up its outputs. Reuse the exact
           # pinned function that creates its synthetic fixtures and invoke
           # the regular upstream builder, which retains the linked modules.
-          sed -n '/^write_selfcheck_sources() {/,/^}/p' "$builder" > "$ROOT/upstream-fixture.sh"
+          sed -n '/^write_selfcheck_sources() {/,/^run_selfcheck() {/p' "$builder" | sed '$d' > "$ROOT/upstream-fixture.sh"
+          bash -n "$ROOT/upstream-fixture.sh"
           test -s "$ROOT/upstream-fixture.sh"
           source "$ROOT/upstream-fixture.sh"
           write_selfcheck_sources "$ROOT/fixture"

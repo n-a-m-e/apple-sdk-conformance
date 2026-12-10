@@ -26,7 +26,7 @@ jobs:
         env:
           SELECTED: ${{ inputs.scope || 'unresolved' }}
         run: |
-          matrix=$(nix eval --json --file sdks.nix additionalMatrix | jq -c --arg scope "$SELECTED" '{include: [.include[] | select($scope == "all" or .sdk == "osxcross-open" or .sdk == "zig-darwin")]}')
+          matrix=$(nix eval --json --file sdks.nix additionalMatrix | jq -c --arg scope "$SELECTED" '{include: [.include[] | select($scope == "all" or .sdk == "osxcross-open")]}')
           test "$(jq '.include | length' <<< "$matrix")" -gt 0
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   probe:
@@ -116,14 +116,20 @@ jobs:
           git fetch --depth=1 origin 82b266db60eb0053012a1c7fc0230386f2cf88de
           git reset --mixed FETCH_HEAD
           test -z "$(git status --porcelain)"
-          nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.clang" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
+          # Upstream documents distro Clang on Ubuntu. Unlike a Nix
+          # host wrapper it can target Darwin without injected Linux headers.
+          export OPEN_SDK_CLANG=/usr/bin/clang
+          test -x "$OPEN_SDK_CLANG"
+          "$OPEN_SDK_CLANG" --version > "$EVIDENCE/compiler.txt"
+          dpkg-query -W clang > "$EVIDENCE/host-clang-package.txt"
+          nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
             set -o pipefail
-            clang --version > "$EVIDENCE/compiler.txt"
-            # The generator compiles Linux host utilities. Use Nix wrapped
-            # clang (host libc/linker); keep unwrapped clang for target builds.
-            bash make-open-sdk.sh --core --macos 26.5 --tree-hash 2>&1 | tee "$EVIDENCE/generator.log"
+            bash make-open-sdk.sh --clang "$OPEN_SDK_CLANG" --core --macos 26.5 --tree-hash 2>&1 | tee "$EVIDENCE/generator.log"
           ' || {
             if [ -f build/build.log ]; then cp build/build.log "$EVIDENCE/generator-detail.log"; fi
+            if [ -f build/stage-core/work/libsystem.errors ]; then
+              cp build/stage-core/work/libsystem.errors "$EVIDENCE/libsystem.errors"
+            fi
             exit 1
           }
           # The preceding command must succeed before inspecting the archive.
@@ -222,7 +228,7 @@ jobs:
               echo "$sdk ($scope): missing or differing outputs" | tee -a "$GITHUB_STEP_SUMMARY"
               status=1
             fi
-            for file in sysroot.narHash headers.narHash objc4-source.json objects.sha256 object-mtimes.txt; do
+            for file in sysroot.narHash headers.narHash objc4-source.json objects.sha256 object-mtimes.txt host-clang-package.txt; do
               if [ -e "$a/$file" ] || [ -e "$b/$file" ]; then
                 if ! cmp -s "$a/$file" "$b/$file"; then
                   echo "$sdk: $file differs or is missing" | tee -a "$GITHUB_STEP_SUMMARY"
