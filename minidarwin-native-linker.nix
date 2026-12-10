@@ -3,8 +3,15 @@ let pkgs = (builtins.getFlake (import ./sdks.nix).nixpkgs).legacyPackages.x86_64
 in pkgs.llvmPackages_21.lld.overrideAttrs (old: {
   nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ pkgs.python3 ];
   postPatch = (old.postPatch or "") + ''
-    cd lld
-    ${pkgs.python3}/bin/python3 ${./scripts/minidarwin-lld21-experiment.py}
-    cd ..
+    # Nixpkgs sets sourceRoot to the lld subdirectory before patchPhase.
+    # Also tolerate a monorepo root if the package layout changes.
+    if [ -d MachO ]; then
+      ${pkgs.python3}/bin/python3 ${./scripts/minidarwin-lld21-experiment.py}
+    elif [ -d lld/MachO ]; then
+      (cd lld && ${pkgs.python3}/bin/python3 ${./scripts/minidarwin-lld21-experiment.py})
+    else
+      echo "Cannot locate LLD source root" >&2
+      exit 1
+    fi
   '';
 })
