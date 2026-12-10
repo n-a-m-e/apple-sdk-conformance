@@ -1,8 +1,9 @@
 name: Reusable Nix cctools toolchain qualification
 on:
   workflow_dispatch:
+    # Also the supported on-demand refresh of expired host closures.
   push:
-    paths: [ci/cctools-packages.nix]
+    paths: [ci/cctools-packages.nix, handmade-c-current-cctools.nix]
 permissions:
   contents: read
   actions: read

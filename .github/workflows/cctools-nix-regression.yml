@@ -204,6 +204,7 @@ jobs:
           compare recovery qualification/historical-recovery.tsv qualification/packaged-recovery.tsv 10
           cat qualification/coverage.tsv | tee -a "$GITHUB_STEP_SUMMARY"
           awk -F '\t' 'NR>1 && $3!=0 { bad=1 } END { exit bad }' qualification/coverage.tsv
+          jq -n --arg run "$TOOL_RUN" --arg commit "$TOOL_COMMIT" --arg regression "$GITHUB_RUN_ID" '{run:$run,commit:$commit,regression:$regression}' > qualification/qualified-host.json
           echo "PASS: all 126 historical classic-match rows preserved; replay evidence only, not fresh original-SDK qualification." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
