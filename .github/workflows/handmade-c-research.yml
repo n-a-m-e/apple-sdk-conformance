@@ -24,7 +24,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'recent' }}
+          SCOPE: ${{ inputs.scope || 'bitten' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)

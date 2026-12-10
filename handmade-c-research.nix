@@ -14,7 +14,7 @@ let
     darling-cocotron = { mode = "header-syntax"; paths = [ "CoreGraphics/include" "LICENSE" "THIRD-PARTY-NOTICES.md" ]; header = "CoreGraphics/CGGeometry.h"; };
     apple-oss-libplatform = { mode = "header-syntax"; paths = [ "include" "LICENSE" ]; header = "os/lock.h"; };
     mine-darwin = { mode = "headers"; paths = [ "sdk/include" "LICENSE" "THIRD_PARTY_NOTICES.md" ]; };
-    bitten-darwin = { mode = "bitten-sdk"; paths = [ "sdk/include" "Makefile" "src" "tools/gen-tbd.sh" "LICENSE" ]; simulatorOnly = true; };
+    bitten-darwin = { mode = "bitten-sdk"; paths = [ "sdk/include" "Makefile" "src" "tools/gen-tbd.sh" "frameworks/Foundation/bn_http.h" "LICENSE" ]; simulatorOnly = true; };
     apple-oss-xnu = { mode = "headers"; paths = [ "bsd" "APPLE_LICENSE" ]; };
     morpheus-dylib = { candidate = "morpheus"; mode = "dylib-inspect"; paths = [ "darwin-libs/prefix/usr/lib/libSystem.B.dylib" "scripts/build-darwin-libs.sh" ]; deviceOnly = true; };
     morpheus = { mode = "headers"; paths = [ "darwin-libs/libmorpheussys/include/sdk" ]; };
