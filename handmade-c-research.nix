@@ -9,6 +9,12 @@ let
     noai-darling-platform-c = { candidate = "noai-darling"; mode = "darling-platform"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     darling-nix-platform-c = { candidate = "darling-nix"; upstream = "github:darlinghq/darling/f3217a0edabdcc32378b8fb10e7b25f2f864f271"; mode = "darling-platform"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
     # Public-source assemblies and overlays are explicit composite controls.
+    gamepack-posix-overlay = { candidate = "gamepack-mini"; mode = "oss-assembly"; paths = [ "tools/winbuild/darwin-stubs/include" "tools/winbuild/darwin-stubs/README.md" "LICENSE" ]; };
+    pthread-resolved = { candidate = "apple-oss-libpthread"; mode = "oss-component"; paths = [ "include" ]; header = "pthread/pthread.h"; deviceOnly = true; };
+    malloc-resolved = { candidate = "apple-oss-libmalloc"; mode = "oss-component"; paths = [ "include" ]; header = "malloc/malloc.h"; deviceOnly = true; };
+    libplatform-resolved = { candidate = "apple-oss-libplatform"; mode = "oss-component"; paths = [ "include" ]; header = "os/lock.h"; deviceOnly = true; };
+    dispatch-resolved = { candidate = "apple-oss-libdispatch"; mode = "oss-component"; paths = [ "dispatch" "os" "LICENSE" ]; header = "dispatch/dispatch.h"; includeRoot = "."; deviceOnly = true; };
+    swift-dispatch-resolved = { candidate = "swift-corelibs-dispatch"; mode = "oss-component"; paths = [ "dispatch" "os" "LICENSE" ]; header = "dispatch/dispatch.h"; includeRoot = "."; deviceOnly = true; };
     apple-oss-libc-assembled = { candidate = "apple-oss-libc"; mode = "oss-assembly"; paths = [ "include" "APPLE_LICENSE" ]; };
     finch-oss-overlay = { candidate = "finch"; mode = "oss-assembly"; paths = [ "userland/sdk/include" "userland/sdk/README.md" "LICENSE-MIT" "LICENSE-APACHE" ]; };
     darling-libc-resolved = { candidate = "darling-libc"; upstream = candidates.darling.source; mode = "darling-libc-overlay"; paths = [ "Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include" "basic-headers" ".gitmodules" "LICENSE" ]; simulatorOnly = true; };
@@ -100,6 +106,7 @@ in {
   recent = [ "apple-oss-libmalloc" "apple-oss-libdispatch" "swift-corelibs-dispatch" "minicompiler-contract" "zig-darwin-full" ];
   compileRecovery = [ "zig-darwin-headers" "padmint-headers" "noai-darling-resolved" "darling-nix-headers" "morpheus-declaration-control" "refract-declaration-control" ];
   hashRecovery = [ "noai-darling-platform-c" "darling-nix-platform-c" ];
+  remainingCompile = [ "gamepack-posix-overlay" "pthread-resolved" "malloc-resolved" "libplatform-resolved" "dispatch-resolved" "swift-dispatch-resolved" ];
   sourceRecovery = [ "apple-oss-libc-assembled" "finch-oss-overlay" "darling-libc-resolved" ];
   matrix.include = builtins.concatLists (map lanes (builtins.attrNames adapters));
 }

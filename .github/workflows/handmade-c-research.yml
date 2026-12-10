@@ -5,7 +5,7 @@ on:
       scope:
         description: Research cohort
         type: choice
-        options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery]
+        options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery, remaining-compile]
         default: all
   push:
     paths: [handmade-c-research.nix, .github/workflows/handmade-c-research.yml]
@@ -24,14 +24,15 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'source-recovery' }}
+          SCOPE: ${{ inputs.scope || 'remaining-compile' }}
         run: |
           set -euo pipefail
           recent=$(nix eval --json --file handmade-c-research.nix recent)
           recovery=$(nix eval --json --file handmade-c-research.nix compileRecovery)
           source_recovery=$(nix eval --json --file handmade-c-research.nix sourceRecovery)
           hash_recovery=$(nix eval --json --file handmade-c-research.nix hashRecovery)
-          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
+          remaining=$(nix eval --json --file handmade-c-research.nix remainingCompile)
+          nix eval --json --file handmade-c-research.nix matrix | jq -c --arg scope "$SCOPE" --argjson recent "$recent" --argjson recovery "$recovery" --argjson source_recovery "$source_recovery" --argjson hash_recovery "$hash_recovery" --argjson remaining "$remaining" '.include |= map(select($scope=="all" or (.sdk as $id | (if $scope=="remaining-compile" then $remaining elif $scope=="hash-recovery" then $hash_recovery elif $scope=="zig-retry" then ["zig-darwin-full"] elif $scope=="source-recovery" then $source_recovery elif $scope=="compile-recovery" then $recovery elif $scope=="bitten" then ["bitten-darwin"] elif $scope=="recent" then $recent else ["vinix-ios","refract-ios","vphone-linux-sdk","kakehashi","finch","asteros","burdettie-os","darwin-port","noai-darling","open-apple-macros"] end) | index($id)!=null)))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   probe:
     needs: plan
@@ -179,7 +180,7 @@ jobs:
           fi
           echo "$result" | tee evidence/result.txt
       - name: Repair candidate header assembly using only its own inputs
-        if: matrix.mode == 'zig-headers' || matrix.mode == 'zig-sdk' || matrix.mode == 'padmint-headers' || matrix.mode == 'darling-headers' || matrix.mode == 'declaration-control' || matrix.mode == 'oss-assembly' || matrix.mode == 'darling-libc-overlay' || matrix.mode == 'librecompat-overlay' || matrix.mode == 'darling-platform'
+        if: matrix.mode == 'zig-headers' || matrix.mode == 'zig-sdk' || matrix.mode == 'padmint-headers' || matrix.mode == 'darling-headers' || matrix.mode == 'declaration-control' || matrix.mode == 'oss-assembly' || matrix.mode == 'darling-libc-overlay' || matrix.mode == 'librecompat-overlay' || matrix.mode == 'darling-platform' || matrix.mode == 'oss-component'
         run: |
           set -euo pipefail
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
@@ -189,7 +190,7 @@ jobs:
           while IFS= read -r f; do args+=("$f"); done < <(jq -r '.flags[], .metadataFlags[]' evidence/profile.json)
           # Preserve candidate origin and log every supplemental dependency.
           case "$MODE" in
-            oss-assembly)
+            oss-assembly|oss-component)
               nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libc.source)" > evidence/libc-source.json
               nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-xnu.source)" > evidence/xnu-source.json
               nix flake prefetch --json github:apple-oss-distributions/AvailabilityVersions/149b1777f3e8c2133042d8e188f72e3adf6a7110 > evidence/availability-source.json
@@ -230,11 +231,23 @@ jobs:
               cp "$xnu/libsyscall/wrappers/gethostuuid.h" "$base/"
               platform=iPhoneOS; if [[ "$TARGET" == *simulator ]]; then platform=iPhoneSimulator; fi
               args+=("-DXNU_PLATFORM_$platform")
+              if [ "$MODE" = oss-component ]; then
+                # PadMint's original independently authored TargetConditionals
+                # supports only ARM64 iOS; do not use it for simulator probes.
+                test "$TARGET" = arm64-apple-ios17.0
+                nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.padmint.source)" > evidence/platform-header-source.json
+                platform_source=$(jq -er .storePath evidence/platform-header-source.json)
+                cp "$platform_source/padmint/ios-sdk/include/TargetConditionals.h" "$base/"
+                cp "$base/os_availability.h" "$base/os/availability.h"
+                # Some dispatch headers use Clang blocks syntax.
+                if [[ "$SDK" == *dispatch* ]]; then args+=(-fblocks); fi
+                if [ -n "$INCLUDE_ROOT" ]; then inc="source/$INCLUDE_ROOT"; fi
+                args+=(-isystem "$inc")
+              fi
               nix hash path "$base" > evidence/base-header-tree-hash.txt
-              if [ "$SDK" = finch-oss-overlay ]; then
-                # Finch documents this as a private-header overlay, not a
-                # public libc. Preserve the overlay and use public sources
-                # as a separately named base, never claim independence.
+              if [ "$SDK" = finch-oss-overlay ] || [ "$SDK" = gamepack-posix-overlay ]; then
+                # Both candidates are overlays, not public POSIX sysroots.
+                # Preserve their original headers ahead of the public base.
                 args+=(-isystem "$inc")
               fi
               inc="$base"
@@ -388,6 +401,15 @@ jobs:
             cat evidence/darwin-abi-macros.txt
           fi
           printf '%s\n' "${args[@]}" > evidence/flags.txt
+          if [ "$MODE" = oss-component ]; then
+            printf '#include <%s>\n' "$HEADER" > evidence/header-probe.txt
+            rc=0
+            clang "${args[@]}" -H -x "$LANGUAGE" -fsyntax-only - < evidence/header-probe.txt > evidence/compile.log 2>&1 || rc=$?
+            cat evidence/compile.log
+            echo "$rc" > evidence/compile.exit
+            printf 'composite-component-header-syntax:%s\n' "$rc" | tee evidence/result.txt
+            exit 0
+          fi
           rc=0
           clang "${args[@]}" -H -c "$app/main.c" -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
           cat evidence/compile.log
