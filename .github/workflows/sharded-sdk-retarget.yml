@@ -1,5 +1,13 @@
 name: Sharded SDK retarget assembly
 on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
+      max-jobs:
+        type: number
+        default: 64
   workflow_dispatch:
     inputs:
       scope:
@@ -47,33 +55,11 @@ jobs:
     with:
       scope: ${{ inputs.scope }}
       shard: ${{ format('{0}', matrix.shard) }}
-      shard-size: ${{ inputs.max-jobs }}
+      shard-size: ${{ inputs.max-jobs }} 
   report:
     needs: [plan, retarget]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    env:
-      EXPECTED: ${{ needs.plan.outputs.matrix }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: retarget-comparison-*
-          path: reports
-      - name: Merge shard reports; missing shards remain visible
-        run: |
-          set -euo pipefail
-          printf 'sdk\ttarget\tstage\treplicas\tvs-generated\tvs-apple-sdk-open-llvm\n' > report.tsv
-          printf 'shard\tstatus\n' > coverage.tsv
-          while read -r shard; do
-            f="reports/retarget-comparison-$shard/report.tsv"
-            if [ -s "$f" ]; then tail -n +2 "$f" >> report.tsv; printf '%s\treported\n' "$shard" >> coverage.tsv; else printf '%s\tmissing\n' "$shard" >> coverage.tsv; fi
-          done < <(jq -r '.include[].shard' <<< "$EXPECTED")
-          cat coverage.tsv | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(tail -n +2 report.tsv | cut -f1,2,3 | sort -u | wc -l)" = "$(tail -n +2 report.tsv | wc -l)"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: sharded-retarget-comparison
-          path: |
-            report.tsv
-            coverage.tsv
+    uses: ./.github/workflows/reusable-shard-report.yml
+    with:
+      family: retarget
+      expected: ${{ needs.plan.outputs.matrix }}

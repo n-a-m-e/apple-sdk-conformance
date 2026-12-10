@@ -1,0 +1,50 @@
+name: Shared CI execution smoke tests
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/shared-ci-smoke.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  references:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
+        replica: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: refs
+        run: |
+          set -euo pipefail
+          {
+            echo "native=$(nix eval --raw --file ci/reference-evidence.nix handmade-c.native.run)"
+            echo "open=$(nix eval --raw --file ci/reference-evidence.nix handmade-c.sharedOpen.run)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/fetch-handmade-references
+        with:
+          target: ${{ matrix.target }}
+          replica: ${{ matrix.replica }}
+          native-run: ${{ steps.refs.outputs.native }}
+          open-run: ${{ steps.refs.outputs.open }}
+  research:
+    uses: ./.github/workflows/sharded-sdk-research.yml
+    with:
+      scope: zig-history
+      max-jobs: 4
+  retarget:
+    uses: ./.github/workflows/sharded-sdk-retarget.yml
+    with:
+      scope: scalino-arm
+      max-jobs: 2
+  retries:
+    uses: ./.github/workflows/assembly-retries.yml
+    with:
+      dashboard-run: '48646436463'
+      execute: true
+      max-lanes: 1

@@ -1,5 +1,16 @@
 name: Evidence-driven focused SDK retries
 on:
+  workflow_call:
+    inputs:
+      dashboard-run:
+        type: string
+        required: true
+      execute:
+        type: boolean
+        default: false
+      max-lanes:
+        type: number
+        default: 8
   workflow_dispatch:
     inputs:
       dashboard-run:
