@@ -54,25 +54,15 @@ else
   sha256sum native/default/payload.tar | cut -d' ' -f1 > "$out/reference.sha256"
   test "$sourcehash" = "$(cat native/source-hash.txt)"
   cmp "$out/profile.json" native/profile.json
-  tag=$(nix eval --raw --file sdks.nix candidates.minidarwin.release)
-  repo=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseRepository)
-  name=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseAssets.arm64.name)
-  digest=$(nix eval --raw --file sdks.nix candidates.minidarwin.releaseAssets.arm64.sha256)
-  bash scripts/fetch-pinned-release.sh "$repo" "$tag" "$name" "$digest" "$RUNNER_TEMP/$name" "$out/release.json"
-  mkdir "$RUNNER_TEMP/sdk"
-  case "$name" in *.zip) unzip -q "$RUNNER_TEMP/$name" -d "$RUNNER_TEMP/sdk";; *) tar -xf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/sdk";; esac
-  header=$(find "$RUNNER_TEMP/sdk" -path '*/usr/include/unistd.h' -print -quit); test -n "$header"
-  root="${header%/usr/include/unistd.h}"
+  bash scripts/resolve-minidarwin-sdk.sh arm64 "$out/release.json"
+  root=$(jq -er .original "$out/release.json.sdk.json")
   nix hash path "$root" > "$out/original-sdk.hash"
   cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.clang-unwrapped")/bin/clang"
   "$cc" --version > "$out/compiler.txt"
   "$cc" -target "$TARGET" -isysroot "$root" "${flags[@]}" "${metadata[@]}" -c "$app/main.c" -o "$out/main.o" > "$out/compile.log" 2>&1 || { cat "$out/compile.log"; exit 1; }
   (cd "$out" && sha256sum main.o > object.sha256)
   echo "Fresh object versus native: $(same "$out/main.o" native/main.o)"
-  cp -a "$root" "$RUNNER_TEMP/retargeted-sdk"
-  root="$RUNNER_TEMP/retargeted-sdk"
-  chmod -R u+w "$root"
-  bash "${GITHUB_WORKSPACE:-$PWD}/scripts/retarget-sdk-stubs.sh" "$root/usr/lib"
+  root=$(jq -er .retargeted "$out/release.json.sdk.json")
   nix hash path "$root" > "$out/retargeted-sdk.hash"
   mkdir -p "$out/library"
   stub="$root/usr/lib/libSystem.tbd"

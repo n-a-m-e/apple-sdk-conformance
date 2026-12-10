@@ -24,20 +24,12 @@ prepare_one() (
     cp "$(jq -er .storePath <<< "$tiny")/src/x86_64/libSystem.s" "$d/libSystem.s"
   fi
   if [ "$sdk" = minidarwin ]; then
-    tag=$(nix eval --raw --file sdks.nix candidates.minidarwin.release)
-    name=$(nix eval --raw --file sdks.nix "candidates.minidarwin.releaseAssets.$arch.name")
     digest=$(nix eval --raw --file sdks.nix "candidates.minidarwin.releaseAssets.$arch.sha256")
-    url=$(gh api "repos/microlift/minidarwin/releases/tags/$tag" | jq -er --arg n "$name" --arg h "sha256:$digest" '.assets[]|select(.name==$n and .digest==$h)|.browser_download_url')
-    curl -fL --retry 3 "$url" -o "$src/release.tar.gz"
-    echo "$digest  $src/release.tar.gz" | sha256sum -c -
-    mkdir "$src/sysroot"
-    tar -xf "$src/release.tar.gz" -C "$src/sysroot"
-    h=$(find "$src/sysroot" -path '*/usr/include/unistd.h' -print -quit); test -n "$h"
-    root="${h%/usr/include/unistd.h}"
+    bash scripts/resolve-minidarwin-sdk.sh "$arch" "$d/release.json"
+    root=$(jq -er .retargeted "$d/release.json.sdk.json")
     mkdir -p "$d/sysroot/usr"
     cp -a "$root/usr/lib" "$d/sysroot/usr/"
     chmod -R u+w "$d/sysroot"
-    bash "${GITHUB_WORKSPACE:-$PWD}/scripts/retarget-sdk-stubs.sh" "$d/sysroot/usr/lib"
     # Preserve the earlier original (binder absent) alternative too.
     cp "$src/apple-aligned.tbd" "$d/no-binder.tbd"
     printf '%s\n' "$digest" > "$d/release.sha256"
