@@ -1,9 +1,16 @@
 name: Minimal iOS cross-host conformance
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Common compiler optimization and stack protection profile
+        type: choice
+        options: [unoptimized-strong, unoptimized-all, optimized]
+        default: unoptimized-strong
   push:
     paths:
       - minimal-references.nix
+      - minimal-build-profiles.nix
       - .github/workflows/minimal-conformance.yml
 permissions:
   contents: read
@@ -36,6 +43,7 @@ jobs:
     timeout-minutes: 45
     env:
       ROUTE: ${{ matrix.route }}
+      PROFILE: ${{ inputs.profile || 'unoptimized-strong' }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -54,7 +62,9 @@ jobs:
           nix eval --json --file minimal-references.nix > "$RUNNER_TEMP/minimal-plan.json"
           echo "PLAN=$RUNNER_TEMP/minimal-plan.json" >> "$GITHUB_ENV"
           { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$RUNNER_TEMP/minimal-evidence/host.txt"
-          for pkg in coreutils gnutar llvmPackages_22.llvm python3; do
+          nix eval --json --file minimal-build-profiles.nix "$PROFILE" > "$RUNNER_TEMP/minimal-evidence/profile.json"
+          printf '%s\n' "$PROFILE" > "$RUNNER_TEMP/minimal-evidence/profile.txt"
+          for pkg in bash coreutils gnutar llvmPackages_22.llvm python3; do
             p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
             echo "$p/bin" >> "$GITHUB_PATH"
           done
@@ -134,7 +144,16 @@ jobs:
               flags=()
               while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r ".flags[]" "$OUT/reference.json")
               cd "$source"
-              common=(-target "$target" -isysroot "$SYSROOT" -O2 -g0 -Wl,-no_adhoc_codesign)
+              profile=()
+              while IFS= read -r flag; do profile+=("$flag"); done < <(jq -r ".[]" "$EVIDENCE/profile.json")
+              common=(-target "$target" -isysroot "$SYSROOT" "${profile[@]}" -Wl,-no_adhoc_codesign)
+              # Retain original compiler objects separately to locate the first divergence.
+              compile=()
+              while IFS= read -r flag; do case "$flag" in -fobjc-arc) compile+=("$flag");; esac; done < <(jq -r ".flags[]" "$OUT/reference.json")
+              "$CC" -target "$target" -isysroot "$SYSROOT" "${profile[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
+              (cd "$OUT" && sha256sum main.o > object.sha256)
+              llvm-objdump --macho --private-headers "$OUT/main.o" > "$OUT/object-headers.txt"
+              llvm-objdump --macho --disassemble "$OUT/main.o" > "$OUT/object-disassembly.txt"
               if [ "$ROUTE" = apple-mac ]; then
                 "$CC" "${common[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
               else
@@ -176,7 +195,8 @@ jobs:
           set -euo pipefail
           mkdir report
           summary=report/summary.md
-          echo '| Reference | Open Linux pair | Open Mac pair | Apple Mac pair | Open Linux vs Mac | Open vs Apple |' > "$summary"
+          printf 'Compiler profile: %s\n\n' "$(cat evidence/minimal-open-linux-1/profile.txt)" > "$summary"
+          echo '| Reference | Open Linux pair | Open Mac pair | Apple Mac pair | Open Linux vs Mac | Open vs Apple |' >> "$summary"
           echo '|---|---|---|---|---|---|' >> "$summary"
           valid() {
             test -f "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS >&2)
@@ -184,7 +204,7 @@ jobs:
           pair() {
             local left="evidence/minimal-$1-1" right="evidence/minimal-$1-2" app="$2"
             if valid "$left/$app" && valid "$right/$app"; then
-              if cmp -s "$left/$app/reference.json" "$right/$app/reference.json" && cmp -s "$left/$app/source-hash.txt" "$right/$app/source-hash.txt" && cmp -s "$left/sdk.txt" "$right/sdk.txt" && cmp -s "$left/toolchain.txt" "$right/toolchain.txt" && cmp -s "$left/$app/payload.tar" "$right/$app/payload.tar"; then echo identical; else echo different; fi
+              if cmp -s "$left/$app/reference.json" "$right/$app/reference.json" && cmp -s "$left/$app/source-hash.txt" "$right/$app/source-hash.txt" && cmp -s "$left/profile.json" "$right/profile.json" && cmp -s "$left/sdk.txt" "$right/sdk.txt" && cmp -s "$left/toolchain.txt" "$right/toolchain.txt" && cmp -s "$left/$app/payload.tar" "$right/$app/payload.tar"; then echo identical; else echo different; fi
             else echo missing-or-failed; fi
           }
           status=0
@@ -196,11 +216,11 @@ jobs:
             cross=not-comparable
             l="evidence/minimal-open-linux-1"; m="evidence/minimal-open-mac-1"; a="evidence/minimal-apple-mac-1"
             if [ "$linux" = identical ] && [ "$mac" = identical ]; then
-              if cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
+              if cmp -s "$l/profile.json" "$m/profile.json" && cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
                 if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then open=identical; else open=different; fi
               else open=inputs-differ; fi
             fi
-            if [ "$open" = identical ] && [ "$apple" = identical ] && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
+            if [ "$open" = identical ] && [ "$apple" = identical ] && cmp -s "$l/profile.json" "$a/profile.json" && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
               if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then cross=identical; else cross=different; fi
             fi
             echo "| $app | $linux | $mac | $apple | $open | $cross |" >> "$summary"
