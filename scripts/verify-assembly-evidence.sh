@@ -8,7 +8,7 @@ case "$family" in retarget|research|linux-minimal|all) ;; *) exit 1;; esac
 shopt -s nullglob
 for d in "$root"/*; do
   [ -d "$d" ] || continue
-  name=@${d##*/}
+  name=${d##*/}
   case "$name" in
     retarget-*--*-*) kind=retarget;;
     research-*--*-*) kind=research;;

@@ -77,7 +77,7 @@ jobs:
             fi
             printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$run" "$artifact" "$schema" "$status" >> dashboard/coverage.tsv
           done < <(jq -r '.include[]|[.id,.run,.artifact,.schema]|@tsv' <<< "$MATRIX")
-          printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid\tbuild-version\n' > dashboard/modern-diagnostics.tsv
+          printf 'tool\ttarget\tsdk\tclassification\tvariant\tnative-size\tcandidate-size\tbyte-differences\toutside-uuid-build-version\tuuid-bytes\tbuild-version-bytes\n' > dashboard/modern-diagnostics.tsv
           find dashboard/raw -name byte-differences.tsv -type f -print0 | sort -z | xargs -0 -r awk 'FNR>1' >> dashboard/modern-diagnostics.tsv
           # Retain source-run identity on every diagnostic row. Different
           # experiment cohorts may have the same tool/SDK/variant labels.
