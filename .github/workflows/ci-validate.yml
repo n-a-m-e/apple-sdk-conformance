@@ -122,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$nixpkgs#python3Packages.pyyaml" "$nixpkgs#python3" -c python3 scripts/workflow-graph.py
+          NIXPKGS="$nixpkgs" nix shell --impure --expr 'let p = (builtins.getFlake (builtins.getEnv "NIXPKGS")).legacyPackages.x86_64-linux; in p.python3.withPackages (ps: [ ps.pyyaml ])' -c python3 scripts/workflow-graph.py
           jq -e '(.workflows|length)>0 and (.edges|length)>0 and .missing==[]' inventory/workflow-graph.json
           cp inventory/workflow-graph.json plans/
           cp inventory/workflow-graph.mmd plans/
