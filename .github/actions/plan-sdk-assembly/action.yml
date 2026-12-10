@@ -16,6 +16,9 @@ inputs:
   shard-size:
     description: Maximum jobs per shard
     default: '64'
+  timing-weights:
+    description: Same pinned lane timing weights as parent shard planner
+    default: '{}'
 outputs:
   matrix:
     description: Generated job matrix
@@ -31,6 +34,7 @@ runs:
         LANE_KEYS: ${{ inputs.lane-keys }}
         SHARD: ${{ inputs.shard }}
         SHARD_SIZE: ${{ inputs.shard-size }}
+        WEIGHTS: ${{ inputs.timing-weights }}
       run: |
         set -euo pipefail
         nix eval --impure --json --expr 'import ./ci/execution-plan.nix {
@@ -38,6 +42,7 @@ runs:
           scope = builtins.getEnv "SCOPE";
           laneKeys = builtins.fromJSON (builtins.getEnv "LANE_KEYS");
           shard = if builtins.elem (builtins.getEnv "SHARD") [ "" "-1" ] then null else builtins.fromJSON (builtins.getEnv "SHARD");
+          weights = builtins.fromJSON (builtins.getEnv "WEIGHTS");
           maxJobs = if builtins.getEnv "SHARD_SIZE" == "" then 64 else builtins.fromJSON (builtins.getEnv "SHARD_SIZE");
         }' > plan.json
         echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"

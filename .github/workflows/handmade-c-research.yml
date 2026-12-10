@@ -14,6 +14,9 @@ on:
       shard-size:
         type: number
         default: 64
+      timing-weights:
+        type: string
+        default: '{}'
   workflow_dispatch:
     inputs:
       scope:
@@ -44,6 +47,7 @@ jobs:
           lane-keys: ${{ inputs.lane-keys || '[]' }}
           shard: ${{ inputs.shard || '-1' }}
           shard-size: ${{ inputs.shard-size || 64 }}
+          timing-weights: ${{ inputs.timing-weights || '{}' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: research-assembly-plan${{ inputs.shard != '' && inputs.shard != '-1' && format('-{0}', inputs.shard) || '' }}

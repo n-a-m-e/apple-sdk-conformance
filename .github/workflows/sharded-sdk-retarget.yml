@@ -8,6 +8,9 @@ on:
       max-jobs:
         type: number
         default: 64
+      timing-run:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       scope:
@@ -19,6 +22,10 @@ on:
         description: Maximum runner jobs per shard (keeps replica pairs together)
         type: number
         default: 64
+      timing-run:
+        description: Optional completed main run with SDK job durations
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -27,6 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      weights: ${{ steps.plan.outputs.weights }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -36,15 +44,27 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope }}
           MAX_JOBS: ${{ inputs.max-jobs }}
+          TIMING_RUN: ${{ inputs.timing-run }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = "retarget"; scope = builtins.getEnv "SCOPE"; allowSharding = true; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); }' > shards.json
+          echo '{}' > weights.json
+          if [ -n "$TIMING_RUN" ]; then
+            [[ "$TIMING_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TIMING_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .status=="completed"'
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$TIMING_RUN/jobs?per_page=100" | python3 scripts/assembly-timing-weights.py > weights.json
+          fi
+          export WEIGHTS=$(jq -c . weights.json)
+          echo "weights=$WEIGHTS" >> "$GITHUB_OUTPUT"
+          nix eval --impure --json --expr 'let p = import ./ci/assembly-plan.nix { family = "retarget"; scope = builtins.getEnv "SCOPE"; allowSharding = true; }; in import ./ci/shard-matrix.nix { rows = p.matrix.include; maxJobs = builtins.fromJSON (builtins.getEnv "MAX_JOBS"); weights = builtins.fromJSON (builtins.getEnv "WEIGHTS"); }' > shards.json
           echo "matrix=$(jq -c '{include:map({shard,count})}' shards.json)" >> "$GITHUB_OUTPUT"
           jq 'map({shard,count})' shards.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: retarget-shard-plan
-          path: shards.json
+          path: |
+            shards.json
+            weights.json
   retarget:
     needs: plan
     strategy:
@@ -55,7 +75,8 @@ jobs:
     with:
       scope: ${{ inputs.scope }}
       shard: ${{ format('{0}', matrix.shard) }}
-      shard-size: ${{ inputs.max-jobs }} 
+      shard-size: ${{ inputs.max-jobs }}
+      timing-weights: ${{ needs.plan.outputs.weights }}
   report:
     needs: [plan, retarget]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
