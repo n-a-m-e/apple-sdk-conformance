@@ -5,6 +5,10 @@ on:
       experiment:
         type: string
         required: true
+      packaged:
+        description: Use the regression-qualified pinned host closure
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -13,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       config: ${{ steps.plan.outputs.config }}
+      host: ${{ steps.plan.outputs.host }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -26,6 +31,7 @@ jobs:
           nix eval --json --file ci/classic-recovery.nix > registry.json
           jq -ce --arg id "$EXPERIMENT" '. as $r | .experiments[$id] | select(. != null) + {id:$id,nativeRun:$r.nativeRun,openRun:$r.openRun}' registry.json > plan.json
           echo "config=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+          echo "host=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: classic-recovery-plan
@@ -72,9 +78,20 @@ jobs:
           path: fresh
       - name: Verify fresh assembly artifacts before linking
         run: bash scripts/verify-assembly-evidence.sh fresh all "$TARGET" "$REPLICA"
+      - name: Import qualified classic host closure
+        if: inputs.packaged
+        uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(needs.plan.outputs.host).run }}
+          source-commit: ${{ fromJSON(needs.plan.outputs.host).commit }}
+          regression-run: ${{ fromJSON(needs.plan.outputs.host).regression }}
       - name: Fresh pinned linker and candidate payloads
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
+      - name: Record reused host provenance
+        if: inputs.packaged
+        run: |
+          jq -n --arg run "$CCTOOLS_QUALIFIED_RUN" --arg commit "$CCTOOLS_QUALIFIED_COMMIT" --arg regression "$CCTOOLS_REGRESSION_RUN" '{run:$run,commit:$commit,regression:$regression}' > results/host-closure-source.json
       - name: Record immutable evidence envelope
         if: always()
         uses: ./.github/actions/record-evidence
@@ -91,30 +108,10 @@ jobs:
   compare:
     needs: [plan, link]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: clean-classic-*
-          path: evidence
-      - name: Verify evidence envelopes before existing strict comparison
-        env:
-          TARGET: ${{ fromJSON(needs.plan.outputs.config).target }}
-          CONFIG: ${{ needs.plan.outputs.config }}
-        run: |
-          set -euo pipefail
-          for replica in 1 2; do
-            d="evidence/clean-classic-$TARGET-$replica"
-            if [ ! -d "$d" ]; then echo "Missing replica $replica"; continue; fi
-            (cd "$d" && sha256sum -c evidence.sha256)
-            jq -e --argjson config "$CONFIG" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" '.schema=="classic-recovery-v1" and .config==$config and .run==$run and .commit==$commit and .replica==$replica' "$d/evidence.json"
-          done
-          CLEAN_TARGETS="$TARGET" python3 scripts/handmade-classic-clean-compare.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: clean-classic-comparison
-          path: report.tsv
+    uses: ./.github/workflows/reusable-clean-comparison.yml
+    with:
+      prefix: clean-classic
+      targets: ${{ fromJSON(needs.plan.outputs.config).target }}
+      schema: classic-recovery-v1
+      expected-config: ${{ needs.plan.outputs.config }}
+      report-name: clean-classic-comparison

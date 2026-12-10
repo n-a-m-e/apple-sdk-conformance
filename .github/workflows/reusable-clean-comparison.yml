@@ -17,6 +17,10 @@ on:
       schema:
         type: string
         default: clean-link-v1
+      expected-config:
+        description: Optional exact recovery configuration, in place of per-route prefix check
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -37,6 +41,7 @@ jobs:
           CLEAN_TARGETS: ${{ inputs.targets }}
           CLEAN_FIRST_ROUTE: ${{ inputs.first-route }}
           SCHEMA: ${{ inputs.schema }}
+          EXPECTED_CONFIG: ${{ inputs.expected-config }}
         run: |
           set -euo pipefail
           for target in $CLEAN_TARGETS; do
@@ -44,7 +49,11 @@ jobs:
               d="evidence/$CLEAN_PREFIX-$target-$replica"
               if [ ! -d "$d" ]; then echo "Missing $target replica $replica"; continue; fi
               (cd "$d" && sha256sum -c evidence.sha256)
+              if [ -n "$EXPECTED_CONFIG" ]; then
+                jq -e --argjson config "$EXPECTED_CONFIG" --arg schema "$SCHEMA" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" --arg target "$target" '.schema==$schema and .run==$run and .commit==$commit and .replica==$replica and .config.target==$target and .config==$config' "$d/evidence.json"
+              else
               jq -e --arg schema "$SCHEMA" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" --arg target "$target" --arg prefix "$CLEAN_PREFIX" '.schema==$schema and .run==$run and .commit==$commit and .replica==$replica and .config.target==$target and .config.prefix==$prefix' "$d/evidence.json"
+              fi
             done
           done
           python3 scripts/handmade-classic-clean-compare.py

@@ -1,0 +1,46 @@
+name: Fresh packaged classic linker adoption gate
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/cctools-fresh-adoption.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    uses: ./.github/workflows/reusable-classic-recovery.yml
+    with:
+      experiment: scalino-arm
+      packaged: true
+  parity:
+    needs: recovery
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: clean-classic-comparison
+          path: current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48620597505
+          name: clean-classic-comparison
+          path: previous
+      - name: Require all four previously matching fresh Scalino variants
+        run: |
+          set -euo pipefail
+          for d in previous current; do
+            awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/report.tsv" | LC_ALL=C sort -u > "$d/exact.tsv"
+          done
+          test "$(wc -l < previous/exact.tsv)" = 4
+          comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
+          test ! -s regressions.tsv
+          echo 'All four historical Scalino matches preserved by fresh independent builds with the packaged host linker.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fresh-cctools-adoption-report
+          path: |
+            previous/exact.tsv
+            current/exact.tsv
+            regressions.tsv

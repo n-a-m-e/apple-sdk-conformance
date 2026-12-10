@@ -14,4 +14,9 @@
   { id = "additional-sdk-parity"; run = "48653376059"; purpose = "RavynOS, iSim and touchHLE original SDK tree parity passed both replicas"; }
   { id = "llvm-cross-run-pilot"; run = "48653651934"; purpose = "prior pinned LLVM23 host closure reuse and exact diagnostic replay"; }
   { id = "release-sdk-adoption"; run = "48653851814"; purpose = "fresh RavynOS and iSim simulator adoption; touchHLE ARMv7 stack-check link and framework-header failures retained"; }
+  { id = "cctools-126-regression"; run = "48657472696"; purpose = "All 126 historical classic-match variants preserved, zero regressions; diagnostic replay only"; }
+  { id = "dynamic-release-sdk-parity"; run = "48658812817"; purpose = "Nix-derived release SDK pair matrix and complete tree parity passed"; }
+  { id = "central-execution-plan-validation"; run = "48659438185"; purpose = "Unified execution planner preserved original matrices"; }
+  { id = "execution-profile-validation"; run = "48659890962"; purpose = "Profile and conservative change selection tests passed"; }
+  { id = "execution-inventory"; run = "48659890943"; purpose = "Generated inventory and dependency graph, report only"; }
 ]
