@@ -15,7 +15,7 @@ def verify(root,manifest):
         assert hashlib.sha256((root/f.strip().lstrip("*")).read_bytes()).hexdigest()==h,(root,f)
 
 lines=["target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"]
-for target in ("arm64-apple-ios17.0","x86_64-apple-ios17.0-simulator"):
+for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator").split():
     a=Path("evidence")/f"clean-classic-{target}-1"
     b=Path("evidence")/f"clean-classic-{target}-2"
     aa,bb=rows(a),rows(b)

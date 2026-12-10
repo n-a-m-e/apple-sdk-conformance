@@ -32,7 +32,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'hash-recovery' }}
         run: |
           set -euo pipefail
-          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
+          nix eval --json --file handmade-c-retarget.nix matrix | jq -c --arg scope "$SCOPE" '.include |= map(select($scope=="all" or $scope=="classic-clean" or ($scope=="ravynos-recovery" and .sdk=="ravynos") or ($scope=="unresolved" and (.sdk=="osxcross-open" or .sdk=="puredarwin")) or ($scope=="apple-pending" and (.sdk=="tinygo-macos" or .sdk=="xenolith-open" or .sdk=="scalino")) or ($scope=="new-releases" and (.sdk=="ravynos" or .sdk=="minidarwin")) or ($scope=="darling" and .sdk=="darling-nix") or ($scope=="hash-recovery" and (.sdk=="minidarwin" or (.sdk=="osxcross-open" and .target=="arm64-apple-ios17.0"))) or ($scope=="apple-arm" and ((.target=="arm64-apple-ios17.0" and .sdk!="darling-nix") or .sdk=="osxcross-open" or .sdk=="minidarwin"))))' > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
@@ -286,7 +286,9 @@ jobs:
           rc=0
           clang "${common[@]}" "${link[@]}" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/original-link.log" 2>&1 || rc=$?
           echo "$rc" > "$EVIDENCE/original-link.exit"
-          if [ "$rc" = 0 ]; then package "$EVIDENCE/original"; fi
+          if [ "$rc" = 0 ]; then
+            if ! package "$EVIDENCE/original"; then echo original-package-or-target-failed > "$EVIDENCE/original-package-status.txt"; fi
+          else cat "$EVIDENCE/original-link.log"; fi
           mkdir -p "$RUNNER_TEMP/overlay"
           overlay="$RUNNER_TEMP/overlay"
           # Do not reuse another SDK's exports. Only retarget the upstream's own
@@ -297,6 +299,27 @@ jobs:
             clang -target "$TARGET" -dynamiclib -fuse-ld=lld -nostdlib -Wl,-no_adhoc_codesign -Wl,-install_name,/usr/lib/libSystem.B.dylib -Wl,-compatibility_version,1.0.0 "-Wl,-current_version,$ver" "$SOURCE/src/x86_64/libSystem.s" -o "$overlay/libSystem.dylib"
           else
             stub="$SYSROOT/usr/lib/libSystem.tbd"
+            if [ "$SDK" = ravynos ]; then
+              # The release may provide actual Mach-O libraries rather than TBDs.
+              # Inspect only its own library files and never execute guest code.
+              find "$SYSROOT" -iname '*libsystem*' -printf '%p -> %l\n' | sed "s|$SYSROOT|SDK|g" | sort > "$EVIDENCE/library-inventory.txt"
+              cat "$EVIDENCE/library-inventory.txt"
+              for name in libSystem.B.dylib libSystem.dylib; do
+                lib="$SYSROOT/usr/lib/$name"
+                if [ -f "$lib" ]; then
+                  cp -L "$lib" "$EVIDENCE/original.dylib"
+                  llvm-objdump --macho --private-headers "$lib" > "$EVIDENCE/original-dylib-macho.txt" 2>&1 || true
+                  llvm-nm --defined-only --extern-only "$lib" > "$EVIDENCE/original-dylib-exports.txt" 2>&1 || true
+                  cat "$EVIDENCE/original-dylib-macho.txt" | head -n 80
+                  break
+                fi
+              done
+              if [ ! -f "$stub" ] && [ -f "$SYSROOT/usr/lib/libSystem.B.tbd" ]; then stub="$SYSROOT/usr/lib/libSystem.B.tbd"; fi
+              if [ ! -f "$stub" ]; then
+                echo no-original-text-stub > "$EVIDENCE/retarget-status.txt"
+                exit 0
+              fi
+            fi
             test -f "$stub"
             cp -L "$stub" "$EVIDENCE/original.tbd"
             # Some upstreams use a separate libSystem.B.tbd.
@@ -333,6 +356,7 @@ jobs:
           clang "${common[@]}" "${link[@]}" -L "$overlay" "$EVIDENCE/main.o" -o "$bundle/handmade-ios" > "$EVIDENCE/retarget-link.log" 2>&1 || rc=$?
           echo "$rc" > "$EVIDENCE/retarget-link.exit"
           cat "$EVIDENCE/retarget-link.log"
+          if [ "$rc" != 0 ] && [ "$SDK" = ravynos ]; then echo retargeted-link-failed > "$EVIDENCE/retarget-status.txt"; exit 0; fi
           test "$rc" = 0
           package "$EVIDENCE/retargeted"
           # Preserve generated and Apple SDK version experiments separately.

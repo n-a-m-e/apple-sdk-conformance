@@ -22,7 +22,11 @@ prefix="$RUNNER_TEMP/current-cctools"; mkdir -p "$prefix"
 export INSTALLPREFIX="$prefix" CC=clang CXX=clang++ JOBS=2 NINJA=1 CMAKE_POLICY_VERSION_MINIMUM=3.5
 export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64:${LD_LIBRARY_PATH:-}"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-( cd "$RUNNER_TEMP/port-source/tapi"; bash -x ./build.sh; bash -x ./install.sh ) 2>&1 | tee "$out/tapi-build.log"
+( cd "$RUNNER_TEMP/port-source/tapi"; bash -x ./build.sh
+  if [ "${CCTOOLS_BUILD_TAPI_TOOL:-0}" = 1 ]; then
+    cmake --build build --target tapi --parallel "$JOBS"
+  fi
+  bash -x ./install.sh ) 2>&1 | tee "$out/tapi-build.log"
 cmake -G Ninja -S "$RUNNER_TEMP/port-source/dispatch" -B "$RUNNER_TEMP/dispatch-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" 2>&1 | tee "$out/dispatch-configure.log"
 cmake --build "$RUNNER_TEMP/dispatch-build" --target install --parallel "$JOBS" 2>&1 | tee "$out/dispatch-build.log"
 (

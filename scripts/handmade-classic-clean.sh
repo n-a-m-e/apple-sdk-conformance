@@ -41,6 +41,13 @@ for src in fresh/*; do
   # Hash the source identity and input evidence, excluding host-specific paths
   # and timestamps. Existing source manifests and generated header/sysroot
   # hashes are preserved; no older SDK object is substituted.
+  if [ "$classification" = fresh-candidate-object ]; then
+    manifest="$src/object.sha256"
+    if [[ "$id" = linux-minimal-* ]]; then manifest="$src/handmade-c/object.sha256"; fi
+    if [ ! -f "$manifest" ] || [ "$(sha256sum "$obj" | cut -d' ' -f1)" != "$(head -n1 "$manifest" | cut -d' ' -f1)" ]; then
+      printf '%s\tcompile\tblocked\tmissing-or-invalid-object-manifest\t-\n' "$id" >> "$out/report.tsv"; continue
+    fi
+  fi
   cp "$obj" "$d/main.o"
   objmatch=$(same "$d/main.o" native/main.o)
   for f in source.json source.txt source-tree.txt inputs.sha256 original-sdk-hash.txt sdk-hash.txt sdk-source.json candidate.json release.txt release-asset.json oss-revisions.txt package.txt compiler.txt tools.txt mode.txt upstream-stub.sha256 header-tree-hash.txt base-header-tree-hash.txt retargeted-dependencies-hash.txt; do
@@ -48,10 +55,21 @@ for src in fresh/*; do
   done
   # Source/SDK JSON store paths are content-addressed for the pinned Nix inputs.
   (cd "$d" && find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/clean-inputs-$REPLICA; cp /tmp/clean-inputs-$REPLICA provenance.sha256)
+  if [ "$id" = retarget-ravynos ] && [ -f "$src/original.dylib" ]; then
+    # Use the upstream TAPI converter on the complete candidate library.
+    # It must not derive its export list from Handmade C or the Apple reference.
+    tapi="$RUNNER_TEMP/current-cctools/bin/tapi"
+    if [ -x "$tapi" ]; then
+      sha256sum "$src/original.dylib" | cut -d' ' -f1 > "$d/original-library-hash.txt"
+      if "$tapi" stubify -o "$src/stubified-original.tbd" "$src/original.dylib" > "$d/stubify.log" 2>&1; then
+        sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$src/stubified-original.tbd" > "$src/stubified-retargeted.tbd"
+      else cat "$d/stubify.log"; fi
+    fi
+  fi
   candidates=()
   case "$id" in
     retarget-*)
-      for f in original.tbd retargeted.tbd apple-aligned.tbd corrected-executable-export/libSystem.tbd retargeted.dylib apple-aligned.dylib; do [ ! -f "$src/$f" ] || candidates+=("$f"); done;;
+      for f in original.tbd retargeted.tbd apple-aligned.tbd corrected-executable-export/libSystem.tbd original.dylib retargeted.dylib apple-aligned.dylib stubified-original.tbd stubified-retargeted.tbd; do [ ! -f "$src/$f" ] || candidates+=("$f"); done;;
     research-*)
       for f in stubs/libSystem.tbd retargeted/libSystem.tbd; do [ ! -f "$src/$f" ] || candidates+=("$f"); done;;
     linux-minimal-*)
@@ -79,7 +97,12 @@ for src in fresh/*; do
       cp "$d/main.o" "$dest/main.o"
       cp "$app/handmade-ios.app/Info.plist" "$dest/handmade-ios.app/"
       if [ "${#root[@]}" = 0 ]; then echo none > "$dest/sysroot.hash"; else nix hash path "${root[1]}" > "$dest/sysroot.hash"; fi
-      (cd "$dest" && sha256sum main.o "$lib" sysroot.hash > inputs.sha256)
+      if [[ "$f" = stubified-* ]]; then
+        cp "$d/original-library-hash.txt" "$dest/"
+        (cd "$dest" && sha256sum main.o "$lib" sysroot.hash original-library-hash.txt > inputs.sha256)
+      else
+        (cd "$dest" && sha256sum main.o "$lib" sysroot.hash > inputs.sha256)
+      fi
       if "$linker" -arch "$arch" -platform_version "$platform" "$deployment" "$sdkversion" -no_adhoc_codesign "${root[@]}" -L "$dest" "$dest/main.o" -lSystem -o "$dest/handmade-ios.app/handmade-ios" > "$dest/link.log" 2>&1 && package "$dest"; then
         diagnose "$dest"; status=$(same "$dest/payload.tar" native/classic/payload.tar)
       else status=link-failed; head -n 10 "$dest/link.log"; fi
