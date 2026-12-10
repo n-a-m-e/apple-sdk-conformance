@@ -6,7 +6,7 @@ on:
         description: Minimal conformance run with Linux artifacts
         type: string
         required: true
-        default: '48494569925'
+        default: '48500425371'
   push:
     paths:
       - .github/workflows/minimal-runtime.yml
@@ -22,7 +22,7 @@ jobs:
       matrix:
         replica: [1, 2]
     env:
-      SOURCE_RUN: ${{ inputs.source_run || '48494569925' }}
+      SOURCE_RUN: ${{ inputs.source_run || '48500425371' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -52,6 +52,7 @@ jobs:
           echo "ISIM_ROOT=$RUNNER_TEMP/isim-$version-linux-x86_64" >> "$GITHUB_ENV"
           printf '%s\n' "source_run=$SOURCE_RUN" "isim=$version" "release-sha256=$digest" > "$RUNNER_TEMP/minimal-runtime/provenance.txt"
           test "$(sed -n '2p' evidence/sdk.txt)" = "release-sha256=$digest"
+          if [ -f evidence/profile.json ]; then cp evidence/profile.json "$RUNNER_TEMP/minimal-runtime/"; fi
       - name: Run original payloads and assert fixture-specific behavior
         run: |
           set -euo pipefail
