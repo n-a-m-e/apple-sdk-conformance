@@ -1,0 +1,46 @@
+name: Full clean classic packaged adoption
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/cctools-clean-adoption.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fresh:
+    uses: ./.github/workflows/reusable-clean-link.yml
+    with:
+      scope: classic
+  parity:
+    needs: fresh
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: clean-classic-comparison
+          path: current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48603779007
+          name: clean-classic-comparison
+          path: previous
+      - name: Preserve all previously exact fresh candidate payloads
+        run: |
+          set -euo pipefail
+          for d in previous current; do
+            awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/report.tsv" | LC_ALL=C sort -u > "$d/exact.tsv"
+            test -s "$d/exact.tsv"
+          done
+          comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
+          test ! -s regressions.tsv
+          echo "All $(wc -l < previous/exact.tsv) previous exact fresh rows retained" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Current exact fresh rows: $(wc -l < current/exact.tsv)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: clean-classic-adoption-report
+          path: |
+            previous/exact.tsv
+            current/exact.tsv
+            regressions.tsv

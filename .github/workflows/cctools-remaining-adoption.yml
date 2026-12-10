@@ -23,7 +23,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          EXPERIMENT: ${{ inputs.experiment || 'ravynos' }}
+          EXPERIMENT: ${{ inputs.experiment || 'isim-device' }}
         run: |
           set -euo pipefail
           nix eval --json --file ci/classic-recovery.nix | jq -ce --arg id "$EXPERIMENT" '.experiments[$id] | select(.!=null)' > config.json
@@ -31,7 +31,7 @@ jobs:
   recovery:
     uses: ./.github/workflows/reusable-classic-recovery.yml
     with:
-      experiment: ${{ inputs.experiment || 'ravynos' }}
+      experiment: ${{ inputs.experiment || 'isim-device' }}
       packaged: true
   parity:
     needs: [plan, recovery]

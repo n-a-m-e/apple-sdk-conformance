@@ -16,6 +16,7 @@ jobs:
       compare: ${{ steps.plan.outputs.compare }}
       native-run: ${{ steps.plan.outputs.native-run }}
       open-run: ${{ steps.plan.outputs.open-run }}
+      host: ${{ steps.plan.outputs.host }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -32,6 +33,7 @@ jobs:
             jq -c '.compare' plan.json | sed 's/^/compare=/'
             jq -r '.nativeRun' plan.json | sed 's/^/native-run=/'
             jq -r '.openRun' plan.json | sed 's/^/open-run=/'
+            echo "host=$(nix eval --json --file ci/qualified-host-closures.nix cctools-classic | jq -c .)"
           } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -93,7 +95,14 @@ jobs:
           path: fresh
       - name: Verify fresh assembly artifacts before linking
         run: bash scripts/verify-assembly-evidence.sh fresh all "$TARGET" "$REPLICA"
-      - name: Build pinned classic ld64 and link newly compiled candidate objects
+      - name: Import regression-qualified classic host linker
+        if: matrix.route == 'classic'
+        uses: ./.github/actions/import-classic-cctools
+        with:
+          source-run: ${{ fromJSON(needs.plan.outputs.host).run }}
+          source-commit: ${{ fromJSON(needs.plan.outputs.host).commit }}
+          regression-run: ${{ fromJSON(needs.plan.outputs.host).regression }}
+      - name: Link newly compiled candidate objects with qualified classic ld64
         if: matrix.route == 'classic'
         env:
           CCTOOLS_SOURCE_ATTR: classicSources
@@ -137,6 +146,10 @@ jobs:
           "$linker" --version > results/linker-version.txt
           sha256sum "$linker" | cut -d' ' -f1 > results/linker.sha256
           bash scripts/handmade-classic-clean.sh
+      - name: Record imported classic host provenance
+        if: matrix.route == 'classic'
+        run: |
+          jq -n --arg run "$CCTOOLS_QUALIFIED_RUN" --arg commit "$CCTOOLS_QUALIFIED_COMMIT" --arg regression "$CCTOOLS_REGRESSION_RUN" '{run:$run,commit:$commit,regression:$regression}' > results/host-closure-source.json
       - name: Record link evidence
         if: always()
         uses: ./.github/actions/record-evidence
