@@ -49,6 +49,8 @@ jobs:
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
           jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
           jq -e 'length==14 and ([.[].id] | unique | length)==14' plans/dashboard-sources.json
+          nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
+          jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
       - name: Validate automatic research sharding
         run: |
           set -euo pipefail

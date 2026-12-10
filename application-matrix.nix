@@ -22,7 +22,7 @@ let
       runnable = route: reason: { status = "planned"; inherit route reason; };
     in
       if c.scope == "policy-blocked" then
-        result "policy-blocked" c.reason
+        result "policy-blocked" (c.reason or (sdks.${sdk}.blocker or "Policy-blocked; upstream provenance or permitted SDK route not established."))
       else if !(builtins.elem target c.targets) then
         result "unsupported-target" ("Declared SDK target: " + sdks.${sdk}.target)
       else if c.scope == "native-module" then

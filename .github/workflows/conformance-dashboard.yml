@@ -2,7 +2,7 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
   push:
-    paths: [ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
+    paths: [application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
