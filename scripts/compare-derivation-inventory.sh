@@ -12,7 +12,7 @@ evaluate() {
     printf 'inventory-not-present\n' > "$out/$name.status"
     return
   fi
-  if (cd "$tree"; nix run "$nixpkgs#nix-eval-jobs" -- --impure --workers 2 --show-input-drvs ci/derivation-inventory.nix) > "$out/$name.jsonl" 2> "$out/$name.log"; then
+  if (cd "$tree"; nix run "$nixpkgs#nix-eval-jobs" -- --impure --force-recurse --workers 2 --show-input-drvs ci/derivation-inventory.nix) > "$out/$name.jsonl" 2> "$out/$name.log"; then
     jq -s 'sort_by(.attr)' "$out/$name.jsonl" > "$out/$name.json"
     if jq -e 'length>0 and all(.[]; (.drvPath|type)=="string" and (.error==null))' "$out/$name.json" >/dev/null; then
       echo evaluated > "$out/$name.status"
@@ -20,6 +20,8 @@ evaluate() {
     fi
   fi
   echo evaluation-failed > "$out/$name.status"
+  tail -n 20 "$out/$name.log" >&2
+  jq -c 'select(.error!=null) | {attr,error}' "$out/$name.jsonl" >&2 || true
   test -f "$out/$name.json" || echo '[]' > "$out/$name.json"
 }
 evaluate "$PWD" current
