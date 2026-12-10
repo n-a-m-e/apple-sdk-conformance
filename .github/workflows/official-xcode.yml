@@ -33,7 +33,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'controlled-padmint' }}
+          SCOPE: ${{ inputs.scope || 'controlled-all' }}
         run: |
           case "$SCOPE" in
             controlled-padmint|day-flags|link-diagnostics) echo 'references=["padmint"]' >> "$GITHUB_OUTPUT" ;;
@@ -355,6 +355,9 @@ jobs:
             if [ -f "$ipa" ]; then shasum -a 256 "$ipa" >> SHA256SUMS; fi
           done
           cat SHA256SUMS
+      - name: Restore Git configuration for action cleanup
+        if: always()
+        run: echo 'GIT_CONFIG_GLOBAL=' >> "$GITHUB_ENV"
       - name: Upload complete payload and evidence
         if: always() && env.EVIDENCE != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

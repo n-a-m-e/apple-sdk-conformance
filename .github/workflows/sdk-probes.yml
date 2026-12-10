@@ -77,7 +77,7 @@ jobs:
           cd "$SOURCE"
           # No Swift runtime download or Xcode input. Live public API responses
           # are not locked: this is a capability probe, not a qualification.
-          nix shell --impure --expr 'let pkgs = import (builtins.getFlake (builtins.getEnv "NIXPKGS")) { system = "x86_64-linux"; }; in pkgs.python3.withPackages (p: [ p.httpx ])' -c python3 -m tools.apple_sdk_gen \
+          nix shell --impure --expr 'let pkgs = import (builtins.getFlake (builtins.getEnv "NIXPKGS")) { system = "x86_64-linux"; }; in pkgs.python3.withPackages (p: [ p.httpx p.h2 ])' -c python3 -m tools.apple_sdk_gen \
             --sdk-version 26.2 --platforms ios --frameworks Foundation,UIKit,CoreFoundation,CoreGraphics,QuartzCore \
             --include-libc --output "$RUNNER_TEMP/generated"
           sysroot="$RUNNER_TEMP/generated/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
