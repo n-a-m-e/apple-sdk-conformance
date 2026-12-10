@@ -109,6 +109,11 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = "23"; reuseQualified = true; unavailableKeys = [ "llvm23-layout" ]; }' | jq -e '.packageCount==1 and (.matrix.include|length)==2 and all(.matrix.include[]; .sourceRun=="" and .key=="llvm23-layout")'
+      - name: Verify declarative classic adoption case list
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/classic-adoption.nix {}' | jq -e '(.matrix.include|length)==3 and ([.matrix.include[]|select(.mode=="exact")|.expected]|add)==10 and all(.matrix.include[]; .verifiedRun!=null)'
+          nix eval --impure --json --expr 'import ./ci/classic-adoption.nix { scope = "isim-device"; }' | jq -e '(.matrix.include|length)==1 and .matrix.include[0].verifiedRun==null and .matrix.include[0].mode=="all-rows"'
       - name: Validate dashboard and conservative capability gate
         run: |
           set -euo pipefail

@@ -13,6 +13,7 @@
   hostClosures = import ./qualified-host-closures.nix;
   cleanLink = import ./clean-link-plan.nix;
   classic = import ./classic-recovery.nix;
+  classicAdoption = import ./classic-adoption.nix;
   evidence = import ./reference-evidence.nix;
   dashboard = import ./dashboard-sources.nix;
   retryHolds = import ./retry-holds.nix;
