@@ -23,6 +23,12 @@ jobs:
           run-id: 48506483952
           name: generated-c-x86_64-apple-ios17.0-simulator-${{ matrix.replica }}
           path: generated
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48506578591
+          name: minimal-apple-sdk-open-mac-${{ matrix.replica }}
+          path: apple
       - name: Compile original C source with explicit SDK metadata, unchanged iSim libraries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,6 +73,42 @@ jobs:
           diff -u generated/macho.txt report/macho.txt > report/macho.diff || true
           payload=different; if cmp -s report/payload.tar generated/payload.tar; then payload=identical; fi
           printf 'object=%s\nbundle=%s\n' "$object" "$payload" | tee report/result.txt >> "$GITHUB_STEP_SUMMARY"
+          # A separate controlled input-metadata experiment; no output binary rewriting.
+          # Versions are observed in the corresponding reference Mach-O load commands.
+          (cd apple/handmade-c && sha256sum -c SHA256SUMS)
+          printf 'reference\tlibSystem-version\tobject\tbundle\n' > report/version-controls.tsv
+          for reference in generated apple; do
+            case "$reference" in
+              generated) ref=generated;;
+              apple) ref=apple/handmade-c;;
+            esac
+            current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$ref/macho.txt")
+            [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            out="report/$reference-version"
+            mkdir -p "$out"
+            # Copy only iSim's own stub; change its version declaration, never its symbols.
+            stub="$sdk/usr/lib/libSystem.tbd"
+            test -f "$stub"
+            cp -L "$stub" "$out/original.tbd"
+            test "$(grep -c '^current-version:' "$out/original.tbd")" = 1
+            sed "s/^current-version:.*/current-version: $current/" "$out/original.tbd" > "$out/libSystem.tbd"
+            diff -u "$out/original.tbd" "$out/libSystem.tbd" > "$out/input-version.diff" || true
+            sha256sum "$out/original.tbd" "$out/libSystem.tbd" > "$out/stubs.sha256"
+            clang "${common[@]}" -fuse-ld=lld --ld-path="$(command -v ld64.lld)" -Wl,-no_adhoc_codesign -Wl,-platform_version,ios-simulator,17.0,26.2 -L "$PWD/$out" -L "$sdk/usr/lib/swift" report/main.o -o "$bundle/handmade-ios"
+            chmod 755 "$bundle/handmade-ios"
+            llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$out/macho.txt"
+            actual=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$out/macho.txt")
+            test "$actual" = "$current"
+            if grep -q LC_CODE_SIGNATURE "$out/macho.txt"; then exit 1; fi
+            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$out/payload.tar" -C "$RUNNER_TEMP" handmade-ios.app
+            (cd "$out" && sha256sum payload.tar > SHA256SUMS)
+            diff -u "$ref/macho.txt" "$out/macho.txt" > "$out/macho.diff" || true
+            obj=different; payload=different
+            if cmp -s report/main.o "$ref/main.o"; then obj=identical; fi
+            if cmp -s "$out/payload.tar" "$ref/payload.tar"; then payload=identical; fi
+            printf '%s\t%s\t%s\t%s\n' "$reference" "$current" "$obj" "$payload" >> report/version-controls.tsv
+          done
+          cat report/version-controls.tsv | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -86,4 +128,10 @@ jobs:
           set -euo pipefail
           for f in tools.txt sdk-hash.txt source.json main.o payload.tar result.txt; do cmp "evidence/isim-metadata-1/$f" "evidence/isim-metadata-2/$f"; done
           cat evidence/isim-metadata-1/result.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          cmp evidence/isim-metadata-1/version-controls.tsv evidence/isim-metadata-2/version-controls.tsv
+          for reference in generated apple; do
+            for replica in 1 2; do (cd "evidence/isim-metadata-$replica/$reference-version" && sha256sum -c SHA256SUMS); done
+            cmp "evidence/isim-metadata-1/$reference-version/payload.tar" "evidence/isim-metadata-2/$reference-version/payload.tar"
+          done
+          cat evidence/isim-metadata-1/version-controls.tsv | tee -a "$GITHUB_STEP_SUMMARY"
           echo 'Diagnostic metadata alignment, not unmodified SDK qualification.' >> "$GITHUB_STEP_SUMMARY"
