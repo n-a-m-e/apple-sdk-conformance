@@ -1,0 +1,228 @@
+name: Minimal iOS cross-host conformance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - minimal-references.nix
+      - .github/workflows/minimal-conformance.yml
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          nix eval --json --file minimal-references.nix > minimal-plan.json
+          echo "matrix=$(jq -c .matrix minimal-plan.json)" >> "$GITHUB_OUTPUT"
+          jq -e '.matrix.include | length == 6' minimal-plan.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: minimal-plan
+          path: minimal-plan.json
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.route }} / replica ${{ matrix.replica }}
+    timeout-minutes: 45
+    env:
+      ROUTE: ${{ matrix.route }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Resolve declarative plan and build utilities
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/minimal-evidence"
+          echo "EVIDENCE=$RUNNER_TEMP/minimal-evidence" >> "$GITHUB_ENV"
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          echo "NIXPKGS=$nixpkgs" >> "$GITHUB_ENV"
+          nix eval --json --file minimal-references.nix > "$RUNNER_TEMP/minimal-plan.json"
+          echo "PLAN=$RUNNER_TEMP/minimal-plan.json" >> "$GITHUB_ENV"
+          { uname -a; echo "image=${ImageOS:-unknown}/${ImageVersion:-unknown}"; } > "$RUNNER_TEMP/minimal-evidence/host.txt"
+          for pkg in coreutils gnutar llvmPackages_22.llvm python3; do
+            p=$(nix build --no-link --print-out-paths "$nixpkgs#$pkg")
+            echo "$p/bin" >> "$GITHUB_PATH"
+          done
+      - name: Fetch identical digest-pinned open simulator SDK
+        if: matrix.route != 'apple-mac'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(nix eval --raw --file sdks.nix candidates.isim.release)
+          digest=$(nix eval --raw --file sdks.nix candidates.isim.releaseSha256)
+          name="isim-$version-linux-x86_64.tar.gz"
+          gh api "repos/kolabs-dev/isim/releases/tags/v$version" > "$RUNNER_TEMP/release.json"
+          url=$(jq -er --arg n "$name" --arg d "sha256:$digest" '.assets[] | select(.name == $n and .digest == $d) | .browser_download_url' "$RUNNER_TEMP/release.json")
+          curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+          # Only the SDK data are used, never the Linux runtime on macOS.
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+          sdk="$RUNNER_TEMP/isim-$version-linux-x86_64/sdk"
+          test -d "$sdk"
+          echo "SYSROOT=$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "isim=$version" "release-sha256=$digest" > "$EVIDENCE/sdk.txt"
+          nix hash path "$sdk" >> "$EVIDENCE/sdk.txt"
+          clang=$(nix build --no-link --print-out-paths "$NIXPKGS#llvmPackages_22.clang-unwrapped")/bin/clang
+          lld=$(nix build --no-link --print-out-paths "$NIXPKGS#llvmPackages_22.lld")/bin/ld64.lld
+          test -x "$clang"
+          test -x "$lld"
+          echo "CC=$clang" >> "$GITHUB_ENV"
+          echo "LD64=$lld" >> "$GITHUB_ENV"
+          { "$clang" --version; "$lld" --version; } > "$EVIDENCE/compiler-full.txt"
+          { echo "$NIXPKGS"; "$clang" --version | head -n 1; "$lld" --version; } > "$EVIDENCE/toolchain.txt"
+      - name: Select and record official Apple simulator toolchain
+        if: matrix.route == 'apple-mac'
+        run: |
+          set -euo pipefail
+          xcode=$(nix eval --raw --file xcode-policy.nix toolchain.xcodePath)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version > "$EVIDENCE/toolchain.txt"
+          xcodebuild -version | grep -Fx "Xcode $(nix eval --raw --file xcode-policy.nix toolchain.xcodeVersion)"
+          xcodebuild -version | grep -Fx "Build version $(nix eval --raw --file xcode-policy.nix toolchain.xcodeBuild)"
+          xcrun --sdk iphonesimulator --show-sdk-version > "$EVIDENCE/sdk.txt"
+          xcrun --sdk iphonesimulator --show-sdk-build-version >> "$EVIDENCE/sdk.txt"
+          echo "SYSROOT=$(xcrun --sdk iphonesimulator --show-sdk-path)" >> "$GITHUB_ENV"
+          echo "CC=$(xcrun --sdk iphonesimulator --find clang)" >> "$GITHUB_ENV"
+          xcrun clang --version > "$EVIDENCE/compiler-full.txt"
+          xcrun clang --version | head -n 1 >> "$EVIDENCE/toolchain.txt"
+          xcrun ld -v >> "$EVIDENCE/compiler-full.txt" 2>&1 || true
+      - name: Build all three unchanged upstream references in declared order
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r app; do
+            out="$EVIDENCE/$app"
+            mkdir -p "$out"
+            export APP="$app" OUT="$out"
+            rc=0
+            bash -euc '
+              jq -e --arg app "$APP" ".refs[\$app]" "$PLAN" > "$OUT/reference.json"
+              nix flake prefetch --json "$(jq -er .source "$OUT/reference.json")" > "$OUT/source-prefetch.json"
+              jq -er .hash "$OUT/source-prefetch.json" > "$OUT/source-hash.txt"
+              source=$(jq -er .storePath "$OUT/source-prefetch.json")
+              executable=$(jq -er .executable "$OUT/reference.json")
+              fixture=$(jq -er .file "$OUT/reference.json")
+              plist=$(jq -er .plist "$OUT/reference.json")
+              target=$(jq -er .target "$PLAN")
+              bundle="$RUNNER_TEMP/minimal-products/$APP/$executable.app"
+              mkdir -p "$bundle"
+              # Preserve the Handmade plist exactly. Bazel supplies a template:
+              # resolve only its declared variables, with identical packaging on all hosts.
+              if [ "$(jq -r .template "$OUT/reference.json")" = true ]; then
+                sed -e "s/\$(PRODUCT_NAME)/$executable/g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/org.example.$executable/g" -e "s/\$(PRODUCT_BUNDLE_PACKAGE_TYPE)/AAPL/g" "$source/$plist" > "$bundle/Info.plist"
+                python3 -c "import plistlib,sys; p=sys.argv[1]; d=plistlib.load(open(p,\"rb\")); d[\"CFBundleExecutable\"]=sys.argv[2]; plistlib.dump(d,open(p,\"wb\"))" "$bundle/Info.plist" "$executable"
+              else
+                cp "$source/$plist" "$bundle/Info.plist"
+              fi
+              chmod 644 "$bundle/Info.plist"
+              flags=()
+              while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r ".flags[]" "$OUT/reference.json")
+              cd "$source"
+              common=(-target "$target" -isysroot "$SYSROOT" -O2 -g0 -Wl,-no_adhoc_codesign)
+              if [ "$ROUTE" = apple-mac ]; then
+                "$CC" "${common[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
+              else
+                "$CC" "${common[@]}" -fuse-ld=lld --ld-path="$LD64" -F "$SYSROOT/System/Library/Frameworks" -L "$SYSROOT/usr/lib/swift" "$fixture" "${flags[@]}" -o "$bundle/$executable"
+              fi
+              test -s "$bundle/$executable"
+              chmod 755 "$bundle/$executable"
+              llvm-objdump --macho --private-headers "$bundle/$executable" > "$OUT/macho.txt"
+              grep -Ei "X86_64" "$OUT/macho.txt"
+              grep -Ei "IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7" "$OUT/macho.txt"
+              if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then echo "Unexpected code signature"; exit 1; fi
+              (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
+              tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
+              (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+            ' > "$out/build.log" 2>&1 || rc=$?
+            cat "$out/build.log"
+            echo "$rc" > "$out/build.exit"
+            if [ "$rc" != 0 ]; then status=1; fi
+          done < <(jq -r '.order[]' "$PLAN")
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-${{ matrix.route }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/minimal-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minimal-*
+          path: evidence
+      - name: Compare original complete bundles with separate cross-host and Apple gates
+        run: |
+          set -euo pipefail
+          mkdir report
+          summary=report/summary.md
+          echo '| Reference | Open Linux pair | Open Mac pair | Apple Mac pair | Open Linux vs Mac | Open vs Apple |' > "$summary"
+          echo '|---|---|---|---|---|---|' >> "$summary"
+          valid() {
+            test -f "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS >&2)
+          }
+          pair() {
+            local left="evidence/minimal-$1-1" right="evidence/minimal-$1-2" app="$2"
+            if valid "$left/$app" && valid "$right/$app"; then
+              if cmp -s "$left/$app/reference.json" "$right/$app/reference.json" && cmp -s "$left/$app/source-hash.txt" "$right/$app/source-hash.txt" && cmp -s "$left/sdk.txt" "$right/sdk.txt" && cmp -s "$left/toolchain.txt" "$right/toolchain.txt" && cmp -s "$left/$app/payload.tar" "$right/$app/payload.tar"; then echo identical; else echo different; fi
+            else echo missing-or-failed; fi
+          }
+          status=0
+          while IFS= read -r app; do
+            linux=$(pair open-linux "$app")
+            mac=$(pair open-mac "$app")
+            apple=$(pair apple-mac "$app")
+            open=not-comparable
+            cross=not-comparable
+            l="evidence/minimal-open-linux-1"; m="evidence/minimal-open-mac-1"; a="evidence/minimal-apple-mac-1"
+            if [ "$linux" = identical ] && [ "$mac" = identical ]; then
+              if cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
+                if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then open=identical; else open=different; fi
+              else open=inputs-differ; fi
+            fi
+            if [ "$open" = identical ] && [ "$apple" = identical ] && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
+              if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then cross=identical; else cross=different; fi
+            fi
+            echo "| $app | $linux | $mac | $apple | $open | $cross |" >> "$summary"
+            for lane in open-linux open-mac apple-mac; do
+              for replica in 1 2; do
+                p="evidence/minimal-$lane-$replica/$app"
+                if valid "$p"; then
+                  printf '%s %s %s %s\n' "$app" "$lane" "$replica" "$(cat "$p/SHA256SUMS")" >> report/payload-hashes.txt
+                fi
+              done
+            done
+            if [ "$cross" != identical ]; then status=1; fi
+          done < <(jq -r '.order[]' evidence/minimal-plan/minimal-plan.json)
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          cat "$summary"
+          echo "$status" > report/strict.exit
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-comparison
+          path: report/
+          if-no-files-found: error
+      - name: Preserve strict complete-payload qualification
+        if: always()
+        run: test "$(cat report/strict.exit)" = 0
