@@ -65,6 +65,13 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
           echo "ISIM_ROOT=$RUNNER_TEMP/isim-$version-linux-x86_64" >> "$GITHUB_ENV"
           echo "isim=v$version sha256=$digest" >> "$EVIDENCE/runtime-environment.txt"
+      - name: Supply pinned LLVM inspection tools
+        run: |
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.llvm")
+          test -x "$llvm/bin/llvm-objdump"
+          echo "$llvm/bin" >> "$GITHUB_PATH"
+          "$llvm/bin/llvm-objdump" --version >> "$EVIDENCE/runtime-environment.txt"
       - name: Exercise upstream HelloCounter UI without modifying the payload
         run: |
           set -euo pipefail
