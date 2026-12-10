@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Full catalog or focused Graphics-GD linker repair
+        description: Full catalog, focused Graphics-GD retest or aligned object diagnostics
         type: choice
-        options: [all, graphics-gd]
+        options: [all, graphics-gd, object-controls]
         default: all
   push:
     paths:
@@ -25,9 +25,9 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SELECTED: ${{ inputs.scope || 'graphics-gd' }}
+          SELECTED: ${{ inputs.scope || 'object-controls' }}
         run: |
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'if $scope=="all" then . else .lanes |= map(select(.sdk==$scope)) | .matrix.include |= map(select(.sdk==$scope)) end' > plan.json
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$SELECTED" 'def selected: $scope=="all" or .sdk==$scope or ($scope=="object-controls" and (.sdk=="graphics-gd" or .sdk=="omarchy")); .lanes |= map(select(selected)) | .matrix.include |= map(select(selected))' > plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
           jq -e '(.matrix.include | length) == ((.lanes | length)*2)' plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -254,6 +254,23 @@ jobs:
               "${driver[@]}" "${common[@]}" "${compile[@]}" -c "$fixture" -o "$OUT/main.o"
               (cd "$OUT" && sha256sum main.o > object.sha256)
               echo 0 > "$OUT/compile.exit"
+              # Diagnostics only: explicitly align SDK metadata and stack protection
+              # at compile time, without rewriting objects or changing the baseline.
+              if [[ "$ADAPTER" = graphics || "$ADAPTER" = omarchy-headers ]]; then
+                diag=(-Xclang -target-sdk-version=26.0 -fstack-protector-strong)
+                printf "%s\n" "${diag[@]}" > "$OUT/aligned-flags.txt"
+                llvm-objdump --macho --private-headers "$OUT/main.o" > "$OUT/object-headers.txt"
+                llvm-objdump --macho --disassemble "$OUT/main.o" > "$OUT/object-disassembly.txt"
+                diagnostic=0
+                "${driver[@]}" "${common[@]}" "${compile[@]}" "${diag[@]}" -c "$fixture" -o "$OUT/aligned.o" > "$OUT/aligned.log" 2>&1 || diagnostic=$?
+                echo "$diagnostic" > "$OUT/aligned.exit"
+                if [ "$diagnostic" = 0 ]; then
+                  (cd "$OUT" && sha256sum aligned.o > aligned.sha256)
+                  llvm-objdump --macho --private-headers "$OUT/aligned.o" > "$OUT/aligned-headers.txt"
+                  llvm-objdump --macho --disassemble "$OUT/aligned.o" > "$OUT/aligned-disassembly.txt"
+                  llvm-nm -u "$OUT/aligned.o" > "$OUT/aligned-imports.txt"
+                fi
+              fi
               if [ "$SCOPE" = compile-only ]; then
                 echo "No standalone link: upstream supplies headers/module controls only."
                 exit 0
@@ -347,6 +364,30 @@ jobs:
           jq -r '.catalog | to_entries[] | select(.value.adapter==null) | [.key,.value.scope,.value.reason] | @tsv' "$plan" > report/not-scheduled.tsv
           { echo '### Independent replicas'; echo '~~~'; cat report/replicas.tsv; echo '~~~'; echo '### Cross-SDK same-target comparisons'; echo '~~~'; cat report/cross-sdk.tsv; echo '~~~'; echo '### Non-executable candidates'; echo '~~~'; cat report/not-scheduled.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
           cat report/replicas.tsv report/cross-sdk.tsv
+          # Report original and aligned object comparisons separately from bundle qualification.
+          printf 'app\tprofile\tgraphics-pair\tomarchy-pair\tcross-sdk\n' > report/object-controls.tsv
+          while IFS= read -r app; do
+            for file in main.o aligned.o; do
+              g1="evidence/linux-minimal-graphics-gd--arm64-apple-ios17.0-1/$app"
+              g2="evidence/linux-minimal-graphics-gd--arm64-apple-ios17.0-2/$app"
+              o1="evidence/linux-minimal-omarchy--arm64-apple-ios17.0-1/$app"
+              o2="evidence/linux-minimal-omarchy--arm64-apple-ios17.0-2/$app"
+              g=missing; o=missing; cross=not-comparable
+              if [ -s "$g1/$file" ] && [ -s "$g2/$file" ]; then
+                g=different; if cmp -s "$g1/$file" "$g2/$file"; then g=identical; fi
+              fi
+              if [ -s "$o1/$file" ] && [ -s "$o2/$file" ]; then
+                o=different; if cmp -s "$o1/$file" "$o2/$file"; then o=identical; fi
+              fi
+              if [ "$g" = identical ] && [ "$o" = identical ] && cmp -s "$g1/source-hash.txt" "$o1/source-hash.txt"; then
+                cross=different
+                if cmp -s "$g1/$file" "$o1/$file"; then cross=identical; fi
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$file" "$g" "$o" "$cross" >> report/object-controls.tsv
+            done
+          done < <(jq -r '.order[]' "$plan")
+          { echo '### Object diagnostics (not complete app qualification)'; echo '~~~'; cat report/object-controls.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          cat report/object-controls.tsv
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
