@@ -55,12 +55,16 @@ jobs:
           cp -R macos/. "$RUNNER_TEMP/sysroot/"
           cp -R ios/. "$RUNNER_TEMP/sysroot/"
           cd ios-conformance
+          zig_root=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
+          darwin_header=$(find -L "$zig_root" -path "*/any-darwin-any/sys/types.h" -print -quit)
+          test -n "$darwin_header"
+          export DARWIN_INCLUDE="$(dirname "$(dirname "$darwin_header")")"
           nix shell "$NIXPKGS#python3" "$NIXPKGS#zig" -c bash -euc '
             python3 values_source.py ios
             python3 declarations_source.py ios
             zig version > "$EVIDENCE/compiler.txt"
             zig cc -target aarch64-ios.15.0 -fobjc-arc -fblocks \
-              -isystem "$RUNNER_TEMP/sysroot/include" -iframework "$RUNNER_TEMP/sysroot/Frameworks" \
+              -isystem "$RUNNER_TEMP/sysroot/include" -isystem "$DARWIN_INCLUDE" -iframework "$RUNNER_TEMP/sysroot/Frameworks" \
               -S -o "$EVIDENCE/values.s" conformance.m
             python3 values_of.py "$EVIDENCE/values.s" > "$EVIDENCE/values.txt"
             test -s "$EVIDENCE/values.txt"
@@ -73,7 +77,7 @@ jobs:
           cd "$SOURCE"
           # No Swift runtime download or Xcode input. Live public API responses
           # are not locked: this is a capability probe, not a qualification.
-          nix shell "$NIXPKGS#python3" -c python3 -m tools.apple_sdk_gen \
+          nix shell --impure --expr 'let pkgs = import (builtins.getFlake (builtins.getEnv "NIXPKGS")) { system = "x86_64-linux"; }; in pkgs.python3.withPackages (p: [ p.httpx ])' -c python3 -m tools.apple_sdk_gen \
             --sdk-version 26.2 --platforms ios --frameworks Foundation,UIKit,CoreFoundation,CoreGraphics,QuartzCore \
             --include-libc --output "$RUNNER_TEMP/generated"
           sysroot="$RUNNER_TEMP/generated/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
@@ -85,6 +89,52 @@ jobs:
             -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
             -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m
           cp "$EVIDENCE/generated-sdk.narHash" "$EVIDENCE/result.sha256"
+      - name: Build upstream PadMint ARM64 iOS C and C++ module probe
+        if: matrix.sdk == 'padmint'
+        run: |
+          cd "$SOURCE"
+          # Reuse the upstream SDK assembly and native-module integration test.
+          # Do not publish the pinned fixture IPA, generated SDK or modified IPA.
+          nix shell "$NIXPKGS#python3" "$NIXPKGS#llvmPackages_21.clang-unwrapped" "$NIXPKGS#llvmPackages_21.llvm" "$NIXPKGS#llvmPackages_21.lld" "$NIXPKGS#cmake" "$NIXPKGS#ninja" -c python3 scripts/ios-module-probe.py "$RUNNER_TEMP/padmint-work"
+          module="$RUNNER_TEMP/padmint-work/build/libgame.dylib"
+          test -s "$module"
+          nix shell "$NIXPKGS#llvmPackages_21.llvm" -c llvm-objdump --macho --private-headers "$module" > "$EVIDENCE/macho.txt"
+          sha256sum "$module" | cut -d" " -f1 > "$EVIDENCE/result.sha256"
+      - name: Test touchHLE open legacy SDK using upstream zlib fixture
+        if: matrix.sdk == 'touchhle'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.release' "$EVIDENCE/candidate.json")
+          name=common-3.0.sdk-linux-x86_64.tar.gz
+          gh api "repos/touchHLE/common-3.0-sdk/releases/tags/$version" > "$RUNNER_TEMP/release.json"
+          digest=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release.json")
+          url=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url' "$RUNNER_TEMP/release.json")
+          curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
+          echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+          echo "$version $digest" > "$EVIDENCE/sdk-release.txt"
+          tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+          sdk="$RUNNER_TEMP/common-3.0.sdk"
+          test -f "$sdk/cmake/Toolchain/common-3.0.cmake"
+          # Fetch the immutable fixture and its dependency separately.
+          nix flake prefetch --json "$(jq -er '.fixture' "$EVIDENCE/candidate.json")" > "$EVIDENCE/fixture.json"
+          nix flake prefetch --json "$(jq -er '.fixtureDependency' "$EVIDENCE/candidate.json")" > "$EVIDENCE/fixture-dependency.json"
+          mkdir -p "$RUNNER_TEMP/zlib"
+          cp -R "$(jq -er '.storePath' "$EVIDENCE/fixture.json")/." "$RUNNER_TEMP/zlib/"
+          chmod -R u+w "$RUNNER_TEMP/zlib"
+          mkdir -p "$RUNNER_TEMP/zlib/zlib-src"
+          cp -R "$(jq -er '.storePath' "$EVIDENCE/fixture-dependency.json")/." "$RUNNER_TEMP/zlib/zlib-src/"
+          unset GH_TOKEN
+          nix shell "$NIXPKGS#cmake" "$NIXPKGS#ninja" "$NIXPKGS#llvmPackages_22.clang-unwrapped" "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
+            export CC=clang CXX=clang++
+            clang --version > "$EVIDENCE/compiler.txt"
+            cmake -S "$RUNNER_TEMP/zlib" -B "$RUNNER_TEMP/zlib-build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/common-3.0.sdk/cmake/Toolchain/common-3.0.cmake"
+            cmake --build "$RUNNER_TEMP/zlib-build"
+            module="$RUNNER_TEMP/zlib-build/libz.1.2.3.dylib"
+            test -s "$module"
+            llvm-objdump --macho --private-headers "$module" > "$EVIDENCE/macho.txt"
+            sha256sum "$module" | cut -d" " -f1 > "$EVIDENCE/result.sha256"
+          '
       - name: Upload probe evidence (not SDK contents)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -110,7 +160,7 @@ jobs:
           for sdk in $(jq -r '.include[].sdk' <<< "$MATRIX" | sort -u); do
             a="evidence/sdk-probe-$sdk-1"
             b="evidence/sdk-probe-$sdk-2"
-            if [ -s "$a/result.sha256" ] && [ -s "$b/result.sha256" ] && cmp -s "$a/result.sha256" "$b/result.sha256" && cmp -s "$a/source.json" "$b/source.json"; then
+            if [ -s "$a/result.sha256" ] && [ -s "$b/result.sha256" ] && cmp -s "$a/result.sha256" "$b/result.sha256" && cmp -s "$a/source.json" "$b/source.json" && { [ "$sdk" != touchhle ] || { cmp -s "$a/sdk-release.txt" "$b/sdk-release.txt" && cmp -s "$a/fixture.json" "$b/fixture.json" && cmp -s "$a/fixture-dependency.json" "$b/fixture-dependency.json"; }; }; then
               echo "$sdk: identical recorded probe result; not full application qualification" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "$sdk: missing or differing probe evidence" >> "$GITHUB_STEP_SUMMARY"

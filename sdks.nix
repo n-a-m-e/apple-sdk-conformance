@@ -23,7 +23,8 @@ rec {
       provenance = "Upstream limited native game-toolchain headers, not a full SwiftUI SDK.";
       target = "arm64-apple-ios";
       enabled = false;
-      blocker = "No verified Linux route for the PadMint SwiftUI library app; distinguish game builder from reference app.";
+      blocker = "SwiftUI library app remains unqualified; the native module probe uses the upstream OSS SDK.";
+      probe = "padmint";
     };
     graphics-gd = {
       source = "github:quaadgras/graphics.gd/ee47783dabebc22945f5586ef4901a92c3aca14e";
@@ -55,6 +56,46 @@ rec {
       target = "arm64-apple-ios";
       enabled = false;
       blocker = "Firmware provenance and dependencies need audit; ordinary Linux build uses Apple SDK.";
+    };
+    touchhle = {
+      source = "github:touchHLE/common-3.0-sdk/508e1eba3fd254ed6d0c6880fb555733b41e0d2c";
+      release = "v0.3.7";
+      licence = "MPL-2.0 build system; APSL and other component licences";
+      provenance = "Open-source iPhone OS 3.0 SDK and cctools.";
+      target = "armv7-apple-ios3.0";
+      enabled = false;
+      probe = "touchhle";
+      fixture = "github:touchHLE/zlib-dylib/1e0e03ce0040815b678d96f5c6e8a2f08e98fe2f";
+      fixtureDependency = "github:apple-oss-distributions/zlib/7dd274bea0b688056058df7cddee918583bd893d";
+      blocker = "Legacy ARM32; no modern iOS qualification. Release digest must be permanently pinned.";
+    };
+    tinygo-macos = {
+      source = "github:tinygo-org/macos-minimal-sdk/f692f37e1f8a665cabcf876fd069ec219b158586";
+      provenance = "APSL/BSD Darwin headers and link-only libSystem.";
+      target = "arm64-apple-macos";
+      enabled = false;
+      blocker = "macOS-only Darwin control, not a modern iOS SDK.";
+    };
+    puredarwin = {
+      source = "github:PureDarwin/PureDarwin/bbecbe3375280cf6770da6c95cc261ab8a46bee3";
+      provenance = "Open-source Darwin SDK assembled by upstream Nix definitions.";
+      target = "Darwin/macOS";
+      enabled = false;
+      blocker = "Darwin control; not a verified iOS UIKit SDK.";
+    };
+    osxcross = {
+      source = "github:tpoechtrager/osxcross/b33c43447090a204d16faa54b0cbeccd063b8c5c";
+      provenance = "Optional open SDK, distinct from proprietary Apple SDKs.";
+      target = "macOS";
+      enabled = false;
+      blocker = "macOS-oriented; not a verified modern iOS sysroot.";
+    };
+    scalino = {
+      source = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2";
+      provenance = "Zig Darwin libc headers and generated libSystem/libobjc stubs.";
+      target = "macOS";
+      enabled = false;
+      blocker = "macOS sysroot only; not a modern UIKit SDK.";
     };
     pinball-mini = {
       source = "github:ReiniShari/Pinball-NS/0d69d288e0904d550a0243c5ab4db00b425e82b0";
