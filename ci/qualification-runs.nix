@@ -22,4 +22,10 @@
   { id = "standard-sdk-adapter-smoke"; run = "48659602405"; purpose = "Shared planning, independent simulator builds, sharded assembly and reference smoke passed"; }
   { id = "minidarwin-cross-run-llvm23"; run = "48660130390"; purpose = "Both MiniDarwin LLVM23 diagnostic replicas reused pinned host closure; closest executable still differs by 20 bytes"; }
   { id = "fresh-packaged-cctools-adoption"; run = "48660494407"; purpose = "Fresh independent Scalino parity gate, distinct from historical 126-variant replay"; }
+  { id = "fresh-scalino-adoption-verified"; run = "48660494407"; purpose = "Fresh packaged classic linker; all four Scalino matching variants preserved"; }
+  { id = "shared-sdk-implementation-validation"; run = "48663386283"; purpose = "Shared profile, source acquisition and evidence publishing configuration"; }
+  { id = "automatic-sdk-smoke"; run = "48663615184"; purpose = "Bounded change-selected SDK smoke including repaired PadMint adapter"; }
+  { id = "fresh-zig-adoption"; run = "48663680744"; purpose = "Fresh packaged classic linker gate for six Zig matching variants"; }
+  { id = "focused-compiler-llvm23"; run = "48663782651"; purpose = "Shared version selection and packaged classic linker focused diagnostic"; }
+  { id = "shared-standard-comparator-parity"; run = "48663980911"; purpose = "Replay previous packaged classic reports through common strict comparator"; }
 ]
