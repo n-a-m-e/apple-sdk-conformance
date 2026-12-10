@@ -10,6 +10,9 @@ inputs:
   regression-run:
     description: Pinned successful historical regression gate
     required: true
+  transport:
+    description: Prefer verified Hestia or force original artifact transport
+    default: hestia
 runs:
   using: composite
   steps:
@@ -62,7 +65,15 @@ runs:
           echo "commit=$TOOL_COMMIT"
           echo "regression=$REGRESSION_RUN"
         } >> "$GITHUB_OUTPUT"
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+    - id: cache
+      uses: ./.github/actions/restore-qualified-host-cache
+      with:
+        tool: classic
+        source-run: ${{ steps.resolve.outputs.run }}
+        source-commit: ${{ steps.resolve.outputs.commit }}
+        enabled: ${{ inputs.transport == 'hestia' && 'true' || 'false' }}
+    - if: steps.cache.outputs.hit != 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         github-token: ${{ github.token }}
         run-id: ${{ steps.resolve.outputs.run }}
@@ -85,6 +96,7 @@ runs:
         TOOL_RUN: ${{ steps.resolve.outputs.run }}
         TOOL_COMMIT: ${{ steps.resolve.outputs.commit }}
         REGRESSION_RUN: ${{ steps.resolve.outputs.regression }}
+        CACHE_HIT: ${{ steps.cache.outputs.hit }}
       run: |
         set -euo pipefail
         if [ -f regression-evidence/qualified-host.json ]; then
@@ -100,7 +112,10 @@ runs:
         tapi=$(nix eval --impure --raw --file ci/cctools-packages.nix tapi.outPath)
         test "$expected" = "$(cat tool-evidence/classic.path)"
         test "$tapi" = "$(cat tool-evidence/tapi.path)"
-        nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$tapi"
+        if [ "$CACHE_HIT" != true ]; then
+          nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$tapi"
+          echo "Qualified classic transport: artifact" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
         sha256sum -c tool-evidence/classic.linker.sha256
         echo "CCTOOLS_NIX=1" >> "$GITHUB_ENV"
         echo "CCTOOLS_QUALIFIED_RUN=$TOOL_RUN" >> "$GITHUB_ENV"

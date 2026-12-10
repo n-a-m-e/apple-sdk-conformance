@@ -13,6 +13,9 @@ inputs:
   source-commit:
     description: Exact source commit of prior run
     default: ''
+  transport:
+    description: Prefer verified Hestia or force original artifact transport
+    default: hestia
 runs:
   using: composite
   steps:
@@ -34,6 +37,14 @@ runs:
         fi
         echo "key=$key" >> "$GITHUB_OUTPUT"
         echo "REQUIRE_SHARED_LLVM=1" >> "$GITHUB_ENV"
+    - id: cache
+      if: steps.resolve.outputs.key == 'llvm23-layout' && inputs.source-run != ''
+      uses: ./.github/actions/restore-qualified-host-cache
+      with:
+        tool: llvm23
+        source-run: ${{ inputs.source-run }}
+        source-commit: ${{ inputs.source-commit }}
+        enabled: ${{ inputs.transport == 'hestia' && 'true' || 'false' }}
     - id: closure
       if: inputs.source-run == ''
       continue-on-error: true
@@ -42,7 +53,7 @@ runs:
         name: patched-llvm-${{ steps.resolve.outputs.key }}
         path: package
     - id: prior
-      if: inputs.source-run != ''
+      if: inputs.source-run != '' && steps.cache.outputs.hit != 'true'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         github-token: ${{ github.token }}
@@ -56,8 +67,17 @@ runs:
         EXPECTED_RUN: ${{ inputs.source-run || github.run_id }}
         EXPECTED_COMMIT: ${{ inputs.source-commit || github.sha }}
         ALLOW_MISSING: ${{ inputs.allow-missing }}
+        CACHE_HIT: ${{ steps.cache.outputs.hit }}
       run: |
         set -euo pipefail
+        if [ "$CACHE_HIT" = true ]; then
+          path=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package.outPath')
+          test "$path" = "$(cat qualified-cache-evidence/roots.txt)"
+          echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
+          echo "SHARED_LLVM_SOURCE_RUN=$EXPECTED_RUN" >> "$GITHUB_ENV"
+          echo "SHARED_LLVM_SOURCE_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"
+          exit 0
+        fi
         if [ "$AVAILABLE" != success ]; then
           echo "Patched host linker closure unavailable"
           test "$ALLOW_MISSING" = true

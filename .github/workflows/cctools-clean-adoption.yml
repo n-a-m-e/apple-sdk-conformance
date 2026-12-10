@@ -21,7 +21,7 @@ jobs:
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
       scope: classic
-      focused-retarget: ${{ !inputs.fresh && (inputs.focused || github.event_name == 'push') }}
+      focused-retarget: ${{ !inputs.fresh && inputs.focused }}
   parity:
     needs: fresh
     if: ${{ !cancelled() }}
@@ -85,7 +85,7 @@ jobs:
           done < source-coverage/link-jobs.tsv
       - name: Preserve all previously exact fresh candidate payloads
         env:
-          FOCUSED: ${{ !inputs.fresh && (inputs.focused || github.event_name == 'push') && 'true' || 'false' }}
+          FOCUSED: ${{ !inputs.fresh && inputs.focused && 'true' || 'false' }}
         run: |
           set -euo pipefail
           if [ "$FOCUSED" = true ]; then
@@ -99,6 +99,7 @@ jobs:
             test "$(cut -f1-3 "$d/report.tsv" | sort -u | wc -l)" = "$(wc -l < "$d/report.tsv")"
             awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/report.tsv" | LC_ALL=C sort -u > "$d/exact.tsv"
             test -s "$d/exact.tsv"
+            if [ "$d" = previous ] && [ "$FOCUSED" != true ]; then test "$(wc -l < "$d/exact.tsv")" = 45; fi
           done
           comm -23 previous/exact.tsv current/exact.tsv > regressions.tsv
           cat regressions.tsv

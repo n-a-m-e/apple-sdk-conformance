@@ -1,0 +1,86 @@
+name: Restore verified host cache
+description: Prefer qualified Hestia cache roots; fallback only on unavailable transport
+inputs:
+  tool:
+    description: Qualified pilot tool identity
+    required: true
+  source-run:
+    description: Original package run
+    required: true
+  source-commit:
+    description: Original package commit
+    required: true
+  enabled:
+    description: Allow preferred cache transport
+    default: 'true'
+outputs:
+  hit:
+    description: Verified cache restoration
+    value: ${{ steps.verified.outputs.hit || 'false' }}
+runs:
+  using: composite
+  steps:
+    - id: pin
+      if: inputs.enabled == 'true'
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        SOURCE_RUN: ${{ inputs.source-run }}
+        SOURCE_COMMIT: ${{ inputs.source-commit }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        case "$TOOL" in classic) key=cctools-classic;; llvm23) key=llvm23-layout;; *) exit 0;; esac
+        pin=$(nix eval --json --file ci/qualified-host-closures.nix "$key")
+        if ! jq -e --arg run "$SOURCE_RUN" --arg commit "$SOURCE_COMMIT" '.run==$run and .commit==$commit' <<< "$pin" >/dev/null; then exit 0; fi
+        run=$(jq -er .cacheRun <<< "$pin")
+        commit=$(jq -er .cacheCommit <<< "$pin")
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$commit" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .path==".github/workflows/hestia-host-pilot.yml" and .conclusion=="success"'
+        echo "run=$run" >> "$GITHUB_OUTPUT"
+    - id: evidence
+      if: steps.pin.outputs.run != ''
+      continue-on-error: true
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.pin.outputs.run }}
+        name: hestia-host-seed-${{ inputs.tool }}
+        path: qualified-cache-evidence
+    - id: hestia
+      if: steps.evidence.outcome == 'success'
+      continue-on-error: true
+      uses: Mic92/hestia@dfed9ced335d28978ba74e513939a10db1f71025
+      with:
+        version: v3.1.0
+        read-only: 'true'
+        upstream-cache-filter: 'true'
+    - id: restore
+      if: steps.hestia.outcome == 'success'
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+      run: |
+        set -euo pipefail
+        # Determine exact expected roots from the current definitions before use.
+        bash scripts/hestia-linker-evidence.sh "$TOOL" qualified-cache-restored roots
+        cmp qualified-cache-evidence/roots.txt qualified-cache-restored/roots.txt
+        cmp qualified-cache-evidence/derivations.txt qualified-cache-restored/derivations.txt
+        mapfile -t roots < qualified-cache-restored/roots.txt
+        if timeout 180 nix-store --realise --option max-jobs 0 --option builders "" "${roots[@]}"; then
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+        else
+          echo 'Qualified cache unavailable; use original artifact fallback.'
+        fi
+    - id: verified
+      if: steps.restore.outputs.available == 'true'
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+      run: |
+        set -euo pipefail
+        bash scripts/hestia-linker-evidence.sh "$TOOL" qualified-cache-restored seed
+        for file in roots.txt derivations.txt closure.json executables.sha256 root-nar-hashes.txt; do
+          cmp "qualified-cache-evidence/$file" "qualified-cache-restored/$file"
+        done
+        echo 'hit=true' >> "$GITHUB_OUTPUT"
+        echo "Verified qualified host cache transport: $TOOL" | tee -a "$GITHUB_STEP_SUMMARY"

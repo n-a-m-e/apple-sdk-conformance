@@ -19,6 +19,7 @@ case "$tool" in
     ;;
   *) exit 1;;
 esac
+if [ "$mode" = roots ]; then exit 0; fi
 mapfile -t roots < "$out/roots.txt"
 if [ "$mode" = consume ]; then
   for path in "${roots[@]}"; do
