@@ -96,12 +96,12 @@ jobs:
           set -euo pipefail
           mkdir -p plans/resolved
           nix eval --impure --json --expr 'import ./ci/resolved-case-plan.nix { selections = [{ family = "retarget"; scope = "scalino-arm"; } { family = "linker"; scope = "tinygo"; } { family = "clean-link"; scope = "classic"; }]; sourceCommit = builtins.getEnv "GITHUB_SHA"; selectionMode = "explicit"; }' > plans/resolved/plan.json
-          jq -e '.selectedCount==10 and .excludedCount==408 and (.cases|length)==418 and all(.cases[]; (.selectionReason|length)>0) and ([.cases[]|select(.activeRetryHolds|length>0)]|length)==2' plans/resolved/plan.json
+          jq -e '.selectedCount==10 and .excludedCount==412 and (.cases|length)==422 and all(.cases[]; (.selectionReason|length)>0) and ([.cases[]|select(.activeRetryHolds|length>0)]|length)==2' plans/resolved/plan.json
           nix eval --impure --json --expr 'let p = builtins.fromJSON (builtins.readFile ./plans/resolved/plan.json); in import ./ci/resolved-case-plan.nix { inherit (p) selections sourceCommit selectionMode; }' > plans/resolved/replay.json
           cmp plans/resolved/plan.json plans/resolved/replay.json
           jq '{cases:[.cases[]|select(.selection=="selected")|.+{execution:"missing",jobs:[]}],unexpectedJobs:[]}' plans/resolved/plan.json > plans/resolved/observed.json
           python3 scripts/report-resolved-coverage.py plans/resolved/plan.json plans/resolved/observed.json > plans/resolved/report.json
-          jq -e '.executionCounts=={missing:10,"not-selected":408} and .qualificationCounts=={"not-assessed-by-job-coverage":418}' plans/resolved/report.json
+          jq -e '.executionCounts=={missing:10,"not-selected":412} and .qualificationCounts=={"not-assessed-by-job-coverage":422}' plans/resolved/report.json
       - name: Validate dashboard and conservative capability gate
         run: bash -e tests/configuration/validate-contracts.sh dashboard
       - name: Validate focused linker retry pairs
