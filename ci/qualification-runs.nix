@@ -65,4 +65,14 @@
   { id = "extended-hestia-linker-pilots"; run = "48675276140"; purpose = "Production LLVM23 Hestia and forced artifact transport jobs passed; additional current and LLVM18/22 pilots pending"; }
   { id = "unweighted-shard-control"; run = "48675368479"; purpose = "Same-lane sequential control and observational timing comparison against 48673929631"; }
   { id = "focused-classic-39-row-recheck"; run = "48675789114"; purpose = "39 prior exact rows all retained, 43 current exact rows, zero missing; focused recovery includes all 36 previously absent cases"; }
+
+  { id = "canonical-case-manifest-418"; run = "48676504597"; purpose = "418 planned build jobs, 213 cohorts, not qualification"; }
+  { id = "lit-historical-evidence-pilot"; run = "48677209231"; purpose = "Three actual historical lit/FileCheck replay tests passed"; }
+  { id = "case-coverage-historical-replay"; run = "48677379490"; purpose = "12 planned/observed successful SDK jobs, missing replica fixture returns full cohort"; }
+  { id = "retarget-executor-and-live-coverage"; run = "48677532573"; purpose = "Fresh automatic smoke and selected case reconciliation passed"; }
+  { id = "all-workflow-lint-and-launcher-retirement"; run = "48677626218"; purpose = "Structural lint across tracked workflows and surviving strict shell checks"; }
+  { id = "central-registry-trigger-parity"; run = "48677840993"; purpose = "Previous exact bounded registry-trigger scopes preserved"; }
+  { id = "expanded-hestia-production-transport"; run = "48678131206"; purpose = "Eight production imports passed, Hestia and forced artifact for current cctools and LLVM18/22/23"; }
+  { id = "case-driven-retry-matrix"; run = "48678316711"; purpose = "Full replica retry cohort fingerprint and review-only exclusion validation"; }
+  { id = "shared-filecheck-assertions"; run = "48678501104"; purpose = "Historical Mach-O checks including signature and wrong-target rejection passed; fresh smoke separate"; }
 ]
