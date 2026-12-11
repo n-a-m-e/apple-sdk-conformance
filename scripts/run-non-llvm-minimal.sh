@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|mold-kinduuid|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|mold-kinduuid|mold-debuguuid|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -39,6 +39,10 @@ case "$tool" in
     if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-kind-uuid.py "$src"
       sha256sum scripts/patch-mold-kind-uuid.py >> evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.debugContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-debug-uuid.py "$src"
+      sha256sum scripts/patch-mold-debug-uuid.py >> evidence/patch.sha256
     fi
     if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-layout.py "$src"
@@ -251,6 +255,39 @@ while IFS= read -r profile; do
           (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
         else head -n 5 "$o/link.log"; fi
       done
+      if [ "$(jq -r '.debugContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        test "$id:$kind" = modern:asm
+        if [ ! -d inputs/debug-holdout ]; then
+          download_pinned_artifact 48784049518 f80493f4e4daa7e0948fd9d97c2bb394a6ba6cd1 name "native-uuid-debug-holdout-$REPLICA" inputs/debug-holdout
+        fi
+        lane="$arch-$platform"
+        for size in 0 49152; do
+          original="$PWD/inputs/debug-holdout/$lane/size$size"
+          (cd "$original" && sha256sum -c inputs.sha256)
+          input="$PWD/$d/$arch/$kind/debug-size$size"
+          mkdir -p "$input"
+          cp "$original/debug.o" "$original/helper-debug.o" "$input/"
+          touch -t 200001010000 "$input/debug.o"
+          touch -t 201001010000 "$input/helper-debug.o"
+          (cd "$input" && sha256sum debug.o helper-debug.o > inputs.sha256)
+          for image in executable dylib bundle; do
+            for mode in unsigned signed; do
+              o="$input/$image-$mode"; mkdir -p "$o"
+              signing=-no_adhoc_codesign
+              if [ "$mode" = signed ]; then signing=-adhoc_codesign; fi
+              cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" "$signing" -syslibroot "$root" -L "$PWD/$l/library" -fixup_chains -oso_prefix "$input/" "$input/debug.o" "$input/helper-debug.o" -lSystem)
+              case "$image" in executable) cmd+=(-e _main);; dylib) cmd+=(-dylib -install_name /usr/lib/libuuid-fixture.dylib);; bundle) cmd+=(-bundle);; esac
+              cmd+=(-o "$o/fixture")
+              printf '%q ' "${cmd[@]}" > "$o/command.txt"
+              rc=0; (unset ZERO_AR_DATE RC_UUID_SALT; "${cmd[@]}") > "$o/link.log" 2>&1 || rc=$?
+              echo "$rc" > "$o/link.exit"
+              if [ "$rc" = 0 ] && [ -s "$o/fixture" ]; then
+                (cd "$o" && sha256sum fixture > SHA256SUMS)
+              else cat "$o/link.log"; fi
+            done
+          done
+        done
+      fi
       if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
         test "$id:$kind" = modern:asm
         for image in dylib bundle; do

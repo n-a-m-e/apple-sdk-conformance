@@ -14,7 +14,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [modern-rsasm-kind-uuid, modern-rsasm-signed-uuid, arm64-rsasm-uuid, modern-rsasm-uuid, arm64-qbego, modern-rsasm-layout, arm64-cproc12, cproc-rsasm12, modern-rsasm, arm64-rsasm, arm64-cproc, cproc-rsasm, cproc-qbe13, cproc-simple, nasm-three, cproc, nasm-multi, nasm, mold-multi, mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
+        options: [modern-rsasm-debug-uuid, modern-rsasm-kind-uuid, modern-rsasm-signed-uuid, arm64-rsasm-uuid, modern-rsasm-uuid, arm64-qbego, modern-rsasm-layout, arm64-cproc12, cproc-rsasm12, modern-rsasm, arm64-rsasm, arm64-cproc, cproc-rsasm, cproc-qbe13, cproc-simple, nasm-three, cproc, nasm-multi, nasm, mold-multi, mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
         default: all
   push:
     paths: [.github/workflows/non-llvm-minimal.yml]
@@ -22,7 +22,7 @@ permissions:
   contents: read
   actions: read
 env:
-  NON_LLVM_SCOPE: ${{ inputs.scope || 'modern-rsasm-kind-uuid' }}
+  NON_LLVM_SCOPE: ${{ inputs.scope || 'modern-rsasm-debug-uuid' }}
   NON_LLVM_ARTIFACT_PREFIX: ${{ inputs.artifact_prefix || 'non-llvm' }}
 jobs:
   plan:
@@ -89,6 +89,11 @@ jobs:
               download_pinned_artifact "$(jq -er .nativeRun <<< "$p")" "$(jq -er .nativeCommit <<< "$p")" name "$(jq -r '.nativeArtifactPrefix // "minimal-macho-native"' <<< "$p")-$r" "native/$id/$r"
             done
           done < <(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
+          if [ "$NON_LLVM_SCOPE" = modern-rsasm-debug-uuid ]; then
+            for r in 1 2; do
+              download_pinned_artifact 48784049518 f80493f4e4daa7e0948fd9d97c2bb394a6ba6cd1 name "native-uuid-debug-holdout-$r" "debug-native/$r"
+            done
+          fi
           mkdir -p report
           export NON_LLVM_PLAN=$(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix)
           python3 scripts/compare-non-llvm-minimal.py | tee report/non-llvm-minimal.txt

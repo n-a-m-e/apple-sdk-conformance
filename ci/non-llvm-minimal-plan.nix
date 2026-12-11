@@ -17,6 +17,7 @@ let
   modernUuid = [ ((builtins.head modernLayout) // { id = "mold-modernuuid"; largeContentUuid = true; }) ];
   signedUuid = [ ((builtins.head modernUuid) // { id = "mold-signeduuid"; signedContentUuid = true; }) ];
   kindUuid = [ ((builtins.head signedUuid) // { id = "mold-kinduuid"; kindContentUuid = true; }) ];
+  debugUuid = [ ((builtins.head kindUuid) // { id = "mold-debuguuid"; debugContentUuid = true; }) ];
   arm64 = [ ((lookup "mold-macho") // { id = "mold-smalluuid"; smallContentUuid = true; }) (lookup "qld") (lookup "zig-native") ];
   scope = let requested = builtins.getEnv "NON_LLVM_SCOPE"; in if requested == "" then "recovery" else requested;
   tools = if scope == "baseline" then baseline else if scope == "recovery" then recovery
@@ -27,6 +28,7 @@ let
     else if scope == "modern-rsasm-uuid" then modernUuid
     else if scope == "modern-rsasm-signed-uuid" then signedUuid
     else if scope == "modern-rsasm-kind-uuid" then kindUuid
+    else if scope == "modern-rsasm-debug-uuid" then debugUuid
     else if scope == "modern-rsasm-layout" then modernLayout
     else if builtins.elem scope [ "arm64-layout" "arm64-cproc" "arm64-cproc12" "arm64-qbego" "arm64-rsasm" "modern-rsasm" ] then armLayout
     else if scope == "mold-imports" then imports
@@ -56,7 +58,7 @@ let
   nasmProfiles = map (p: p // { sources = [ "asm" ]; freshNasm = true; }) ((builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles);
   nasmMultiProfiles = nasmProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) multiProfiles;
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
-    else if builtins.elem scope [ "modern-rsasm" "modern-rsasm-layout" "modern-rsasm-uuid" "modern-rsasm-signed-uuid" "modern-rsasm-kind-uuid" ] then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) (builtins.filter (p: p.id == "modern") standardProfiles)
+    else if builtins.elem scope [ "modern-rsasm" "modern-rsasm-layout" "modern-rsasm-uuid" "modern-rsasm-signed-uuid" "modern-rsasm-kind-uuid" "modern-rsasm-debug-uuid" ] then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) (builtins.filter (p: p.id == "modern") standardProfiles)
     else if builtins.elem scope [ "arm64-rsasm" "arm64-rsasm-uuid" ] then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) armProfiles
     else if builtins.elem scope [ "arm64-cproc" "arm64-cproc12" "arm64-qbego" ] then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = if scope == "arm64-cproc12" then "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2" else "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = if scope == "arm64-cproc12" then "1.2" else "1.3"; qbeGo = scope == "arm64-qbego"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
     else if scope == "nasm" then nasmProfiles
