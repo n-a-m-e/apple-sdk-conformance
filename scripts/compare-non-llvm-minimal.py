@@ -23,13 +23,25 @@ for tool in [t["id"] for t in plan["tools"]]:
         assert configs==expected,(tool,profile,"profile provenance")
         leaf=configs["leaf"]
         for arch in configs["archs"]:
-            for source in ("asm","c"):
+            for source in configs.get("sources",["asm","c"]):
                 for variant in ("executable","executable-no-uuid"):
                     ds=[p/profile/arch/source/variant for p in pair]
                     ns=[refroot/str(r)/arch/source/variant for r in (1,2)]
                     native=[m["verified"](p/leaf,p/"SHA256SUMS") for p in ns]
                     assert native[0]==native[1]
                     row=dict(tool=tool,profile=profile,arch=arch,source=source,variant=variant)
+                    if configs.get("freshNasm"):
+                        inputs=[p.parent for p in ds]
+                        if all((p/"fresh-inputs.sha256").is_file() for p in inputs):
+                            objects=[m["verified"](p/"fresh.o",p/"fresh-inputs.sha256") for p in inputs]
+                            assert objects[0]==objects[1]
+                            assert (inputs[0]/"main.asm").read_bytes()==(inputs[1]/"main.asm").read_bytes()
+                            assert all((p/"object-origin.txt").read_text().strip()=="fresh-nasm" for p in inputs)
+                            assert len({(p/"assembler-digest.txt").read_text() for p in inputs})==1
+                            assert all((p/"object-digest.txt").read_text().strip()==hashlib.sha256(objects[0]).hexdigest() for p in inputs)
+                            native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
+                            assert native_objects[0]==native_objects[1]
+                            row.update(objectOrigin="fresh-nasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
                     if configs.get("nativeObjectInput"):
                         obj=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                         assert obj[0]==obj[1]
@@ -104,3 +116,7 @@ if plan["scope"]=="mold-multi":
     controls=[r for r in rows if r.get("profile")!="macos-multi"]
     assert len(controls)==12 and all(r.get("strictEqual",False) for r in controls), "legacy Mold regression failure"
     assert all(r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "two-import strict gate failed; inspect original-output report"
+
+if plan["scope"]=="nasm":
+    assert len(rows)==6
+    assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
