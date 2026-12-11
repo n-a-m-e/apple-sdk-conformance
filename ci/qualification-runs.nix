@@ -61,7 +61,7 @@
   { id = "measured-weighted-shard-smoke"; run = "48673929631"; purpose = "Measured weighted research and retarget shard smoke; no inferred native qualification"; }
 
   { id = "focused-classic-recovery-verified"; run = "48673582663"; purpose = "Scoped fresh retarget exact-row gate preserved 39/39 historical rows, 43 current exact rows; full 45-row gate remains independent"; }
-  { id = "full-classic-parity-transport"; run = "48675708761"; purpose = "Fresh complete 45-row historical parity with Hestia preferred, pending outcome"; }
+  { id = "full-classic-parity-transport"; run = "48675708761"; purpose = "Fresh complete comparison report with Hestia preferred; separate 48682776929 gate preserved all 45 mandatory rows, 49 current exact rows"; }
   { id = "extended-hestia-linker-pilots"; run = "48675276140"; purpose = "Production LLVM23 Hestia and forced artifact transport jobs passed; additional current and LLVM18/22 pilots pending"; }
   { id = "unweighted-shard-control"; run = "48675368479"; purpose = "Same-lane sequential control and observational timing comparison against 48673929631"; }
   { id = "focused-classic-39-row-recheck"; run = "48675789114"; purpose = "39 prior exact rows all retained, 43 current exact rows, zero missing; focused recovery includes all 36 previously absent cases"; }
@@ -88,7 +88,7 @@
   { id = "nix-only-llvm23-recovery"; run = "48683243376"; purpose = "Fresh compiler/linker recovery after removal of runner-local cctools"; }
   { id = "shared-fresh-sdk-lit"; run = "48682353119"; purpose = "Common prepared-SDK execution across three assembly families; bounded fresh lit pilots passed"; }
   { id = "modern-diagnostic-variant-catalogue"; run = "48682520254"; purpose = "282 historical diagnostic coverage cases across four reports, zero strict modern historical rows"; }
-  { id = "same-commit-shard-benchmark"; run = "48683389937"; purpose = "Same commit weighted and sequential research arm timing and report equality, outcome pending"; }
+  { id = "same-commit-shard-benchmark"; run = "48683389937"; purpose = "Same-commit weighted and sequential research arm timing; 48685718763 verified identical comparison rows, weighted 642s versus unweighted 635s runner time"; }
   { id = "pinned-lnt-package-pilot"; run = "48683526591"; purpose = "Pinned local package attempted; Nixpkgs dependency marked broken, no CLI qualification"; }
 
   { id = "upstream-macho-llvm18-pilot"; run = "48685565175"; purpose = "Eight untouched upstream test executions passed across baseline and patched LLVM18"; }
