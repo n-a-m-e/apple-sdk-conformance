@@ -1,5 +1,5 @@
-# Explicit diagnostic retry request. Existing scopes remain available manually.
-# Retry only the three public component-header failures after XNU repair.
+# Explicit diagnostic retry request; older scopes remain callable.
+# Only retry the two remaining failures after resolving their public dependencies.
 [
-  { family = "research"; scope = "component-header-retry"; }
+  { family = "research"; scope = "component-header-final-pair"; }
 ]
