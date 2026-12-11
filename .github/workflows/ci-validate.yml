@@ -22,73 +22,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Validate all experiment scopes without compiling anything
-        run: |
-          set -euo pipefail
-          mkdir -p plans
-          nix eval --impure --json --expr '((import ./ci/alternative-plan.nix) {}).scopes' | jq -r '.[]' | while read -r scope; do
-            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/$scope.json"
-            jq '{scope,counts,sdkFilter}' "plans/$scope.json"
-          done
-          test "$(jq -r '.sdkFilter' plans/tinygo.json)" = tinygo-macos
-          test "$(jq -r '.sdkFilter' plans/simulator-padding.json)" = minidarwin
-          test "$(jq -r '.counts.builds' plans/modern-multi.json)" = 28
-          test "$(jq -r '.counts.builds' plans/simulator-alignment.json)" = 4
-          jq -e 'all(.matrix.include[]; .target | endswith("simulator"))' plans/simulator-alignment.json
-          jq -s 'map({scope,counts,sdkFilter})' plans/*.json
-          nix eval --json --file ci/classic-recovery.nix > plans/classic-recovery.json
-          jq -e '(.ids | length)==4 and all(.experiments[]; (.adapter=="research" or .adapter=="retarget" or .adapter=="minimal") and (.target | startswith("arm64") or startswith("x86_64")))' plans/classic-recovery.json
-      - name: Verify consolidated clean link matrix
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) {}' > plans/clean-both.json
-          jq -e '(.matrix.include|length)==8 and (.compare.include|length)==2 and ([.matrix.include[]|[.route,.target,.replica]]|unique|length)==8' plans/clean-both.json
-          for scope in classic modern; do
-            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/clean-link-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/clean-$scope.json"
-            jq -e '(.matrix.include|length)==4 and (.compare.include|length)==1' "plans/clean-$scope.json"
-          done
-      - name: Validate patched linker package deduplication
-        run: |
-          set -euo pipefail
-          for scope in modern-multi simulator-padding simulator-combined simulator-alignment repair; do
-            SCOPE="$scope" nix eval --impure --json --expr '(import ./ci/alternative-plan.nix) { scope = builtins.getEnv "SCOPE"; }' > "plans/packages-$scope.json"
-          done
-          jq -e '.packageCount==7' plans/packages-modern-multi.json
-          jq -e '.packageCount==2 and .counts.builds==20' plans/packages-simulator-padding.json
-          jq -e '.packageCount==2' plans/packages-simulator-combined.json
-          jq -e '.packageCount==2' plans/packages-simulator-alignment.json
-          jq -e '.packageCount==0 and .packageMatrix.include==[{key:"none"}]' plans/packages-repair.json
-          bash -n scripts/handmade-alternative-linkers.sh
-      - name: Validate shared assembly plans
-        run: |
-          set -euo pipefail
-          for spec in retarget:all retarget:scalino-arm retarget:ravynos-recovery research:all research:zig-history research:classic-clean minimal:all minimal:isim-device minimal:classic-clean minimal:handmade-c; do
-            FAMILY="${spec%:*}" SCOPE="${spec#*:}" nix eval --impure --json --expr '(import ./ci/assembly-plan.nix) { family = builtins.getEnv "FAMILY"; scope = builtins.getEnv "SCOPE"; }' > "plans/assembly-${spec/:/-}.json"
-          done
-          jq -e '.count==2 and all(.matrix.include[]; .sdk=="scalino" and .target=="arm64-apple-ios17.0")' plans/assembly-retarget-scalino-arm.json
-          jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/assembly-retarget-ravynos-recovery.json
-          jq -e '.count==2 and .order==["handmade-c"]' plans/assembly-minimal-isim-device.json
-          jq -s 'map({family,scope,count})' plans/assembly-*.json
-      - name: Verify central execution planner preserves existing matrices
-        run: |
-          set -euo pipefail
-          for spec in research:zig-history retarget:scalino-arm minimal:isim-device minimal:all; do
-            FAMILY="${spec%:*}" SCOPE="${spec#*:}" nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = builtins.getEnv "FAMILY"; scope = builtins.getEnv "SCOPE"; }' > plans/execution.json
-            cmp plans/execution.json "plans/assembly-${spec/:/-}.json"
-          done
-          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "linker"; scope = "tinygo"; }' > plans/execution-linker.json
-          cmp plans/execution-linker.json plans/tinygo.json
-          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "clean-link"; scope = "both"; }' > plans/execution-clean.json
-          cmp plans/execution-clean.json plans/clean-both.json
-          nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "research"; scope = "zig-history"; shard = 0; maxJobs = 4; }' > plans/execution-shard.json
-          jq -e '.count==4 and .shard==0' plans/execution-shard.json
-      - name: Validate execution profiles and conservative change selection
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "handmade-c-retarget.nix" ]; }' > plans/impacted.json
-          jq -e '.affected==["clean-link","retarget"] and .selected==null and (.qualification|not)' plans/impacted.json
-          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ]; profile = "smoke"; family = "linker"; }' > plans/profile-smoke.json
-          jq -e '(.affected|length)==5 and .selected.scope=="tinygo" and .selected.jobs==4' plans/profile-smoke.json
+      - name: Execute callable configuration-only matrix validation suite
+        run: bash tests/configuration/validate-plans.sh
       - name: Verify common compiler version selector and focused relink syntax
         run: |
           set -euo pipefail
@@ -134,6 +69,12 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = { complete = true; changes = [{ id = "sdk.ravynos"; state = "changed"; } { id = "host.llvm23-layout"; state = "unchanged"; }]; }; }' | jq -e '.complete and .retainExistingSelection and .recommended==[{family:"retarget",scope:"ravynos-recovery"}]'
           nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = { complete = false; changes = [{ id = "sdk.ravynos"; state = "unresolved"; }]; }; }' | jq -e '(.complete|not) and .retainExistingSelection and .recommended==[]'
+      - name: Validate additive dependency-aware dispatch and conservative fallback
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { existing = [{ family = "research"; scope = "zig-history"; jobs = 8; }]; recommendation = { complete = true; recommended = [{ family = "retarget"; scope = "ravynos-recovery"; } { family = "minimal"; scope = "isim-device"; reviewOnly = true; }]; }; }' > plans/affected-dispatch.json
+          jq -e '(.selected|length)==2 and (.added|length)==1 and .selected[1].scope=="ravynos-recovery" and .selected[1].jobs==2 and .deferred[0].reason=="review-or-non-assembly" and .retainedExisting' plans/affected-dispatch.json
+          nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { existing = [{ family = "research"; scope = "zig-history"; jobs = 8; }]; recommendation = { complete = false; recommended = [{ family = "retarget"; scope = "ravynos-recovery"; }]; }; }' | jq -e '(.selected|length)==1 and .added==[] and .retainedExisting'
       - name: Check derivation selection pilot syntax
         run: |
           bash -n scripts/compare-derivation-inventory.sh

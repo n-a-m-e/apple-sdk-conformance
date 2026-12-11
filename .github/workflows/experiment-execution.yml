@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       selected: ${{ steps.plan.outputs.selected }}
-      automatic: ${{ steps.plan.outputs.automatic }}
+      automatic: ${{ steps.dispatch.outputs.automatic }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -84,6 +84,19 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --file ci/case-manifest.nix > inventory/case-manifest.json
           jq '{total,cohorts,counts}' inventory/case-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Evaluate affected Nix derivations
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/compare-derivation-inventory.sh "$BEFORE"
+      - name: Validate bounded dispatch after dependency evaluation
+        id: dispatch
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { existing = (builtins.fromJSON (builtins.readFile ./inventory/plan.json)).automatic; recommendation = builtins.fromJSON (builtins.readFile ./inventory/derivations/recommended-tests.json); }' > inventory/affected-dispatch.json
+          jq --slurpfile d inventory/affected-dispatch.json '.automatic=$d[0].selected' inventory/plan.json > inventory/dispatch-plan.json
+          jq -e '([.automatic[].jobs]|add // 0)<=16' inventory/dispatch-plan.json
+          echo "automatic=$(jq -c .automatic inventory/dispatch-plan.json)" >> "$GITHUB_OUTPUT"
+          jq '{selected,added,deferred,complete,retainedExisting}' inventory/affected-dispatch.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Record selected assembly case identities for this run
         env:
           EXECUTE: ${{ inputs.execute && 'true' || 'false' }}
@@ -94,13 +107,9 @@ jobs:
           jq --arg exec "$EXECUTE" --arg event "$EVENT" --arg ref "$REF" '
             if $event=="push" and $ref=="refs/heads/main" then .automatic
             elif $exec=="true" and .selected!=null and (.selected.family|IN("research","retarget","minimal")) then [.selected]
-            else [] end' inventory/plan.json > inventory/assembly-selections.json
+            else [] end' inventory/dispatch-plan.json > inventory/assembly-selections.json
           nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/assembly-selections.json); }' > inventory/selected-cases.json
           nix eval --json --file ci/retry-holds.nix > inventory/retry-holds.json
-      - name: Evaluate affected Nix derivations (report-only pilot)
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: bash scripts/compare-derivation-inventory.sh "$BEFORE"
       - name: Generate actual local workflow and job dependencies
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
