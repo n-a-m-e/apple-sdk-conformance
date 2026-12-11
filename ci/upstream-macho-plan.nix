@@ -11,4 +11,12 @@ let
     };
   original = [ (row "upstream" "18" "default" "cross18") (row "patched" "18" "default" "cross18") (row "patched" "18" "layout" "cross18") (row "patched" "22" "layout" "cross18") (row "patched" "23" "layout" "cross18") ];
   matching = builtins.concatLists (map (v: [ (row "upstream" v "default" "matching") (row "patched" v "layout" "matching") ]) (builtins.attrNames tests.matching));
-in { matrix.include = original ++ matching; }
+  extra = map (family:
+    let pin = pins."llvm22-${family}";
+    in (row "patched" "22" "layout" "matching") // {
+      sourceRun = pin.run;
+      sourceCommit = pin.commit;
+      suffix = "-matching-${family}";
+      tool = { kind = "patched-lld"; version = "22"; skipOpportunisticBinder = true; } // (if family == "align2" then { alignX86Stubs = true; } else {});
+    }) [ "binder" "align2" ];
+in { matrix.include = original ++ matching ++ extra; focused.include = extra; }
