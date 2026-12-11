@@ -1,11 +1,11 @@
 """Read-only comparison of debug UUID traces and their original byte domains."""
-import hashlib,json,runpy,struct
+import hashlib,json,runpy,struct,os
 from pathlib import Path
 m=runpy.run_path("scripts/handmade-mold-uuid.py")
 info=m["info"]
 rows=[]
 for size in (0,49152):
-    for mode in ("debug","debug-alternate"):
+    for mode in (("debug","debug-alternate","debug-signed") if os.environ.get("UUID_MULTI_DEBUG_TRACE")=="1" else ("debug","debug-alternate")):
         for replica in (1,2):
             d=Path(f"inputs/debug-uuid-trace-{replica}/size{size}/{mode}")
             b=(d/"original").read_bytes()

@@ -48,7 +48,31 @@ PY
   if [ -f "$out/fixture" ]; then (cd "$out" && shasum -a 256 fixture > SHA256SUMS); fi
 }
 
-if [ "${UUID_DEBUG_TRACE:-0}" = 1 ]; then
+if [ "${UUID_MULTI_DEBUG_TRACE:-0}" = 1 ]; then
+  unset ZERO_AR_DATE
+  download_pinned_artifact 48784049518 f80493f4e4daa7e0948fd9d97c2bb394a6ba6cd1 name "native-uuid-debug-holdout-$REPLICA" native
+  for size in 0 49152; do
+    for mode in debug debug-alternate debug-signed; do
+      original="native/x86_64-ios-simulator/size$size"
+      out="$PWD/evidence/size$size/$mode"; mkdir -p "$out"
+      (cd "$original/executable/$mode" && shasum -a 256 -c SHA256SUMS)
+      cp "$original/executable/$mode/fixture" "$out/original"
+      (cd "$out" && shasum -a 256 original > original.sha256)
+      object=debug.o; timestamp=200001010000
+      if [ "$mode" = debug-alternate ]; then object=alternate-debug-longer-name.o; timestamp=202001010000; fi
+      (cd "$original" && shasum -a 256 -c inputs.sha256)
+      cp "$original/$object" "$original/helper-debug.o" "$out/"
+      touch -t "$timestamp" "$out/$object"
+      touch -t 201001010000 "$out/helper-debug.o"
+      root=$(xcrun --sdk iphonesimulator --show-sdk-path)
+      version=$(xcrun --sdk iphonesimulator --show-sdk-version)
+      signing=-no_adhoc_codesign
+      if [ "$mode" = debug-signed ]; then signing=-adhoc_codesign; fi
+      common=(-arch x86_64 -platform_version ios-simulator 17.0 "$version" -syslibroot "$root" -lSystem -e _main "$signing" -oso_prefix "$out/" "$out/$object" "$out/helper-debug.o" -o "$out/fixture")
+      trace_link
+    done
+  done
+elif [ "${UUID_DEBUG_TRACE:-0}" = 1 ]; then
   download_pinned_artifact 48781911979 8ac1b5ba57c770cc6fb0b485708137002a781d52 name "native-uuid-kinds-$REPLICA" native
   for size in 0 49152; do
     for mode in debug debug-alternate; do
