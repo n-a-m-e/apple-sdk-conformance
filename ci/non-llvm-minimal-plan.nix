@@ -9,6 +9,7 @@ let
   layout = [ ((lookup "mold-macho") // { id = "mold-legacylayout"; smallContentUuid = true; legacyLayout = true; }) ];
   imports = [ ((builtins.head layout) // { id = "mold-legacyimports"; legacyImports = true; }) ];
   helpers = [ ((builtins.head imports) // { id = "mold-legacyhelper"; legacyHelper = true; }) ];
+  multi = [ ((builtins.head helpers) // { id = "mold-legacymulti"; multiHelper = true; }) ];
   armLayout = [ ((lookup "mold-macho") // { id = "mold-arm64layout"; smallContentUuid = true; arm64Layout = true; }) ];
   arm64 = [ ((lookup "mold-macho") // { id = "mold-smalluuid"; smallContentUuid = true; }) (lookup "qld") (lookup "zig-native") ];
   scope = let requested = builtins.getEnv "NON_LLVM_SCOPE"; in if requested == "" then "recovery" else requested;
@@ -19,6 +20,7 @@ let
     else if scope == "arm64-layout" then armLayout
     else if scope == "mold-imports" then imports
     else if scope == "mold-helper" then helpers
+    else if scope == "mold-multi" then multi
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -33,7 +35,11 @@ let
   holdoutProfiles = [
     { id = "macos-holdout"; nativeRun = "48743410447"; nativeCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; linuxRun = "48743410447"; linuxCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; archs = [ "x86_64" ]; leaf = "holdout"; legacy = true; }
   ];
+  multiProfiles = [
+    { id = "macos-multi"; nativeRun = "48754160012"; nativeCommit = "8b40601037c2fac6a5d6cda99500117a5a463a18"; nativeArtifactPrefix = "native-multi"; nativeObjectInput = true; linuxRun = "48744049542"; linuxCommit = "2d67983a5eb601a304d6d2f364007ca21f77f124"; archs = [ "x86_64" ]; leaf = "multi"; legacy = true; }
+  ];
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
+    else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;
   perTool = 4 * builtins.length (builtins.concatMap (p: p.archs) profiles);
