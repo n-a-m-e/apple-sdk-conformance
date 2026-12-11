@@ -14,8 +14,12 @@ on:
         type: boolean
         default: false
         description: Compare minimal macOS 10.13 executables
+      arm64-size:
+        type: boolean
+        default: false
+        description: Verify the pinned ARM64 legacy unsigned size-control pair
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded ARM64 small UUID strict gate
+    paths: [.github/workflows/minimal-macho.yml] # bounded fresh legacy macOS holdout
 permissions:
   contents: read
   actions: read
@@ -23,15 +27,16 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
-  MINIMAL_LEGACY: ${{ (inputs.legacy || github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
-  MINIMAL_MACOS_LEGACY: ${{ (github.event_name == 'workflow_dispatch' && inputs.macos-legacy) && '1' || '0' }}
-  MINIMAL_NO_ENCRYPTION_CONTROL: ${{ github.event_name == 'push' && '1' || '0' }}
-  EXPECT_ARM64_UUID: ${{ github.event_name == 'push' && '1' || '0' }}
-  EXPECT_MACOS_UUID: ${{ (github.event_name == 'workflow_dispatch' && inputs.macos-legacy) && '1' || '0' }}
-  EXPECT_SMALL_UUID: ${{ (github.event_name == 'push' || inputs.legacy || inputs.small-uuid || inputs.macos-legacy) && '1' || '0' }}
+  MINIMAL_LEGACY: ${{ (inputs.legacy || github.event_name == 'push' || inputs.macos-legacy || inputs.arm64-size) && '1' || '0' }}
+  MINIMAL_MACOS_LEGACY: ${{ (github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
+  MINIMAL_HOLDOUT: ${{ github.event_name == 'push' && '1' || '0' }}
+  MINIMAL_NO_ENCRYPTION_CONTROL: ${{ inputs.arm64-size && '1' || '0' }}
+  EXPECT_ARM64_UUID: ${{ inputs.arm64-size && '1' || '0' }}
+  EXPECT_MACOS_UUID: ${{ (github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
+  EXPECT_SMALL_UUID: ${{ (github.event_name == 'push' || inputs.legacy || inputs.small-uuid || inputs.macos-legacy || inputs.arm64-size) && '1' || '0' }}
 jobs:
   native:
-    if: github.event_name == 'workflow_dispatch' && (inputs.legacy || inputs.macos-legacy || !inputs.small-uuid)
+    if: github.event_name == 'push' || (!inputs.arm64-size && (inputs.legacy || inputs.macos-legacy || !inputs.small-uuid))
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -51,15 +56,9 @@ jobs:
         with:
           name: minimal-macho-native-${{ matrix.replica }}
           path: evidence/
-  arm64-package:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/reusable-patched-llvm.yml
-    with:
-      key: llvm22-arm64smalluuid
-      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"smallArm64Uuid":true}'
   linux:
-    needs: [native, arm64-package]
-    if: ${{ !cancelled() && (needs.native.result == 'success' || needs.arm64-package.result == 'success' || (needs.native.result == 'skipped' && inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)) }}
+    needs: native
+    if: ${{ !cancelled() && (needs.native.result == 'success' || (needs.native.result == 'skipped' && (inputs.arm64-size || (inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -68,8 +67,8 @@ jobs:
         replica: [1, 2]
     env:
       MODE: linux
-      MINIMAL_LEGACY_BINDER: ${{ (needs.arm64-package.result == 'success' || inputs.macos-legacy) && '1' || '0' }}
-      MINIMAL_ARM64_PAD_CONTROL: ${{ needs.arm64-package.result == 'success' && '1' || '0' }}
+      MINIMAL_LEGACY_BINDER: ${{ (github.event_name == 'push' || inputs.arm64-size || inputs.macos-legacy) && '1' || '0' }}
+      MINIMAL_ARM64_PAD_CONTROL: ${{ inputs.arm64-size && '1' || '0' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -98,7 +97,7 @@ jobs:
           source-run: '48724691988'
           source-commit: 300a93198c364c01c6000147c3e971bbc84d0972
       - uses: ./.github/actions/import-patched-llvm
-        if: env.EXPECT_SMALL_UUID == '1' && env.EXPECT_MACOS_UUID == '0' && needs.arm64-package.result != 'success'
+        if: env.EXPECT_SMALL_UUID == '1' && env.EXPECT_MACOS_UUID == '0' && env.EXPECT_ARM64_UUID == '0'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
           source-run: '48732943117'
@@ -110,9 +109,11 @@ jobs:
           source-run: '48738236419'
           source-commit: 7cefbe7d00714fd922be7b881191ad2d4752de4d
       - uses: ./.github/actions/import-patched-llvm
-        if: needs.arm64-package.result == 'success'
+        if: env.EXPECT_ARM64_UUID == '1'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"smallArm64Uuid":true}'
+          source-run: '48741367259'
+          source-commit: 12c8fe294e4e7e3e0895f6c75f20019b4ddf2ea8
       - run: bash scripts/run-minimal-macho.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -120,7 +121,7 @@ jobs:
           name: minimal-macho-linux-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: [native, linux, arm64-package]
+    needs: [native, linux]
     if: ${{ !cancelled() && needs.linux.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
