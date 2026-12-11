@@ -1,19 +1,22 @@
 """Compare non-LLVM diagnostic relinks against verified native originals.
 Never count failed, signed, wrong-target, or nonreproducible outputs as parity.
 """
-import json,struct,runpy,hashlib
+import json,struct,runpy,hashlib,os
 from pathlib import Path
 m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")))
 u=runpy.run_path(str(Path(__file__).with_name("handmade-mold-uuid.py")))
 root=Path("inputs")
 rows=[]
-for tool in ("cctools-classic","mold-rust","mold-macho"):
+plan=json.loads(os.environ["NON_LLVM_PLAN"])
+for tool in [t["id"] for t in plan["tools"]]:
     pair=[root/f"non-llvm-{tool}-{r}" for r in (1,2)]
     if not all((p/"linker.sha256").is_file() for p in pair):
         rows.append(dict(tool=tool,status="setup-failed-or-missing")); continue
     assert len({(p/"linker.sha256").read_text().split()[0] for p in pair})==1
     for profile in ("modern","macos","imported"):
         refroot=Path("native")/profile
+        if not all((p/profile/"profile.json").is_file() for p in pair):
+            rows.append(dict(tool=tool,profile=profile,status="missing-profile")); continue
         configs=json.loads((pair[0]/profile/"profile.json").read_text())
         assert (pair[0]/profile/"profile.json").read_bytes()==(pair[1]/profile/"profile.json").read_bytes()
         leaf=configs["leaf"]
@@ -51,4 +54,4 @@ for tool in ("cctools-classic","mold-rust","mold-macho"):
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
 Path("report/non-llvm-minimal.json").write_text(json.dumps(rows,indent=2)+"\n")
-print("Original exact matches",sum(r.get("strictEqual",False) for r in rows),"of 48 planned configurations")
+print("Original exact matches",sum(r.get("strictEqual",False) for r in rows),"of",plan["counts"]["configurations"],"planned configurations")
