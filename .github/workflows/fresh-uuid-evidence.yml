@@ -487,6 +487,7 @@ jobs:
           path: report/
 
   native-uuid-boundary:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -532,4 +533,32 @@ jobs:
         if: always()
         with:
           name: uuid-size-boundary-report
+          path: report/
+
+  uuid-digest-compositions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original verified UUID size-boundary replicas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48726612117 cc7272884a9cceeb068e4b7a4886a3450b996c1e name "native-uuid-boundary-$r" "inputs/native-uuid-boundary-$r"
+          done
+      - name: Compare parallel digest composition hypotheses on intact originals
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-uuid-digest-compositions.py | tee report/uuid-digest-compositions.txt
+          cat report/uuid-digest-compositions.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-digest-composition-report
           path: report/
