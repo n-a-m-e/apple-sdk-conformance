@@ -23,9 +23,10 @@ in {
     research = import ./assembly-plan.nix { family = "research"; scope = "remaining-compile"; };
     minimal = import ./assembly-plan.nix { family = "minimal"; scope = "isim-device"; };
     retry = import ./assembly-plan.nix { family = "research"; scope = "component-header-retry"; };
-    allowed = [ [ { family = "research"; scope = "remaining-compile"; jobs = 14; } { family = "minimal"; scope = "isim-device"; jobs = 2; } ] [ { family = "research"; scope = "component-header-retry"; jobs = 6; } ] ];
+    finalPair = import ./assembly-plan.nix { family = "research"; scope = "component-header-final-pair"; };
+    allowed = [ [ { family = "research"; scope = "remaining-compile"; jobs = 14; } { family = "minimal"; scope = "isim-device"; jobs = 2; } ] [ { family = "research"; scope = "component-header-retry"; jobs = 6; } ] [ { family = "research"; scope = "component-header-final-pair"; jobs = 4; } ] ];
   in builtins.elem p.automatic allowed
-    && research.count == 14 && minimal.count == 2 && retry.count == 6
+    && research.count == 14 && minimal.count == 2 && retry.count == 6 && finalPair.count == 4
     && builtins.all (r: r.scope != "isim-device" && r.scope != "remaining-compile") ordinary.automatic
     && !p.qualification);
   macho-differential-matrix = check "macho-differential-matrix" (let p = import ./macho-differential-plan.nix; in builtins.length p.matrix.include == 6 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.id) p.matrix.include)));
