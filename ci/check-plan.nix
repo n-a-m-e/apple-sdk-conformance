@@ -5,7 +5,7 @@ let
   active = import ./experiment.nix;
   registryChecks = import ./check-registry.nix;
   sampleRegistry = import ./registry.nix { experiment = import ../experiment.example.nix; };
-  regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ "llvm22" ]; }; };
+  regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ { linker = "llvm22"; tests = [ "arch.s" "uuid.s" ]; shards = 2; } ]; }; };
   ids = p: map (c: c.id) (builtins.filter (c: c.selected) p.cases) ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
@@ -26,6 +26,7 @@ assert sample.experiment.name == "llvm-unwind";
 assert regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1;
 assert regressionOnly.references.include == [] && regressionOnly.builds.include == [];
 assert builtins.length regressionOnly.regressions.include == 2;
+assert (builtins.head regressionOnly.regressionCases).numShards == 2;
 { schema = 2; scopes = map (s: { scope = s; inherit (plan s) counts; }) scopes;
   inherit registryChecks;
   focusedExample = sample.counts;

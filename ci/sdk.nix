@@ -4,18 +4,12 @@ let
   def = (import ./registry.nix {}).sdks.${sdk};
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
-  original = pkgs.runCommand "${def.variantOf or sdk}-${target}-original" { nativeBuildInputs = with pkgs; [ gnutar gzip xz findutils coreutils ]; } ''
-    mkdir extracted
-    tar -xf ${archive} -C extracted
-    if [ "${def.layout}" = find-unistd ]; then
-      h=$(find extracted -path '*/usr/include/unistd.h' -print -quit)
-      test -n "$h"
-      root="''${h%/usr/include/unistd.h}"
-    else
-      root="extracted/${def.layout}"
-    fi
-    cp -a "$root" "$out"
-  '';
+  original = import ./sdk-assembly.nix {
+    inherit pkgs;
+    name = "${def.variantOf or sdk}-${target}-original";
+    assembly = def.assembly;
+    source = archive;
+  };
   patches = import ./patches.nix { inherit pkgs; definition = def; };
   patchBase = pkgs.stdenvNoCC.mkDerivation {
     name = "${sdk}-${target}-patched";

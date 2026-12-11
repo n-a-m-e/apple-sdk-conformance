@@ -8,7 +8,7 @@
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
   };
-  outputs = inputs${ self, nixpkgs, ... }:
+  outputs = inputs@{ self, nixpkgs, ... }:
     let
       registry = import ./ci/registry.nix {};
       systems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
@@ -18,7 +18,10 @@
       lock = (import ./ci/sources.nix).lock;
       pinsMatch = builtins.all (n: inputs.${n}.rev == lock.git.${n}.rev) [ "nixpkgs" "mold" "cctools" "tapi" "dispatch" "handmade" ];
     in assert pinsMatch; {
-      lib = import ./default.nix;
+      lib = (import ./default.nix) // {
+        dependencySnapshot = import ./ci/dependency-snapshot.nix { inherit inputs; packages = self.packages.x86_64-linux; };
+        affected = import ./ci/affected.nix;
+      };
       packages = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in
         if !linux system then {} else

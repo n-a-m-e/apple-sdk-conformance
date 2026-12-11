@@ -12,7 +12,7 @@ suite="$RUNNER_TEMP/macho-suite"
 while IFS= read -r file; do
   mkdir -p "$suite/MachO/$(dirname "$file")"
   curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/llvm/llvm-project/$pin/lld/test/MachO/$file" -o "$suite/MachO/$file"
-done < <(jq -r '(.tests+.support)[]' evidence/source.json)
+done < <(jq -r --argjson selected "$(jq -c .tests <<< "$CASE_JSON")" '($selected+.support)[]' evidence/source.json)
 (cd "$suite" && find MachO -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/upstream-files.sha256
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
@@ -29,7 +29,13 @@ nix eval --impure --json --expr "(import ./ci/registry.nix {}).linkers.$LINKER_I
 export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/macho-exec"
 "$lit" --show-tests "$suite" > evidence/discovered.txt
 rc=0
-"$lit" -v -j 2 --order=lexical --xunit-xml-output evidence/lit.xml "$suite" > evidence/lit.log 2>&1 || rc=$?
+count=$(jq -er .numShards <<< "$CASE_JSON")
+for (( shard=1; shard<=count; shard++ )); do
+  status=0
+  "$lit" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --xunit-xml-output "evidence/lit-$shard.xml" "$suite" >> evidence/lit.log 2>&1 || status=$?
+  printf '%s\n' "$status" > "evidence/lit-$shard.exit"
+  if [ "$status" != 0 ]; then rc=1; fi
+done
 printf '%s\n' "$rc" > evidence/lit.exit
 cat evidence/lit.log
 exit "$rc"
