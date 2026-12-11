@@ -134,6 +134,25 @@ class TestHistoricalArtifacts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h.resolve(copy.deepcopy(self.manifest),[req])
 
+    def test_api_budget(self):
+        m = self.resolved()
+        m["uniqueRunCount"]=1
+        requests=[self.req("name","fixture-a"),self.req("pattern","fixture-*"),
+                  self.req("name","fixture-a")]
+        rate=lambda remaining: {"resources":{"core":{"remaining":remaining,"limit":1000,"reset":123456}}}
+        low=h.budget_plan(m,requests,rate(103),100)
+        self.assertEqual(low["plannedHistoricalZipRequests"],4)
+        self.assertEqual(low["minimumRequired"],104)
+        self.assertFalse(low["admitted"])
+        self.assertTrue(h.budget_plan(m,requests,rate(104),100)["admitted"])
+        with self.assertRaises(ValueError):
+            h.budget_plan(m,requests,rate(1001),100)
+        with patch.dict(os.environ,HISTORICAL_API_BUDGET_RESERVE="100"):
+            with patch.object(subprocess,"check_output",return_value=json.dumps(rate(1)).encode()) as api:
+                with self.assertRaises(ValueError):
+                    h.apply_budget(m,requests)
+                api.assert_called_once_with(["gh","api","rate_limit"])
+
     def test_zip_traversal_and_symlink(self):
         with zipfile.ZipFile(self.archive,"w") as z:
             z.writestr("../escape",b"bad")

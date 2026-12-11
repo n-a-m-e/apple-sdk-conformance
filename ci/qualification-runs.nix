@@ -139,4 +139,9 @@
   { id = "artifact-id-byte-parity"; run = "48701181162"; purpose = "All four historical byte diagnostics passed"; }
   { id = "artifact-id-relink-parity"; run = "48701181091"; purpose = "Eight historical-input relink executions and both original report comparisons passed"; }
   { id = "artifact-id-validation"; run = "48701181198"; purpose = "All validation suites passed with synthetic artifact verification fixtures"; }
+  { id = "frozen-metadata-modern-parity"; run = "48701765077"; purpose = "All five modern comparison and report parity pairs passed, including shared verified native ZIP transport"; }
+  { id = "frozen-metadata-payload-parity"; run = "48701764993"; purpose = "All thirteen historical comparator jobs passed using frozen source metadata where eligible"; }
+  { id = "frozen-metadata-byte-parity"; run = "48701765090"; purpose = "All four historical byte reports passed parity"; }
+  { id = "frozen-metadata-relink-parity"; run = "48701764936"; purpose = "All eight historical relink execution rows and both original report comparisons passed"; }
+  { id = "frozen-metadata-validation"; run = "48701764986"; purpose = "All configuration and adapter suites passed"; }
 ]

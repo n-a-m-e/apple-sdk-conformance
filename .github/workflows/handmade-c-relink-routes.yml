@@ -7,7 +7,7 @@ on:
         options: [pilot, all, aligned, recovery, zig, osxcross]
         default: pilot
   push:
-    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
+    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, handmade-c-linker-hash-recovery.nix, scripts/align-libsystem-version.py, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
 permissions:
   contents: read
   actions: read
@@ -28,6 +28,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'pilot' }}
           GH_TOKEN: ${{ github.token }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
+          HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
@@ -50,6 +51,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       SDK: ${{ matrix.sdk }}
@@ -88,6 +90,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
     env:
       ROUTE: ${{ matrix.route }}

@@ -33,6 +33,7 @@ jobs:
           SNAPSHOT_RUN: ${{ inputs.snapshot-run }}
           GH_TOKEN: ${{ github.token }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
+          HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
           matrix=$(nix eval --impure --json --expr '(import ./ci/historical-linker-replays.nix { scope = builtins.getEnv "SCOPE"; }).matrix')
@@ -80,6 +81,7 @@ jobs:
     needs: [plan, native-reference]
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/reusable-artifact-compare.yml
     with:
@@ -96,6 +98,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.parity) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

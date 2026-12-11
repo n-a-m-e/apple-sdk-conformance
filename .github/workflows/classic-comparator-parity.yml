@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
     env:
@@ -53,6 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
+          HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
           jq '[.[].inputs[]|{run,commit,mode:"pattern",selector:.pattern}] + [.[]|select(.artifact!=null)|{run,commit,mode:"name",selector:.artifact}] + (["arm64-apple-ios17.0","x86_64-apple-ios17.0-simulator"]|map(. as $target | [{mode:"pattern",selector:("classic-all-"+$target+"-*")},{mode:"name",selector:("classic-all-comparison-"+$target)}][])|map(.+{run:"48649629603",commit:"9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe"}))' ci/comparator-replays.json > source-requests.json
@@ -73,6 +75,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan-replays.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

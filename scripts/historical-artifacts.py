@@ -262,6 +262,46 @@ def download(manifest, run, commit, mode, selector, dest, allow=False):
             print(f"Verified artifact {aid} {artifact['name']} {digest}", file=sys.stderr)
 
 
+def budget_plan(manifest, requests, rate, reserve):
+    """Conservative estimate of historical ZIP endpoint calls, not quota reservation."""
+    require(type(reserve) is int and reserve >= 0, "Invalid API reserve")
+    core = rate["resources"]["core"]
+    remaining, limit, reset = (core[k] for k in ("remaining", "limit", "reset"))
+    require(all(type(x) is int and x >= 0 for x in (remaining, limit, reset))
+            and remaining <= limit, "Invalid GitHub API budget response")
+    sizes = {(s["run"], s["mode"], s["selector"]): len(s["ids"])
+             for s in manifest["selections"]}
+    require(len(sizes) == len(manifest["selections"]), "Duplicate planned selector")
+    downloads = sum(sizes[r["run"], r["mode"], r["selector"]]
+                    for r in requests if "mode" in r)
+    # Native bundle reuse can reduce this count; include duplicates conservatively.
+    result = dict(coreRemaining=remaining, coreLimit=limit, resetEpoch=reset,
+                  plannedHistoricalZipRequests=downloads, reserve=reserve,
+                  minimumRequired=downloads+reserve,
+                  admitted=remaining >= downloads+reserve,
+                  liveRunMetadataRequests=manifest["uniqueRunCount"]-manifest["frozenInventoryRunCount"],
+                  liveInventoryTraversals=manifest["inventoryRunCount"])
+    return result
+
+
+def apply_budget(manifest, requests):
+    reserve = os.environ.get("HISTORICAL_API_BUDGET_RESERVE")
+    if reserve is None:
+        return
+    require(bool(re.fullmatch(r"[0-9]+", reserve)), "Invalid API reserve")
+    rate = json.loads(subprocess.check_output(["gh", "api", "rate_limit"]))
+    budget = budget_plan(manifest, requests, rate, int(reserve))
+    manifest["apiBudget"] = budget
+    # Preserve the blocked reason even when no manifest output is emitted.
+    print("Historical API budget: " + json.dumps(budget, sort_keys=True), file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as stream:
+            stream.write("\nHistorical API admission (estimate; not a quota reservation):\n\n")
+            stream.write("~~~json\n" + json.dumps(budget, indent=2) + "\n~~~\n")
+    require(budget["admitted"], "Insufficient GitHub core API budget; rerun planning after reset")
+
+
 def main():
     if sys.argv[1] == "frozen-sources":
         requests = json.loads(Path(sys.argv[2]).read_text())
@@ -272,6 +312,7 @@ def main():
         manifest = json.load(sys.stdin)
         requests = json.loads(Path(sys.argv[2]).read_text())
         result = resolve(manifest, [r for r in requests if "mode" in r])
+        apply_budget(result, requests)
         encoded = json.dumps(result, separators=(",", ":"))
         # GitHub job outputs are bounded and Linux env strings have a lower limit.
         require(len(encoded.encode()) <= 100_000, "Artifact manifest exceeds bounded job output; shard planning")

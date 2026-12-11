@@ -26,6 +26,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'all' }}
           GH_TOKEN: ${{ github.token }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
+          HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
           jq -ce --arg scope "$SCOPE" '{include:[.[]|select($scope=="all" or .id==$scope)]}|select(.include|length>0)' ci/historical-byte-diagnostics.json > matrix.json
@@ -47,6 +48,7 @@ jobs:
     name: Diagnostic / ${{ matrix.id }}
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       GH_TOKEN: ${{ github.token }}
