@@ -62,6 +62,10 @@ for row in "${rows[@]}"; do
     variants=(executable executable-no-uuid)
   fi
   if [ "$platform" = macos ]; then minimum=10.13; variants=(executable executable-no-uuid); fi
+  if [ "${MINIMAL_METADATA_SWEEP:-0}" = 1 ]; then
+    test "$MODE" = native
+    variants=(executable executable-no-uuid executable-reproducible executable-legacy-env executable-nolib executable-sdk-zero dylib dylib-system bundle bundle-system relocatable static static-version preload classic-executable classic-legacy-executable)
+  fi
   target="$arch-apple-ios$minimum"
   if [ "$platform" = macos ]; then target="$arch-apple-macos$minimum"; fi
   if [ "$platform" = ios-simulator ]; then target="$target-simulator"; fi
@@ -102,7 +106,9 @@ for row in "${rows[@]}"; do
     (cd "$dir" && shasum -a 256 original.tbd library/libSystem.tbd > stub.sha256)
   fi
   "$cc" --version > "$dir/compiler.txt"
-  for kind in asm c; do
+  kinds=(asm c)
+  if [ "${MINIMAL_METADATA_SWEEP:-0}" = 1 ]; then kinds=(asm); fi
+  for kind in "${kinds[@]}"; do
     d="$dir/$kind"; mkdir -p "$d"
     if [ "$kind" = asm ]; then
       "$cc" -target "$target" -c "evidence/$arch.s" -o "$d/main.o"
@@ -115,6 +121,7 @@ for row in "${rows[@]}"; do
       cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" -no_adhoc_codesign "$d/main.o")
       if [ "${MINIMAL_LEGACY:-0}" = 0 ] && [ "${MINIMAL_MACOS_LEGACY:-0}" = 0 ]; then cmd+=(-fixup_chains); fi
       case "$variant" in
+        executable-nolib) cmd+=(-e _main);;
         executable*) cmd+=(-syslibroot "$root" -e _main)
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
           cmd+=(-lSystem);;
@@ -122,9 +129,28 @@ for row in "${rows[@]}"; do
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
           cmd+=(-lSystem);;
         dylib*) cmd+=(-dylib -install_name @rpath/minimal.dylib);;
-        relocatable) cmd=("$linker" -r -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" "$d/main.o");;
+        relocatable) cmd=("$linker" -r -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" "$d/main.o");;
+        bundle) cmd+=(-bundle);;
+        bundle-system) cmd+=(-bundle -syslibroot "$root" -lSystem);;
+        static|static-version|preload)
+          cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" -no_adhoc_codesign -e _main "$d/main.o")
+          if [ "$variant" = preload ]; then cmd+=(-preload); else cmd+=(-static); fi
+          if [ "$variant" = static-version ]; then cmd+=(-version_load_command); fi;;
+        classic-executable|classic-legacy-executable) cmd+=(-syslibroot "$root" -e _main -lSystem);;
       esac
       case "$variant" in *-no-uuid) cmd+=(-no_uuid);; esac
+      legacy=0
+      if [ "${MINIMAL_METADATA_SWEEP:-0}" = 1 ]; then
+        case "$variant" in
+          classic-*) cmd+=(-ld_classic);;
+          *) cmd+=(-ld_new);;
+        esac
+        case "$variant" in
+          executable-reproducible) cmd+=(-reproducible);;
+          executable-legacy-env|classic-legacy-executable) legacy=1;;
+          executable-sdk-zero) cmd[6]=0.0;;
+        esac
+      fi
       if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then cmd+=(-u dyld_stub_binder); fi
       # Unsigned synthetic control only; never used by an application build.
       if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then cmd+=(-no_encryption); fi
@@ -136,11 +162,15 @@ for row in "${rows[@]}"; do
       cmd+=(-o "$o/$leaf")
       printf '%q ' "${cmd[@]}" > "$o/command.txt"
       rc=0
-      "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+      if [ "${MINIMAL_METADATA_SWEEP:-0}" = 1 ]; then
+        (unset LD_FORCE_LEGACY_VERSION_LOAD_CMDS RC_UUID_SALT; if [ "$legacy" = 1 ]; then export LD_FORCE_LEGACY_VERSION_LOAD_CMDS=1; fi; "${cmd[@]}") > "$o/link.log" 2>&1 || rc=$?
+      else
+        "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+      fi
       echo "$rc" > "$o/link.exit"
       if [ "$rc" = 0 ]; then
         "$objdump" --macho --private-headers "$o/$leaf" > "$o/macho.txt"
-        ! grep -q LC_CODE_SIGNATURE "$o/macho.txt"
+        if [ "${MINIMAL_METADATA_SWEEP:-0}" != 1 ]; then ! grep -q LC_CODE_SIGNATURE "$o/macho.txt"; fi
         if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then ! grep -q LC_ENCRYPTION_INFO "$o/macho.txt"; fi
         (cd "$o" && shasum -a 256 "$leaf" > SHA256SUMS)
       else
