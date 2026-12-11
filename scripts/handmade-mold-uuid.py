@@ -82,45 +82,49 @@ def inspect(label,b,name=b'handmade-ios'):
     print(label,'uuid',str(uuid.UUID(bytes=u)) if u else 'absent','tools',tools,'page-hash matches',m)
     if ('/Apple-modern' in label or label.startswith('fresh-native-')) and u is not None and not label.endswith('/random-uuid'): extended(b,name)
     return set(m)
-common=None
-for target in ('arm64-apple-ios17.0','x86_64-apple-ios17.0-simulator'):
-    a=Path(f'native/native-tools-{target}-1')
-    b=Path(f'native/native-tools-{target}-2')
-    n=a/'default/payload.tar'; q=b/'default/payload.tar'
-    assert n.read_bytes()==q.read_bytes()
-    ref=unpack(n); assert ref==unpack(q)
-    h=inspect(target+'/Apple-modern',ref)
-    common=h if common is None else common&h
-    for route in ('classic','open-ld64'):
-        p=a/route/'payload.tar'; q=b/route/'payload.tar'
-        if p.exists() and q.exists() and p.read_bytes()==q.read_bytes(): inspect(target+'/Apple-'+route,unpack(p))
-    for tool in ('mold-rust','mold-macho'):
-        root=Path(f'mold/alternative-{tool}--{target}-1')
-        other=Path(f'mold/alternative-{tool}--{target}-2')
-        if not root.is_dir() or not other.is_dir():
-            print(tool,target,'missing artifacts');continue
-        for p in sorted(root.glob('*/*/payload.tar')):
-            q=other/p.relative_to(root)
-            if not q.exists(): print(p,'missing replica');continue
-            c=unpack(p); d=unpack(q)
-            label=f'{target}/{tool}/{p.parent.parent.name}/{p.parent.name}'
-            h=inspect(label,c)
-            print('  replicas equal',p.read_bytes()==q.read_bytes(),'bytes different vs Apple',sum(x!=y for x,y in zip(ref,c))+abs(len(ref)-len(c)))
-            print('  Apple commands',info(ref)[3],'Mold commands',info(c)[3])
-            print('  differing load command order/size',info(ref)[3]!=info(c)[3])
-            if p.parent.parent.name=='minidarwin' and p.parent.name=='binder-absent':
-                print('  file lengths',len(ref),len(c))
-                print('  first 100 differing file offsets (zero-based)',[i for i,(x,y) in enumerate(zip(ref,c)) if x!=y][:100])
-    print()
-for r in (1,2):
-    root=Path(f'probes/modern-native-{r}')
-    if not root.is_dir(): print('Fresh native replica',r,'not yet available');continue
-    samples={p.parent.name:p.read_bytes() for p in (root/'probes').glob('*/output')}
-    for k,b in sorted(samples.items()):
-        h=inspect(f'fresh-native-{r}/{k}',b,b'handmade-other' if k=='other-leaf' else b'handmade-ios')
-        if k not in ('random-uuid','no-uuid'): common=h if common is None else common&h
-    for k in ('repeat-path','other-directory','other-leaf'):
-        if 'same-path' in samples and k in samples:
-            x,y=samples['same-path'],samples[k]
-            print('fresh native same-path vs',k,'UUID equal',info(x)[0]==info(y)[0],'raw identical',x==y)
-print('Common page-hash hypotheses across native deterministic samples:', sorted(common or set()))
+def main():
+    common=None
+    for target in ('arm64-apple-ios17.0','x86_64-apple-ios17.0-simulator'):
+        a=Path(f'native/native-tools-{target}-1')
+        b=Path(f'native/native-tools-{target}-2')
+        n=a/'default/payload.tar'; q=b/'default/payload.tar'
+        assert n.read_bytes()==q.read_bytes()
+        ref=unpack(n); assert ref==unpack(q)
+        h=inspect(target+'/Apple-modern',ref)
+        common=h if common is None else common&h
+        for route in ('classic','open-ld64'):
+            p=a/route/'payload.tar'; q=b/route/'payload.tar'
+            if p.exists() and q.exists() and p.read_bytes()==q.read_bytes(): inspect(target+'/Apple-'+route,unpack(p))
+        for tool in ('mold-rust','mold-macho'):
+            root=Path(f'mold/alternative-{tool}--{target}-1')
+            other=Path(f'mold/alternative-{tool}--{target}-2')
+            if not root.is_dir() or not other.is_dir():
+                print(tool,target,'missing artifacts');continue
+            for p in sorted(root.glob('*/*/payload.tar')):
+                q=other/p.relative_to(root)
+                if not q.exists(): print(p,'missing replica');continue
+                c=unpack(p); d=unpack(q)
+                label=f'{target}/{tool}/{p.parent.parent.name}/{p.parent.name}'
+                h=inspect(label,c)
+                print('  replicas equal',p.read_bytes()==q.read_bytes(),'bytes different vs Apple',sum(x!=y for x,y in zip(ref,c))+abs(len(ref)-len(c)))
+                print('  Apple commands',info(ref)[3],'Mold commands',info(c)[3])
+                print('  differing load command order/size',info(ref)[3]!=info(c)[3])
+                if p.parent.parent.name=='minidarwin' and p.parent.name=='binder-absent':
+                    print('  file lengths',len(ref),len(c))
+                    print('  first 100 differing file offsets (zero-based)',[i for i,(x,y) in enumerate(zip(ref,c)) if x!=y][:100])
+        print()
+    for r in (1,2):
+        root=Path(f'probes/modern-native-{r}')
+        if not root.is_dir(): print('Fresh native replica',r,'not yet available');continue
+        samples={p.parent.name:p.read_bytes() for p in (root/'probes').glob('*/output')}
+        for k,b in sorted(samples.items()):
+            h=inspect(f'fresh-native-{r}/{k}',b,b'handmade-other' if k=='other-leaf' else b'handmade-ios')
+            if k not in ('random-uuid','no-uuid'): common=h if common is None else common&h
+        for k in ('repeat-path','other-directory','other-leaf'):
+            if 'same-path' in samples and k in samples:
+                x,y=samples['same-path'],samples[k]
+                print('fresh native same-path vs',k,'UUID equal',info(x)[0]==info(y)[0],'raw identical',x==y)
+    print('Common page-hash hypotheses across native deterministic samples:', sorted(common or set()))
+
+if __name__ == "__main__":
+    main()
