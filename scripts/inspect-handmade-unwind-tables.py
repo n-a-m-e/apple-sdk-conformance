@@ -31,14 +31,17 @@ def describe(b):
         else:raise ValueError(kind)
         pages.append({"kind":kind,"records":records,"localEncodings":[hex(x) for x in local]})
     return {"bytes":len(raw),"hex":raw.hex(),"common":[hex(x) for x in common],"personalityCount":pn,"firstLevel":idx,"pages":pages}
-rows=[]
-for lane in ("device","simulator"):
-    refs=[u["unpack"](Path(f"native/{lane}-{r}/default/payload.tar")) for r in (1,2)]
-    assert refs[0]==refs[1]
-    for origin in ("native","prepared"):
-        blobs=[checked(Path(f"inputs/handmade-mold-{r}/handmade/{lane}/{origin}/default/handmade-ios")) for r in (1,2)]
-        assert blobs[0]==blobs[1]
-        row={"lane":lane,"origin":origin,"native":describe(refs[0]),"candidate":describe(blobs[0])}
-        rows.append(row);print(json.dumps(row),flush=True)
-Path("report").mkdir(exist_ok=True)
-Path("report/handmade-unwind-tables.json").write_text(json.dumps(rows,indent=2)+"\n")
+def main():
+    rows=[]
+    for lane in ("device","simulator"):
+        refs=[u["unpack"](Path(f"native/{lane}-{r}/default/payload.tar")) for r in (1,2)]
+        assert refs[0]==refs[1]
+        for origin in ("native","prepared"):
+            blobs=[checked(Path(f"inputs/handmade-mold-{r}/handmade/{lane}/{origin}/default/handmade-ios")) for r in (1,2)]
+            assert blobs[0]==blobs[1]
+            row={"lane":lane,"origin":origin,"native":describe(refs[0]),"candidate":describe(blobs[0])}
+            rows.append(row);print(json.dumps(row),flush=True)
+    Path("report").mkdir(exist_ok=True)
+    Path("report/handmade-unwind-tables.json").write_text(json.dumps(rows,indent=2)+"\n")
+
+if __name__ == '__main__': main()
