@@ -57,6 +57,21 @@ case "$MODE" in
       platform_source=$(jq -er .storePath evidence/platform-header-source.json)
       cp "$platform_source/padmint/ios-sdk/include/TargetConditionals.h" "$base/"
       cp "$base/os_availability.h" "$base/os/availability.h"
+      # Install only missing public headers from the same pinned XNU tree.
+      # Its mach_debug and libkern Makefiles list these in public DATAFILES.
+      case "$SDK" in
+        malloc-resolved)
+          mkdir -p "$base/mach_debug"
+          cp "$xnu/osfmk/mach_debug/ipc_info.h" "$base/mach_debug/"
+          ;;
+        dispatch-resolved|swift-dispatch-resolved)
+          mkdir -p "$base/libkern/arm" "$base/libkern/i386"
+          cp "$xnu/libkern/libkern/_OSByteOrder.h" "$base/libkern/"
+          for arch in arm i386; do
+            cp "$xnu/libkern/libkern/$arch/_OSByteOrder.h" "$base/libkern/$arch/"
+          done
+          ;;
+      esac
       # Some dispatch headers use Clang blocks syntax.
       if [[ "$SDK" == *dispatch* ]]; then args+=(-fblocks); fi
       if [ -n "$INCLUDE_ROOT" ]; then inc="source/$INCLUDE_ROOT"; fi
