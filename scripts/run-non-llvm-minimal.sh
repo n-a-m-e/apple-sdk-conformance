@@ -91,6 +91,10 @@ case "$tool" in
       python3 scripts/patch-mold-modern-stub-alignment.py "$src"
       sha256sum scripts/patch-mold-modern-stub-alignment.py >> evidence/patch.sha256
     fi
+    if [ "${UUID_HANDMADE_UNWIND:-0}" = 1 ]; then
+      python3 scripts/patch-mold-modern-single-unwind.py "$src"
+      sha256sum scripts/patch-mold-modern-single-unwind.py >> evidence/patch.sha256
+    fi
     rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     mkdir -p "$RUNNER_TEMP/linker-bin"
     if [ "$tool" = qld ]; then
