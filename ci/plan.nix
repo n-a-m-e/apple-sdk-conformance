@@ -31,8 +31,9 @@ let
   replicas = cs: { include = builtins.concatMap (case: map (replica: case // { inherit replica; }) [ 1 2 ]) cs; };
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
+  regressionCases = map (linker: { id = "lit-" + linker; inherit linker; runner = "ubuntu-24.04"; suite = "upstream-macho"; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope) (builtins.attrNames linkers));
 in
 assert builtins.hasAttr scope levels;
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) candidates;
 assert builtins.length (replicas candidates).include <= 256;
-{ schema = 1; inherit scope cases; references = replicas native; builds = replicas candidates; }
+{ schema = 1; inherit scope cases regressionCases; references = replicas native; builds = replicas candidates; regressions = replicas regressionCases; }

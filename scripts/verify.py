@@ -1,5 +1,5 @@
 """Original, same-run evidence only. No qualification from historical results."""
-import csv,filecmp,hashlib,json,os,tarfile,runpy
+import csv,filecmp,hashlib,json,os,tarfile,runpy,xml.etree.ElementTree as ET
 from pathlib import Path
 plan=json.loads(Path("plan.json").read_text())
 contract=json.loads(Path("tests/mandatory.json").read_text())
@@ -34,7 +34,8 @@ def load(case,replica):
     for n in ("sdk-build.txt","sdk-original.hash","sdk-linked.hash","aligned-stub.sha256"):
         if (root/n).is_file(): provenance[n]=digest((root/n).read_bytes())
     assert all(n in manifest for n in provenance)
-    return {"manifest":manifest,"provenance":provenance,"root":str(root)},"complete"
+    metadata=runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]((root/"executable").read_bytes())
+    return {"manifest":manifest,"provenance":provenance,"root":str(root),"buildMetadata":metadata},"complete"
 selected=[c for c in plan["cases"] if c["selected"]]
 observed={}
 for c in selected:
@@ -52,9 +53,34 @@ for c in selected:
     row["officialEquality"]=bool(not c["reference"] and compared and row["payloadEqual"] and c["identity"]=="genuine" and c["sdkStage"]=="original" and c["alignment"]=="original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
     row["classification"]="synthetic-identity-diagnostic" if c["identity"]=="synthetic" else "metadata-aligned-diagnostic" if c["alignment"]=="aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"]=="retargeted" else "original-input"
     row["runtime"]="not-tested"
+    if compared:
+        row["buildMetadataEqual"]=a["buildMetadata"]==b["buildMetadata"]
     row["expectations"]=[e for e in expectations if e.get("case")==c["id"]]
+regressions=[]
+for case in plan["regressionCases"]:
+    outcomes=[]
+    for replica in (1,2):
+        root=Path("results")/f"result-{case['id']}-{replica}"
+        if not (root/"lit.xml").is_file() or not (root/"SHA256SUMS").is_file():
+            outcomes.append({"status":"missing"});continue
+        assert (root/"run.txt").read_text().strip()==os.environ["GITHUB_RUN_ID"]
+        assert (root/"commit.txt").read_text().strip()==os.environ["GITHUB_SHA"]
+        assert json.loads((root/"case.json").read_text())==case|{"replica":replica}
+        for line in (root/"SHA256SUMS").read_text().splitlines():
+            d,n=line.split(maxsplit=1)
+            assert not Path(n).is_absolute() and ".." not in Path(n).parts
+            assert digest((root/n).read_bytes())==d
+        assert json.loads((root/"source.json").read_text())==json.loads(Path("tests/upstream-macho/suite.json").read_text())
+        expected=set(json.loads((root/"source.json").read_text())["tests"])
+        tests={}
+        for t in ET.parse(root/"lit.xml").iter("testcase"):
+            name=t.attrib["name"].rsplit("/",1)[-1]
+            assert name not in tests
+            tests[name]="FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
+        outcomes.append({"status":"complete" if set(tests)==expected else "incomplete","tests":tests,"exit":int((root/"lit.exit").read_text()),"linker":(root/"linker.sha256").read_text().strip()})
+    regressions.append({"case":case,"replicas":outcomes,"reproduced":all(r["status"]=="complete" for r in outcomes) and outcomes[0]==outcomes[1],"qualification":False})
 report=Path("report");report.mkdir(exist_ok=True)
-(report/"results.json").write_text(json.dumps({"plan":plan,"contract":contract,"observations":list(observed.values())},indent=2)+"\n")
+(report/"results.json").write_text(json.dumps({"plan":plan,"contract":contract,"observations":list(observed.values()),"upstreamRegressions":regressions},indent=2)+"\n")
 with (report/"results.tsv").open("w") as stream:
     w=csv.writer(stream,delimiter="\t");w.writerow(["case","classification","replicas","independentEqual","objectEqual","executableEqual","payloadEqual","officialEquality","runtime"])
     for id,row in observed.items(): w.writerow([id,row["classification"],",".join(row["replicas"]),*[row[k] for k in ("independentEqual","objectEqual","executableEqual","payloadEqual","officialEquality","runtime")]])

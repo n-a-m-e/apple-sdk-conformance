@@ -18,6 +18,8 @@ jobs:
     outputs:
       references: ${{ steps.plan.outputs.references }}
       builds: ${{ steps.plan.outputs.builds }}
+      regressions: ${{ steps.plan.outputs.regressions }}
+      has-regressions: ${{ steps.plan.outputs.has-regressions }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,6 +36,8 @@ jobs:
           nix eval --impure --json --expr "(import ./ci/plan.nix) { scope = \"$scope\"; }" > plan.json
           echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
           echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
+          echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan
@@ -61,8 +65,20 @@ jobs:
       case-json: ${{ toJSON(matrix) }}
       runner: ${{ matrix.runner }}
       reference: false
+  regression:
+    needs: plan
+    if: needs.plan.outputs.has-regressions == 'true'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.regressions) }}
+    uses: ./.github/workflows/build.yml
+    with:
+      case-json: ${{ toJSON(matrix) }}
+      runner: ${{ matrix.runner }}
+      reference: false
   report:
-    needs: [plan, reference, candidate]
+    needs: [plan, reference, candidate, regression]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:

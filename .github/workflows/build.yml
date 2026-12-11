@@ -35,7 +35,9 @@ jobs:
           path: references
       - run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/build.sh
+          entry=scripts/build.sh
+          if [ "$(jq -r '.suite // ""' <<< "$CASE_JSON")" = upstream-macho ]; then entry=scripts/upstream-lit.sh; fi
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash "$entry"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

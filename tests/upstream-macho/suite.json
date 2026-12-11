@@ -1,0 +1,13 @@
+{
+  "commit": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff",
+  "tests": [
+    "arch.s",
+    "uuid.s",
+    "headerpad.s",
+    "weak-binding.s"
+  ],
+  "support": [
+    "lit.local.cfg",
+    "Inputs/MacOSX.sdk/usr/lib/libSystem.tbd"
+  ]
+}
