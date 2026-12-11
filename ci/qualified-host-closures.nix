@@ -64,4 +64,11 @@
     packageJobName = "small-uuid-package / package";
     workflow = ".github/workflows/minimal-macho.yml";
   };
+  llvm22-legacymacos = {
+    run = "48738236419";
+    commit = "7cefbe7d00714fd922be7b881191ad2d4752de4d";
+    packageJob = "149823826494";
+    packageJobName = "macos-package / package";
+    workflow = ".github/workflows/minimal-macho.yml";
+  };
 }
