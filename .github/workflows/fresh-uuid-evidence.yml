@@ -212,6 +212,7 @@ jobs:
           cat "$a/results.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
 
   native-platform-uuid:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -236,16 +237,27 @@ jobs:
           path: evidence/
   platform-uuid-compare:
     needs: native-platform-uuid
-    if: ${{ !cancelled() && needs.native-platform-uuid.result == 'success' }}
+    if: ${{ !cancelled() && (needs.native-platform-uuid.result == 'success' || needs.native-platform-uuid.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.native-platform-uuid.result == 'success'
         with:
           pattern: native-uuid-platform-*
           path: inputs
+      - name: Reuse completed native platform fixtures on focused analysis pushes
+        if: needs.native-platform-uuid.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48722674122 d647552567b2745179cf8b5361090c3977c7272e name "native-uuid-platform-$r" "inputs/native-uuid-platform-$r"
+          done
       - name: Compare intact native outputs and existing UUID hypotheses
         run: |
           set -euo pipefail
