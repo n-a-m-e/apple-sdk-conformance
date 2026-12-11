@@ -2,6 +2,11 @@
 name: Replay fresh UUID controls and x86 fixture evidence
 on:
   workflow_dispatch:
+    inputs:
+      arm64-size:
+        type: boolean
+        default: false
+        description: Rebuild the native unsigned synthetic size control
   push:
     paths: [.github/workflows/fresh-uuid-evidence.yml]
 permissions:
@@ -736,7 +741,7 @@ jobs:
           path: report/
 
   legacy-binder-linux:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.arm64-size
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -806,7 +811,7 @@ jobs:
           path: report/
 
   minimal-size-native:
-    if: false # completed size cohort retained in pinned evidence; use minimal workflow for new controls
+    if: github.event_name == 'workflow_dispatch' && inputs.arm64-size
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -830,6 +835,7 @@ jobs:
           path: evidence/
   minimal-size-linux:
     needs: minimal-size-native
+    if: ${{ !cancelled() && (needs.minimal-size-native.result == 'success' || (github.event_name == 'push' && needs.minimal-size-native.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -840,6 +846,7 @@ jobs:
       MODE: linux
       MINIMAL_LEGACY: '1'
       MINIMAL_LEGACY_BINDER: '1'
+      MINIMAL_ARM64_PAD_CONTROL: '1'
       MINIMAL_NO_ENCRYPTION_CONTROL: '1'
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -848,9 +855,16 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.minimal-size-native.result == 'success'
         with:
           name: minimal-macho-native-${{ matrix.replica }}
           path: native
+      - name: Retrieve original native ARM64 size control
+        if: needs.minimal-size-native.result == 'skipped'
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          download_pinned_artifact 48737359431 339d6644f63b3dd59672419231a218ec8fa771fb name "minimal-macho-native-${{ matrix.replica }}" native
       - uses: ./.github/actions/import-patched-llvm
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
@@ -864,7 +878,7 @@ jobs:
           path: evidence/
   minimal-size-compare:
     needs: [minimal-size-native, minimal-size-linux]
-    if: ${{ !cancelled() && needs.minimal-size-native.result == 'success' && needs.minimal-size-linux.result == 'success' }}
+    if: ${{ !cancelled() && needs.minimal-size-linux.result == 'success' }}
     runs-on: ubuntu-24.04
     env:
       MINIMAL_LEGACY: '1'
@@ -877,6 +891,16 @@ jobs:
         with:
           pattern: minimal-macho-*
           path: inputs
+      - name: Retrieve verified original native pair when replaying
+        if: needs.minimal-size-native.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48737359431 339d6644f63b3dd59672419231a218ec8fa771fb name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
+          done
       - name: Compare original small ARM64 controls and UUID hypotheses
         run: |
           set -euo pipefail
@@ -890,6 +914,7 @@ jobs:
           path: report/
 
   legacy-macos-final-byte:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
