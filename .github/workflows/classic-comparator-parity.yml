@@ -27,8 +27,19 @@ jobs:
           set -euo pipefail
           source scripts/evidence-common.sh
           test -n "$SOURCE_MANIFEST"
-          download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe pattern "classic-all-$TARGET-*" evidence
-          download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name "classic-all-comparison-$TARGET" baseline
+          verify_pinned_run 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48649629603
+          pattern: classic-all-${{ matrix.target }}-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48649629603
+          name: classic-all-comparison-${{ matrix.target }}
+          path: baseline
       - name: Require byte-identical prior comparison report
         run: |
           set -euo pipefail
@@ -57,7 +68,7 @@ jobs:
           jq '[.[].inputs[]|{run,commit}] + [.[]|select(.artifact!=null)|{run,commit}] + ([range(0;4)]|map({run:"48649629603",commit:"9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe"}))' ci/comparator-replays.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,avoidedIdentityRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

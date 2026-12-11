@@ -33,7 +33,7 @@ jobs:
           jq '[.matrix.include[].inputs[]|{run,commit}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit}]' plan.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,avoidedIdentityRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq -c .matrix plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
           jq -c .compare plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -95,6 +95,7 @@ jobs:
       BASELINE_COMMIT: ${{ matrix.baselineCommit }}
       ARTIFACT: ${{ matrix.artifact }}
       GH_TOKEN: ${{ github.token }}
+      SOURCE_MANIFEST: ${{ needs.plan.outputs.source-manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

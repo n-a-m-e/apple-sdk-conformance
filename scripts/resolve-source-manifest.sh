@@ -7,7 +7,8 @@ requests=$(jq -ce '
   select(type=="array" and length>0)
   | select(all(.[]; (.run|type)=="string" and (.run|test("^[0-9]+$"))
       and (.commit|type)=="string" and (.commit|test("^([a-f0-9]{40})?$"))
-      and ((.allowInProgress // false)|type)=="boolean"
+      and ((has("allowInProgress")|not) or (.allowInProgress|type)=="boolean")
+      and ((has("workflowPath")|not) or ((.workflowPath|type)=="string" and (.workflowPath|length)>0))
       and (.commit!="" or (.allowInProgress==true and (.workflowPath|type)=="string" and (.workflowPath|length)>0))))
 ' "$1")
 sources='[]'

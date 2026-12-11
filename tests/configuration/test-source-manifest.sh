@@ -48,4 +48,11 @@ reject bash scripts/resolve-source-manifest.sh "$root/wrong-path.json"
 echo completed > "$root/status"
 jq -n --arg pin "$pin" '[{run:"7",commit:$pin},{run:"7",commit:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]' > "$root/conflict.json"
 reject bash scripts/resolve-source-manifest.sh "$root/conflict.json"
+# Invalid policies fail before making network requests.
+calls=$(wc -l < "$root/calls")
+jq -n --arg pin "$pin" '[{run:"7",commit:$pin,allowInProgress:"true"}]' > "$root/invalid.json"
+reject bash scripts/resolve-source-manifest.sh "$root/invalid.json"
+jq -n '[{run:"7",commit:""}]' > "$root/invalid.json"
+reject bash scripts/resolve-source-manifest.sh "$root/invalid.json"
+test "$(wc -l < "$root/calls")" = "$calls"
 echo 'Central source manifest tests passed (synthetic API, no network)'
