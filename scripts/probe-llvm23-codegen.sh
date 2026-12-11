@@ -43,3 +43,19 @@ done
 cmp report/codegen/default/main.o inputs/modern-linux-23-1/main.o
 test "$(awk -F '\t' '$1=="default"{print $4}' report/codegen/results.tsv)" = present
 cat report/codegen/results.tsv
+# Trace machine branch selection across the same original source and headers.
+# Pass dumps are diagnostics, not transformed object inputs.
+if [ "${TRACE_CODEGEN:-0}" = 1 ]; then
+  mkdir -p report/codegen/trace
+  for version in 22 23; do
+    compiler=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_${version}.clang-unwrapped")/bin/clang
+    "$compiler" -target "$TARGET" -isysroot "$root" "${flags[@]}" "${metadata[@]}" -mllvm -print-after-all -mllvm -filter-print-funcs=main -c "$app/main.c" -o "report/codegen/trace/llvm$version.o" > "report/codegen/trace/llvm$version.stdout" 2> "report/codegen/trace/llvm$version.passes"
+    grep -E '^# Machine code for function main|^# \*\*\* IR Dump After|^\*\*\* IR Dump After|[[:space:]]Bcc[[:space:]]|[[:space:]]B %bb\.|BL .*stack_chk_fail' "report/codegen/trace/llvm$version.passes" > "report/codegen/trace/llvm$version.branches" || true
+    test -s "report/codegen/trace/llvm$version.branches"
+  done
+  cmp report/codegen/trace/llvm22.o inputs/modern-native-1/main.o
+  cmp report/codegen/trace/llvm23.o inputs/modern-linux-23-1/main.o
+  diff -u report/codegen/trace/llvm22.branches report/codegen/trace/llvm23.branches > report/codegen/trace/branch-pass.diff || test "$?" = 1
+  # Record a bounded excerpt in logs; complete original pass dumps are artifacts.
+  head -n 120 report/codegen/trace/branch-pass.diff
+fi
