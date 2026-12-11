@@ -15,7 +15,7 @@ on:
         default: false
         description: Compare minimal macOS 10.13 executables
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded legacy macOS retry after patch-anchor repair
+    paths: [.github/workflows/minimal-macho.yml] # bounded legacy macOS CPU subtype correction retry
 permissions:
   contents: read
   actions: read
