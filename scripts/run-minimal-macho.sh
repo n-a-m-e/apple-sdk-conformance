@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Independent minimal C/assembly compilation and original Mach-O linking.
-# Library-free dylibs isolate the linker without an SDK; executables use
-# each platform's own pinned libSystem. Diagnostic fixtures, not apps.
+# Preserve rejected library-free dylibs as controls. Relocatable linking
+# needs no SDK libraries; dynamic executables use each platform's libSystem.
 set -euo pipefail
 umask 022
 mkdir -p evidence
@@ -62,14 +62,18 @@ for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
       "$cc" -target "$target" -O2 -g0 -ffreestanding -fno-stack-protector -c evidence/minimal.c -o "$d/main.o"
     fi
     (cd "$d" && shasum -a 256 main.o > object.sha256)
-    for variant in executable executable-no-uuid dylib dylib-no-uuid; do
+    for variant in executable executable-no-uuid dylib dylib-no-uuid dylib-system dylib-system-no-uuid relocatable; do
       o="$d/$variant"; mkdir -p "$o"
       cmd=("$linker" -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" -no_adhoc_codesign -fixup_chains "$d/main.o")
       case "$variant" in
         executable*) cmd+=(-syslibroot "$root" -e _main)
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
           cmd+=(-lSystem);;
+        dylib-system*) cmd+=(-dylib -install_name @rpath/minimal.dylib -syslibroot "$root")
+          if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
+          cmd+=(-lSystem);;
         dylib*) cmd+=(-dylib -install_name @rpath/minimal.dylib);;
+        relocatable) cmd=("$linker" -r -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" "$d/main.o");;
       esac
       case "$variant" in *-no-uuid) cmd+=(-no_uuid);; esac
       cmd+=(-o "$o/minimal")
