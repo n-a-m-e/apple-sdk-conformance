@@ -23,11 +23,11 @@ let
             catalogueScope = canonical.scope;
             inherit (selection) scope;
             applicationOrder = p.order or [];
-            executionSha256 = builtins.hashString "sha256" (builtins.toJSON {
+            executionSha256 = builtins.hashString "sha256" (builtins.toJSON ({
               inherit definitionSha256;
               inherit (selection) family scope;
               applicationOrder = p.order or [];
-            } // (if assembly then {} else { sdkFilter = p.sdkFilter or ""; focus = selection.focus or []; }));
+            } // (if assembly then {} else { sdkFilter = p.sdkFilter or ""; focus = selection.focus or []; })));
           };
     in map caseFor p.matrix.include;
   cases = builtins.concatLists (map fromPlan selections);
