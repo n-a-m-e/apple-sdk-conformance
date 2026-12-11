@@ -87,9 +87,14 @@ case "$MODE" in
         chmod +x evidence/dispatch-availability-build/availability
         cp "$dispatch_availability/availability.dsl" evidence/dispatch-availability-build/
         for header in Availability.h AvailabilityInternal.h AvailabilityInternalLegacy.h AvailabilityMacros.h AvailabilityVersions.h AvailabilityProhibitedInternal.h AvailabilityInternalPrivate.h os_availability.h; do
-          evidence/dispatch-availability-build/availability --preprocess "$dispatch_availability/templates/$header" "$base/$header"
+          # The upstream generator preserves template modes, so the earlier
+          # generated files can be read-only. Generate into a new path, then
+          # replace the assembled header atomically; original sources untouched.
+          evidence/dispatch-availability-build/availability --preprocess "$dispatch_availability/templates/$header" "$base/$header.dispatch-new"
+          mv -f "$base/$header.dispatch-new" "$base/$header"
         done
-        cp "$base/os_availability.h" "$base/os/availability.h"
+        cp "$base/os_availability.h" "$base/os/availability.h.dispatch-new"
+        mv -f "$base/os/availability.h.dispatch-new" "$base/os/availability.h"
         # Libc's _stdlib.h imports public libmalloc headers. Record that
         # component independently; use no proprietary or host headers.
         nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libmalloc.source)" > evidence/malloc-source.json
