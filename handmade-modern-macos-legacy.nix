@@ -8,24 +8,21 @@ assert version == "22";
     if [ ! -f "$file" ]; then file=lld/MachO/SyntheticSections.cpp; fi
     writer="$(dirname "$file")/Writer.cpp"
     python3 - "$file" "$writer" <<'PY'
-    import sys
+    import sys,re
     from pathlib import Path
     p,w=map(Path,sys.argv[1:])
     s=p.read_text()
-    old="""        if (target->cpuType == CPU_TYPE_X86_64)
-          pad += 32;"""
-    new="""        if (target->cpuType == CPU_TYPE_X86_64)
-          pad += (config->platform() == PLATFORM_MACOS &&
-                  config->platformInfo.target.MinDeployment < VersionTuple(10, 14)) ? 16 : 32;"""
-    assert s.count(old)==1
-    p.write_text(s.replace(old,new,1))
+    pattern=r"(if \(target->cpuType == CPU_TYPE_X86_64\)\s*\n\s*)pad \+= 32;"
+    s,n=re.subn(pattern,lambda m:m.group(1)+"pad += (config->platform() == PLATFORM_MACOS && config->platformInfo.target.MinDeployment < VersionTuple(10, 14)) ? 16 : 32;",s)
+    assert n==1, "legacy reservation anchor"
+    p.write_text(s)
     s=w.read_text()
     old="config->platform() == PLATFORM_IOSSIMULATOR &&"
     new="""(config->platform() == PLATFORM_IOSSIMULATOR ||
            (config->platform() == PLATFORM_MACOS &&
             config->platformInfo.target.MinDeployment < VersionTuple(10, 14))) &&"""
     # Anchor to the new UUID path, not unrelated platform predicates.
-    start=s.index("  // Restrict to the verified small unsigned")
+    start=s.index("// Restrict to the verified small unsigned")
     end=s.index("std::vector<ArrayRef<uint8_t>> chunks = split",start)
     part=s[start:end]
     assert part.count(old)==1
