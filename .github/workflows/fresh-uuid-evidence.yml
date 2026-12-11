@@ -835,7 +835,7 @@ jobs:
           path: evidence/
   minimal-size-linux:
     needs: minimal-size-native
-    if: ${{ !cancelled() && (needs.minimal-size-native.result == 'success' || (github.event_name == 'push' && needs.minimal-size-native.result == 'skipped')) }}
+    if: ${{ !cancelled() && needs.minimal-size-native.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -940,4 +940,31 @@ jobs:
         if: always()
         with:
           name: legacy-macos-final-byte-report
+          path: report/
+
+  uuid-uniform-widths:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original native fine boundary pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48731075523 dc034e714f3ebe190c22b6ecda6beea232f4d8e6 name "native-uuid-linkedit-$r" "inputs/native-uuid-linkedit-$r"
+          done
+      - name: Test uniform widths and filename salt placements without writing executable data
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-uuid-uniform-widths.py | tee report/uuid-uniform-widths.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-uniform-widths-report
           path: report/
