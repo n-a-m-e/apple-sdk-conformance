@@ -74,6 +74,22 @@ case "$MODE" in
           ;;
       esac
       if [ "$SDK" = dispatch-resolved ]; then
+        # The 2024 Apple dispatch revision uses API_AVAILABLE(xros(...)).
+        # The current AvailabilityVersions DSL retains xros as a CLI alias,
+        # but not an availability alias. Generate matching public headers
+        # using the 140.1 release that explicitly supports both spellings.
+        # Leave XNU's generated symbol alias and POSIX headers untouched.
+        nix flake prefetch --json github:apple-oss-distributions/AvailabilityVersions/80149e74f75a1fed63fbf116bb6dfbb7e1bd0a4c > evidence/dispatch-availability-source.json
+        dispatch_availability=$(jq -er .storePath evidence/dispatch-availability-source.json)
+        grep -F 'availability_aliases=xros' "$dispatch_availability/availability.dsl"
+        mkdir -p evidence/dispatch-availability-build
+        "$dispatch_availability/availability" --preprocess "$dispatch_availability/availability" "$GITHUB_WORKSPACE/evidence/dispatch-availability-build/availability"
+        chmod +x evidence/dispatch-availability-build/availability
+        cp "$dispatch_availability/availability.dsl" evidence/dispatch-availability-build/
+        for header in Availability.h AvailabilityInternal.h AvailabilityInternalLegacy.h AvailabilityMacros.h AvailabilityVersions.h AvailabilityProhibitedInternal.h AvailabilityInternalPrivate.h os_availability.h; do
+          evidence/dispatch-availability-build/availability --preprocess "$dispatch_availability/templates/$header" "$base/$header"
+        done
+        cp "$base/os_availability.h" "$base/os/availability.h"
         # Libc's _stdlib.h imports public libmalloc headers. Record that
         # component independently; use no proprietary or host headers.
         nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libmalloc.source)" > evidence/malloc-source.json
