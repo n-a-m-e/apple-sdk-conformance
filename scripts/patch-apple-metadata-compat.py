@@ -1,7 +1,7 @@
 """Diagnostic only: change original writer source before building, never edit output images."""
 import hashlib,json,sys
 from pathlib import Path
-config=json.loads(Path("ci/apple-metadata-compatibility.json").read_text())
+config=json.loads(Path(sys.argv[4] if len(sys.argv)>4 else "ci/apple-metadata-compatibility.json").read_text())
 root=Path(sys.argv[1]); tool=sys.argv[2]; evidence=Path(sys.argv[3])
 family="mold-macho" if tool=="mold-completeuuid" else tool
 spec=config["families"][family]

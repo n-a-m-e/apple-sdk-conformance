@@ -1,0 +1,82 @@
+name: Consolidated Mold package original-output migration gate
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/mold-package-migration.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: echo "matrix=$(nix eval --json --file ci/mold-migration-plan.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPLICA: ${{ matrix.replica }}
+      MOLD_NIX_PROFILE: ${{ matrix.profile.id }}
+      NON_LLVM_SCOPE: modern-rsasm-complete-uuid
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: |
+          set -euo pipefail
+          export TOOL_JSON=$(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix tools | jq -c '.[0]')
+          if [ "$MOLD_NIX_PROFILE" != uuid ]; then export UUID_HANDMADE_RELINK=1; fi
+          if [ "$MOLD_NIX_PROFILE" = synthetic ]; then export APPLE_METADATA_COMPAT=1; fi
+          bash scripts/run-non-llvm-minimal.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mold-package-${{ matrix.profile.id }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: mold-package-*
+          path: inputs
+      - run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          nix eval --json --file ci/mold-migration-plan.nix > plan.json
+          while IFS=$'\t' read -r id run commit prefix; do
+            for r in 1 2; do
+              download_pinned_artifact "$run" "$commit" name "$prefix-$r" "historical/$id-$r"
+            done
+          done < <(jq -r '.profiles[]|[.id,.run,.commit,.prefix]|@tsv' plan.json)
+          python3 scripts/compare-mold-package-migration.py plan.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mold-package-parity-report
+          path: report/

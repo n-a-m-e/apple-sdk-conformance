@@ -6,6 +6,11 @@ mkdir -p evidence
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
 tool=$(jq -er .id <<< "$TOOL_JSON")
 printf '%s\n' "$TOOL_JSON" > evidence/tool.json
+if [ -n "${MOLD_NIX_PROFILE:-}" ]; then
+  test "$tool" = mold-completeuuid
+  bash scripts/resolve-mold-package.sh "$MOLD_NIX_PROFILE"
+  linker="$(cat evidence/package-path.txt)/bin/ld64.mold"
+else
 case "$tool" in
   cctools-classic|cctools-current)
     family=${tool#cctools-}
@@ -121,6 +126,7 @@ case "$tool" in
     ;;
   *) exit 2;;
 esac
+fi
 test -x "$linker"
 sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
 { "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
