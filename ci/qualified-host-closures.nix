@@ -78,4 +78,12 @@
     packageJobName = "arm64-package / package";
     workflow = ".github/workflows/minimal-macho.yml";
   };
+  # Transport qualified, strict imported-call parity still fails.
+  llvm22-macosimports = {
+    run = "48746540930";
+    commit = "c9802dc27b5076e87edd8ee8ee89e1bc81371367";
+    packageJob = "149851479219";
+    packageJobName = "import-package / package";
+    workflow = ".github/workflows/minimal-macho.yml";
+  };
 }
