@@ -6,7 +6,7 @@ from pathlib import Path
 root=Path("inputs")
 header=re.compile(r"^#?\s*\*\*\* IR Dump After (.+?) \*\*\*",re.M)
 branch=re.compile(r"\b(?:G_ICMP|G_BRCOND|G_BR|Bcc|B|CBZ|CBNZ|TBZ|TBNZ)\b")
-block=re.compile(r"^\s*(bb\.\d+(?:\.[\w.-]+)?):")
+block=re.compile(r"^\s*(bb\.\d+)(?:[^:\n]*):")
 def read_trace(path):
     text=path.read_text(errors="replace")
     heads=list(header.finditer(text))
@@ -21,10 +21,12 @@ def read_trace(path):
         for line in body.splitlines():
             match=block.match(line)
             if match: current=match.group(1)
-            if current and (branch.search(line) or "successors:" in line or "stack_chk_fail" in line):
+            if branch.search(line) or "successors:" in line or "stack_chk_fail" in line:
                 lines.append((current,line.strip()))
         if lines:
             records.append(dict(passName=name,occurrence=counts[name],lines=lines))
+    if not records:
+        print("Trace headers",len(heads),"machine markers",text.count("# Machine code for function main"),"sample",text[:1500],flush=True)
     assert records,path
     return records
 traces={}
