@@ -62,7 +62,14 @@ else
   sha256sum native/default/payload.tar | cut -d' ' -f1 > "$out/reference.sha256"
   test "$sourcehash" = "$(cat native/source-hash.txt)"
   cmp "$out/profile.json" native/profile.json
-  bash scripts/resolve-minidarwin-sdk.sh "$arch" "$out/release.json"
+  candidate=${CANDIDATE_SDK:-minidarwin}
+  case "$candidate:$lane" in
+    minidarwin:*) ;;
+    isim:simulator) ;;
+    *) echo "Unsupported fresh candidate/target: $candidate:$lane"; exit 2;;
+  esac
+  printf '%s\n' "$candidate" > "$out/candidate-sdk.txt"
+  bash scripts/resolve-prepared-sdk.sh "$candidate" "$arch" "$out/release.json"
   root=$(jq -er .original "$out/release.json.sdk.json")
   nix hash path "$root" > "$out/original-sdk.hash"
   version=${LLVM_VERSION:-23}
@@ -73,11 +80,19 @@ else
   "$cc" -target "$TARGET" -isysroot "$root" "${flags[@]}" "${metadata[@]}" -c "$app/main.c" -o "$out/main.o" > "$out/compile.log" 2>&1 || { cat "$out/compile.log"; exit 1; }
   (cd "$out" && sha256sum main.o > object.sha256)
   echo "Fresh object versus native: $(same "$out/main.o" native/main.o)"
-  root=$(jq -er .retargeted "$out/release.json.sdk.json")
+  # iSim already declares x86_64 iOS simulator; retain its original target.
+  if [ "$candidate" = minidarwin ]; then
+    root=$(jq -er .retargeted "$out/release.json.sdk.json")
+  else
+    root=$(jq -er .original "$out/release.json.sdk.json")
+  fi
   nix hash path "$root" > "$out/retargeted-sdk.hash"
   mkdir -p "$out/library"
-  stub="$root/usr/lib/libSystem.tbd"
-  if ! grep -q 'tbd-version:' "$stub"; then stub="$root/usr/lib/libSystem.B.tbd"; fi
+  stub=""
+  for f in "$root/usr/lib/libSystem.tbd" "$root/usr/lib/libSystem.B.tbd" "$root/lib/libSystem.tbd"; do
+    if [ -f "$f" ] && grep -q 'tbd-version:' "$f"; then stub="$f"; break; fi
+  done
+  test -n "$stub"
   cp -L "$stub" "$out/original-retargeted.tbd"
   current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/default/macho.txt)
   compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
