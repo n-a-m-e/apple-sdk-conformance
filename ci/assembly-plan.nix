@@ -31,6 +31,7 @@ let
     classic-clean = among research.classicClean;
     zig-history = among research.zigHistory;
     remaining-compile = among research.remainingCompile;
+    component-header-retry = among [ "malloc-resolved" "dispatch-resolved" "swift-dispatch-resolved" ];
     hash-recovery = among research.hashRecovery;
     zig-retry = among [ "zig-darwin-full" ];
     source-recovery = among research.sourceRecovery;
