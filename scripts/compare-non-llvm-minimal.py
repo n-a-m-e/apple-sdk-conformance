@@ -13,12 +13,14 @@ for tool in [t["id"] for t in plan["tools"]]:
     if not all((p/"linker.sha256").is_file() for p in pair):
         rows.append(dict(tool=tool,status="setup-failed-or-missing")); continue
     assert len({(p/"linker.sha256").read_text().split()[0] for p in pair})==1
-    for profile in ("modern","macos","imported"):
+    for expected in plan["profiles"]:
+        profile=expected["id"]
         refroot=Path("native")/profile
         if not all((p/profile/"profile.json").is_file() for p in pair):
             rows.append(dict(tool=tool,profile=profile,status="missing-profile")); continue
         configs=json.loads((pair[0]/profile/"profile.json").read_text())
         assert (pair[0]/profile/"profile.json").read_bytes()==(pair[1]/profile/"profile.json").read_bytes()
+        assert configs==expected,(tool,profile,"profile provenance")
         leaf=configs["leaf"]
         for arch in configs["archs"]:
             for source in ("asm","c"):
@@ -45,6 +47,10 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 uid,_,tools,commands,_=u["info"](b)
                                 if struct.unpack_from("<I",b,12)[0]!=2 or any(k=="0x1d" for k,_ in commands):
                                     row["status"]="wrong-type-or-signed"
+                                elif struct.unpack_from("<I",b,4)[0]!=struct.unpack_from("<I",native[0],4)[0]:
+                                    row["status"]="wrong-architecture"
+                                elif configs.get("noEncryption") and any(k in ("0x21","0x2c") for k,_ in commands):
+                                    row["status"]="unexpected-encryption-command"
                                 elif bool(uid)==variant.endswith("no-uuid"):
                                     row["status"]="uuid-option-ignored"
                                 else:
@@ -56,7 +62,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool=="mold-smalluuid":
+                                        if tool in ("mold-smalluuid","mold-legacylayout"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
