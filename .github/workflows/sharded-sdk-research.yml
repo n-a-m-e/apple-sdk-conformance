@@ -5,6 +5,10 @@ on:
       scope:
         type: string
         required: true
+      namespace:
+        description: Optional disjoint benchmark artifact prefix
+        type: string
+        default: ''
       max-jobs:
         type: number
         default: 64
@@ -49,7 +53,7 @@ jobs:
           timing-run: ${{ inputs.timing-run }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: research-shard-plan
+          name: ${{ inputs.namespace }}research-shard-plan
           path: |
             shards.json
             weights.json
@@ -66,10 +70,12 @@ jobs:
       shard: ${{ format('{0}', matrix.shard) }}
       shard-size: ${{ inputs.max-jobs }}
       timing-weights: ${{ needs.plan.outputs.weights }}
+      namespace: ${{ inputs.namespace }}
   report:
     needs: [plan, research]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/reusable-shard-report.yml
     with:
       family: research
+      namespace: ${{ inputs.namespace }}
       expected: ${{ needs.plan.outputs.matrix }}
