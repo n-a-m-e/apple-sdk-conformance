@@ -1,0 +1,52 @@
+name: Native multi-import Mach-O evidence
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/native-multi-import.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  LC_ALL: C
+  TZ: UTC
+  ZERO_AR_DATE: '1'
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/run-native-multi-import.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-multi-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-multi-*
+          path: inputs
+      - name: Verify independent originals and inspect multi-import structures
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-multi-import.py | tee report/native-multi.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-multi-report
+          path: report/
