@@ -38,7 +38,13 @@ let
       (apple r.target r.replica)
     ];
   }) recovery;
-  comparisons = (if alignedRows != [] then [{ route = "aligned"; artifact = "aligned-relink-comparison"; baseline = if builtins.elem scope ["pilot" "zig"] then "48543584998" else ""; baselineCommit = "cc0101d75ea2373ad4c851f8830ea665540ab86a"; pattern = "relink-*"; dest = "results"; }] else [])
+  alignedBaselines = [
+    { run = "48535768005"; commit = "9193615277ad8d2fece2e3fec79e08e290e05270"; sdks = ["bitten-darwin" "graphics-gd"]; }
+    { run = "48536060923"; commit = "a9994f58faba5bd5eb764b9e60762d4b95c23c43"; sdks = ["osxcross-open"]; }
+    { run = "48543584998"; commit = "cc0101d75ea2373ad4c851f8830ea665540ab86a"; sdks = ["zig-darwin"]; }
+  ];
+  selectedBaselines = builtins.filter (b: builtins.any (r: builtins.elem r.sdk b.sdks) alignedSelected) alignedBaselines;
+  comparisons = (if alignedRows != [] then [{ route = "aligned"; artifact = "aligned-relink-comparison"; baseline = ""; baselineCommit = ""; baselines = selectedBaselines; pattern = "relink-*"; dest = "results"; }] else [])
     ++ (if recoveryRows != [] then [{ route = "recovery"; artifact = "linker-hash-recovery-report"; baseline = "48545419975"; baselineCommit = "fb83999369d569286c6edbc46601eaab48c51db2"; pattern = "linker-recovery-*"; dest = "evidence"; }] else []);
 in
 assert builtins.elem scope ["pilot" "all" "aligned" "recovery" "zig" "osxcross"];

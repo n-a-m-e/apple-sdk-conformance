@@ -4,7 +4,7 @@
 case "$1" in
   relink)
     nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
-    jq '[.matrix.include[].inputs[]|{run,commit,mode:"name",selector:.name}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}]' plan.json > source-requests.json
+    jq '[.matrix.include[].inputs[]|{run,commit,mode:"name",selector:.name}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}] + [.compare.include[]|.artifact as $artifact|(.baselines // [])[]|{run,commit,mode:"name",selector:$artifact}]' plan.json > source-requests.json
     ;;
   byte)
     jq -ce --arg scope "$SCOPE" '{include:[.[]|select($scope=="all" or .id==$scope)]}|select(.include|length>0)' ci/historical-byte-diagnostics.json > matrix.json

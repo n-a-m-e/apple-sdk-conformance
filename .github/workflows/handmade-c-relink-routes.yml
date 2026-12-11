@@ -33,7 +33,7 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
         env:
-          SCOPE: ${{ inputs.scope || 'pilot' }}
+          SCOPE: ${{ inputs.scope || 'all' }}
           GH_TOKEN: ${{ github.token }}
           PREPARED_SOURCE_MANIFEST: ${{ inputs.prepared-source-manifest }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
@@ -110,6 +110,7 @@ jobs:
       MATRIX: ${{ needs.plan.outputs.matrix }}
       BASELINE: ${{ matrix.baseline }}
       BASELINE_COMMIT: ${{ matrix.baselineCommit }}
+      BASELINES: ${{ toJSON(matrix.baselines || fromJSON('[]')) }}
       ARTIFACT: ${{ matrix.artifact }}
       GH_TOKEN: ${{ github.token }}
       SOURCE_MANIFEST: ${{ needs.plan.outputs.source-manifest }}
@@ -131,6 +132,23 @@ jobs:
           if [ -n "$BASELINE" ]; then
             download_pinned_artifact "$BASELINE" "$BASELINE_COMMIT" name "$ARTIFACT" previous
             cmp previous/report.tsv report.tsv
+          fi
+          if [ "$(jq -r length <<< "$BASELINES")" -gt 0 ]; then
+            mkdir -p prior
+            header=$(head -n 1 report.tsv)
+            printf '%s\n' "$header" > prior/combined.tsv
+            while IFS= read -r row; do
+              run=$(jq -er .run <<< "$row")
+              commit=$(jq -er .commit <<< "$row")
+              download_pinned_artifact "$run" "$commit" name "$ARTIFACT" "prior/$run"
+              test "$(head -n 1 "prior/$run/report.tsv")" = "$header"
+              jq -r '.sdks[]' <<< "$row" > "prior/$run/expected.txt"
+              tail -n +2 "prior/$run/report.tsv" | cut -f1 > "prior/$run/actual.txt"
+              cmp "prior/$run/expected.txt" "prior/$run/actual.txt"
+              tail -n +2 "prior/$run/report.tsv" >> prior/combined.tsv
+            done < <(jq -c '.[]' <<< "$BASELINES")
+            cmp prior/combined.tsv report.tsv
+            echo 'All selected aligned relink rows match their original historical reports.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
