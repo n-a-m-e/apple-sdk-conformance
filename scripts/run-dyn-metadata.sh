@@ -26,7 +26,7 @@ test "$(cat "$prepared/status.txt")" = ready
 cp "$prepared/main.o" evidence/main.o
 cp "$prepared/libSystem.tbd" evidence/public-libSystem.tbd
 (cd evidence && sha256sum main.o public-libSystem.tbd > inputs.sha256)
-for mode in public official; do
+for mode in public public-companions official; do
   if [ "$mode" = official ] && [ "$(uname -s)" != Darwin ]; then continue; fi
   if [ "$mode" = official ]; then
     nix eval --json --file xcode-policy.nix toolchain > evidence/xcode-policy.json
@@ -38,8 +38,19 @@ for mode in public official; do
     stub="$prepared/libSystem.tbd"
   fi
   out="$PWD/evidence/$mode"; mkdir -p "$out"
+  args=("$stub")
+  if [ "$mode" = public-companions ]; then
+    # Only existing public SDK files, no inferred or synthesized symbol exports.
+    while IFS= read -r f; do
+      if grep -Eq '___stack_chk_(fail|guard)([^[:alnum:]_]|$)' "$f"; then
+        args+=("$f")
+        printf '%s\n' "${f#"$prepared/"}" >> "$out/companion-paths.txt"
+        sha256sum "$f" | awk '{print $1}' >> "$out/companion-digests.txt"
+      fi
+    done < <(find "$prepared/sysroot" -type f -name '*.tbd' | LC_ALL=C sort)
+  fi
   rc=0
-  "$RUNNER_TEMP/dyn-link" "$out/handmade-ios" "$prepared/main.o" "$stub" > "$out/link.log" 2>&1 || rc=$?
+  "$RUNNER_TEMP/dyn-link" "$out/handmade-ios" "$prepared/main.o" "${args[@]}" > "$out/link.log" 2>&1 || rc=$?
   echo "$rc" > "$out/link.exit"
   if [ "$rc" = 0 ] && [ -s "$out/handmade-ios" ]; then
     (cd "$out" && sha256sum handmade-ios > SHA256SUMS)

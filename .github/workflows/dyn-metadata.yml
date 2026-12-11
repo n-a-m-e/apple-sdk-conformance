@@ -1,4 +1,4 @@
-name: Dyn upstream zero-tool Mach-O metadata probe
+name: Dyn upstream zero-tool Mach-O metadata and public companion stubs
 on:
   workflow_dispatch:
   push:
