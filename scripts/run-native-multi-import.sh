@@ -16,6 +16,35 @@ linker=$(xcrun --find ld)
 "$cc" --version > evidence/x86_64/compiler.txt
 xcrun --sdk "$sdk" --show-sdk-build-version > evidence/x86_64/sdk-build.txt
 printf '%s\n' x86_64-apple-macos10.13 "$version" > evidence/x86_64/profile.txt
+case "${IMPORT_COUNT:-2}" in 2|3) ;; *) exit 2;; esac
+printf '%s\n' "${IMPORT_COUNT:-2}" > evidence/import-count.txt
+if [ "${IMPORT_COUNT:-2}" = 3 ]; then
+cat > evidence/multi.c <<'SRC'
+extern int getpid(void);
+extern unsigned int getuid(void);
+extern unsigned int getgid(void);
+int main(void) { return getpid() + (int)getuid() + (int)getgid(); }
+SRC
+cat > evidence/multi.s <<'SRC'
+.text
+.globl _main
+_main:
+ pushq %rbp
+ movq %rsp, %rbp
+ pushq %rbx
+ subq $8, %rsp
+ callq _getpid
+ movl %eax, %ebx
+ callq _getuid
+ addl %eax, %ebx
+ callq _getgid
+ addl %ebx, %eax
+ addq $8, %rsp
+ popq %rbx
+ popq %rbp
+ retq
+SRC
+else
 cat > evidence/multi.c <<'SRC'
 extern int getpid(void);
 extern unsigned int getuid(void);
@@ -38,6 +67,7 @@ _main:
  popq %rbp
  retq
 SRC
+fi
 for kind in asm c; do
   d="evidence/x86_64/$kind"; mkdir -p "$d"
   if [ "$kind" = asm ]; then
@@ -59,6 +89,7 @@ for kind in asm c; do
     nm -u "$o/multi" > "$o/imports.txt"
     grep -w _getpid "$o/imports.txt"
     grep -w _getuid "$o/imports.txt"
+    if [ "${IMPORT_COUNT:-2}" = 3 ]; then grep -w _getgid "$o/imports.txt"; fi
     (cd "$o" && shasum -a 256 multi > SHA256SUMS)
   done
 done

@@ -1,6 +1,11 @@
 name: Native multi-import Mach-O evidence
 on:
   workflow_dispatch:
+    inputs:
+      imports:
+        type: choice
+        options: ["2", "3"]
+        default: "3"
   push:
     paths: [.github/workflows/native-multi-import.yml]
 permissions:
@@ -10,6 +15,7 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
+  IMPORT_COUNT: ${{ inputs.imports || '3' }}
 jobs:
   native:
     runs-on: macos-26
