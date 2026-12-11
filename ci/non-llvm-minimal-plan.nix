@@ -13,6 +13,7 @@ let
     else if scope == "mold" then mold
     else if builtins.elem scope [ "mold-layout" "mold-holdout" ] then layout
     else if scope == "arm64" then arm64
+    else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
     { id = "modern"; nativeRun = "48732173241"; nativeCommit = "54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87"; linuxRun = "48732173241"; linuxCommit = "54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87"; archs = [ "arm64" "x86_64" ]; leaf = "minimal"; legacy = false; }
@@ -26,7 +27,7 @@ let
   holdoutProfiles = [
     { id = "macos-holdout"; nativeRun = "48743410447"; nativeCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; linuxRun = "48743410447"; linuxCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; archs = [ "x86_64" ]; leaf = "holdout"; legacy = true; }
   ];
-  profiles = if scope == "arm64" then armProfiles else if scope == "mold-holdout" then holdoutProfiles else standardProfiles;
+  profiles = if builtins.elem scope [ "arm64" "zig-arm64" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles else standardProfiles;
   perTool = 4 * builtins.length (builtins.concatMap (p: p.archs) profiles);
 in {
   inherit tools profiles scope;
