@@ -565,7 +565,6 @@ jobs:
           path: report/
 
   native-uuid-linkedit:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -577,6 +576,7 @@ jobs:
       TZ: UTC
       ZERO_AR_DATE: '1'
       UUID_LINKEDIT_SWEEP: '1'
+      UUID_FINE_BOUNDARY: ${{ github.event_name == 'push' && '1' || '0' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -602,6 +602,8 @@ jobs:
           pattern: native-uuid-linkedit-*
           path: inputs
       - name: Compare intact native UUIDs and segment sizes
+        env:
+          UUID_FINE_BOUNDARY: ${{ github.event_name == 'push' && '1' || '0' }}
         run: |
           set -euo pipefail
           mkdir -p report
@@ -614,6 +616,7 @@ jobs:
           path: report/
 
   uuid-two-way-splits:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
