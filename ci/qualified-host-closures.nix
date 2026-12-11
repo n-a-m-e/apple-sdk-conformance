@@ -57,4 +57,11 @@
     packageJobName = "package-reserve / package";
     workflow = ".github/workflows/modern-llvm18-recovery.yml";
   };
+  llvm22-smalluuid = {
+    run = "48732943117";
+    commit = "f913d29416d445d20c9f59d2b3a4266c920c0fb3";
+    packageJob = "149806367602";
+    packageJobName = "small-uuid-package / package";
+    workflow = ".github/workflows/minimal-macho.yml";
+  };
 }
