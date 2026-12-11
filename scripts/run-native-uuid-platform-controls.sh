@@ -9,26 +9,41 @@ xcodebuild -version > evidence/xcode.txt
 linker=$(xcrun --find ld)
 "$linker" -version_details > evidence/linker.txt 2>&1 || "$linker" -v > evidence/linker.txt 2>&1
 printf '.text\n.globl _main\n_main:\n ret\n' > evidence/fixture.s
+fixtures=(plain)
+modes=(default pad10000 pad20000)
+if [ "${PADDING_SWEEP:-0}" = 1 ]; then
+  fixtures=(plain aligned)
+  modes=(default pad0 pad10 pad40 pad80 no-uuid)
+  printf '.text\n.p2align 4\n.globl _main\n_main:\n ret\n.section __TEXT,__cstring,cstring_literals\n.asciz "layout control"\n' > evidence/aligned.s
+fi
 for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0 arm64:macosx:macos:13.0 x86_64:macosx:macos:13.0; do
   IFS=: read -r arch sdk platform minimum <<< "$row"
-  id="$arch-$platform"; dir="evidence/$id"; mkdir -p "$dir"
+  id="$arch-$platform"
+  for kind in "${fixtures[@]}"; do
+  dir="evidence/$id"; fixture=evidence/fixture.s
+  if [ "${PADDING_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
+  if [ "$kind" = aligned ]; then fixture=evidence/aligned.s; fi
+  mkdir -p "$dir"
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
   version=$(xcrun --sdk "$sdk" --show-sdk-version)
   xcrun --sdk "$sdk" --show-sdk-build-version > "$dir/sdk-build.txt"
   cc=$(xcrun --sdk "$sdk" --find clang)
   target="$arch-apple-$platform$minimum"
   case "$platform" in ios-simulator) target="$arch-apple-ios$minimum-simulator";; macos) target="$arch-apple-macos$minimum";; esac
-  "$cc" -target "$target" -isysroot "$root" -c evidence/fixture.s -o "$dir/main.o"
+  "$cc" -target "$target" -isysroot "$root" -c "$fixture" -o "$dir/main.o"
   printf '%s\n' "$arch" "$platform" "$minimum" "$version" "$target" > "$dir/profile.txt"
-  for mode in default pad10000 pad20000; do
+  for mode in "${modes[@]}"; do
     out="$dir/$mode"; mkdir -p "$out"
     common=(-arch "$arch" -platform_version "$platform" "$minimum" "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign "$dir/main.o")
     if [ "$mode" = default ]; then
       "$linker" "${common[@]}" -o "$out/fixture"
+    elif [ "$mode" = no-uuid ]; then
+      "$linker" "${common[@]}" -no_uuid -o "$out/fixture"
     else
       "$linker" "${common[@]}" -headerpad "${mode#pad}" -o "$out/fixture"
     fi
     xcrun otool -l "$out/fixture" > "$out/macho.txt"
     (cd "$out" && shasum -a 256 fixture > SHA256SUMS)
+  done
   done
 done
