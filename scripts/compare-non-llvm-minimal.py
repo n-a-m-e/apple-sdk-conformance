@@ -30,6 +30,13 @@ for tool in [t["id"] for t in plan["tools"]]:
                     native=[m["verified"](p/leaf,p/"SHA256SUMS") for p in ns]
                     assert native[0]==native[1]
                     row=dict(tool=tool,profile=profile,arch=arch,source=source,variant=variant)
+                    if configs.get("nativeObjectInput"):
+                        obj=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
+                        assert obj[0]==obj[1]
+                        if all((p.parent/"object-digest.txt").is_file() for p in ds):
+                            assert all((p.parent/"object-origin.txt").read_text().strip()=="archived-native-object" for p in ds)
+                            assert all((p.parent/"object-digest.txt").read_text().strip()==hashlib.sha256(obj[0]).hexdigest() for p in ds)
+                        row["objectOrigin"]="archived-native-object"
                     if not all((p/"link.exit").exists() for p in ds):
                         row["status"]="missing"
                     else:
@@ -62,7 +69,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper","mold-legacymulti"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -91,3 +98,9 @@ if plan["scope"]=="arm64-layout":
 if plan["scope"]=="mold-helper":
     assert len(rows)==12
     assert all(row.get("strictEqual",False) and (row["variant"].endswith("no-uuid") or row.get("uuidAlgorithmVerified",False)) for row in rows), "native Mold imported-call strict gate failed"
+
+if plan["scope"]=="mold-multi":
+    assert len(rows)==16
+    controls=[r for r in rows if r.get("profile")!="macos-multi"]
+    assert len(controls)==12 and all(r.get("strictEqual",False) for r in controls), "legacy Mold regression failure"
+    assert all(r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "two-import strict gate failed; inspect original-output report"
