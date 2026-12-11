@@ -54,9 +54,19 @@ for revision in previous current; do
   if [ "$(cat "$out/$revision.status")" = evaluated ]; then
     mapfile -t roots < <(jq -r --slurpfile consumers "$out/dependency-consumers.json" '.[] | select(.attr as $attr | any($consumers[0][]; .root==$attr)) | .drvPath' "$out/$revision.json")
     if [ "${#roots[@]}" -gt 0 ] && nix derivation show --recursive "${roots[@]}" > "$out/$revision-graph.raw.json" 2> "$out/$revision-graph.log"; then
-      jq 'def store: if startswith("/nix/store/") then . else "/nix/store/" + . end; (.derivations // .) | with_entries(.key |= store | .value.inputDrvs |= with_entries(.key |= store))' "$out/$revision-graph.raw.json" > "$out/$revision-graph.json"
+      : # Raw graph is validated by the version-aware Python parser.
     fi
   fi
 done
 python3 scripts/report-derivation-dependencies.py "$out" > "$out/dependency-selection.json"
 jq '{complete,reason,affected:[.consumers[]|select(.affected)]}' "$out/dependency-selection.json"
+
+# Add graph-derived recommendations only when both inventories are complete.
+# Retain the existing path-based selection and ordering in every case.
+jq --slurpfile graph "$out/dependency-selection.json" '
+  if .complete and $graph[0].complete then
+    reduce ($graph[0].consumers[] | select(.affected) | {family,scope}) as $r
+      (. ; if any(.recommended[]; .family==$r.family and .scope==$r.scope) then . else .recommended += [$r] end)
+  else . end
+' "$out/recommended-tests.json" > "$out/recommended-with-graph.json"
+mv "$out/recommended-with-graph.json" "$out/recommended-tests.json"

@@ -18,3 +18,16 @@ except ValueError:
     pass
 else:
     raise AssertionError("Missing transitive input accepted")
+
+# Both Nix JSON generations must produce identical normalized dependency edges.
+v3 = {"/nix/store/root.drv":{"inputDrvs":{"/nix/store/dep.drv":["out"]}}, "/nix/store/dep.drv":{"inputDrvs":{}}}
+v4 = {"version":4,"derivations":{"root.drv":{"inputs":{"drvs":{"dep.drv":["out"]}}}, "dep.drv":{"inputs":{"srcs":[]}}}}
+assert module.normalize_graph(v3)==module.normalize_graph(v4)
+assert module.closure(module.normalize_graph(v4),"/nix/store/root.drv")==set(v3)
+for bad in ({"version":99,"derivations":{}},{"root.drv":{"inputs":{}}}):
+    try:
+        module.normalize_graph(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unsupported graph accepted")
