@@ -111,6 +111,10 @@ esac
 test -x "$linker"
 sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
 { "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
+if [ "${UUID_HANDMADE_RELINK:-0}" = 1 ]; then
+  bash scripts/run-handmade-mold-content-uuid.sh "$linker"
+  exit
+fi
 # Shared independent assembler build for both C and assembly controls.
 build_rsasm() {
   local objdir=$1 rsasmSrc
