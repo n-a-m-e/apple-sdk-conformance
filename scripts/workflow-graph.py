@@ -89,22 +89,22 @@ delta = {"complete": False, "baseline": baseline}
 try:
     commit = subprocess.check_output(["git", "rev-parse", "--verify", baseline+"^{commit}"], stderr=subprocess.DEVNULL).decode().strip()
     old = defaultdict(lambda: {"files": 0, "bytes": 0})
-    entries = subprocess.check_output(["git", "ls-tree", "-r", "-l", "-z", commit]).decode().split("\\0")
+    entries = subprocess.check_output(["git", "ls-tree", "-r", "-l", "-z", commit]).decode().split("\0")
     for entry in entries:
         if not entry:
             continue
-        meta, name = entry.split("\\t", 1)
+        meta, name = entry.split("\t", 1)
         mode, kind, oid, size = meta.split()
         category = implementation_category(name)
         if category and kind == "blob":
             old[category]["files"] += 1
             old[category]["bytes"] += int(size)
     changes = defaultdict(lambda: {"addedLines":0,"removedLines":0})
-    diff = subprocess.check_output(["git","diff","--no-renames","--numstat","-z",commit,"HEAD"]).decode().split("\\0")
+    diff = subprocess.check_output(["git","diff","--no-renames","--numstat","-z",commit,"HEAD"]).decode().split("\0")
     for entry in diff:
         if not entry:
             continue
-        added, removed, name = entry.split("\\t", 2)
+        added, removed, name = entry.split("\t", 2)
         category = implementation_category(name)
         if category and added.isdigit() and removed.isdigit():
             changes[category]["addedLines"] += int(added)
@@ -116,7 +116,7 @@ try:
              "total":{k:sum(r[k] for r in rows.values()) for k in ("files","bytes","addedLines","removedLines","netLines")}}
 except (subprocess.CalledProcessError, ValueError):
     pass
-(out / "implementation-delta.json").write_text(json.dumps(delta,indent=2)+"\\n")
+(out / "implementation-delta.json").write_text(json.dumps(delta,indent=2)+"\n")
 (out / "implementation-size.json").write_text(json.dumps({
     "schemaVersion": 1, "categories": categories,
     "total": {k: sum(c[k] for c in categories.values()) for k in ("files", "bytes", "lines")},

@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --expr '(import ./ci/probe-plan.nix {}).resourceMatrix' | jq -c .)" >> "$GITHUB_OUTPUT"
+        run: echo "matrix=$(nix eval --impure --json --expr '(import ./ci/probe-plan.nix {}).resourceMatrix' | jq -c .)" >> "$GITHUB_OUTPUT"
   resources:
     needs: plan
     runs-on: ${{ matrix.os }}
