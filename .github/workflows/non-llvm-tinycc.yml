@@ -4,8 +4,8 @@ on:
     inputs:
       scope:
         type: choice
-        options: [handmade, minimal]
-        default: handmade
+        options: [handmade-components, handmade, minimal]
+        default: handmade-components
   push:
     paths: [.github/workflows/non-llvm-tinycc.yml]
 permissions:
@@ -15,7 +15,7 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
-  TINYCC_SCOPE: ${{ inputs.scope || 'handmade' }}
+  TINYCC_SCOPE: ${{ inputs.scope || 'handmade-components' }}
   TINYCC_SOURCE: github:TinyCC/tinycc/79ba990875c3c316f8cd06672896063e38f40887
 jobs:
   build:
@@ -53,7 +53,7 @@ jobs:
           source scripts/evidence-common.sh
           download_pinned_artifact 48735252663 0c987808b59db3a22fdcf439f903c8f1388c9b0f name "minimal-macho-native-$REPLICA" native
           cp native/minimal.c evidence/main.c
-          if [ "$TINYCC_SCOPE" = handmade ]; then
+          if [ "$TINYCC_SCOPE" != minimal ]; then
             pin=$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)
             nix flake prefetch --json "$pin" > evidence/application-source.json
             cp "$(jq -er .storePath evidence/application-source.json)/main.c" evidence/main.c
@@ -66,7 +66,7 @@ jobs:
           sha256sum "$stub" | cut -d' ' -f1 > evidence/stub.sha256
           compiler="$RUNNER_TEMP/tinycc/$ARCH-osx-tcc"
           # Original public headers only, no Apple SDK and no custom declarations.
-          includes=(); if [ "$TINYCC_SCOPE" = handmade ]; then includes=(-nostdinc -I"$root/usr/include"); fi
+          includes=(); if [ "$TINYCC_SCOPE" != minimal ]; then includes=(-nostdinc -I"$root/usr/include"); fi
           # Compile-only format is independently recorded; do not convert ELF objects.
           rc=0; "$compiler" -nostdlib "${includes[@]}" -c evidence/main.c -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
           echo "$rc" > evidence/compile.exit
@@ -75,7 +75,22 @@ jobs:
             file evidence/main.o | tee evidence/object-format.txt
             (cd evidence && sha256sum main.o > object.sha256)
           fi
-          rc=0; "$compiler" -nostdlib "${includes[@]}" evidence/main.c "$stub" -o evidence/minimal > evidence/link.log 2>&1 || rc=$?
+          libraries=("$stub")
+          if [ "$TINYCC_SCOPE" = handmade-components ]; then
+            # Probe actual public component stubs, not invented exports. Keep
+            # the original umbrella-only failure as its own selectable scope.
+            for symbol in _write _sleep; do
+              echo "=== $symbol ===" | tee -a evidence/provider-search.txt
+              grep -rlw --include="*.tbd" -- "$symbol" "$root/usr/lib" | sort | sed "s|$root/||" | tee -a evidence/provider-search.txt || true
+            done
+            for name in libsystem_c libsystem_kernel; do
+              provider="$root/usr/lib/system/$name.tbd"
+              test -f "$provider"
+              libraries+=("$provider")
+            done
+          fi
+          for lib in "${libraries[@]}"; do printf "%s  %s\n" "$(sha256sum "$lib" | cut -d\  -f1)" "${lib#"$root/"}"; done > evidence/link-inputs.sha256
+          rc=0; "$compiler" -nostdlib "${includes[@]}" evidence/main.c "${libraries[@]}" -o evidence/minimal > evidence/link.log 2>&1 || rc=$?
           echo "$rc" > evidence/link.exit
           cat evidence/link.log
           test "$rc" = 0
@@ -120,7 +135,7 @@ jobs:
             (cd "$dir" && sha256sum -c object.sha256)
             (cd "$dir" && sha256sum -c SHA256SUMS)
           done
-          for f in main.c compiler.sha256 stub.sha256 main.o minimal; do cmp "$a/$f" "$b/$f"; done
+          for f in main.c compiler.sha256 stub.sha256 link-inputs.sha256 main.o minimal; do cmp "$a/$f" "$b/$f"; done
           if [ "$ARCH" = x86_64 ] && [ "$TINYCC_SCOPE" = minimal ]; then
             for dir in "$a" "$b"; do (cd "$dir" && sha256sum -c apple.sha256); done
             cmp "$a/apple-original" "$b/apple-original"
