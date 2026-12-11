@@ -4,10 +4,10 @@ on:
     inputs:
       scope:
         type: choice
-        options: [all, native-uuid, minidarwin-byte, minidarwin-multi]
+        options: [all, native-uuid, minidarwin-byte, minidarwin-multi, mold-uuid]
         default: all
   push:
-    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py]
+    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py, scripts/handmade-mold-uuid.py]
 permissions:
   contents: read
   actions: read
@@ -52,10 +52,19 @@ jobs:
         run: |
           set -euo pipefail
           script=$(jq -er .script <<< "$SPEC")
-          case "$script" in scripts/handmade-native-uuid.py|scripts/minidarwin-byte-diff.py) ;; *) exit 2;; esac
+          case "$script" in scripts/handmade-native-uuid.py|scripts/minidarwin-byte-diff.py|scripts/handmade-mold-uuid.py) ;; *) exit 2;; esac
           if [ -z "$MULTI_VERSION" ]; then unset MULTI_VERSION; fi
           if [ -z "$DIFF_VARIANT" ]; then unset DIFF_VARIANT; fi
-          python3 "$script"
+          if [ "$script" = scripts/handmade-mold-uuid.py ]; then
+            mkdir -p report
+            python3 "$script" | tee report/uuid.txt
+          else
+            python3 "$script"
+          fi
+          if [ "$(jq -r '.baselineCommit // ""' <<< "$SPEC")" != "" ]; then
+            source scripts/evidence-common.sh
+            verify_pinned_run "$(jq -er .baseline <<< "$SPEC")" "$(jq -er .baselineCommit <<< "$SPEC")"
+          fi
           gh run download "$(jq -er .baseline <<< "$SPEC")" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous-report
           output=$(jq -er .output <<< "$SPEC")
           # Preserve every original report. JSON object key order is not semantic;

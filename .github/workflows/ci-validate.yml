@@ -113,6 +113,8 @@ jobs:
           nix run .#plan -- llvm22 > plans/native-plan.json
           nix eval --json --expr 'import ./ci/stage-plan.nix { family = "linker"; scope = "llvm22-layout"; }' --impure > plans/direct-stage-plan.json
           diff <(jq -S . plans/native-plan.json) <(jq -S . plans/direct-stage-plan.json)
+      - name: Validate dependency graph selection (synthetic)
+        run: python3 tests/configuration/test-derivation-dependencies.py
       - name: Build native Nix flake checks
         run: nix flake check --no-write-lock-file
       - name: Export versioned qualification profiles

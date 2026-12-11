@@ -27,5 +27,6 @@ in {
     clean = import ./stage-plan.nix { family = "clean-link"; scope = "both"; };
     key = r: r.tool.id + "--" + r.target + "--" + toString r.replica;
   in builtins.length rows == 4 && builtins.length p.groupedLinking.include == 2 && builtins.sort builtins.lessThan (map key grouped) == builtins.sort builtins.lessThan (map key rows) && builtins.all (g: builtins.all (r: r.target == g.target && r.replica == g.replica) g.cases) p.groupedLinking.include && builtins.length clean.sdkPreparation.include == 3 && builtins.length clean.linking.include == 8);
+  dependency-consumer-roots = check "dependency-consumer-roots" (let inventory = import ./derivation-inventory.nix; rows = import ./dependency-consumers.nix; in builtins.all (r: let parts = pkgs.lib.splitString "." r.root; in builtins.hasAttr (builtins.elemAt parts 1) inventory.${builtins.head parts}) rows);
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 }

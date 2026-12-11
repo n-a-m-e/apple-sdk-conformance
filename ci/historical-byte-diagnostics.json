@@ -61,5 +61,34 @@
         "path": "modified"
       }
     ]
+  },
+  {
+    "id": "mold-uuid",
+    "script": "scripts/handmade-mold-uuid.py",
+    "env": {},
+    "output": "report",
+    "artifact": "mold-native-uuid-diagnostics",
+    "baseline": "48615443553",
+    "baselineCommit": "93be5bc7a553e0952c5cdd6a4e2d5765e471348a",
+    "inputs": [
+      {
+        "run": "48550211021",
+        "commit": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+        "pattern": "native-tools-*",
+        "path": "native"
+      },
+      {
+        "run": "48610588452",
+        "commit": "c67de307925fa77f8c0454f9ba9a6558c73d79c9",
+        "pattern": "alternative-mold-*",
+        "path": "mold"
+      },
+      {
+        "run": "48608412660",
+        "commit": "686c1b025df4c90d4742b86f8f62bfcb4fa638b8",
+        "pattern": "modern-native-*",
+        "path": "probes"
+      }
+    ]
   }
 ]

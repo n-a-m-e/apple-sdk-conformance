@@ -44,3 +44,16 @@ jq '{complete, counts:(.changes|group_by(.state)|map({key:.[0].state,value:lengt
 
 COMPARISON="$out/changes.json" nix eval --impure --json --expr 'import ./ci/derivation-selection.nix { comparison = builtins.fromJSON (builtins.readFile (builtins.getEnv "COMPARISON")); }' > "$out/recommended-tests.json"
 jq '{mode,complete,recommended,retainExistingSelection}' "$out/recommended-tests.json"
+
+# Inspect the actual recursive derivation edges. No build or scheduling decision.
+nix eval --json --file ci/dependency-consumers.nix > "$out/dependency-consumers.json"
+for revision in previous current; do
+  if [ "$(cat "$out/$revision.status")" = evaluated ]; then
+    mapfile -t roots < <(jq -r --slurpfile consumers "$out/dependency-consumers.json" '.[] | select(.attr as $attr | any($consumers[0][]; .root==$attr)) | .drvPath' "$out/$revision.json")
+    if [ "${#roots[@]}" -gt 0 ] && nix derivation show --recursive "${roots[@]}" > "$out/$revision-graph.raw.json" 2> "$out/$revision-graph.log"; then
+      jq '.derivations // .' "$out/$revision-graph.raw.json" > "$out/$revision-graph.json"
+    fi
+  fi
+done
+python3 scripts/report-derivation-dependencies.py "$out" > "$out/dependency-selection.json"
+jq '{complete,reason,affected:[.consumers[]|select(.affected)]}' "$out/dependency-selection.json"
