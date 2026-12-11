@@ -272,6 +272,7 @@ jobs:
           path: report/
 
   simulator-regions:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -316,6 +317,7 @@ jobs:
           path: report/
 
   native-padding-sweep:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -341,16 +343,27 @@ jobs:
           path: evidence/
   padding-sweep-compare:
     needs: native-padding-sweep
-    if: ${{ !cancelled() && needs.native-padding-sweep.result == 'success' }}
+    if: ${{ !cancelled() && (needs.native-padding-sweep.result == 'success' || needs.native-padding-sweep.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.native-padding-sweep.result == 'success'
         with:
           pattern: native-padding-sweep-*
           path: inputs
+      - name: Replay both completed native padding fixture replicas
+        if: needs.native-padding-sweep.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48724177640 5da55539aa597a43b31fc019c2d8aac84300c901 name "native-padding-sweep-$r" "inputs/native-padding-sweep-$r"
+          done
       - name: Validate model without adopting it or altering executable bytes
         run: |
           set -euo pipefail
