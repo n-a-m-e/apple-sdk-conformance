@@ -133,14 +133,17 @@ while IFS= read -r profile; do
         objdir="$d/$arch/$kind"
         cprocPin=$(jq -er .cprocSource <<< "$profile")
         nix flake prefetch --json "$cprocPin" > "$objdir/cproc-source.json"
-        cprocSrc="$RUNNER_TEMP/cproc-src"; mkdir -p "$cprocSrc"
-        cp -a "$(jq -er .storePath "$objdir/cproc-source.json")/." "$cprocSrc/"
-        chmod -R u+w "$cprocSrc"
-        (cd "$cprocSrc" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c make cproc-qbe CC=gcc CFLAGS=-O2)
+        cprocSrc="$RUNNER_TEMP/cproc-src"
+        if [ ! -x "$cprocSrc/cproc-qbe" ]; then
+          mkdir -p "$cprocSrc"
+          cp -a "$(jq -er .storePath "$objdir/cproc-source.json")/." "$cprocSrc/"
+          chmod -R u+w "$cprocSrc"
+          (cd "$cprocSrc" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c make cproc-qbe CC=gcc CFLAGS=-O2)
+        fi
         qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
         yasm="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
         sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$yasm" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
-        cp "inputs/$id/native/multi.c" "$objdir/main.c"
+        cp "inputs/$id/native/$(jq -r '.cSource // "multi.c"' <<< "$profile")" "$objdir/main.c"
         # Header-free original C fixture; no Apple SDK or LLVM preprocessing.
         "$cprocSrc/cproc-qbe" -t x86_64-sysv -o "$objdir/main.qbe" "$objdir/main.c"
         "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }

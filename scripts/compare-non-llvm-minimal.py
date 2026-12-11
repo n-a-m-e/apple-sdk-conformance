@@ -56,7 +56,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                             assert all((inputs[0]/name).read_bytes()==(inputs[1]/name).read_bytes() for name in manifest)
                             assert all((p/"object-origin.txt").read_text().strip()=="fresh-cproc-qbe-yasm" for p in inputs)
                             assert (inputs[0]/"compiler-tools.sha256").read_bytes()==(inputs[1]/"compiler-tools.sha256").read_bytes()
-                            assert all((inputs[i]/"main.c").read_bytes()==(refroot/str(i+1)/"multi.c").read_bytes() for i in range(2))
+                            assert all((inputs[i]/"main.c").read_bytes()==(refroot/str(i+1)/configs.get("cSource","multi.c")).read_bytes() for i in range(2))
                             objects=[(p/"fresh.o").read_bytes() for p in inputs]
                             assert all((p/"object-digest.txt").read_text().strip()==hashlib.sha256(objects[0]).hexdigest() for p in inputs)
                             native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
@@ -141,6 +141,6 @@ if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
     assert len(rows)==plan["counts"]["configurations"]=={"nasm":6,"nasm-multi":8,"nasm-three":10}[plan["scope"]]
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
 
-if plan["scope"]=="cproc":
-    assert len(rows)==plan["counts"]["configurations"]==2
+if plan["scope"] in ("cproc","cproc-simple"):
+    assert len(rows)==plan["counts"]["configurations"]==(6 if plan["scope"]=="cproc-simple" else 2)
     assert all(r.get("objectOrigin")=="fresh-cproc-qbe-yasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
