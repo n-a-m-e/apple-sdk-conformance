@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -31,6 +31,10 @@ case "$tool" in
     if [ "$(jq -r '.largeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-large-uuid.py "$src"
       sha256sum scripts/patch-mold-large-uuid.py >> evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-signed-uuid.py "$src"
+      sha256sum scripts/patch-mold-signed-uuid.py >> evidence/patch.sha256
     fi
     if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-layout.py "$src"
@@ -243,6 +247,23 @@ while IFS= read -r profile; do
           (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
         else head -n 5 "$o/link.log"; fi
       done
+      if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        test "$id:$kind" = modern:asm
+        for mode in unsigned-salt signed signed-salt; do
+          o="$d/$arch/$kind/$mode"; mkdir -p "$o"
+          signing=-no_adhoc_codesign; salt=
+          case "$mode" in signed*) signing=-adhoc_codesign;; esac
+          case "$mode" in *salt) salt=uuid-control-A;; esac
+          cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" "$signing" -e _main -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$object" -lSystem -fixup_chains -o "$o/$leaf")
+          printf '%s\n' "$salt" > "$o/salt.txt"
+          printf '%q ' "${cmd[@]}" > "$o/command.txt"
+          rc=0; RC_UUID_SALT="$salt" "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+          echo "$rc" > "$o/link.exit"
+          if [ "$rc" = 0 ] && [ -s "$o/$leaf" ]; then
+            (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
+          else cat "$o/link.log"; fi
+        done
+      fi
     done
   done < <(jq -r '.archs[]' <<< "$profile")
 done < <(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
