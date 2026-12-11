@@ -1,0 +1,80 @@
+name: Non-LLVM minimal Mach-O linker controls
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/non-llvm-minimal.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/non-llvm-minimal-plan.nix matrix > matrix.json
+          echo "matrix=$(jq -c . matrix.json)" >> "$GITHUB_OUTPUT"
+  relink:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TOOL_JSON: ${{ toJSON(matrix.tool) }}
+      REPLICA: ${{ matrix.replica }}
+      GH_TOKEN: ${{ github.token }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/run-non-llvm-minimal.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: non-llvm-${{ matrix.tool.id }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: [plan, relink]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: non-llvm-*
+          path: inputs
+      - name: Retrieve native originals and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          while IFS= read -r p; do
+            id=$(jq -er .id <<< "$p")
+            for r in 1 2; do
+              download_pinned_artifact "$(jq -er .nativeRun <<< "$p")" "$(jq -er .nativeCommit <<< "$p")" name "minimal-macho-native-$r" "native/$id/$r"
+            done
+          done < <(nix eval --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
+          mkdir -p report
+          python3 scripts/compare-non-llvm-minimal.py | tee report/non-llvm-minimal.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: non-llvm-minimal-report
+          path: report/
