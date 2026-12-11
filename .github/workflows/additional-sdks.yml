@@ -71,27 +71,7 @@ jobs:
           fi
       - name: Omarchy iOS headers only, no firmware or Xcode
         if: matrix.sdk == 'omarchy'
-        run: |
-          set -euo pipefail
-          nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.omarchy.objc4)" > "$EVIDENCE/objc4-source.json"
-          objc=$(jq -er .storePath "$EVIDENCE/objc4-source.json")
-          sysroot="$RUNNER_TEMP/headers"
-          mkdir -p "$sysroot/usr/include/objc"
-          for h in objc.h objc-api.h NSObject.h NSObjCRuntime.h runtime.h message.h Protocol.h; do
-            cp "$objc/runtime/$h" "$sysroot/usr/include/objc/"
-          done
-          cp "$objc/APPLE_LICENSE" "$sysroot/usr/include/objc/"
-          cp -R "$SOURCE/sdk-free/headers/." "$sysroot/"
-          chmod -R u+w "$sysroot"
-          nix hash path "$sysroot" > "$EVIDENCE/headers.narHash"
-          export NOSDK_SYSROOT="$sysroot"
-          nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c bash -euc '
-            export SDKFREE_CLANG="$(command -v clang)" NOSDK_MIN=17.0
-            "$SDKFREE_CLANG" --version > "$EVIDENCE/compiler.txt"
-            for file in "$FIXTURE/"*.m; do
-              bash "$SOURCE/sdk-free/cc.sh" -O2 -c "$file" -o "$OUTPUT/$(basename "$file" .m).o"
-            done
-          '
+        run: FAMILY=additional bash scripts/run-sdk-probe.sh
       - name: TinyGo minimal SDK upstream tests
         if: matrix.sdk == 'tinygo-macos'
         run: |
@@ -106,53 +86,7 @@ jobs:
           nix hash path sysroot-macos-arm64 > "$EVIDENCE/sysroot.narHash"
       - name: Build OSXCross Open SDK core from upstream pinned manifests
         if: matrix.sdk == 'osxcross-open'
-        run: |
-          set -euo pipefail
-          cd "$SOURCE"
-          # The upstream generator embeds Git commit and date in its outputs.
-          # Restore a real exact checkout instead of treating an archive as a Git repo.
-          git init -q
-          git remote add origin https://github.com/tpoechtrager/osxcross-open-sdk.git
-          git fetch --depth=1 origin 82b266db60eb0053012a1c7fc0230386f2cf88de
-          git reset --mixed FETCH_HEAD
-          test -z "$(git status --porcelain)"
-          # Upstream documents distro Clang on Ubuntu. Unlike a Nix
-          # host wrapper it can target Darwin without injected Linux headers.
-          export OPEN_SDK_CLANG=/usr/bin/clang
-          test -x "$OPEN_SDK_CLANG"
-          "$OPEN_SDK_CLANG" --version > "$EVIDENCE/compiler.txt"
-          # GitHub runners install versioned Clang packages, not necessarily
-          # the unversioned clang metapackage. Record the actual binary owner.
-          clang_binary=$(readlink -f "$OPEN_SDK_CLANG")
-          clang_package=$(dpkg-query -S "$clang_binary" | head -n 1 | sed 's/: .*//')
-          test -n "$clang_package"
-          dpkg-query -W "$clang_package" > "$EVIDENCE/host-clang-package.txt"
-          sha256sum "$clang_binary" | awk '{print $1}' >> "$EVIDENCE/host-clang-package.txt"
-          nix shell "$NIXPKGS#git" "$NIXPKGS#python3" "$NIXPKGS#perl" "$NIXPKGS#gnumake" "$NIXPKGS#flex" "$NIXPKGS#bison" "$NIXPKGS#llvmPackages_22.lld" "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#xz" "$NIXPKGS#gnutar" "$NIXPKGS#curl" "$NIXPKGS#coreutils" -c bash -euc '
-            set -o pipefail
-            bash make-open-sdk.sh --clang "$OPEN_SDK_CLANG" --core --macos 26.5 --tree-hash 2>&1 | tee "$EVIDENCE/generator.log"
-          ' || {
-            if [ -f build/build.log ]; then cp build/build.log "$EVIDENCE/generator-detail.log"; fi
-            if [ -f build/stage-core/work/libsystem.errors ]; then
-              cp build/stage-core/work/libsystem.errors "$EVIDENCE/libsystem.errors"
-            fi
-            exit 1
-          }
-          # The preceding command must succeed before inspecting the archive.
-          test -s "$EVIDENCE/generator.log"
-          mkdir "$RUNNER_TEMP/sysroot"
-          archives=(out/MacOSX26.5-open-core-sdk-*.tar.xz)
-          test "${#archives[@]}" = 1
-          tar -xf "${archives[0]}" -C "$RUNNER_TEMP/sysroot"
-          sysroot="$RUNNER_TEMP/sysroot/MacOSX26.5.sdk"
-          test -d "$sysroot"
-          nix hash path "$sysroot" > "$EVIDENCE/sysroot.narHash"
-          export SYSROOT="$sysroot"
-          nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" "$NIXPKGS#llvmPackages_22.lld" -c bash -euc '
-            for name in hello socket spawn; do
-              clang --target=arm64-apple-macos11 -isysroot "$SYSROOT" -fuse-ld=lld -O2 -o "$OUTPUT/$name" "$FIXTURE/$name.c"
-            done
-          '
+        run: FAMILY=additional bash scripts/run-sdk-probe.sh
       - name: Xenolith upstream open Darwin headers and stubs
         if: matrix.sdk == 'xenolith-open'
         run: |
@@ -168,40 +102,9 @@ jobs:
           '
       - name: Zig bundled Darwin sysroot control
         if: matrix.sdk == 'zig-darwin'
-        run: |
-          zig=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
-          printf '%s\n' "$zig" > "$EVIDENCE/package.txt"
-          "$zig/bin/zig" version > "$EVIDENCE/compiler.txt"
-          "$zig/bin/zig" env > "$EVIDENCE/zig-env.json"
-          # Preserve the original one-step route as diagnostic evidence.
-          # The separate experiment controls the mtime of the object INPUT
-          # to the Mach-O linker; no executable bytes or UUID are edited.
-          mkdir -p "$RUNNER_TEMP/objects" "$RUNNER_TEMP/default"
-          for name in hello socket spawn; do
-            "$zig/bin/zig" cc -target aarch64-macos.11.0 -O2 -o "$RUNNER_TEMP/default/$name" "$FIXTURE/$name.c"
-            "$zig/bin/zig" cc -target aarch64-macos.11.0 -O2 -c "$FIXTURE/$name.c" -o "$RUNNER_TEMP/objects/$name.o"
-            touch -d @1 "$RUNNER_TEMP/objects/$name.o"
-            "$zig/bin/zig" cc -target aarch64-macos.11.0 -o "$OUTPUT/$name" "$RUNNER_TEMP/objects/$name.o"
-          done
-          (cd "$RUNNER_TEMP/default" && sha256sum *) > "$EVIDENCE/default.sha256"
-          (cd "$RUNNER_TEMP/objects" && sha256sum *) > "$EVIDENCE/objects.sha256"
-          (cd "$RUNNER_TEMP/objects" && stat -c '%n %Y' *.o) > "$EVIDENCE/object-mtimes.txt"
+        run: FAMILY=additional bash scripts/run-sdk-probe.sh
       - name: Record complete original probe outputs
-        run: |
-          set -euo pipefail
-          if [ "$SCOPE" = macos-native ]; then
-            for name in hello socket spawn; do test -s "$OUTPUT/$name"; done
-          else
-            for name in AppDelegate SceneDelegate ViewController main; do test -s "$OUTPUT/$name.o"; done
-          fi
-          nix shell "$NIXPKGS#llvmPackages_22.llvm" -c bash -euc '
-            for binary in "$OUTPUT/"*; do
-              llvm-objdump --macho --private-headers "$binary" > "$EVIDENCE/$(basename "$binary").macho.txt"
-            done
-          '
-          (cd "$OUTPUT" && sha256sum * > "$EVIDENCE/result.sha256")
-          tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$EVIDENCE/outputs.tar" -C "$OUTPUT" .
-          (cd "$EVIDENCE" && sha256sum outputs.tar > SHA256SUMS)
+        run: bash scripts/finalize-sdk-probe.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -216,31 +119,16 @@ jobs:
     env:
       MATRIX: ${{ needs.plan.outputs.matrix }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: additional-*
           path: evidence
       - name: Require exact independent output equality for each scope
-        run: |
-          status=0
-          for sdk in $(jq -r '.include[].sdk' <<< "$MATRIX" | sort -u); do
-            a="evidence/additional-$sdk-1"
-            b="evidence/additional-$sdk-2"
-            scope=$(jq -r --arg sdk "$sdk" '.include[] | select(.sdk == $sdk) | .scope' <<< "$MATRIX" | sort -u)
-            if (cd "$a" && sha256sum -c SHA256SUMS) && (cd "$b" && sha256sum -c SHA256SUMS) && cmp -s "$a/fixture.json" "$b/fixture.json" && cmp -s "$a/candidate.json" "$b/candidate.json" && cmp -s "$a/compiler.txt" "$b/compiler.txt" && cmp -s "$a/outputs.tar" "$b/outputs.tar"; then
-              if [ "$sdk" = zig-darwin ]; then cmp -s "$a/package.txt" "$b/package.txt" || { status=1; continue; }; else cmp -s "$a/source.json" "$b/source.json" || { status=1; continue; }; fi
-              echo "$sdk ($scope): original probe outputs match" | tee -a "$GITHUB_STEP_SUMMARY"
-            else
-              echo "$sdk ($scope): missing or differing outputs" | tee -a "$GITHUB_STEP_SUMMARY"
-              status=1
-            fi
-            for file in sysroot.narHash headers.narHash objc4-source.json objects.sha256 object-mtimes.txt host-clang-package.txt; do
-              if [ -e "$a/$file" ] || [ -e "$b/$file" ]; then
-                if ! cmp -s "$a/$file" "$b/$file"; then
-                  echo "$sdk: $file differs or is missing" | tee -a "$GITHUB_STEP_SUMMARY"
-                  status=1
-                fi
-              fi
-            done
-          done
-          test "$status" = 0
+        run: FAMILY=additional bash scripts/compare-sdk-probes.sh
+
+
+
+

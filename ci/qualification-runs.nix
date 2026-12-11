@@ -155,4 +155,6 @@
   { id = "native-offline-checks"; run = "48706899382"; purpose = "Native offline Nix evidence and report checks built successfully alongside all configuration suites"; }
   { id = "complete-nix-v4-graph"; run = "48707578933"; purpose = "Complete previous/current recursive derivation graphs evaluated successfully with version-aware graph normalization"; }
   { id = "routine-validation-selection"; run = "48708375715"; purpose = "Routine configuration and adapter validation passed with explicitly unselected historical validation skipped"; }
+  { id = "shared-app-packaging-generated-c"; run = "48708857545"; purpose = "All four fresh generated C builds and comparison passed using shared canonical packaging"; }
+  { id = "shared-app-packaging-checks"; run = "48708857537"; purpose = "Native canonical archive parity fixture and configuration validation passed"; }
 ]

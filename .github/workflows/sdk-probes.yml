@@ -48,29 +48,7 @@ jobs:
           echo "SOURCE=$RUNNER_TEMP/source" >> "$GITHUB_ENV"
       - name: Run graphics.gd upstream iOS SDK ABI value probe
         if: matrix.sdk == 'graphics-gd'
-        run: |
-          cd "$SOURCE/cmd/gd/internal/builder/bundled"
-          # Mirror upstream's macOS then iOS SDK overlay, in temporary storage only.
-          mkdir -p "$RUNNER_TEMP/sysroot"
-          cp -R macos/. "$RUNNER_TEMP/sysroot/"
-          cp -R ios/. "$RUNNER_TEMP/sysroot/"
-          cd ios-conformance
-          zig_root=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
-          darwin_header=$(find -L "$zig_root" -path "*/any-darwin-any/sys/types.h" -print -quit)
-          test -n "$darwin_header"
-          export DARWIN_INCLUDE="$(dirname "$(dirname "$darwin_header")")"
-          nix shell "$NIXPKGS#python3" "$NIXPKGS#zig" -c bash -euc '
-            python3 values_source.py ios
-            python3 declarations_source.py ios
-            zig version > "$EVIDENCE/compiler.txt"
-            zig cc -target aarch64-ios.15.0 -fobjc-arc -fblocks \
-              -isystem "$RUNNER_TEMP/sysroot/include" -isystem "$DARWIN_INCLUDE" -iframework "$RUNNER_TEMP/sysroot/Frameworks" \
-              -S -o "$EVIDENCE/values.s" conformance.m
-            python3 values_of.py "$EVIDENCE/values.s" > "$EVIDENCE/values.txt"
-            test -s "$EVIDENCE/values.txt"
-            cp conformance.m conformance2.m "$EVIDENCE/"
-            sha256sum "$EVIDENCE/values.txt" | cut -d" " -f1 > "$EVIDENCE/result.sha256"
-          '
+        run: FAMILY=sdk bash scripts/run-sdk-probe.sh
       - name: Generate restricted iOS SDK using upstream apple-sdk-gen
         if: matrix.sdk == 'apple-sdk-gen'
         run: |
@@ -124,20 +102,7 @@ jobs:
           cp "$EVIDENCE/generated-sdk.narHash" "$EVIDENCE/result.sha256"
       - name: Build upstream PadMint ARM64 iOS C and C++ module probe
         if: matrix.sdk == 'padmint'
-        run: |
-          cd "$SOURCE"
-          # Reuse the upstream SDK assembly and native-module integration test.
-          # Do not publish the pinned fixture IPA, generated SDK or modified IPA.
-          # Upstream retains verified completed downloads; retry a failed
-          # network fetch using the same pinned source and work directory.
-          for attempt in 1 2 3; do
-            if nix shell "$NIXPKGS#python3" "$NIXPKGS#llvmPackages_21.clang-unwrapped" "$NIXPKGS#llvmPackages_21.llvm" "$NIXPKGS#llvmPackages_21.lld" "$NIXPKGS#cmake" "$NIXPKGS#ninja" -c python3 scripts/ios-module-probe.py "$RUNNER_TEMP/padmint-work"; then break; fi
-            test "$attempt" != 3
-          done
-          module="$RUNNER_TEMP/padmint-work/build/libgame.dylib"
-          test -s "$module"
-          nix shell "$NIXPKGS#llvmPackages_21.llvm" -c llvm-objdump --macho --private-headers "$module" > "$EVIDENCE/macho.txt"
-          sha256sum "$module" | cut -d" " -f1 > "$EVIDENCE/result.sha256"
+        run: FAMILY=sdk bash scripts/run-sdk-probe.sh
       - name: Test touchHLE open legacy SDK using upstream zlib fixture
         if: matrix.sdk == 'touchhle'
         env:
@@ -186,6 +151,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: sdk-probe-*
@@ -193,16 +161,6 @@ jobs:
       - name: Compare independent probe results
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
-        run: |
-          status=0
-          for sdk in $(jq -r '.include[].sdk' <<< "$MATRIX" | sort -u); do
-            a="evidence/sdk-probe-$sdk-1"
-            b="evidence/sdk-probe-$sdk-2"
-            if [ -s "$a/result.sha256" ] && [ -s "$b/result.sha256" ] && cmp -s "$a/result.sha256" "$b/result.sha256" && cmp -s "$a/source.json" "$b/source.json" && { [ "$sdk" != touchhle ] || { cmp -s "$a/sdk-release.txt" "$b/sdk-release.txt" && cmp -s "$a/fixture.json" "$b/fixture.json" && cmp -s "$a/fixture-dependency.json" "$b/fixture-dependency.json"; }; }; then
-              echo "$sdk: identical recorded probe result; not full application qualification" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "$sdk: missing or differing probe evidence" >> "$GITHUB_STEP_SUMMARY"
-              status=1
-            fi
-          done
-          test "$status" = 0
+        run: FAMILY=sdk bash scripts/compare-sdk-probes.sh
+
+

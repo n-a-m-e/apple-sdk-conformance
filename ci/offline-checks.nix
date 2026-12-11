@@ -5,6 +5,8 @@ let
     root = ../.;
     fileset = pkgs.lib.fileset.unions [
       ../scripts/evidence-common.sh
+      ../scripts/verify-report-archive.py
+      ../tests/configuration/test-report-archive.py
       ../scripts/package-canonical-app.sh
       ../tests/configuration/test-package-canonical-app.sh
       ../scripts/resolve-source-manifest.sh
@@ -39,6 +41,7 @@ in {
     bash tests/configuration/test-source-manifest.sh
     python3 tests/configuration/test-historical-artifacts.py
     bash tests/configuration/test-package-canonical-app.sh
+    python3 tests/configuration/test-report-archive.py
   '';
   report-verification = run "report-verification-tests" ''
     python3 tests/configuration/test-replica-junit.py
