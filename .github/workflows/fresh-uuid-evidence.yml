@@ -565,6 +565,7 @@ jobs:
           path: report/
 
   native-uuid-linkedit:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -642,4 +643,32 @@ jobs:
         if: always()
         with:
           name: uuid-two-way-splits-report
+          path: report/
+
+  native-minimal-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve completed native minimal fixtures from original run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48731770741 65a0f57c521ff1450de92fe83487b16d330ff706 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
+          done
+      - name: Inspect native executable size and UUID controls without rewriting files
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-minimal.py | tee report/native-minimal-controls.txt
+          cat report/native-minimal-controls.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-minimal-controls-report
           path: report/
