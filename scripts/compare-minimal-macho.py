@@ -6,7 +6,7 @@ m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")
 u=runpy.run_path(str(Path(__file__).with_name("handmade-mold-uuid.py")))
 compare,verified=m["compare"],m["verified"]
 root=Path("inputs")
-leaf="holdout" if os.environ.get("MINIMAL_HOLDOUT")=="1" else "minimal"
+leaf="imported" if os.environ.get("MINIMAL_IMPORT_HOLDOUT")=="1" else "holdout" if os.environ.get("MINIMAL_HOLDOUT")=="1" else "minimal"
 groups={mode:[root/f"minimal-macho-{mode}-{r}" for r in (1,2)] for mode in ("native","linux")}
 for name in ("minimal.c","arm64.s","x86_64.s"):
     assert len({(p/name).read_bytes() for pair in groups.values() for p in pair})==1
@@ -70,6 +70,8 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                     row["nativeUUIDHypotheses"]=u["matches"](a,leaf.encode())
                     if size_control:
                         row["linuxUUIDHypotheses"]=u["matches"](b,leaf.encode())
+                if leaf=="imported":
+                    assert all(b"_getpid\\0" in data for data in outputs.values()), "external symbol missing from output"
                 if size_control:
                     assert all(cmd not in ("0x21","0x2c") for data in (a,b) for cmd,_ in u["info"](data)[3])
                 if os.environ.get("EXPECT_SMALL_UUID")=="1" and (arch=="x86_64" and (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") or size_control and os.environ.get("EXPECT_ARM64_UUID")=="1") and variant=="executable" and len(b)<32768:
