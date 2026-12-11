@@ -13,6 +13,18 @@ in {
   qualification-contracts = check "qualification-contracts" (profiles.contracts.full-clean-classic.requiredRows == 45 && !(profiles.qualification));
   historical-replay-matrix = check "historical-replay-matrix" (builtins.length (import ./historical-linker-replays.nix { scope = "all"; }).matrix.include == 5);
   upstream-macho-matrix = check "upstream-macho-matrix" (let p = import ./upstream-macho-plan.nix; in builtins.length p.matrix.include == 11 && builtins.length p.focused.include == 2);
+  reservation-closure-identity = check "reservation-closure-identity" (
+    let
+      tool = { kind = "patched-lld"; version = "22"; };
+      key = t: (import ./patched-llvm.nix { tool = t; }).key;
+      binder = tool // { skipOpportunisticBinder = true; };
+      aligned = binder // { alignX86Stubs = true; };
+      reserved = aligned // { modernHeaderReservation = true; };
+      invalid = builtins.tryEval (key (tool // { modernHeaderReservation = true; }));
+    in key tool == "llvm22-layout" && key binder == "llvm22-binder"
+      && key aligned == "llvm22-align2" && key reserved == "llvm22-reserve"
+      && !invalid.success
+  );
   sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
   reprotest-variation-matrix = check "reprotest-variation-matrix" (let rows = (import ./reprotest-plan.nix).matrix.include; in builtins.length rows == 3 && unique (map (r: r.variation) rows));
   capability-execution-scope = check "capability-execution-scope" (let p = import ./assembly-plan.nix { family = "research"; scope = "stage-link"; allowSharding = true; }; q = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; key = r: r.sdk + "--" + r.target; ids = xs: builtins.attrNames (builtins.listToAttrs (map (r: { name = key r; value = true; }) xs)); in ids p.matrix.include == ids (builtins.filter (r: r.selected) q.lanes));
