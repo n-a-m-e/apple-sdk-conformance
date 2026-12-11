@@ -62,7 +62,7 @@ else
   sha256sum native/default/payload.tar | cut -d' ' -f1 > "$out/reference.sha256"
   test "$sourcehash" = "$(cat native/source-hash.txt)"
   cmp "$out/profile.json" native/profile.json
-  bash scripts/resolve-minidarwin-sdk.sh arm64 "$out/release.json"
+  bash scripts/resolve-minidarwin-sdk.sh "$arch" "$out/release.json"
   root=$(jq -er .original "$out/release.json.sdk.json")
   nix hash path "$root" > "$out/original-sdk.hash"
   version=${LLVM_VERSION:-23}
