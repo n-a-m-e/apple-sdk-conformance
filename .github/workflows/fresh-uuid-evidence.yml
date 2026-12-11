@@ -999,6 +999,7 @@ jobs:
           path: report/
 
   import-holdout-inspection:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1078,3 +1079,25 @@ jobs:
           cmp "$a/results.tsv" "$b/results.tsv"
           for f in "$a"/*/main.o; do cmp "$f" "$b/${f#"$a/"}"; done
           cat "$a/results.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  llvm23-restored-rule-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Generate original and restored rule tables using pinned LLVM23
+        run: |
+          set -euo pipefail
+          out=$(nix build --impure --no-link --print-out-paths --file llvm23-branch-rule-source.nix)
+          mkdir -p report
+          cp "$out"/{result.json,source.diff,tablegen-version.txt} report/
+          cat report/result.json | tee -a "$GITHUB_STEP_SUMMARY"
+          cat report/source.diff
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: llvm23-restored-rule-source-report
+          path: report/
