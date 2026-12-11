@@ -43,16 +43,18 @@ jobs:
           native-run: ${{ steps.refs.outputs.native }}
           open-run: ${{ steps.refs.outputs.open }}
   research:
-    if: github.event_name != 'push' && !inputs.benchmark
-    uses: ./.github/workflows/sharded-sdk-research.yml
+    if: github.event_name == 'push' || !inputs.benchmark
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
+      family: research
       scope: zig-history
       max-jobs: 4
       timing-run: ${{ (github.event_name == 'push' || inputs.unweighted) && 'none' || '48671974611' }}
   retarget:
-    if: github.event_name != 'push' && !inputs.benchmark
-    uses: ./.github/workflows/sharded-sdk-retarget.yml
+    if: github.event_name == 'push' || !inputs.benchmark
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
+      family: retarget
       scope: scalino-arm
       max-jobs: 2
       timing-run: ${{ (github.event_name == 'push' || inputs.unweighted) && 'none' || '48671974611' }}
@@ -97,14 +99,15 @@ jobs:
           path: timing-comparison/
 
   controlled-research:
-    if: github.event_name == 'push' || inputs.benchmark
+    if: inputs.benchmark == true
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         policy: [weighted, unweighted]
-    uses: ./.github/workflows/sharded-sdk-research.yml
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
+      family: research
       scope: zig-history
       max-jobs: 4
       timing-run: ${{ matrix.policy == 'weighted' && '48671974611' || 'none' }}

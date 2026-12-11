@@ -337,6 +337,24 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'let p = import ./ci/capability-plan.nix; ids = map (r: r.id) (p {}).required; in { blocked = p { completedReferences = [ "handmade-c" "localized-it" ]; }; base = p { qualified = ids; fullSuiteQualified = true; }; packaging = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-it" ]; }; localized = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-fr" ]; }; }' > plans/capability-gate-tests.json
           jq -e '.blocked.next==null and .blocked.accepted==[] and .base.next=="bazel-minimal" and .packaging.next=="handmade-uikit" and (.packaging.ready|index("localized-it")|not) and (.packaging.ignoredCompletions|index("localized-it")!=null) and (.localized.ready|index("localized-it")!=null)' plans/capability-gate-tests.json
+      - name: Verify historical same-commit timing benchmark
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48683389937" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha=="4cac8f342a2868605bf2dc9a5be16b623ff85fb3" and .conclusion=="success"'
+          mkdir -p plans/same-commit-benchmark
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/48683389937/artifacts?per_page=100" | jq -e 'any(.artifacts[]; .name=="same-commit-shard-benchmark" and (.expired|not))' >/dev/null; then
+            gh run download 48683389937 -n same-commit-shard-benchmark -D plans/same-commit-benchmark
+            d=plans/same-commit-benchmark
+            cmp "$d/weighted.tsv" "$d/unweighted.tsv"
+            python3 scripts/compare-same-run-shards.py "$d/jobs.json" > "$d/replayed.json"
+            cmp "$d/report.json" "$d/replayed.json"
+            jq -c .results "$d/report.json" | sed 's/^/BENCHMARK_RESULTS /'
+          else
+            echo 'Historical benchmark report unavailable; no new replay claim.'
+          fi
       - name: Verify exact shard comparison coverage independently
         run: python3 tests/configuration/test-shard-coverage.py
       - name: Validate automatic research sharding

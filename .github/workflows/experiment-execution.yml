@@ -129,14 +129,16 @@ jobs:
   research:
     needs: plan
     if: inputs.execute && inputs.profile != 'report' && inputs.family == 'research'
-    uses: ./.github/workflows/sharded-sdk-research.yml
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
+      family: research
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   retarget:
     needs: plan
     if: inputs.execute && inputs.profile != 'report' && inputs.family == 'retarget'
-    uses: ./.github/workflows/sharded-sdk-retarget.yml
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
+      family: retarget
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   minimal:
     needs: plan

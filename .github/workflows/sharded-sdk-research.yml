@@ -10,72 +10,11 @@ on:
         type: string
         default: ''
       max-jobs:
-        type: number
-        default: 64
-      timing-run:
-        type: string
-        default: ''
-  workflow_dispatch:
-    inputs:
-      scope:
-        description: Existing research scope
-        type: choice
-        options: [all, classic-clean, zig-history, remaining-compile, compile-recovery, source-recovery, new, recent]
-        default: all
-      max-jobs:
-        description: Maximum runner jobs per shard (keeps replica pairs together)
-        type: number
-        default: 64
-      timing-run:
-        description: Optional completed main run with SDK job durations
-        type: string
-        default: ''
-permissions:
-  contents: read
-  actions: read
-jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      weights: ${{ steps.plan.outputs.weights }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - id: plan
-        uses: ./.github/actions/plan-sdk-shards
-        with:
-          family: research
-          scope: ${{ inputs.scope }}
-          max-jobs: ${{ inputs.max-jobs }}
-          timing-run: ${{ inputs.timing-run }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: ${{ inputs.namespace }}research-shard-plan
-          path: |
-            shards.json
-            weights.json
-            timing/run-ids.txt
-  research:
-    needs: plan
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    uses: ./.github/workflows/handmade-c-research.yml
-    with:
-      scope: ${{ inputs.scope }}
-      shard: ${{ format('{0}', matrix.shard) }}
-      shard-size: ${{ inputs.max-jobs }}
-      timing-weights: ${{ needs.plan.outputs.weights }}
-      namespace: ${{ inputs.namespace }}
-  report:
-    needs: [plan, research]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    uses: ./.github/workflows/reusable-shard-report.yml
+  assembly:
+    uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
       family: research
+      scope: ${{ inputs.scope }}
+      max-jobs: ${{ inputs.max-jobs }}
+      timing-run: ${{ inputs.timing-run }}
       namespace: ${{ inputs.namespace }}
-      expected: ${{ needs.plan.outputs.matrix }}
