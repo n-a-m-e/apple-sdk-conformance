@@ -15,7 +15,7 @@ on:
         default: false
         description: Compare minimal macOS 10.13 executables
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded minimal fixture replay
+    paths: [.github/workflows/minimal-macho.yml] # bounded legacy macOS retry after patch-anchor repair
 permissions:
   contents: read
   actions: read
