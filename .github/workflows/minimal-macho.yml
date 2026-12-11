@@ -19,7 +19,7 @@ on:
         default: false
         description: Verify the pinned ARM64 legacy unsigned size-control pair
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded external libSystem call holdout
+    paths: [.github/workflows/minimal-macho.yml] # bounded external-call binding layout retry
 permissions:
   contents: read
   actions: read
@@ -37,7 +37,7 @@ env:
   EXPECT_SMALL_UUID: ${{ (github.event_name == 'push' || inputs.legacy || inputs.small-uuid || inputs.macos-legacy || inputs.arm64-size) && '1' || '0' }}
 jobs:
   native:
-    if: github.event_name == 'push' || (!inputs.arm64-size && (inputs.legacy || inputs.macos-legacy || !inputs.small-uuid))
+    if: github.event_name == 'workflow_dispatch' && (!inputs.arm64-size && (inputs.legacy || inputs.macos-legacy || !inputs.small-uuid))
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -57,9 +57,15 @@ jobs:
         with:
           name: minimal-macho-native-${{ matrix.replica }}
           path: evidence/
+  import-package:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm22-macosimports
+      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true}'
   linux:
-    needs: native
-    if: ${{ !cancelled() && (needs.native.result == 'success' || (needs.native.result == 'skipped' && (inputs.arm64-size || (inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)))) }}
+    needs: [native, import-package]
+    if: ${{ !cancelled() && (needs.import-package.result == 'success' || needs.native.result == 'success' || (needs.native.result == 'skipped' && (inputs.arm64-size || (inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -86,7 +92,9 @@ jobs:
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
-          if [ "$MINIMAL_NO_ENCRYPTION_CONTROL" = 1 ]; then
+          if [ "$MINIMAL_IMPORT_HOLDOUT" = 1 ]; then
+            download_pinned_artifact 48744049542 2d67983a5eb601a304d6d2f364007ca21f77f124 name "minimal-macho-native-${{ matrix.replica }}" native
+          elif [ "$MINIMAL_NO_ENCRYPTION_CONTROL" = 1 ]; then
             download_pinned_artifact 48737359431 339d6644f63b3dd59672419231a218ec8fa771fb name "minimal-macho-native-${{ matrix.replica }}" native
           else
             download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-native-${{ matrix.replica }}" native
@@ -104,7 +112,7 @@ jobs:
           source-run: '48732943117'
           source-commit: f913d29416d445d20c9f59d2b3a4266c920c0fb3
       - uses: ./.github/actions/import-patched-llvm
-        if: env.EXPECT_MACOS_UUID == '1'
+        if: env.EXPECT_MACOS_UUID == '1' && needs.import-package.result != 'success'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true}'
           source-run: '48738236419'
@@ -115,6 +123,10 @@ jobs:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"smallArm64Uuid":true}'
           source-run: '48741367259'
           source-commit: 12c8fe294e4e7e3e0895f6c75f20019b4ddf2ea8
+      - uses: ./.github/actions/import-patched-llvm
+        if: needs.import-package.result == 'success'
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true}'
       - run: bash scripts/run-minimal-macho.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -122,7 +134,7 @@ jobs:
           name: minimal-macho-linux-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: [native, linux]
+    needs: [native, linux, import-package]
     if: ${{ !cancelled() && needs.linux.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
