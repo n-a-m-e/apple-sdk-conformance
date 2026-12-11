@@ -20,5 +20,12 @@ in {
   macho-differential-matrix = check "macho-differential-matrix" (let p = import ./macho-differential-plan.nix; in builtins.length p.matrix.include == 6 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.id) p.matrix.include)));
   comparison-contracts = check "comparison-contracts" (let p = import ./comparison-contracts.nix; in p.contracts.native-linker-reference.required == [ "profile.json" "source-hash.txt" "xcode.txt" "sdk.txt" "compiler.txt" "linker.txt" "main.o" "default/payload.tar" ] && p.contracts.clean-reference.optional == [ "native-provenance.sha256" "linker.sha256" "switches.txt" ] && builtins.length (builtins.attrNames p.contracts) == 21);
   durable-report-sources = check "durable-report-sources" (let rows = builtins.fromJSON (builtins.readFile ./durable-report-sources.json); in builtins.length rows == 3 && unique (map (r: r.id) rows) && builtins.all (r: r.file == "report.tsv" && builtins.match "[0-9a-f]{40}" r.commit != null && builtins.match "[0-9]+" r.run != null) rows);
+  stage-matrix-parity = check "stage-matrix-parity" (let
+    p = import ./stage-plan.nix { family = "linker"; scope = "focused"; focus = ["llvm23-sim-headerpad-20--x86_64-apple-ios17.0-simulator" "llvm23-sim-headerpad-30--x86_64-apple-ios17.0-simulator"]; };
+    rows = p.linking.include;
+    grouped = builtins.concatLists (map (g: g.cases) p.groupedLinking.include);
+    clean = import ./stage-plan.nix { family = "clean-link"; scope = "both"; };
+    key = r: r.tool.id + "--" + r.target + "--" + toString r.replica;
+  in builtins.length rows == 4 && builtins.length p.groupedLinking.include == 2 && builtins.sort builtins.lessThan (map key grouped) == builtins.sort builtins.lessThan (map key rows) && builtins.all (g: builtins.all (r: r.target == g.target && r.replica == g.replica) g.cases) p.groupedLinking.include && builtins.length clean.sdkPreparation.include == 3 && builtins.length clean.linking.include == 8);
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 }

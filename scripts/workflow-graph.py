@@ -1,5 +1,6 @@
 """Generate the actual local workflow/job dependency graph from GitHub Actions YAML."""
 import json
+import subprocess
 import hashlib
 from collections import defaultdict
 from graphlib import TopologicalSorter
@@ -54,6 +55,31 @@ duplicates.sort(key=lambda r: (-r["count"], r["sha256"]))
     "repeatedOccurrences": sum(r["count"] - 1 for r in duplicates),
     "duplicates": duplicates,
     "meaning": "Exact repeated step definitions, not automatically removable code"
+}, indent=2) + "\n")
+# Track total authored implementation, not just YAML moved into scripts.
+tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+categories = defaultdict(lambda: {"files": 0, "bytes": 0, "lines": 0})
+for name in tracked:
+    p = Path(name)
+    if not name or not p.is_file():
+        continue
+    category = ("workflow" if name.startswith(".github/workflows/") else
+                "composite-action" if name.startswith(".github/actions/") else
+                "tests" if name.startswith("tests/") else
+                "nix" if p.suffix == ".nix" else
+                "scripts" if name.startswith("scripts/") else
+                "registry-data" if name.startswith("ci/") and p.suffix in (".json", ".tsv") else
+                None)
+    if category is not None:
+        data = p.read_bytes()
+        c = categories[category]
+        c["files"] += 1
+        c["bytes"] += len(data)
+        c["lines"] += len(data.splitlines())
+(out / "implementation-size.json").write_text(json.dumps({
+    "schemaVersion": 1, "categories": categories,
+    "total": {k: sum(c[k] for c in categories.values()) for k in ("files", "bytes", "lines")},
+    "meaning": "Tracked authored implementation and registry data; excludes docs, lockfiles and upstream source fetched at runtime"
 }, indent=2) + "\n")
 # Compact workflow-level call graph; JSON also contains every local needs edge.
 ids = {name: f"w{i}" for i, name in enumerate(nodes)}

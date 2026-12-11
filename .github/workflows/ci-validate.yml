@@ -57,6 +57,8 @@ jobs:
           cp inventory/workflow-graph.json plans/
           cp inventory/workflow-graph.mmd plans/
           cp inventory/workflow-duplication.json plans/
+          cp inventory/implementation-size.json plans/
+          jq '.total' plans/implementation-size.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Validate dashboard and conservative capability gate
         run: bash -e tests/configuration/validate-contracts.sh dashboard
       - name: Validate focused linker retry pairs
@@ -106,6 +108,11 @@ jobs:
       - name: Check extracted adapter syntax
         run: |
           for script in scripts/official-xcode-adapters.sh scripts/prepare-retarget-adapter.sh scripts/prepare-minimal-adapter.sh tests/configuration/validate-contracts.sh scripts/report-upstream-test-history.sh; do bash -n "$script"; done
+      - name: Verify native plan command matches existing planner
+        run: |
+          nix run .#plan -- llvm22 > plans/native-plan.json
+          nix eval --json --expr 'import ./ci/stage-plan.nix { family = "linker"; scope = "llvm22-layout"; }' --impure > plans/direct-stage-plan.json
+          diff <(jq -S . plans/native-plan.json) <(jq -S . plans/direct-stage-plan.json)
       - name: Build native Nix flake checks
         run: nix flake check --no-write-lock-file
       - name: Export versioned qualification profiles

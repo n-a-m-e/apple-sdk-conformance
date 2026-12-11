@@ -35,14 +35,10 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "clean-link"; scope = builtins.getEnv "SCOPE"; }' > plan.json
-          if [ "$FOCUSED" = true ]; then
-            test "$SCOPE" = classic
-            families='["retarget"]'
-            lanes=$(nix eval --json --file ci/classic-retarget-recovery.nix keys | jq -c .)
-          else
-            families='["retarget","research","minimal"]'
-            lanes='[]'
-          fi
+          nix eval --impure --json --expr 'import ./ci/stage-plan.nix { family = "clean-link"; scope = builtins.getEnv "SCOPE"; focusedRetarget = builtins.getEnv "FOCUSED" == "true"; }' > stages.json
+          jq -e --slurpfile stages stages.json '.matrix==$stages[0].linking and .compare==$stages[0].comparison' plan.json
+          families=$(jq -c '[.sdkPreparation.include[].family]' stages.json)
+          lanes=$(jq -c '.sdkPreparation.include[0].laneKeys' stages.json)
           {
             echo "assembly=$families"
             echo "lanes=$lanes"
@@ -55,7 +51,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: clean-link-plan
-          path: plan.json
+          path: |
+            plan.json
+            stages.json
   assembly:
     needs: plan
     strategy:

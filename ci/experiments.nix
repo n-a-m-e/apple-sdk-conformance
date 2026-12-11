@@ -5,6 +5,7 @@
   releaseSdkPreparation = import ./release-sdk.nix;
   releaseSdkSources = import ./release-sdk-sources.nix;
   sdkPreparation = import ./minidarwin-sdk.nix;
+  stages = import ./stage-plan.nix;
   execution = import ./execution-plan.nix;
   caseManifest = import ./case-manifest.nix;
   litEvidence = import ./lit-evidence-sources.nix;
