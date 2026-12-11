@@ -1,0 +1,119 @@
+name: Non-LLVM TinyCC native Mach-O capability
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/non-llvm-tinycc.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  LC_ALL: C
+  TZ: UTC
+  ZERO_AR_DATE: '1'
+  TINYCC_SOURCE: github:TinyCC/tinycc/79ba990875c3c316f8cd06672896063e38f40887
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+        replica: [1, 2]
+    env:
+      ARCH: ${{ matrix.arch }}
+      REPLICA: ${{ matrix.replica }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Build the upstream native Mach-O compiler with GCC
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix flake prefetch --json "$TINYCC_SOURCE" > evidence/source.json
+          src="$RUNNER_TEMP/tinycc"; mkdir -p "$src"
+          cp -a "$(jq -er .storePath evidence/source.json)/." "$src/"
+          chmod -R u+w "$src"
+          (cd "$src" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c sh -c './configure --cc=gcc --config-codesign=no --config-new_macho=yes && make "$ARCH-osx-tcc"')
+          "$src/$ARCH-osx-tcc" -v > evidence/compiler.txt 2>&1
+          sha256sum "$src/$ARCH-osx-tcc" | cut -d' ' -f1 > evidence/compiler.sha256
+      - name: Compile original minimal C and probe native linking against public SDK
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          download_pinned_artifact 48735252663 0c987808b59db3a22fdcf439f903c8f1388c9b0f name "minimal-macho-native-$REPLICA" native
+          cp native/minimal.c evidence/main.c
+          bash scripts/resolve-prepared-sdk.sh minidarwin "$ARCH" evidence/sdk.json
+          root=$(jq -er .original evidence/sdk.json.sdk.json)
+          stub="$root/usr/lib/libSystem.tbd"
+          if ! grep -q 'tbd-version:' "$stub"; then stub="$root/usr/lib/libSystem.B.tbd"; fi
+          test -f "$stub"
+          sha256sum "$stub" | cut -d' ' -f1 > evidence/stub.sha256
+          compiler="$RUNNER_TEMP/tinycc/$ARCH-osx-tcc"
+          # Compile-only format is independently recorded; do not convert ELF objects.
+          rc=0; "$compiler" -nostdlib -c evidence/main.c -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
+          echo "$rc" > evidence/compile.exit
+          cat evidence/compile.log
+          if [ "$rc" = 0 ]; then
+            file evidence/main.o | tee evidence/object-format.txt
+            (cd evidence && sha256sum main.o > object.sha256)
+          fi
+          rc=0; "$compiler" -nostdlib evidence/main.c "$stub" -o evidence/minimal > evidence/link.log 2>&1 || rc=$?
+          echo "$rc" > evidence/link.exit
+          cat evidence/link.log
+          test "$rc" = 0
+          file evidence/minimal | tee evidence/executable-format.txt
+          grep -q 'Mach-O 64-bit' evidence/executable-format.txt
+          (cd evidence && sha256sum main.c minimal > SHA256SUMS)
+          # x86_64 native macOS fixture is a descriptive comparison only:
+          # TinyCC currently declares its own macOS 10.6 SDK metadata.
+          if [ "$ARCH" = x86_64 ]; then
+            (cd native/x86_64/c/executable && sha256sum -c SHA256SUMS)
+            cp native/x86_64/c/executable/minimal evidence/apple-original
+            (cd evidence && sha256sum apple-original > apple.sha256)
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tinycc-${{ matrix.arch }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: tinycc-${{ matrix.arch }}-*
+          path: inputs
+      - name: Require independent native executable reproducibility
+        run: |
+          set -euo pipefail
+          a="inputs/tinycc-$ARCH-1"; b="inputs/tinycc-$ARCH-2"
+          for dir in "$a" "$b"; do
+            cat "$dir/compile.exit" "$dir/link.exit"
+            test "$(cat "$dir/link.exit")" = 0
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+          done
+          for f in main.c compiler.sha256 stub.sha256 minimal; do cmp "$a/$f" "$b/$f"; done
+          if [ "$ARCH" = x86_64 ]; then
+            for dir in "$a" "$b"; do (cd "$dir" && sha256sum -c apple.sha256); done
+            cmp "$a/apple-original" "$b/apple-original"
+            if cmp -s "$a/minimal" "$a/apple-original"; then
+              echo "Original executable bytes match the legacy Apple fixture (diagnostic only; metadata/target gate separate)."
+            else
+              echo "Original executable differs from legacy Apple fixture; no Apple equality qualification."
+              wc -c "$a/minimal" "$a/apple-original"
+            fi
+          fi
+          echo "Independent TinyCC executable reproducibility passed for $ARCH."
