@@ -1,11 +1,18 @@
 name: Non-LLVM minimal Mach-O linker controls
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [recovery, baseline, all]
+        default: all
   push:
     paths: [.github/workflows/non-llvm-minimal.yml]
 permissions:
   contents: read
   actions: read
+env:
+  NON_LLVM_SCOPE: ${{ inputs.scope || 'recovery' }}
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -19,7 +26,7 @@ jobs:
       - id: plan
         run: |
           set -euo pipefail
-          nix eval --json --file ci/non-llvm-minimal-plan.nix matrix > matrix.json
+          nix eval --impure --json --file ci/non-llvm-minimal-plan.nix matrix > matrix.json
           echo "matrix=$(jq -c . matrix.json)" >> "$GITHUB_OUTPUT"
   relink:
     needs: plan
@@ -72,6 +79,7 @@ jobs:
             done
           done < <(nix eval --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
           mkdir -p report
+          export NON_LLVM_PLAN=$(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix)
           python3 scripts/compare-non-llvm-minimal.py | tee report/non-llvm-minimal.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
