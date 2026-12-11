@@ -10,5 +10,8 @@ in {
   retarget-hash-recovery = retarget // { scope = "hash-recovery"; };
   isim = minimal // { scope = "isim"; };
   research-link = focused // { family = "research"; scope = "stage-link"; };
+  component-recovery = focused // { family = "research"; scope = "remaining-compile"; };
+  component-header-retry = focused // { family = "research"; scope = "component-header-retry"; };
+  component-header-final-pair = focused // { family = "research"; scope = "component-header-final-pair"; };
   classic = focused // { family = "clean-link"; scope = "classic"; };
 }
