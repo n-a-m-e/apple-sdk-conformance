@@ -64,24 +64,28 @@ def hypotheses(data):
                     hits.append((domain,page,mode))
     return hits
 
-rows=[]
-for lane in lanes:
-    for fixture in ("plain","aligned"):
-        for mode in ("default","pad0","pad10","pad40","pad80"):
-            data=pair([root/f"native-padding-sweep-{r}"/lane/fixture/mode/"fixture" for r in (1,2)])
-            rows.append({"lane":lane,"fixture":fixture,"mode":mode,"bytes":len(data),"matches":hypotheses(data)})
-    for mode in ("default","pad10000","pad20000"):
-        data=pair([root/f"native-uuid-platform-{r}"/lane/mode/"fixture" for r in (1,2)])
-        rows.append({"lane":lane,"fixture":"original","mode":mode,"bytes":len(data),"matches":hypotheses(data)})
-assert len(rows)==65
-for row in rows:
-    print(row["lane"],row["fixture"],row["mode"],row["bytes"],"matches",row["matches"])
-# The original four non-device positive controls must remain positive.
-assert all(r["matches"] for r in rows if r["fixture"]=="original" and r["mode"]=="default" and r["lane"]!="arm64-ios")
-for lane in lanes:
-    subset=[r for r in rows if r["lane"]==lane]
-    print("Matched observations",lane,sum(bool(r["matches"]) for r in subset),"of",len(subset))
-print("Common hypotheses",sorted(set.intersection(*(set(r["matches"]) for r in rows))))
-print("Hypothesis counts",Counter(h for r in rows for h in r["matches"]))
-Path("report").mkdir(exist_ok=True)
-Path("report/uuid-domain-controls.json").write_text(json.dumps(rows,indent=2)+"\n")
+def main():
+    rows=[]
+    for lane in lanes:
+        for fixture in ("plain","aligned"):
+            for mode in ("default","pad0","pad10","pad40","pad80"):
+                data=pair([root/f"native-padding-sweep-{r}"/lane/fixture/mode/"fixture" for r in (1,2)])
+                rows.append({"lane":lane,"fixture":fixture,"mode":mode,"bytes":len(data),"matches":hypotheses(data)})
+        for mode in ("default","pad10000","pad20000"):
+            data=pair([root/f"native-uuid-platform-{r}"/lane/mode/"fixture" for r in (1,2)])
+            rows.append({"lane":lane,"fixture":"original","mode":mode,"bytes":len(data),"matches":hypotheses(data)})
+    assert len(rows)==65
+    for row in rows:
+        print(row["lane"],row["fixture"],row["mode"],row["bytes"],"matches",row["matches"])
+    # The original four non-device positive controls must remain positive.
+    assert all(r["matches"] for r in rows if r["fixture"]=="original" and r["mode"]=="default" and r["lane"]!="arm64-ios")
+    for lane in lanes:
+        subset=[r for r in rows if r["lane"]==lane]
+        print("Matched observations",lane,sum(bool(r["matches"]) for r in subset),"of",len(subset))
+    print("Common hypotheses",sorted(set.intersection(*(set(r["matches"]) for r in rows))))
+    print("Hypothesis counts",Counter(h for r in rows for h in r["matches"]))
+    Path("report").mkdir(exist_ok=True)
+    Path("report/uuid-domain-controls.json").write_text(json.dumps(rows,indent=2)+"\n")
+
+if __name__=="__main__":
+    main()
