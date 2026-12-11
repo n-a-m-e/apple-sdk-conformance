@@ -29,5 +29,12 @@ in {
   in builtins.length rows == 4 && builtins.length p.groupedLinking.include == 2 && builtins.sort builtins.lessThan (map key grouped) == builtins.sort builtins.lessThan (map key rows) && builtins.all (g: builtins.all (r: r.target == g.target && r.replica == g.replica) g.cases) p.groupedLinking.include && builtins.length clean.sdkPreparation.include == 3 && builtins.length clean.linking.include == 8);
   dependency-consumer-roots = check "dependency-consumer-roots" (let inventory = import ./derivation-inventory.nix; rows = import ./dependency-consumers.nix; in builtins.all (r: let parts = pkgs.lib.splitString "." r.root; in builtins.hasAttr (builtins.elemAt parts 1) inventory.${builtins.head parts}) rows);
   relink-route-parity = check "relink-route-parity" (let p = import ./relink-routes.nix {}; q = import ./relink-routes.nix { scope = "all"; }; in builtins.length p.matrix.include == 8 && builtins.length q.matrix.include == 14 && builtins.length p.compare.include == 2 && builtins.length (builtins.head q.compare.include).baselines == 3 && builtins.length (builtins.head p.compare.include).baselines == 1 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.route + "--" + r.sdk + "--" + r.target) q.matrix.include)));
+  shared-probe-matrix = check "shared-probe-matrix" (let
+    r = import ../sdks.nix;
+    p = import ./probe-plan.nix {};
+    strip = row: builtins.removeAttrs row [ "family" "artifact" ];
+    sdk = map (row: builtins.removeAttrs (strip row) ["scope"]) (builtins.filter (row: row.family == "sdk") p.matrix.include);
+    additional = map strip (builtins.filter (row: row.family == "additional") p.matrix.include);
+  in sdk == r.probeMatrix.include && additional == r.additionalMatrix.include && builtins.length p.compare.include == 2 && !p.qualification);
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 } // import ./offline-checks.nix { inherit pkgs; }

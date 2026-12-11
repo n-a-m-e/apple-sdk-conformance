@@ -372,6 +372,9 @@ jobs:
           fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: mkdir -p plans
+      - name: Run offline Nix checks when adapters are selected independently
+        if: github.event_name == 'workflow_dispatch' && inputs.suite == 'adapters'
+        run: nix build --no-link .#checks.x86_64-linux.evidence-verification .#checks.x86_64-linux.report-verification
       - name: Validate portable comparison contracts and extracted comparator syntax
         run: |
           nix eval --json --file ci/comparison-contracts.nix > plans/comparison-contracts.json

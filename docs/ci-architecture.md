@@ -340,3 +340,7 @@ Full relink parity passed in 48704525864 (14 execution cases, two report compari
 ### Automatic historical replay and native offline checks
 
 All four historical executor push filters are now combined into the verified central coordinator. Automatic runs select the complete fourteen-row relink scope (not the eight-row pilot), all byte, payload and modern replay cases. Standalone manual/reusable entry points remain. Six existing synthetic tests become two native offline Nix derivations; the aggregate flake check is authoritative. Dependency evaluation retains per-revision GC roots until recursive graphs have been collected and normalizes Nix's store-path serialization. Dependency-based selection remains conservative/report-only until verified on actual graphs.
+
+### Shared SDK probe pilot
+
+The shared SDK probe executor projects both original probe matrices into a single Nix plan, reuses immutable source preparation, retains separate per-candidate original upstream commands and family-specific comparisons, preserves the seven-day report-only artifact naming/retention and does not qualify full applications. The original workflows remain pending live comparison, including failure outcomes. The additional probes preserve their UTC/C/zero-ar-date environment; touchHLE alone receives the GitHub token for its existing release request.
