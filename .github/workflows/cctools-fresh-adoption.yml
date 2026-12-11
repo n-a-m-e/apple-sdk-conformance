@@ -49,7 +49,6 @@ jobs:
     uses: ./.github/workflows/reusable-classic-recovery.yml
     with:
       experiment: ${{ inputs.experiment }}
-      packaged: true
   compare:
     needs: [plan, fresh]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}

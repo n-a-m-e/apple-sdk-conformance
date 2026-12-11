@@ -8,9 +8,6 @@ on:
       prefix:
         type: string
         required: true
-      packaged-current:
-        type: boolean
-        default: true
 permissions:
   contents: read
   actions: read
@@ -56,7 +53,7 @@ jobs:
           source-commit: ${{ fromJSON(steps.host.outputs.config).commit }}
           regression-run: ${{ fromJSON(steps.host.outputs.config).regression }}
       - name: Import pinned current 957.1 host for diagnostic qualification
-        if: inputs.source-attr == 'sources' && inputs.packaged-current
+        if: inputs.source-attr == 'sources'
         uses: ./.github/actions/import-current-cctools
       - name: Compare actual candidate inputs with selected linker
         run: |

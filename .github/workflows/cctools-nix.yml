@@ -118,7 +118,6 @@ jobs:
       REPLICA: ${{ matrix.replica }}
       CCTOOLS_SOURCE_ATTR: classicSources
       CCTOOLS_ALL_CANDIDATES: '1'
-      CCTOOLS_NIX: '1'
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'

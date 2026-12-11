@@ -3,7 +3,7 @@ source scripts/handmade-toolchain-common.sh
 # Preserve the last failing command even for upstream scripts with silent errors.
 trap 'rc=$?; printf "Failed at %s:%s (exit %s): %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$rc" "$BASH_COMMAND" >&2' ERR
 set -E
-out=results; mkdir -p "$out" "$RUNNER_TEMP/port-source"
+out=results; mkdir -p "$out"
 printf '%s\n' "$profile" > "$out/profile.json"
 test "$sourcehash" = "$(cat native/source-hash.txt)"
 for route in default classic; do (cd "native/$route" && sha256sum -c SHA256SUMS); done
@@ -12,43 +12,15 @@ cp native/classic/payload.tar "$out/native-classic.tar"
 source_attr="${CCTOOLS_SOURCE_ATTR:-sources}"
 case "$source_attr" in sources|classicSources) ;; *) exit 1;; esac
 nix eval --json --file handmade-c-current-cctools.nix "$source_attr" > "$out/source-inputs.json"
-if [ "${CCTOOLS_NIX:-0}" = 1 ]; then
-  attr=current; if [ "$source_attr" = classicSources ]; then attr=classic; fi
-  prefix=$(nix build --impure --file ci/cctools-packages.nix "$attr" --no-link --print-out-paths -L)
-  printf '%s\n' "$prefix" > "$out/toolchain-store-path.txt"
-  tapi=$(nix build --impure --file ci/cctools-packages.nix tapi --no-link --print-out-paths)
-  printf '%s\n' "$tapi/bin/tapi" > "$out/tapi-path.txt"
-  nix path-info -r "$prefix" > "$out/toolchain-closure.txt"
-  linker=$(find -L "$prefix/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
-  test -x "$linker"
-  sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
-else
-for part in cctools tapi dispatch; do
-  source=$(jq -er --arg p "$part" '.[$p]' "$out/source-inputs.json")
-  nix flake prefetch --json "$source" > "$out/$part-source.json"
-  cp -R "$(jq -er .storePath "$out/$part-source.json")" "$RUNNER_TEMP/port-source/$part"
-  chmod -R u+w "$RUNNER_TEMP/port-source/$part"
-done
-prefix="$RUNNER_TEMP/current-cctools"; mkdir -p "$prefix"
-export INSTALLPREFIX="$prefix" CC=clang CXX=clang++ JOBS=2 NINJA=1 CMAKE_POLICY_VERSION_MINIMUM=3.5
-export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64:${LD_LIBRARY_PATH:-}"
-export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-( cd "$RUNNER_TEMP/port-source/tapi"; bash -x ./build.sh
-  if [ "${CCTOOLS_BUILD_TAPI_TOOL:-0}" = 1 ]; then
-    cmake --build build --target tapi --parallel "$JOBS"
-  fi
-  bash -x ./install.sh ) 2>&1 | tee "$out/tapi-build.log"
-cmake -G Ninja -S "$RUNNER_TEMP/port-source/dispatch" -B "$RUNNER_TEMP/dispatch-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" 2>&1 | tee "$out/dispatch-configure.log"
-cmake --build "$RUNNER_TEMP/dispatch-build" --target install --parallel "$JOBS" 2>&1 | tee "$out/dispatch-build.log"
-(
-  cd "$RUNNER_TEMP/port-source/cctools/cctools"
-  ./configure --prefix="$prefix" --with-libtapi="$prefix" --with-libdispatch="$prefix" --with-libblocksruntime="$prefix" --target=aarch64-apple-darwin14
-  make -j"$JOBS"
-  make install
-) 2>&1 | tee "$out/cctools-build.log"
+attr=current; if [ "$source_attr" = classicSources ]; then attr=classic; fi
+prefix=$(nix build --impure --file ci/cctools-packages.nix "$attr" --no-link --print-out-paths -L)
+printf '%s\n' "$prefix" > "$out/toolchain-store-path.txt"
+tapi=$(nix build --impure --file ci/cctools-packages.nix tapi --no-link --print-out-paths)
+printf '%s\n' "$tapi/bin/tapi" > "$out/tapi-path.txt"
+nix path-info -r "$prefix" > "$out/toolchain-closure.txt"
 linker=$(find -L "$prefix/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)
 test -x "$linker"
-fi
+sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
 printf '%s\n' "$linker" > "$out/linker-path.txt"
 "$linker" -v > "$out/linker-version.txt" 2>&1 || true
 cat "$out/linker-version.txt"

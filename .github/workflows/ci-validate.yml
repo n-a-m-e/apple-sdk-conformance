@@ -258,11 +258,11 @@ jobs:
             fi
             gh run download "$run" -n "$artifact" -D "plans/modern-variants/$id"
             path="plans/modern-variants/$id/$file"
-            python3 scripts/check-modern-variants.py "$kind" "$path" "$path" > "plans/modern-variants/$id.json"
+            python3 scripts/check-modern-variants.py "$kind" "$path" "$path" "$id" > "plans/modern-variants/$id.json"
             jq -c --arg id "$id" '{id:$id,required,historicalStrictModernRows,qualification}' "plans/modern-variants/$id.json"
             jq -c --arg id "$id" '{id:$id,cases}' "plans/modern-variants/$id.json" | sed 's/^/MODERN_BASELINE_JSON /'
             sed '2d' "$path" > plans/modern-variants/missing.tsv
-            if python3 scripts/check-modern-variants.py "$kind" "$path" plans/modern-variants/missing.tsv > plans/modern-variants/negative.json; then exit 1; fi
+            if python3 scripts/check-modern-variants.py "$kind" "$path" plans/modern-variants/missing.tsv "$id" > plans/modern-variants/negative.json; then exit 1; fi
             jq -e '.missing==1' plans/modern-variants/negative.json
           done < <(jq -r '.[]|[.id,.kind,.run,.artifact,.file]|@tsv' plans/modern-variants/sources.json)
       - name: Verify retries retain actual scope and application contract
@@ -476,6 +476,13 @@ jobs:
             test -n "$attr"
             test -d "$path/bin"
           done < plans/tool-smoke.txt
+      - name: Require Nix-only cctools execution after verified 45-row parity
+        run: |
+          set -euo pipefail
+          bash -n scripts/handmade-current-cctools.sh
+          if git grep -n -E 'CCTOOLS_NIX|CCTOOLS_BUILD_TAPI_TOOL|RUNNER_TEMP/(port-source|current-cctools)' -- scripts .github/actions .github/workflows ':!.github/workflows/ci-validate.yml'; then
+            echo 'Unexpected runner-local cctools route'; exit 1
+          fi
       - name: Verify retired recovery aliases have no executable callers
         run: |
           set -euo pipefail
@@ -493,7 +500,7 @@ jobs:
           path: plans/
 
   lnt-package:
-    if: inputs.lnt-pilot == true || (github.event_name == 'push' && github.ref == 'refs/heads/main' && (contains(github.event.head_commit.added, 'ci/lnt.nix') || contains(github.event.head_commit.modified, 'ci/lnt.nix')))
+    if: inputs.lnt-pilot == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

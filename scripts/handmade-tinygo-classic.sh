@@ -19,7 +19,6 @@ cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.clang-unwr
 lld="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.lld")/bin/ld64.lld"
 classic=$(cat "$out/linker-path.txt"); test -x "$classic"
 # The cctools build script is a subprocess; restore its shared library path.
-export LD_LIBRARY_PATH="$RUNNER_TEMP/current-cctools/lib:$RUNNER_TEMP/current-cctools/lib64:${LD_LIBRARY_PATH:-}"
 inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 objdump="$inspect/bin/llvm-objdump"; nm="$inspect/bin/llvm-nm"
 "$cc" --version > "$out/tinygo/compiler.txt"

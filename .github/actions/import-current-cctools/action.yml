@@ -62,4 +62,3 @@ runs:
         echo "SHARED_HOST_TRANSPORT=$transport" >> "$GITHUB_ENV"
         sha256sum -c tool-evidence/current.linker.sha256
         grep -F 957.1 tool-evidence/current.version
-        echo "CCTOOLS_NIX=1" >> "$GITHUB_ENV"

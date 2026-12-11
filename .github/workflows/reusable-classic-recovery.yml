@@ -5,10 +5,6 @@ on:
       experiment:
         type: string
         required: true
-      packaged:
-        description: Use the regression-qualified pinned host closure
-        type: boolean
-        default: false
 permissions:
   contents: read
   actions: read
@@ -56,7 +52,6 @@ jobs:
       REPLICA: ${{ matrix.replica }}
       CCTOOLS_SOURCE_ATTR: classicSources
       CCTOOLS_BUILD_ONLY: '1'
-      CCTOOLS_BUILD_TAPI_TOOL: ${{ fromJSON(needs.plan.outputs.config).tapi && '1' || '0' }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -79,7 +74,6 @@ jobs:
       - name: Verify fresh assembly artifacts before linking
         run: bash scripts/verify-assembly-evidence.sh fresh all "$TARGET" "$REPLICA"
       - name: Import qualified classic host closure
-        if: inputs.packaged || fromJSON(needs.plan.outputs.config).packagedQualified == true
         uses: ./.github/actions/import-classic-cctools
         with:
           source-run: ${{ fromJSON(needs.plan.outputs.host).run }}
@@ -89,7 +83,6 @@ jobs:
         run: |
           nix develop --impure --expr '(import ./handmade-c-current-cctools.nix).shell' -c bash -e -c 'bash scripts/handmade-current-cctools.sh && bash scripts/handmade-classic-clean.sh'
       - name: Record reused host provenance
-        if: inputs.packaged || fromJSON(needs.plan.outputs.config).packagedQualified == true
         run: |
           jq -n --arg run "$CCTOOLS_QUALIFIED_RUN" --arg commit "$CCTOOLS_QUALIFIED_COMMIT" --arg regression "$CCTOOLS_REGRESSION_RUN" '{run:$run,commit:$commit,regression:$regression}' > results/host-closure-source.json
       - name: Record immutable evidence envelope

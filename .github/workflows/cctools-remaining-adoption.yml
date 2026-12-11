@@ -32,7 +32,6 @@ jobs:
     uses: ./.github/workflows/reusable-classic-recovery.yml
     with:
       experiment: ${{ inputs.experiment || 'isim-device' }}
-      packaged: true
   parity:
     needs: [plan, recovery]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}

@@ -122,7 +122,6 @@ runs:
         sha256sum -c tool-evidence/classic.linker.sha256
         if [ "$CACHE_HIT" = true ]; then transport=hestia; else transport=artifact; fi
         echo "SHARED_HOST_TRANSPORT=$transport" >> "$GITHUB_ENV"
-        echo "CCTOOLS_NIX=1" >> "$GITHUB_ENV"
         echo "CCTOOLS_QUALIFIED_RUN=$TOOL_RUN" >> "$GITHUB_ENV"
         echo "CCTOOLS_QUALIFIED_COMMIT=$TOOL_COMMIT" >> "$GITHUB_ENV"
         echo "CCTOOLS_REGRESSION_RUN=$REGRESSION_RUN" >> "$GITHUB_ENV"

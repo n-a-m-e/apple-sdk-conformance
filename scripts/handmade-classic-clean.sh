@@ -6,7 +6,6 @@ source scripts/extract-library-root.sh
 out=results
 reference_route=${REFERENCE_ROUTE:-classic}
 linker=$(cat "$out/linker-path.txt"); test -x "$linker"
-if [ "$reference_route" = classic ]; then export LD_LIBRARY_PATH="$RUNNER_TEMP/current-cctools/lib:$RUNNER_TEMP/current-cctools/lib64:${LD_LIBRARY_PATH:-}"; fi
 inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 objdump="$inspect/bin/llvm-objdump"; nm="$inspect/bin/llvm-nm"
 (cd shared-open-reference && sha256sum -c object.sha256)
@@ -60,8 +59,7 @@ for src in fresh/*; do
   if [ "$id" = retarget-ravynos ] && [ -f "$src/original.dylib" ]; then
     # Use the upstream TAPI converter on the complete candidate library.
     # It must not derive its export list from Handmade C or the Apple reference.
-    tapi="$RUNNER_TEMP/current-cctools/bin/tapi"
-    if [ -f "$out/tapi-path.txt" ]; then tapi=$(cat "$out/tapi-path.txt"); fi
+    tapi=$(cat "$out/tapi-path.txt")
     if [ -x "$tapi" ]; then
       sha256sum "$src/original.dylib" | cut -d' ' -f1 > "$d/original-library-hash.txt"
       if "$tapi" stubify -filetype tbd-v4 -o "$src/stubified-original.tbd" "$src/original.dylib" > "$d/stubify.log" 2>&1; then

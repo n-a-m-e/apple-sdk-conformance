@@ -6,10 +6,6 @@ on:
         description: All LLVM versions or one registered version
         type: string
         default: all
-      packaged:
-        description: Use qualified classic host closure (disable only for historical control)
-        type: boolean
-        default: true
   push:
     paths: [.github/workflows/handmade-c-llvm-compiler-recovery.yml, scripts/handmade-llvm-compiler-recovery.sh, scripts/handmade-llvm-classic-relink.sh]
 permissions:
@@ -148,7 +144,6 @@ jobs:
           pattern: compiler-recovery-llvm*-${{ matrix.replica }}
           path: compiler-inputs
       - name: Import verified classic host linker
-        if: github.event_name == 'push' || inputs.packaged
         uses: ./.github/actions/import-classic-cctools
         with:
           source-run: ${{ fromJSON(needs.plan.outputs.host).run }}
