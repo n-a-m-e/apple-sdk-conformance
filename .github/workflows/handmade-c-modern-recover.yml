@@ -1,24 +1,69 @@
 name: Handmade C recover completed modern linker comparisons
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [recovery, snapshot, all]
+        default: recovery
   push:
-    paths: [.github/workflows/handmade-c-modern-recover.yml]
+    paths: [.github/workflows/handmade-c-modern-recover.yml, ci/historical-linker-replays.nix]
 permissions:
   contents: read
   actions: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'recovery' }}
+        run: |
+          set -euo pipefail
+          matrix=$(nix eval --impure --json --expr '(import ./ci/historical-linker-replays.nix { scope = builtins.getEnv "SCOPE"; }).matrix')
+          echo "matrix=$(jq -c . <<< "$matrix")" >> "$GITHUB_OUTPUT"
   compare:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { run: '48615443603', cohort: modern-versions, pattern: 'alternative-llvm*-modern-layout--*', tools: 'llvm17-modern-layout llvm18-modern-layout llvm19-modern-layout llvm20-modern-layout llvm21-modern-layout llvm22-modern-layout llvm23-modern-layout' }
-          - { run: '48618441762', cohort: binder, pattern: 'alternative-llvm*-modern-no-opportunistic-binder--*', tools: 'llvm18-modern-no-opportunistic-binder llvm23-modern-no-opportunistic-binder' }
-          - { run: '48621143708', cohort: padding, pattern: 'alternative-llvm*-sim-headerpad-*--*', tools: 'llvm18-sim-headerpad-20 llvm18-sim-headerpad-30 llvm18-sim-headerpad-40 llvm18-sim-headerpad-50 llvm18-sim-headerpad-60 llvm23-sim-headerpad-20 llvm23-sim-headerpad-30 llvm23-sim-headerpad-40 llvm23-sim-headerpad-50 llvm23-sim-headerpad-60' }
-          - { run: '48617828026', cohort: tinygo, pattern: 'alternative-llvm23-modern-layout--*', tools: 'llvm23-modern-layout' }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/reusable-artifact-compare.yml
     with:
       run-id: ${{ matrix.run }}
+      source-commit: ${{ matrix.commit }}
       pattern: ${{ matrix.pattern }}
       tools: ${{ matrix.tools }}
-      artifact-name: recovered-${{ matrix.cohort }}
+      artifact-name: ${{ matrix.artifact }}
+  parity:
+    needs: [plan, compare]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.artifact }}
+          path: current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.baseline }}
+          name: ${{ matrix.cohort == 'snapshot' && 'recovered-modern-versions' || matrix.artifact }}
+          path: previous
+      - name: Require identical original diagnostic report rows
+        env:
+          TOOLS: ${{ matrix.tools }}
+        run: |
+          set -euo pipefail
+          for tool in $TOOLS; do
+            cmp "previous/$tool/results.tsv" "current/$tool/results.tsv"
+            cmp "previous/$tool/byte-differences.tsv" "current/$tool/byte-differences.tsv"
+          done
+          echo 'Historical diagnostic report parity passed; not fresh qualification.' >> "$GITHUB_STEP_SUMMARY"

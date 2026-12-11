@@ -258,12 +258,7 @@ jobs:
       - name: Execute retarget conformance tests on the prepared SDK
         env:
           RETARGET_SCOPE: ${{ inputs.scope }}
-        run: |
-          if [ "$SDK" = scalino ] && [ "$TARGET" = arm64-apple-ios17.0 ]; then
-            bash scripts/run-sdk-tests.sh retarget lit
-          else
-            bash scripts/run-sdk-tests.sh retarget direct
-          fi
+        run: bash scripts/run-sdk-tests.sh retarget auto
       - name: Publish SDK assembly evidence
         if: always()
         uses: ./.github/actions/publish-sdk-evidence

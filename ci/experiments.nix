@@ -23,6 +23,7 @@
   qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;
   sdkCapabilityPlan = import ./sdk-capability-plan.nix;
+  historicalLinkerReplays = import ./historical-linker-replays.nix;
   upstreamMacho = import ./upstream-macho-plan.nix;
   capability = import ./capability-plan.nix;
 }

@@ -191,11 +191,7 @@ jobs:
           evidence: evidence/tools.txt
       - name: Run applicable SDK adapter stages from the declarative contract
         if: matrix.target != 'none'
-        run: |
-          case "$SDK" in
-            zig-darwin-013|zig-darwin-014|zig-darwin-015) bash scripts/run-sdk-tests.sh research lit;;
-            *) bash scripts/run-sdk-tests.sh research direct;;
-          esac
+        run: bash scripts/run-sdk-tests.sh research auto
       - name: Probe SDK component header syntax independently of Handmade C
         if: matrix.mode == 'header-syntax'
         run: |

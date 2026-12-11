@@ -179,12 +179,8 @@ jobs:
             test -s sdk/usr/include/objc/NSObject.h
             echo "SYSROOT=$ROOT/sdk" >> "$GITHUB_ENV"
           fi
-      - name: Execute fresh iSim simulator compilation and linking through LLVM lit
-        if: matrix.sdk == 'isim' && matrix.target == 'x86_64-apple-ios17.0-simulator'
-        run: bash scripts/run-sdk-tests.sh minimal lit
       - name: Execute minimal application conformance on prepared SDK
-        if: matrix.sdk != 'isim' || matrix.target != 'x86_64-apple-ios17.0-simulator'
-        run: bash scripts/run-sdk-tests.sh minimal direct
+        run: bash scripts/run-sdk-tests.sh minimal auto
       - name: Publish SDK assembly evidence
         if: always()
         uses: ./.github/actions/publish-sdk-evidence

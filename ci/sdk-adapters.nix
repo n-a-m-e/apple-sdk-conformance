@@ -3,6 +3,7 @@
   research = {
     inputs = [ "MODE" "SDK" "TARGET" "PATHS" "UPSTREAM" ];
     executor = "scripts/research/run-adapter.sh";
+    lit = [ { sdk = "zig-darwin-013"; } { sdk = "zig-darwin-014"; } { sdk = "zig-darwin-015"; } { sdk = "padmint-headers"; } ];
     preparation = { sourceMode = "component"; sourceDirectory = "source"; rootPolicy = "none"; evidenceFiles = [ "source.txt" "source-tree.txt" "inputs.sha256" "target.txt" ]; };
     sourceRoot = "source";
     evidenceRoot = "evidence";
@@ -14,6 +15,6 @@
       link = { script = "scripts/research/link-stubs.sh"; modes = [ "linker" "silk-linker" "stub-directory" "rust-fixture-linker" "bitten-sdk" "zig-sdk" "headers-and-stub" ]; };
     };
   };
-  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "SYSROOT" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; preparation = { sourceMode = "assembled"; sourceDirectory = "SOURCE"; rootPolicy = "required"; evidenceFiles = [ "source.json" "handmade-profile.json" "target.txt" ]; }; };
-  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/minimal-linux-execute.sh"; preparation = { sourceMode = "assembled-or-control"; sourceDirectory = "SOURCE"; rootPolicy = "optional"; evidenceFiles = [ "candidate.json" "handmade-profile.json" "target.txt" ]; }; };
+  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "SYSROOT" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; lit = [ { sdk = "scalino"; target = "arm64-apple-ios17.0"; } { sdk = "minidarwin"; } { sdk = "ravynos"; } ]; preparation = { sourceMode = "assembled"; sourceDirectory = "SOURCE"; rootPolicy = "required"; evidenceFiles = [ "source.json" "handmade-profile.json" "target.txt" ]; }; };
+  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/minimal-linux-execute.sh"; lit = [ { sdk = "isim"; target = "x86_64-apple-ios17.0-simulator"; } ]; preparation = { sourceMode = "assembled-or-control"; sourceDirectory = "SOURCE"; rootPolicy = "optional"; evidenceFiles = [ "candidate.json" "handmade-profile.json" "target.txt" ]; }; };
 }

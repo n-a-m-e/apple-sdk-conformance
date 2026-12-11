@@ -5,6 +5,9 @@ on:
       run-id:
         type: string
         required: true
+      source-commit:
+        type: string
+        default: ''
       pattern:
         type: string
         required: true
@@ -25,6 +28,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Verify historical source run identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run-id }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$SOURCE_COMMIT" '.head_repository.full_name==$repo and .head_branch=="main" and .status=="completed" and ($commit=="" or .head_sha==$commit)'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
