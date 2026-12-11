@@ -16,13 +16,22 @@ if [ "${PADDING_SWEEP:-0}" = 1 ]; then
   modes=(default pad0 pad10 pad40 pad80 no-uuid)
   printf '.text\n.p2align 4\n.globl _main\n_main:\n ret\n.section __TEXT,__cstring,cstring_literals\n.asciz "layout control"\n' > evidence/aligned.s
 fi
+if [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ]; then
+  test "${PADDING_SWEEP:-0}" = 0
+  fixtures=(plain filled)
+  modes=(default pad10000)
+  # Nonzero read-only section data, not executable instructions. This
+  # separates large file size from a large empty header reservation.
+  printf '.text\n.globl _main\n_main:\n ret\n.section __TEXT,__const\n.space 65536, 0x5a\n' > evidence/filled.s
+fi
 for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0 arm64:macosx:macos:13.0 x86_64:macosx:macos:13.0; do
   IFS=: read -r arch sdk platform minimum <<< "$row"
   id="$arch-$platform"
   for kind in "${fixtures[@]}"; do
   dir="evidence/$id"; fixture=evidence/fixture.s
-  if [ "${PADDING_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
+  if [ "${PADDING_SWEEP:-0}" = 1 ] || [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
   if [ "$kind" = aligned ]; then fixture=evidence/aligned.s; fi
+  if [ "$kind" = filled ]; then fixture=evidence/filled.s; fi
   mkdir -p "$dir"
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
   version=$(xcrun --sdk "$sdk" --show-sdk-version)
@@ -32,11 +41,19 @@ for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_
   case "$platform" in ios-simulator) target="$arch-apple-ios$minimum-simulator";; macos) target="$arch-apple-macos$minimum";; esac
   "$cc" -target "$target" -isysroot "$root" -c "$fixture" -o "$dir/main.o"
   printf '%s\n' "$arch" "$platform" "$minimum" "$version" "$target" > "$dir/profile.txt"
-  for mode in "${modes[@]}"; do
+  lane_modes=("${modes[@]}")
+  if [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ] && [ "$platform" = ios ]; then
+    lane_modes+=(no-encryption pad10000-no-encryption)
+  fi
+  for mode in "${lane_modes[@]}"; do
     out="$dir/$mode"; mkdir -p "$out"
     common=(-arch "$arch" -platform_version "$platform" "$minimum" "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign "$dir/main.o")
     if [ "$mode" = default ]; then
       "$linker" "${common[@]}" -o "$out/fixture"
+    elif [ "$mode" = no-encryption ]; then
+      "$linker" "${common[@]}" -no_encryption -o "$out/fixture"
+    elif [ "$mode" = pad10000-no-encryption ]; then
+      "$linker" "${common[@]}" -headerpad 10000 -no_encryption -o "$out/fixture"
     elif [ "$mode" = no-uuid ]; then
       "$linker" "${common[@]}" -no_uuid -o "$out/fixture"
     else
