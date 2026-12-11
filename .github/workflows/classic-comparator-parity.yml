@@ -2,6 +2,9 @@ name: Shared payload comparator parity
 on:
   workflow_call:
     inputs:
+      shared-zip-cache:
+        type: boolean
+        default: false
       prepared-source-manifest:
         type: string
         required: true
@@ -28,6 +31,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: ./.github/actions/restore-historical-zips
+        with:
+          enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - name: Fetch verified historical classic input and baseline
         run: |
           set -euo pipefail
@@ -92,6 +98,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: ./.github/actions/restore-historical-zips
+        with:
+          enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         if: matrix.id == 'minimal-sdk'
       - name: Recompute original report and verify parity

@@ -2,6 +2,9 @@ name: Shared historical byte diagnostics
 on:
   workflow_call:
     inputs:
+      shared-zip-cache:
+        type: boolean
+        default: false
       prepared-source-manifest:
         type: string
         required: true
@@ -73,6 +76,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: ./.github/actions/restore-historical-zips
+        with:
+          enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - name: Fetch exactly pinned original diagnostic inputs
         run: |
           set -euo pipefail

@@ -1,0 +1,19 @@
+name: Restore planned historical ZIP bundle
+description: Restore short-lived original ZIPs; each consumer verifies original digest before use
+inputs:
+  enabled:
+    description: Central coordinator prepared the shared ZIP bundle
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: inputs.enabled == 'true'
+      with:
+        name: central-historical-zips
+        path: ${{ runner.temp }}/central-historical-zips
+    - shell: bash
+      if: inputs.enabled == 'true'
+      run: |
+        test -s "$RUNNER_TEMP/central-historical-zips/index.json"
+        echo "SHARED_HISTORICAL_ZIP_CACHE=$RUNNER_TEMP/central-historical-zips" >> "$GITHUB_ENV"

@@ -21,6 +21,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
           HISTORICAL_API_BUDGET_RESERVE: '100'
+          HISTORICAL_SHARED_ZIP_MAX_BYTES: '67108864'
         run: |
           set -euo pipefail
           mkdir plans
@@ -35,7 +36,19 @@ jobs:
           jq -s 'add' plans/*.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,uniqueArtifactCount,apiBudget}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,uniqueArtifactCount,apiBudget,sharedZipPlan}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Download bounded repeated original ZIPs once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_MANIFEST: ${{ steps.prepare.outputs.manifest }}
+        run: python3 scripts/historical-artifacts.py bundle-shared historical-zips
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: central-historical-zips
+          path: historical-zips/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: central-historical-source-manifest
@@ -49,18 +62,21 @@ jobs:
     with:
       scope: pilot
       prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+      shared-zip-cache: true
   byte:
     needs: prepare
     uses: ./.github/workflows/historical-byte-diagnostics.yml
     with:
       scope: all
       prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+      shared-zip-cache: true
   payload:
     needs: [prepare, relink, byte]
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     uses: ./.github/workflows/classic-comparator-parity.yml
     with:
       prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+      shared-zip-cache: true
   modern:
     needs: [prepare, payload]
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
@@ -68,3 +84,4 @@ jobs:
     with:
       scope: all
       prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+      shared-zip-cache: true

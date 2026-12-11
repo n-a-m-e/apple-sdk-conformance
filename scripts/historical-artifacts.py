@@ -216,6 +216,57 @@ def fetch_zip(manifest, artifact, archive):
     verify_zip(archive, artifact)
 
 
+def shared_zip_plan(manifest, requests, max_bytes):
+    """Cache only repeated original ZIPs under a strict transfer-size budget."""
+    from collections import Counter
+    require(type(max_bytes) is int and max_bytes > 0, "Invalid shared ZIP budget")
+    counts = Counter()
+    selections = {(s["run"],s["mode"],s["selector"]): s["ids"] for s in manifest["selections"]}
+    for r in requests:
+        if "mode" in r:
+            counts.update(selections[r["run"],r["mode"],r["selector"]])
+    selected, used = [], 0
+    # The native-reference route already deduplicates its four ZIPs locally;
+    # prefer other repeated inputs. Native ZIPs can also be shared with byte tests.
+    for aid in sorted(counts, key=lambda a: (-counts[a],manifest["artifacts"][str(a)]["size_in_bytes"],a)):
+        artifact = manifest["artifacts"][str(aid)]
+        size = artifact["size_in_bytes"]
+        if counts[aid] > 1 and used + size <= max_bytes:
+            selected.append(aid)
+            used += size
+    return dict(ids=sorted(selected), bytes=used, maxBytes=max_bytes,
+                logicalRequests=sum(counts.values()), distinctArtifacts=len(counts),
+                selectedRepeatedRequests=sum(counts[a] for a in selected),
+                estimatedAvoidedHistoricalDownloads=sum(counts[a]-1 for a in selected))
+
+
+def shared_zip(manifest, artifact):
+    if artifact["id"] not in manifest.get("sharedZipPlan",{}).get("ids",[]):
+        return None
+    root = os.environ.get("SHARED_HISTORICAL_ZIP_CACHE")
+    require(bool(root), "Planned shared ZIP cache was not supplied")
+    archive = Path(root) / f"{artifact['id']}.zip"
+    require(archive.is_file() and not archive.is_symlink(), "Planned shared ZIP missing")
+    verify_zip(archive, artifact)
+    return archive
+
+
+def bundle_shared(manifest, dest):
+    context(manifest)
+    plan = manifest["sharedZipPlan"]
+    ids = plan["ids"]
+    require(len(set(ids))==len(ids), "Duplicate shared ZIP IDs")
+    require(sum(manifest["artifacts"][str(a)]["size_in_bytes"] for a in ids)==plan["bytes"]
+            and plan["bytes"]<=plan["maxBytes"], "Invalid shared ZIP byte budget")
+    dest.mkdir(parents=True, exist_ok=False)
+    for aid in ids:
+        artifact = manifest["artifacts"][str(aid)]
+        require(type(aid) is int and aid>0 and artifact["id"]==aid, "Invalid shared ZIP ID")
+        fetch_zip(manifest, artifact, dest / f"{aid}.zip")
+    (dest/"index.json").write_text(json.dumps(plan,sort_keys=True)+"\n")
+    print("Shared original ZIP bundle: " + json.dumps(plan,sort_keys=True),file=sys.stderr)
+
+
 def bundle_native(manifest, dest):
     context(manifest)
     run = "48550211021"
@@ -227,7 +278,11 @@ def bundle_native(manifest, dest):
         artifact = manifest["artifacts"][str(aid)]
         require(artifact["run"]==run and artifact["id"]==aid and artifact["name"].startswith("native-tools-"),
                 "Invalid native reference ID")
-        fetch_zip(manifest, artifact, dest / f"{aid}.zip")
+        cached = shared_zip(manifest, artifact)
+        if cached is not None:
+            shutil.copyfile(cached, dest / f"{aid}.zip")
+        else:
+            fetch_zip(manifest, artifact, dest / f"{aid}.zip")
 
 
 def download(manifest, run, commit, mode, selector, dest, allow=False):
@@ -254,8 +309,10 @@ def download(manifest, run, commit, mode, selector, dest, allow=False):
             if native_cache and run == "48550211021" and selector == "native-tools-*":
                 archive = Path(native_cache) / f"{aid}.zip"
             else:
-                archive = Path(tmp) / "artifact.zip"
-                fetch_zip(manifest, artifact, archive)
+                archive = shared_zip(manifest, artifact)
+                if archive is None:
+                    archive = Path(tmp) / "artifact.zip"
+                    fetch_zip(manifest, artifact, archive)
             digest = verify_zip(archive, artifact)
             target = dest / artifact["name"] if mode == "pattern" else dest
             extract(archive, target)
@@ -328,6 +385,8 @@ def main():
     elif sys.argv[1] == "frozen-sources":
         requests = json.loads(Path(sys.argv[2]).read_text())
         print(json.dumps({run: entry["source"] for run, entry in frozen_sources(requests).items()}))
+    elif sys.argv[1] == "bundle-shared":
+        bundle_shared(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]))
     elif sys.argv[1] == "bundle-native":
         bundle_native(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]))
     elif sys.argv[1] == "resolve":
@@ -335,6 +394,9 @@ def main():
         requests = json.loads(Path(sys.argv[2]).read_text())
         result = resolve(manifest, [r for r in requests if "mode" in r])
         apply_budget(result, requests)
+        cap = os.environ.get("HISTORICAL_SHARED_ZIP_MAX_BYTES")
+        if cap is not None:
+            result["sharedZipPlan"] = shared_zip_plan(result, requests, int(cap))
         encoded = json.dumps(result, separators=(",", ":"))
         # GitHub job outputs are bounded and Linux env strings have a lower limit.
         require(len(encoded.encode()) <= 100_000, "Artifact manifest exceeds bounded job output; shard planning")

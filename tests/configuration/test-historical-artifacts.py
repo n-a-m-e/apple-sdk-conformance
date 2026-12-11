@@ -146,6 +146,29 @@ class TestHistoricalArtifacts(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.validate_plan(m,[self.req("name","fixture-a")])
 
+    def test_shared_zip_bundle_and_worker(self):
+        m = self.resolved()
+        requests=[self.req("name","fixture-a"),self.req("pattern","fixture-*"),self.req("pattern","fixture-a")]
+        m["sharedZipPlan"]=h.shared_zip_plan(m,requests,len(self.data))
+        self.assertEqual(m["sharedZipPlan"]["ids"],[10])
+        self.assertEqual(m["sharedZipPlan"]["estimatedAvoidedHistoricalDownloads"],2)
+        cache=self.root/"cache"
+        with patch.object(subprocess,"run",side_effect=self.fake_download) as api:
+            h.bundle_shared(m,cache)
+            self.assertEqual(api.call_count,1)
+            with patch.dict(os.environ,SHARED_HISTORICAL_ZIP_CACHE=str(cache)):
+                h.download(m,"7",self.pin,"name","fixture-a",self.root/"one")
+                h.download(m,"7",self.pin,"pattern","fixture-a",self.root/"two")
+                self.assertEqual(api.call_count,1)
+                (cache/"10.zip").write_bytes(b"bad")
+                with self.assertRaises(ValueError):
+                    h.download(m,"7",self.pin,"name","fixture-a",self.root/"bad")
+                self.assertEqual(api.call_count,1)
+        with patch.dict(os.environ,SHARED_HISTORICAL_ZIP_CACHE=""):
+            with self.assertRaises(ValueError):
+                h.download(m,"7",self.pin,"name","fixture-a",self.root/"missing")
+        self.assertEqual(h.shared_zip_plan(m,requests,1)["ids"],[])
+
     def test_api_budget(self):
         m = self.resolved()
         m["uniqueRunCount"]=1
