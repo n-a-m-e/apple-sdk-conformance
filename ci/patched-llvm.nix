@@ -2,7 +2,8 @@
 # set, not by target architecture or runtime headerpad option.
 { tool }:
 let
-  family = if tool.legacyMacosImports or false then "macosimports"
+  family = if tool.legacyMacosTables or false then "macostables"
+    else if tool.legacyMacosImports or false then "macosimports"
     else if tool.smallArm64Uuid or false then "arm64smalluuid"
     else if tool.legacyMacos or false then "legacymacos"
     else if tool.smallContentUuid or false then "smalluuid"
@@ -12,6 +13,7 @@ let
     else "layout";
   version = tool.version;
   definitions = {
+    macostables = ../handmade-modern-macos-tables.nix;
     macosimports = ../handmade-modern-macos-import.nix;
     arm64smalluuid = ../handmade-modern-arm64-small-uuid.nix;
     legacymacos = ../handmade-modern-macos-legacy.nix;
@@ -23,6 +25,7 @@ let
   };
 in
 assert tool.kind == "patched-lld";
+assert !(tool.legacyMacosTables or false) || (tool.legacyMacosImports or false);
 assert !(tool.legacyMacosImports or false) || ((tool.legacyMacos or false) && !(tool.smallArm64Uuid or false));
 assert !(tool.smallArm64Uuid or false) || (tool.legacyMacos or false);
 assert !(tool.legacyMacos or false) || (tool.smallContentUuid or false);
