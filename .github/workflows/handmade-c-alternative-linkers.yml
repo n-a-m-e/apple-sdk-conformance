@@ -22,7 +22,7 @@ on:
       scope:
         description: Full matrix, repairs, all LLVM modern layouts, or newly added linkers
         type: choice
-        options: [all, repair, modern-multi, new, tinygo, binder, simulator-padding, simulator-combined, simulator-alignment]
+        options: [all, repair, modern-multi, new, tinygo, binder, simulator-padding, simulator-combined, simulator-alignment, modern-reservation]
         default: all
 permissions:
   contents: read
@@ -61,9 +61,20 @@ jobs:
             jq -e '(.ungroupedLinking.include|length)==0 and (.groupedLinking.include|length)>0 and all(.groupedLinking.include[]; (.cases|length)>1)' stages.json
           fi
           echo "grouped=$(jq -c .groupedLinking stages.json)" >> "$GITHUB_OUTPUT"
+          if [ "$SCOPE" = modern-reservation ] && [ -z "$SOURCE_RUN" ]; then
+            pin=$(nix eval --json --file ci/qualified-host-closures.nix llvm22-reserve)
+            SOURCE_RUN=$(jq -er .run <<< "$pin")
+            SOURCE_COMMIT=$(jq -er .commit <<< "$pin")
+          fi
           if [ -n "$SOURCE_RUN" ]; then
             [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            if [ "$SCOPE" = modern-reservation ]; then
+              pin=$(nix eval --json --file ci/qualified-host-closures.nix llvm22-reserve)
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" --arg run "$SOURCE_RUN" --argjson pin "$pin" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed" and .path==$pin.workflow and $pin.run==$run and $pin.commit==$sha'
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$(jq -er .packageJob <<< "$pin")" | jq -e --arg run "$SOURCE_RUN" --arg name "$(jq -er .packageJobName <<< "$pin")" '(.run_id|tostring)==$run and .name==$name and .conclusion=="success"'
+            else
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml")'
+            fi
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > available.json
             if ! jq -e --slurpfile available available.json 'all(.packageMatrix.include[]|select(.key!="none"); .key as $key | any($available[0].artifacts[]; .name==("patched-llvm-"+$key) and (.expired|not)))' plan.json; then
               echo "Pinned host closure expired or missing; rebuilding exact requested package set once in this run."
