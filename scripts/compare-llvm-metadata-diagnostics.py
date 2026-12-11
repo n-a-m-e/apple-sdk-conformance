@@ -10,7 +10,10 @@ for version in map(str,range(17,24)):
     if all((p/"tool.json").is_file() for p in bases):
         assert (bases[0]/"tool.json").read_bytes()==(bases[1]/"tool.json").read_bytes()
         assert json.loads((bases[0]/"tool.json").read_text())["appleMetadataDiagnostic"]
-        assert (bases[0]/"linker.sha256").read_bytes()==(bases[1]/"linker.sha256").read_bytes()
+    packages=all((p/"linker.sha256").is_file() for p in bases)
+    if packages:
+        for name in ("linker.sha256","patch.sha256","store-path.txt","commit.txt","run.txt"):
+            assert (bases[0]/name).read_bytes()==(bases[1]/name).read_bytes(),name
     for lane in ("device","simulator"):
         refs=[u["unpack"](Path(f"native/{lane}-{r}/default/payload.tar")) for r in (1,2)]
         assert refs[0]==refs[1]
@@ -18,8 +21,10 @@ for version in map(str,range(17,24)):
             for mode in ("default","metadata-only","no-uuid"):
                 ds=[p/"handmade"/lane/origin/mode for p in bases]
                 exits=[int((p/"link.exit").read_text()) if (p/"link.exit").is_file() else None for p in ds]
-                row={"llvm":version,"lane":lane,"origin":origin,"mode":mode,"exits":exits,"classification":"synthetic-tool-identity-diagnostic-only"}
+                row={"llvm":version,"lane":lane,"origin":origin,"mode":mode,"exits":exits,"sharedPackageVerified":packages,"classification":"synthetic-tool-identity-diagnostic-only"}
                 if exits==[0,0]:
+                    assert packages
+                    assert (bases[0]/"handmade"/lane/"inputs.sha256").read_bytes()==(bases[1]/"handmade"/lane/"inputs.sha256").read_bytes()
                     for r,p in enumerate(bases,1):
                         d=p/"handmade"/lane
                         for line in (d/"inputs.sha256").read_text().splitlines():
