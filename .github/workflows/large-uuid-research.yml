@@ -1,0 +1,46 @@
+name: Large Mach-O UUID source and parallel digest investigation
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/large-uuid-research.yml, scripts/inspect-uuid-parallel-storage.py, scripts/audit-upstream-uuid.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upstream-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 scripts/audit-upstream-uuid.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-uuid-audit
+          path: report/
+  parallel-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original paired Apple boundary artifacts
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48731075523 dc034e714f3ebe190c22b6ecda6beea232f4d8e6 name "native-uuid-linkedit-$r" "inputs/native-uuid-linkedit-$r"
+          done
+      - run: python3 scripts/inspect-uuid-parallel-storage.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-parallel-storage-report
+          path: report/
