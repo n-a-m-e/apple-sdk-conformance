@@ -10,10 +10,11 @@ groups={mode:[root/f"minimal-macho-{mode}-{r}" for r in (1,2)] for mode in ("nat
 for name in ("minimal.c","arm64.s","x86_64.s"):
     assert len({(p/name).read_bytes() for pair in groups.values() for p in pair})==1
 macos=os.environ.get("MINIMAL_MACOS_LEGACY")=="1"
+binder=os.environ.get("MINIMAL_LEGACY_BINDER")=="1"
 legacy=os.environ.get("MINIMAL_LEGACY")=="1" or macos
 variants=("executable","executable-no-uuid") if legacy else ("executable","executable-no-uuid","dylib","dylib-no-uuid","dylib-system","dylib-system-no-uuid","relocatable")
 rows=[]
-for arch in (("x86_64",) if macos else ("arm64","x86_64")):
+for arch in (("arm64",) if binder else ("x86_64",) if macos else ("arm64","x86_64")):
     assert len({(p/arch/"profile.txt").read_bytes() for pair in groups.values() for p in pair})==1
     for kind in ("asm","c"):
         objs={}
@@ -58,7 +59,7 @@ for arch in (("x86_64",) if macos else ("arm64","x86_64")):
                     row["contentUuidVerified"]=True
             rows.append(row)
             print(json.dumps(row),flush=True)
-assert len(rows)==(4 if macos else 8 if legacy else 28)
+assert len(rows)==(4 if macos or binder else 8 if legacy else 28)
 Path("report").mkdir(exist_ok=True)
 Path("report/minimal-macho.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches:",sum(r.get("strictEqual",False) for r in rows),"of",len(rows))
