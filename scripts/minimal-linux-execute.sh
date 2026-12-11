@@ -166,7 +166,27 @@ while IFS= read -r app; do
       while IFS= read -r flag; do link+=("$flag"); done < <(jq -r ".platformFlags.$lane[]" "$PROFILE_JSON")
     fi
     # Link directly from source, matching the existing cross-host baseline.
-    "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
+    # iSim device diagnostics: retain actual import list, declared stub targets
+    # and driver command without inventing device exports or changing inputs.
+    if [ "$TEST_SCOPE" = isim-device ] && [ "$APP" = handmade-c ]; then
+      llvm-nm -u "$OUT/main.o" > "$OUT/device-object-imports.txt"
+      if [ -f "$EVIDENCE/classic-original.tbd" ]; then
+        grep -E "^[[:space:]]*(-[[:space:]]*)?targets:" "$EVIDENCE/classic-original.tbd" > "$OUT/device-stub-targets.txt" || true
+        if grep -Eq "(^|[^[:alnum:]_-])arm64-ios([^[:alnum:]_-]|$)" "$OUT/device-stub-targets.txt"; then
+          echo declared-device-target > "$OUT/device-stub-status.txt"
+        else
+          echo no-declared-arm64-device-target > "$OUT/device-stub-status.txt"
+        fi
+      else
+        echo missing-original-stub > "$OUT/device-stub-status.txt"
+      fi
+      "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -### -o "$bundle/$executable" > "$OUT/device-link-command.txt" 2>&1 || true
+      cat "$OUT/device-stub-status.txt"
+    fi
+    link_rc=0
+    "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable" || link_rc=$?
+    echo "$link_rc" > "$OUT/link.exit"
+    test "$link_rc" = 0
     test -s "$bundle/$executable"
     echo 0 > "$OUT/link.exit"
     chmod 755 "$bundle/$executable"
