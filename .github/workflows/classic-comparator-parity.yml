@@ -1,5 +1,10 @@
 name: Shared payload comparator parity
 on:
+  workflow_call:
+    inputs:
+      prepared-source-manifest:
+        type: string
+        required: true
   workflow_dispatch:
   push:
     paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, scripts/handmade-classic-standard-compare.sh, scripts/evidence-common.sh, scripts/handmade-classic-clean-compare.py, scripts/classify-minimal-results.py, scripts/classify-linker-results.py, scripts/replica_junit.py, scripts/compare-*.sh, .github/workflows/minimal-object-link.yml, .github/workflows/minimal-isim-metadata.yml, .github/workflows/minimal-objc-alignment.yml, scripts/replay-payload-comparator.sh, ci/comparator-replays.json, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, .github/workflows/classic-comparator-parity.yml]
@@ -53,12 +58,18 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          PREPARED_SOURCE_MANIFEST: ${{ inputs.prepared-source-manifest }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
           HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
-          jq '[.[].inputs[]|{run,commit,mode:"pattern",selector:.pattern}] + [.[]|select(.artifact!=null)|{run,commit,mode:"name",selector:.artifact}] + (["arm64-apple-ios17.0","x86_64-apple-ios17.0-simulator"]|map(. as $target | [{mode:"pattern",selector:("classic-all-"+$target+"-*")},{mode:"name",selector:("classic-all-comparison-"+$target)}][])|map(.+{run:"48649629603",commit:"9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe"}))' ci/comparator-replays.json > source-requests.json
-          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          source scripts/plan-historical-family.sh payload
+          if [ -n "$PREPARED_SOURCE_MANIFEST" ]; then
+            printf '%s\n' "$PREPARED_SOURCE_MANIFEST" > source-manifest.json
+            python3 scripts/historical-artifacts.py validate-plan source-manifest.json source-requests.json
+          else
+            bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          fi
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
           jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"

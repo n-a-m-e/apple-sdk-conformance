@@ -302,8 +302,30 @@ def apply_budget(manifest, requests):
     require(budget["admitted"], "Insufficient GitHub core API budget; rerun planning after reset")
 
 
+def validate_plan(manifest, requests):
+    context(manifest)
+    require(manifest.get("artifactInventoryVersion")==1, "Missing artifact inventory")
+    require(manifest.get("apiBudget",{}).get("admitted") is True, "Central plan was not admitted")
+    for req in requests:
+        run, commit, mode, selector = (req[k] for k in ("run","commit","mode","selector"))
+        row = source(manifest, run, commit)
+        require(row["status"]=="completed" or req.get("allowInProgress") is True, "Source not completed")
+        if req.get("workflowPath"):
+            require(row.get("path")==req["workflowPath"], "Source workflow mismatch")
+        selections = [x for x in manifest["selections"]
+                      if (x["run"],x["mode"],x["selector"])==(run,mode,selector)]
+        require(len(selections)==1 and bool(selections[0]["ids"]), "Central plan missing requested selection")
+        for aid in selections[0]["ids"]:
+            artifact = manifest["artifacts"][str(aid)]
+            require(artifact["run"]==run and artifact["id"]==aid and
+                    matches(mode,selector,artifact["name"]) and safe_name(artifact["name"]) and
+                    re.fullmatch(r"sha256:[a-f0-9]{64}",artifact["digest"]), "Central plan artifact mismatch")
+
+
 def main():
-    if sys.argv[1] == "frozen-sources":
+    if sys.argv[1] == "validate-plan":
+        validate_plan(json.loads(Path(sys.argv[2]).read_text()), json.loads(Path(sys.argv[3]).read_text()))
+    elif sys.argv[1] == "frozen-sources":
         requests = json.loads(Path(sys.argv[2]).read_text())
         print(json.dumps({run: entry["source"] for run, entry in frozen_sources(requests).items()}))
     elif sys.argv[1] == "bundle-native":

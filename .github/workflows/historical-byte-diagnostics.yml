@@ -1,5 +1,13 @@
 name: Shared historical byte diagnostics
 on:
+  workflow_call:
+    inputs:
+      prepared-source-manifest:
+        type: string
+        required: true
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -25,13 +33,18 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope || 'all' }}
           GH_TOKEN: ${{ github.token }}
+          PREPARED_SOURCE_MANIFEST: ${{ inputs.prepared-source-manifest }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
           HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
-          jq -ce --arg scope "$SCOPE" '{include:[.[]|select($scope=="all" or .id==$scope)]}|select(.include|length>0)' ci/historical-byte-diagnostics.json > matrix.json
-          jq '[.include[].inputs[]|{run,commit,mode:"pattern",selector:.pattern}] + [.include[]|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}]' matrix.json > source-requests.json
-          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          source scripts/plan-historical-family.sh byte
+          if [ -n "$PREPARED_SOURCE_MANIFEST" ]; then
+            printf '%s\n' "$PREPARED_SOURCE_MANIFEST" > source-manifest.json
+            python3 scripts/historical-artifacts.py validate-plan source-manifest.json source-requests.json
+          else
+            bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          fi
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
           jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "matrix=$(jq -c . matrix.json)" >> "$GITHUB_OUTPUT"

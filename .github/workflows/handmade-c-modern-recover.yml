@@ -1,5 +1,13 @@
 name: Handmade C recover completed modern linker comparisons
 on:
+  workflow_call:
+    inputs:
+      prepared-source-manifest:
+        type: string
+        required: true
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -32,18 +40,18 @@ jobs:
           SCOPE: ${{ inputs.scope || 'all' }}
           SNAPSHOT_RUN: ${{ inputs.snapshot-run }}
           GH_TOKEN: ${{ github.token }}
+          PREPARED_SOURCE_MANIFEST: ${{ inputs.prepared-source-manifest }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
           HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
-          matrix=$(nix eval --impure --json --expr '(import ./ci/historical-linker-replays.nix { scope = builtins.getEnv "SCOPE"; }).matrix')
-          if [ -n "$SNAPSHOT_RUN" ]; then
-            test "$SCOPE" = snapshot
-            [[ "$SNAPSHOT_RUN" =~ ^[0-9]+$ ]]
-            matrix=$(jq --arg run "$SNAPSHOT_RUN" '.include[0] |= (.run=$run | .commit="" | .parity=false)' <<< "$matrix")
+          source scripts/plan-historical-family.sh modern
+          if [ -n "$PREPARED_SOURCE_MANIFEST" ]; then
+            printf '%s\n' "$PREPARED_SOURCE_MANIFEST" > source-manifest.json
+            python3 scripts/historical-artifacts.py validate-plan source-manifest.json source-requests.json
+          else
+            bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           fi
-          jq '[.include[]|{run,commit,mode:"pattern",selector:.pattern,allowInProgress:(.parity|not)} + (if .parity then {} else {workflowPath:".github/workflows/handmade-c-alternative-linkers.yml"} end)] + [.include[]|select(.parity)|{run:.baseline,commit:.baselineCommit,mode:"name",selector:(if .cohort=="snapshot" then "recovered-modern-versions" else .artifact end)}] + [.include[]|{run:"48550211021",commit:"f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",mode:"pattern",selector:"native-tools-*"}]' <<< "$matrix" > source-requests.json
-          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
           jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "$SNAPSHOT_RUN" ]; then

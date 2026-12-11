@@ -1,0 +1,70 @@
+name: Central historical evidence replay
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/historical-evidence-replay.yml, scripts/plan-historical-family.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      manifest: ${{ steps.prepare.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
+          HISTORICAL_API_BUDGET_RESERVE: '100'
+        run: |
+          set -euo pipefail
+          mkdir plans
+          for family in relink byte payload modern; do
+            (
+              export SCOPE=all SNAPSHOT_RUN=''
+              if [ "$family" = relink ]; then export SCOPE=pilot; fi
+              source scripts/plan-historical-family.sh "$family"
+              cp source-requests.json "plans/$family.json"
+            )
+          done
+          jq -s 'add' plans/*.json > source-requests.json
+          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          echo "manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,uniqueArtifactCount,apiBudget}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: central-historical-source-manifest
+          path: |
+            plans/
+            source-requests.json
+            source-manifest.json
+  relink:
+    needs: prepare
+    uses: ./.github/workflows/handmade-c-relink-routes.yml
+    with:
+      scope: pilot
+      prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+  byte:
+    needs: prepare
+    uses: ./.github/workflows/historical-byte-diagnostics.yml
+    with:
+      scope: all
+      prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+  payload:
+    needs: [prepare, relink, byte]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    uses: ./.github/workflows/classic-comparator-parity.yml
+    with:
+      prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
+  modern:
+    needs: [prepare, payload]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    uses: ./.github/workflows/handmade-c-modern-recover.yml
+    with:
+      scope: all
+      prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}

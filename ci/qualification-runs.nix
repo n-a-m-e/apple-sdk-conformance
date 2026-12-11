@@ -144,4 +144,9 @@
   { id = "frozen-metadata-byte-parity"; run = "48701765090"; purpose = "All four historical byte reports passed parity"; }
   { id = "frozen-metadata-relink-parity"; run = "48701764936"; purpose = "All eight historical relink execution rows and both original report comparisons passed"; }
   { id = "frozen-metadata-validation"; run = "48701764986"; purpose = "All configuration and adapter suites passed"; }
+  { id = "budget-gated-relink"; run = "48703508072"; purpose = "All eight relink rows and both report comparisons passed with admission and bounded fanout"; }
+  { id = "budget-gated-payload"; run = "48703508074"; purpose = "All thirteen payload replay cases passed"; }
+  { id = "budget-gated-byte"; run = "48703508195"; purpose = "All four historical byte diagnostics passed"; }
+  { id = "budget-gated-modern"; run = "48703508079"; purpose = "All five comparison and report parity pairs passed with zero live historical inventory lookups"; }
+  { id = "budget-gated-validation"; run = "48703508109"; purpose = "Configuration and adapter suites passed"; }
 ]

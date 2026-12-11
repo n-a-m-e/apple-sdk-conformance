@@ -1,5 +1,13 @@
 name: Shared Handmade C historical-input relink routes
 on:
+  workflow_call:
+    inputs:
+      prepared-source-manifest:
+        type: string
+        required: true
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       scope:
@@ -27,13 +35,18 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope || 'pilot' }}
           GH_TOKEN: ${{ github.token }}
+          PREPARED_SOURCE_MANIFEST: ${{ inputs.prepared-source-manifest }}
           FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
           HISTORICAL_API_BUDGET_RESERVE: '100'
         run: |
           set -euo pipefail
-          nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
-          jq '[.matrix.include[].inputs[]|{run,commit,mode:"name",selector:.name}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}]' plan.json > source-requests.json
-          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          source scripts/plan-historical-family.sh relink
+          if [ -n "$PREPARED_SOURCE_MANIFEST" ]; then
+            printf '%s\n' "$PREPARED_SOURCE_MANIFEST" > source-manifest.json
+            python3 scripts/historical-artifacts.py validate-plan source-manifest.json source-requests.json
+          else
+            bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          fi
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
           jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq -c .matrix plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"

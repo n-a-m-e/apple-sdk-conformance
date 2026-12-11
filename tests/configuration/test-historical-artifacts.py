@@ -134,6 +134,18 @@ class TestHistoricalArtifacts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h.resolve(copy.deepcopy(self.manifest),[req])
 
+    def test_central_plan_subset(self):
+        m = self.resolved()
+        m["apiBudget"]={"admitted":True}
+        h.validate_plan(m,[self.req("name","fixture-a")])
+        with self.assertRaises(ValueError):
+            h.validate_plan(m,[self.req("name","fixture-b")])
+        with self.assertRaises(ValueError):
+            h.validate_plan(m,[dict(self.req("name","fixture-a"),commit="c"*40)])
+        m["apiBudget"]["admitted"]=False
+        with self.assertRaises(ValueError):
+            h.validate_plan(m,[self.req("name","fixture-a")])
+
     def test_api_budget(self):
         m = self.resolved()
         m["uniqueRunCount"]=1
