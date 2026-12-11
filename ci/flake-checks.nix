@@ -15,5 +15,6 @@ in {
   upstream-macho-matrix = check "upstream-macho-matrix" (builtins.length (import ./upstream-macho-plan.nix).matrix.include == 9);
   sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
   reprotest-variation-matrix = check "reprotest-variation-matrix" (let rows = (import ./reprotest-plan.nix).matrix.include; in builtins.length rows == 3 && unique (map (r: r.variation) rows));
+  capability-execution-scope = check "capability-execution-scope" (let p = import ./assembly-plan.nix { family = "research"; scope = "stage-link"; allowSharding = true; }; q = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; key = r: r.sdk + "--" + r.target; ids = xs: builtins.attrNames (builtins.listToAttrs (map (r: { name = key r; value = true; }) xs)); in ids p.matrix.include == ids (builtins.filter (r: r.selected) q.lanes));
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 }

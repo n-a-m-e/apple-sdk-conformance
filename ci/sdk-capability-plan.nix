@@ -4,15 +4,13 @@ let
   adapters = import ./sdk-adapters.nix;
   research = import ../handmade-c-research.nix;
   families = [ "research" "retarget" "minimal" ];
+  declaredStages = import ./adapter-stages.nix;
   prefix = f: if f == "minimal" then "linux-minimal" else f;
   lanes = builtins.concatLists (map (f:
     map (r:
       let
         source = if f == "research" then research.adapters.${r.sdk}.candidate or r.sdk else r.sdk;
-        stages = if f == "research" then builtins.filter (s: builtins.elem r.mode adapters.research.stages.${s}.modes) adapters.research.stageOrder
-          else if f == "retarget" then [ "assembledHeaders" "link" ]
-          else if r.scope == "compile-only" then [ "originalHeaders" ]
-          else [ "assembledHeaders" "link" ];
+        stages = declaredStages f r;
         selected = (family == "all" || family == f) && builtins.all (s: builtins.elem s stages) requiredStages;
       in { family = f; inherit (r) sdk target; candidate = source; route = prefix f + "-" + r.sdk; inherit stages selected;
         reason = if family != "all" && family != f then "family-filter" else if selected then "declared-adapter-stage" else "required-stage-not-declared";

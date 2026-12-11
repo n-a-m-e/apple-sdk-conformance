@@ -9,8 +9,8 @@ let
     { cohort = "padding"; run = "48621143708"; commit = "707ee63019c72142f1e393b681ddc1faa3661a0e"; pattern = "alternative-llvm*-sim-headerpad-*--*"; tools = tools "simulator-padding"; }
     { cohort = "tinygo"; run = "48617828026"; commit = "88f12bdcf739759ef75e56c28e20e30800b40df3"; pattern = "alternative-llvm23-modern-layout--*"; tools = tools "tinygo"; }
   ];
-  recovery = map (r: r // { artifact = "recovered-" + r.cohort; baseline = "48634157608"; }) rows;
-  snapshot = (builtins.head rows) // { cohort = "snapshot"; artifact = "interim-modern-linker-comparison"; baseline = "48634157608"; };
+  recovery = map (r: r // { artifact = "recovered-" + r.cohort; baseline = "48634157608"; parity = true; }) rows;
+  snapshot = (builtins.head rows) // { cohort = "snapshot"; artifact = "interim-modern-linker-comparison"; baseline = "48634157608"; parity = true; };
   selected = if scope == "snapshot" then [ snapshot ] else if scope == "all" then recovery ++ [ snapshot ] else recovery;
 in
 assert builtins.elem scope [ "recovery" "snapshot" "all" ];

@@ -74,7 +74,7 @@ jobs:
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
           echo "SOURCE=$root/sdk-source" >> "$GITHUB_ENV"
-          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" then .order=["handmade-c"] else . end' > "$root/plan.json"
+          nix eval --json --file minimal-linux-matrix.nix | jq --arg scope "$TEST_SCOPE" 'if $scope=="handmade-c" or $scope=="classic-clean" or $scope=="isim-device" or ($scope|startswith("stage-")) then .order=["handmade-c"] else . end' > "$root/plan.json"
           echo "PLAN=$root/plan.json" >> "$GITHUB_ENV"
           nix eval --json --file sdks.nix "candidates.$SDK" > "$root/evidence/candidate.json"
           echo "SDK_SOURCE=$(jq -er .source "$root/evidence/candidate.json")" >> "$GITHUB_ENV"

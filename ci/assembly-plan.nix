@@ -8,6 +8,11 @@ let
   profile = (import ../minimal-build-profiles.nix).handmade;
   dev = profile.targets.device;
   among = xs: r: builtins.elem r.sdk xs;
+  stageNames = (import ./sdk-adapters.nix).research.stageOrder;
+  stageScopes = builtins.listToAttrs (map (stage: { name = "stage-" + stage; value = stage; }) stageNames);
+  stage = stageScopes.${scope} or null;
+  declaredStages = import ./adapter-stages.nix;
+  stageSelect = r: builtins.elem stage (declaredStages family r);
   retargetScopes = {
     all = _: true;
     classic-clean = _: true;
@@ -37,17 +42,18 @@ let
   minimalSelect = r:
     if r.scope == "experimental-device-c-only" then scope == "isim-device"
     else if scope == "isim-device" then false
+    else if stage != null then stageSelect r
     else (scope == "classic-clean" && (builtins.elem r.adapter [ "isim" "graphics" "padmint" "generated" ] || r.scope == "compile-only"))
       || scope == "all" || (scope == "handmade-c" && r.adapter != "generated") || r.sdk == scope
       || (scope == "object-controls" && builtins.elem r.sdk [ "graphics-gd" "omarchy" ]);
   chosen = if family == "retarget" then
-    { matrix.include = builtins.filter (retargetScopes.${scope} or (throw "unknown retarget scope")) retarget.matrix.include; }
+    { matrix.include = builtins.filter (if stage != null then stageSelect else retargetScopes.${scope} or (throw "unknown retarget scope")) retarget.matrix.include; }
   else if family == "research" then
-    { matrix.include = builtins.filter (researchScopes.${scope} or (throw "unknown research scope")) research.matrix.include; }
+    { matrix.include = builtins.filter (if stage != null then stageSelect else researchScopes.${scope} or (throw "unknown research scope")) research.matrix.include; }
   else if family == "minimal" then minimal // {
     lanes = builtins.filter minimalSelect minimal.lanes;
     matrix.include = builtins.filter minimalSelect minimal.matrix.include;
-    order = if builtins.elem scope [ "handmade-c" "classic-clean" "isim-device" ] then [ "handmade-c" ] else minimal.order;
+    order = if stage != null || builtins.elem scope [ "handmade-c" "classic-clean" "isim-device" ] then [ "handmade-c" ] else minimal.order;
   } else throw "unknown assembly family";
   key = r: r.sdk + "--" + r.target;
   selected = r: laneKeys == [] || builtins.elem (key r) laneKeys;
