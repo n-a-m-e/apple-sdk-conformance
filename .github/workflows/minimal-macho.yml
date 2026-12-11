@@ -19,7 +19,7 @@ on:
         default: false
         description: Verify the pinned ARM64 legacy unsigned size-control pair
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded fresh legacy macOS holdout
+    paths: [.github/workflows/minimal-macho.yml] # bounded external libSystem call holdout
 permissions:
   contents: read
   actions: read
@@ -29,7 +29,8 @@ env:
   ZERO_AR_DATE: '1'
   MINIMAL_LEGACY: ${{ (inputs.legacy || github.event_name == 'push' || inputs.macos-legacy || inputs.arm64-size) && '1' || '0' }}
   MINIMAL_MACOS_LEGACY: ${{ (github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
-  MINIMAL_HOLDOUT: ${{ github.event_name == 'push' && '1' || '0' }}
+  MINIMAL_HOLDOUT: '0'
+  MINIMAL_IMPORT_HOLDOUT: ${{ github.event_name == 'push' && '1' || '0' }}
   MINIMAL_NO_ENCRYPTION_CONTROL: ${{ inputs.arm64-size && '1' || '0' }}
   EXPECT_ARM64_UUID: ${{ inputs.arm64-size && '1' || '0' }}
   EXPECT_MACOS_UUID: ${{ (github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
