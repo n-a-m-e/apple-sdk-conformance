@@ -204,6 +204,11 @@ jobs:
           jq -e '(.matrix.include|length)==1 and .matrix.include[0].count==2 and (.matrix.include[0].laneKeys|fromjson)==["zig-darwin-014--arm64-apple-ios17.0"] and (.automaticExecution|not)' plans/coverage/retry-matrix.json
           jq '.retry[0].reviewOnly=true' plans/coverage/missing-report.json > plans/coverage/review-fixture.json
           nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./plans/coverage/review-fixture.json); }' | jq -e '.matrix.include==[] and (.review|length)==1'
+      - name: Verify retries retain actual scope and application contract
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let select = scope: (import ./ci/selected-case-manifest.nix { selections = [{ family = "minimal"; inherit scope; laneKeys = ["isim--x86_64-apple-ios17.0-simulator"]; }]; }).cases; in { narrow = select "handmade-c"; full = select "all"; }' > plans/scope-contract.json
+          jq -e '(.narrow|length)==2 and (.full|length)==2 and all(.narrow[]; .scope=="handmade-c" and .applicationOrder==["handmade-c"]) and (.narrow[0].id==.full[0].id) and (.narrow[0].executionSha256!=.full[0].executionSha256)' plans/scope-contract.json
       - name: Validate canonical case manifest and independent replica coverage
         run: |
           set -euo pipefail
