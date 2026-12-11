@@ -646,6 +646,7 @@ jobs:
           path: report/
 
   native-minimal-replay:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -671,4 +672,34 @@ jobs:
         if: always()
         with:
           name: native-minimal-controls-report
+          path: report/
+
+  small-content-uuid-predictions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original independently reproduced minimal executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for mode in native linux; do
+            for r in 1 2; do
+              download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-$mode-$r" "inputs/minimal-macho-$mode-$r"
+            done
+          done
+      - name: Verify small-file UUID hypothesis and unmodified linker provenance
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-small-content-uuid.py | tee report/small-content-uuid-predictions.txt
+          cat report/small-content-uuid-predictions.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: small-content-uuid-predictions
           path: report/
