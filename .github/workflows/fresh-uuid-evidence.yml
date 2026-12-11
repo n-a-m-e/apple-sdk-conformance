@@ -675,6 +675,7 @@ jobs:
           path: report/
 
   small-content-uuid-predictions:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -702,4 +703,33 @@ jobs:
         if: always()
         with:
           name: small-content-uuid-predictions
+          path: report/
+
+  legacy-arm64-linkedit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve exact legacy minimum fixture artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for mode in native linux; do
+            for r in 1 2; do
+              download_pinned_artifact 48734262323 e5af9bbde59ff12bb054fc52cfd4fbac4a911600 name "minimal-macho-$mode-$r" "inputs/minimal-macho-$mode-$r"
+            done
+          done
+      - name: Compare original legacy linkedit structures
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-legacy-arm64-linkedit.py | tee report/legacy-arm64-linkedit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: legacy-arm64-linkedit-report
           path: report/
