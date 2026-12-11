@@ -2,6 +2,10 @@ name: Patched LLVM closure sharing pilot
 on:
   workflow_dispatch:
     inputs:
+      focused:
+        description: Run only the binder and align2 regressions
+        type: boolean
+        default: false
       application-pilot:
         description: Also run the original TinyGo application experiment
         type: boolean
@@ -28,7 +32,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - id: plan
-        run: echo "matrix=$(nix eval --json --file ci/upstream-macho-plan.nix matrix | jq -c .)" >> "$GITHUB_OUTPUT"
+        env:
+          FOCUSED: ${{ github.event_name == 'push' || inputs.focused }}
+        run: |
+          scope=matrix
+          if [ "$FOCUSED" = true ]; then scope=focused; fi
+          echo "matrix=$(nix eval --json --file ci/upstream-macho-plan.nix "$scope" | jq -c .)" >> "$GITHUB_OUTPUT"
   upstream-macho:
     needs: plan
     runs-on: ubuntu-24.04
@@ -45,7 +54,7 @@ jobs:
       - if: matrix.variant == 'patched'
         uses: ./.github/actions/import-patched-llvm
         with:
-          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
+          tool: ${{ matrix.tool && toJSON(matrix.tool) || format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
           source-run: ${{ matrix.sourceRun }}
           source-commit: ${{ matrix.sourceCommit }}
       - name: Run untouched upstream LLVM Mach-O cases
