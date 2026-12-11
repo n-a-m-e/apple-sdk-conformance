@@ -1,8 +1,8 @@
-name: Shared classic comparator parity
+name: Shared payload comparator parity
 on:
   workflow_dispatch:
   push:
-    paths: [scripts/handmade-classic-standard-compare.sh, .github/workflows/classic-comparator-parity.yml]
+    paths: [scripts/handmade-classic-standard-compare.sh, scripts/evidence-common.sh, scripts/handmade-classic-clean-compare.py, scripts/classify-minimal-results.py, scripts/classify-linker-results.py, scripts/replica_junit.py, scripts/compare-*.sh, scripts/replay-payload-comparator.sh, ci/comparator-replays.json, .github/workflows/classic-comparator-parity.yml]
 permissions:
   contents: read
   actions: read
@@ -41,3 +41,41 @@ jobs:
         with:
           name: classic-comparator-parity-${{ matrix.target }}
           path: report.tsv
+
+  plan-replays:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: plan
+        run: echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"
+  payload-replay:
+    needs: plan-replays
+    name: Replay / ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan-replays.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        if: matrix.id == 'minimal-sdk'
+      - name: Recompute original report and verify parity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPEC: ${{ toJSON(matrix) }}
+        run: bash scripts/replay-payload-comparator.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: shared-comparator-parity-${{ matrix.id }}
+          path: |
+            report.tsv
+            report/
+            linker-test-report/

@@ -1,5 +1,5 @@
 """Strict comparison of fresh candidate objects and original complete payloads."""
-import csv, hashlib, os
+import csv, os, subprocess
 from pathlib import Path
 
 def rows(root):
@@ -7,12 +7,12 @@ def rows(root):
     return {(r["candidate"],r["stage"]):r for r in csv.DictReader(p.open(),delimiter="\t")} if p.exists() else {}
 
 def equal(a,b):
-    return a.is_file() and b.is_file() and a.read_bytes()==b.read_bytes()
+    return a.is_file() and b.is_file() and subprocess.run(["cmp", "-s", str(a), str(b)]).returncode == 0
 
 def verify(root,manifest):
-    for line in (root/manifest).read_text().splitlines():
-        h,f=line.split(maxsplit=1)
-        assert hashlib.sha256((root/f.strip().lstrip("*")).read_bytes()).hexdigest()==h,(root,f)
+    helper = Path(__file__).with_name("evidence-common.sh")
+    args = ["verify_payload", str(root)] if manifest == "SHA256SUMS" else ["verify_manifest", str(root), manifest]
+    subprocess.run(["bash", str(helper), *args], check=True, stdout=subprocess.DEVNULL)
 
 first=os.environ.get("CLEAN_FIRST_ROUTE","classic")
 assert first in ("classic","open-llvm")

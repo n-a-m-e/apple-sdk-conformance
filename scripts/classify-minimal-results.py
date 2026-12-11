@@ -2,7 +2,7 @@
 import csv
 import json
 from pathlib import Path
-import xml.etree.ElementTree as ET
+from replica_junit import ReplicaJUnit
 
 def classify(state, held, logs):
     if state == "identical":
@@ -23,8 +23,7 @@ def main():
     root = Path("report")
     holds = json.loads(Path("retry-holds.json").read_text())
     cases = list(csv.DictReader((root/"replicas.tsv").open(), delimiter="\t"))
-    suite = ET.Element("testsuite", name="minimal-independent-replica-reproducibility")
-    counts = {"tests":0, "failures":0, "errors":0, "skipped":0}
+    junit = ReplicaJUnit("minimal-independent-replica-reproducibility")
     with (root/"classified-replicas.tsv").open("w") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["app","target","sdk","observed","classification","contract"])
@@ -39,20 +38,8 @@ def main():
                 logs.append(p.read_text(errors="replace") if p.is_file() else "")
             status = classify(state,held,logs)
             writer.writerow([app,target,sdk,state,status,"replica-reproducibility-only"])
-            case = ET.SubElement(suite,"testcase",classname=f"{app}.{target}",name=sdk)
-            ET.SubElement(case,"system-out").text = f"{status}; observed={state}; not Apple qualification"
-            counts["tests"]+=1
-            if status in ("FAIL","XPASS"):
-                ET.SubElement(case,"failure",message=status)
-                counts["failures"]+=1
-            elif status in ("UNRESOLVED","INFRA-FAIL"):
-                ET.SubElement(case,"error",message=status)
-                counts["errors"]+=1
-            elif status in ("XFAIL","UNSUPPORTED"):
-                ET.SubElement(case,"skipped",message=status)
-                counts["skipped"]+=1
-    suite.attrib.update({k:str(v) for k,v in counts.items()})
-    ET.ElementTree(suite).write(root/"replica-tests.xml",encoding="utf-8",xml_declaration=True)
+            junit.add(f"{app}.{target}", sdk, status, f"{status}; observed={state}; not Apple qualification")
+    junit.write(root/"replica-tests.xml")
 
 if __name__ == "__main__":
     main()

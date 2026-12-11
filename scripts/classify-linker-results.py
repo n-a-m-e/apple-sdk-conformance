@@ -2,7 +2,7 @@
 import csv
 import sys
 from pathlib import Path
-import xml.etree.ElementTree as ET
+from replica_junit import ReplicaJUnit
 
 def classify(state):
     if state == "identical":
@@ -49,25 +49,15 @@ def main():
     kind, path, destination = sys.argv[1:]
     path, destination = Path(path), Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    suite = ET.Element("testsuite", name=kind+"-linker-replica-diagnostics")
-    counts = dict(tests=0, failures=0, errors=0, skipped=0)
+    junit = ReplicaJUnit(kind+"-linker-replica-diagnostics")
     with (destination/"classified-linkers.tsv").open("w", newline="") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["case","observed","classification","native-modern","native-classic","evidence-scope"])
         for key, state, modern, classic, qual in read(kind, path):
             status = classify(state)
             writer.writerow([key,state,status,modern,classic,qual])
-            case = ET.SubElement(suite,"testcase",classname=kind+".replica-reproducibility",name=key)
-            ET.SubElement(case,"system-out").text = f"{status}; native modern={modern}; native classic={classic}; evidence scope={qual}; no new qualification"
-            counts["tests"] += 1
-            if status == "FAIL":
-                ET.SubElement(case,"failure",message=status)
-                counts["failures"] += 1
-            elif status == "UNRESOLVED":
-                ET.SubElement(case,"error",message=status)
-                counts["errors"] += 1
-    suite.attrib.update({k:str(v) for k,v in counts.items()})
-    ET.ElementTree(suite).write(destination/"linker-tests.xml", encoding="utf-8", xml_declaration=True)
+            junit.add(kind+".replica-reproducibility", key, status, f"{status}; native modern={modern}; native classic={classic}; evidence scope={qual}; no new qualification")
+    junit.write(destination/"linker-tests.xml")
 
 if __name__ == "__main__":
     main()

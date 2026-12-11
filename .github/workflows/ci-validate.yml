@@ -365,11 +365,16 @@ jobs:
           fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: mkdir -p plans
+      - name: Verify shared checksum and replica contract edge cases
+        run: bash tests/configuration/test-evidence-common.sh
+      - name: Validate shared JUnit status serialization
+        run: python3 tests/configuration/test-replica-junit.py
       - name: Validate linker JUnit classifications and missing report handling
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import runpy
+          import runpy, sys
+          sys.path.insert(0, 'scripts')
           from pathlib import Path
           classify=runpy.run_path("scripts/classify-linker-results.py")["classify"]
           assert classify("identical")=="PASS"
@@ -381,7 +386,8 @@ jobs:
       - name: Validate expected failure classifications without real builds
         run: |
           python3 - <<'PY'
-          import runpy
+          import runpy, sys
+          sys.path.insert(0, 'scripts')
           classify=runpy.run_path("scripts/classify-minimal-results.py")["classify"]
           import json, subprocess
           held=json.loads(subprocess.check_output(["nix","eval","--json","--file","ci/retry-holds.nix"]))[0]["expected"]

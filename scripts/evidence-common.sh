@@ -4,7 +4,7 @@
 # All comparisons are read-only and use standard GNU checksum/cmp tools.
 verify_manifest() (
   root=$1; manifest=$2
-  cd "$root" && test -s "$manifest" && sha256sum --strict -c "$manifest"
+  cd "$root" && test -s "$manifest" && sha256sum --strict -c "$manifest" "${@:3}"
 )
 
 manifest_covers() {
@@ -57,9 +57,19 @@ verify_envelope() {
   local root=$1 schema=$2 replica=$3
   test -f "$root/evidence.json" &&
     manifest_covers "$root/evidence.sha256" evidence.json &&
-    verify_manifest "$root" evidence.sha256 &&
+    verify_manifest "$root" evidence.sha256 --quiet &&
     jq -e --arg schema "$schema" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" '
       .schema==$schema and .run==$run and .commit==$commit
       and ($replica=="" or .replica==$replica)
     ' "$root/evidence.json" >/dev/null
 }
+
+# Python callers use the same GNU-backed verifier; sourcing does not dispatch.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  command=$1
+  shift
+  case "$command" in
+    verify_manifest|verify_payload) "$command" "$@";;
+    *) exit 2;;
+  esac
+fi
