@@ -10,6 +10,17 @@ for d in "$n1" "$n2" "$l1" "$l2"; do
   cmp "$n1/source-hash.txt" "$d/source-hash.txt"
 done
 for d in "$l1" "$l2"; do (cd "$d" && sha256sum -c inputs.sha256); done
+# Older fixed MiniDarwin runs predate explicit candidate names; new named
+# SDK lanes must prove both worker identities match the requested candidate.
+candidate=${CANDIDATE_SDK:-minidarwin}
+for d in "$l1" "$l2"; do
+  if [ -f "$d/candidate-sdk.txt" ]; then
+    test "$(cat "$d/candidate-sdk.txt")" = "$candidate"
+  else
+    test "$candidate" = minidarwin
+  fi
+done
+echo "Candidate SDK: $candidate" | tee -a "$GITHUB_STEP_SUMMARY"
 for f in main.o xcode.txt sdk-build.txt compiler.txt linker.txt default/payload.tar; do cmp "$n1/$f" "$n2/$f"; done
 for f in main.o inputs.sha256 release.json compiler.txt linker.txt linker.sha256 shared-linker-store-path.txt experimental-switches.txt llvm-version.txt default/payload.tar; do cmp "$l1/$f" "$l2/$f"; done
 for pair in "$n1:$l1" "$n2:$l2"; do
@@ -52,4 +63,4 @@ if ! cmp -s "$n1/default/payload.tar" "$l1/default/payload.tar"; then
   diff -u "$n1/default/macho.txt" "$l1/default/macho.txt" || true
   exit 1
 fi
-echo "Strict native payload equality achieved for this retargeted and metadata-aligned MiniDarwin route only." | tee -a "$GITHUB_STEP_SUMMARY"
+echo "Strict native payload equality achieved for this explicitly prepared and metadata-aligned $candidate route only." | tee -a "$GITHUB_STEP_SUMMARY"
