@@ -706,6 +706,7 @@ jobs:
           path: report/
 
   legacy-arm64-linkedit:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -732,4 +733,73 @@ jobs:
         if: always()
         with:
           name: legacy-arm64-linkedit-report
+          path: report/
+
+  legacy-binder-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: linux
+      MINIMAL_LEGACY: '1'
+      MINIMAL_LEGACY_BINDER: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Retrieve verified legacy native reference
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          download_pinned_artifact 48734262323 e5af9bbde59ff12bb054fc52cfd4fbac4a911600 name "minimal-macho-native-${{ matrix.replica }}" native
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
+          source-run: '48732943117'
+          source-commit: f913d29416d445d20c9f59d2b3a4266c920c0fb3
+      - run: bash scripts/run-minimal-macho.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-linux-${{ matrix.replica }}
+          path: evidence/
+  legacy-binder-compare:
+    needs: legacy-binder-linux
+    if: ${{ !cancelled() && needs.legacy-binder-linux.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MINIMAL_LEGACY: '1'
+      MINIMAL_LEGACY_BINDER: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minimal-macho-linux-*
+          path: inputs
+      - name: Retrieve original native pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48734262323 e5af9bbde59ff12bb054fc52cfd4fbac4a911600 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
+          done
+      - name: Compare intact legacy binder controls
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/compare-minimal-macho.py | tee report/minimal-macho.txt
+          cat report/minimal-macho.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: legacy-binder-report
           path: report/
