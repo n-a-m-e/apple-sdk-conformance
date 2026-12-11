@@ -104,7 +104,9 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ ".github/actions/publish-sdk-evidence/action.yml" ]; }' > plans/automatic-smoke.json
           jq -e '(.automatic|map(.family))==["research","retarget","minimal"] and ([.automatic[].jobs]|add)<=16' plans/automatic-smoke.json
-          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ".github/actions/publish-sdk-evidence/action.yml" ]; }' | jq -e '.automatic==[]'
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "sdks.nix" ".github/actions/publish-sdk-evidence/action.yml" ]; }' | jq -e '.automatic==[{family:"retarget",scope:"scalino-arm",jobs:2}]'
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "handmade-c-research.nix" "minimal-build-profiles.nix" "minimal-linux-matrix.nix" ]; }' | jq -e '(.automatic|map({family,scope}))==[{family:"research",scope:"zig-history"},{family:"retarget",scope:"scalino-arm"},{family:"minimal",scope:"isim-device"}] and ([.automatic[].jobs]|add)<=16'
+          nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "minimal-linux-matrix.nix" ]; }' | jq -e '.automatic==[{family:"minimal",scope:"isim-device",jobs:2}]'
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "ci/qualification-runs.nix" ]; }' | jq -e '.automatic==[]'
       - name: Verify expired LLVM package selects one exact rebuild and two replicas
         run: |

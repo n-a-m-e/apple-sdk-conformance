@@ -24,7 +24,9 @@ on:
         type: choice
         options: [all, new, recent, bitten, compile-recovery, source-recovery, zig-retry, hash-recovery, remaining-compile, zig-history]
         default: all
+  # Main branch push selections are now owned by experiment-execution.
   push:
+    branches-ignore: [main]
     paths: [handmade-c-research.nix]
 permissions:
   contents: read

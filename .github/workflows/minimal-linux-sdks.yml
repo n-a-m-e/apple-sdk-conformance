@@ -15,7 +15,9 @@ on:
         type: choice
         options: [all, graphics-gd, object-controls, handmade-c, isim-device]
         default: handmade-c
+  # Main branch push selections are now owned by experiment-execution.
   push:
+    branches-ignore: [main]
     paths:
       - minimal-build-profiles.nix
       - minimal-linux-matrix.nix

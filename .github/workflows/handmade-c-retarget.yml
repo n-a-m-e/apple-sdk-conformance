@@ -24,7 +24,9 @@ on:
         type: choice
         options: [all, unresolved, apple-pending, new-releases, darling, apple-arm, hash-recovery, sdk-recovery, scalino-arm]
         default: all
+  # Main branch push selections are now owned by experiment-execution.
   push:
+    branches-ignore: [main]
     paths: [minimal-build-profiles.nix, sdks.nix, handmade-c-retarget.nix]
 permissions:
   contents: read

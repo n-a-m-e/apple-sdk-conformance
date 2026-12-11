@@ -29,12 +29,19 @@ let
   # Only bounded, explicitly audited smoke paths execute on main pushes.
   # Existing registry push triggers remain responsible for their own cohorts.
   automaticPaths = [ "scripts/record-compiled-object.sh" "scripts/package-canonical-app.sh" "scripts/assemble-padmint-sdk.py" ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
-  directPaths = [ "handmade-c-research.nix" "handmade-c-retarget.nix" "minimal-linux-matrix.nix" "minimal-build-profiles.nix" "sdks.nix" ];
-  autoEnabled = changedPaths != [] && !(builtins.any (p: builtins.elem p directPaths) changedPaths);
-  autoFamilies = if autoEnabled && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]
-    else if autoEnabled then builtins.filter (id: builtins.any (p: builtins.elem p changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
+  # Exact previous direct push contracts. Retain the same scope, including
+  # the experimental device-only route; never select an entire SDK suite.
+  registryTriggers = [
+    { family = "research"; scope = "zig-history"; paths = [ "handmade-c-research.nix" ]; }
+    { family = "retarget"; scope = "scalino-arm"; paths = [ "minimal-build-profiles.nix" "sdks.nix" "handmade-c-retarget.nix" ]; }
+    { family = "minimal"; scope = "isim-device"; paths = [ "minimal-build-profiles.nix" "minimal-linux-matrix.nix" ]; }
+  ];
+  direct = builtins.filter (r: builtins.any (path: builtins.elem path changedPaths) r.paths) registryTriggers;
+  autoFamilies = if changedPaths != [] && direct == [] && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]
+    else if changedPaths != [] && direct == [] then builtins.filter (id: builtins.any (p: builtins.elem p changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
     else [];
-  automatic = map (id: { family = id; scope = families.${id}.smoke; jobs = builtins.length (plan id families.${id}.smoke).matrix.include; }) autoFamilies;
+  automatic = if direct != [] then map (r: { inherit (r) family scope; jobs = builtins.length (plan r.family r.scope).matrix.include; }) direct
+    else map (id: { family = id; scope = families.${id}.smoke; jobs = builtins.length (plan id families.${id}.smoke).matrix.include; }) autoFamilies;
   selected = if profile == "report" then null else {
     inherit family; scope = selectedScope;
     jobs = builtins.length (plan family selectedScope).matrix.include;
