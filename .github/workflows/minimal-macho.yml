@@ -153,7 +153,9 @@ jobs:
           set -euo pipefail
           source scripts/evidence-common.sh
           for r in 1 2; do
-            if [ "$MINIMAL_NO_ENCRYPTION_CONTROL" = 1 ]; then
+            if [ "$MINIMAL_IMPORT_HOLDOUT" = 1 ]; then
+              download_pinned_artifact 48744049542 2d67983a5eb601a304d6d2f364007ca21f77f124 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
+            elif [ "$MINIMAL_NO_ENCRYPTION_CONTROL" = 1 ]; then
               download_pinned_artifact 48737359431 339d6644f63b3dd59672419231a218ec8fa771fb name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
             else
               download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
