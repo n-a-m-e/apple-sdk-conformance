@@ -1,4 +1,4 @@
-# Add only independently validated, bounded SDK scopes. Never suppress path-based smoke.
+# Add only independently validated, bounded SDK and linker scopes. Never suppress path-based smoke.
 { existing, recommendation, maxJobs ? 16 }:
 let
   holds = import ./retry-holds.nix;
@@ -6,10 +6,14 @@ let
   candidates = if recommendation.complete then recommendation.recommended else [];
   add = state: r:
     let
-      supported = builtins.elem r.family [ "research" "retarget" "minimal" ] && !(r.reviewOnly or false);
-      # Only scopes whose assembly plan can be evaluated without a build.
-      p = if supported then builtins.tryEval (builtins.deepSeq (import ./assembly-plan.nix { inherit (r) family scope; allowSharding = true; }) (import ./assembly-plan.nix { inherit (r) family scope; allowSharding = true; })) else { success = false; value = null; };
-      active = p.success && builtins.any (row: builtins.any (h: h.active && h.family == r.family && h.lane == row.sdk + "--" + row.target) holds) p.value.matrix.include;
+      assembly = builtins.elem r.family [ "research" "retarget" "minimal" ];
+      linker = r.family == "linker" && (r.scope == "tinygo" || builtins.match "llvm(17|18|19|20|21|22|23)-layout" r.scope != null);
+      supported = (assembly || linker) && !(r.reviewOnly or false);
+      raw = if assembly then import ./assembly-plan.nix { inherit (r) family scope; allowSharding = true; }
+        else import ./alternative-plan.nix { inherit (r) scope; };
+      plan = raw // { count = builtins.length raw.matrix.include; };
+      p = if supported then builtins.tryEval (builtins.deepSeq plan plan) else { success = false; value = null; };
+      active = assembly && p.success && builtins.any (row: builtins.any (h: h.active && h.family == r.family && h.lane == row.sdk + "--" + row.target) holds) p.value.matrix.include;
       same = builtins.any (x: x.family == r.family && x.scope == r.scope) state.selected;
       overlap = builtins.any (x: x.family == r.family) state.selected;
       fits = p.success && count state.selected + p.value.count <= maxJobs;

@@ -33,6 +33,8 @@ jobs:
     outputs:
       selected: ${{ steps.plan.outputs.selected }}
       automatic: ${{ steps.dispatch.outputs.automatic }}
+      automatic-assembly: ${{ steps.dispatch.outputs.assembly }}
+      automatic-linker: ${{ steps.dispatch.outputs.linker }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -102,6 +104,8 @@ jobs:
           jq --slurpfile d inventory/affected-dispatch.json '.automatic=$d[0].selected' inventory/plan.json > inventory/dispatch-plan.json
           jq -e '([.automatic[].jobs]|add // 0)<=16' inventory/dispatch-plan.json
           echo "automatic=$(jq -c .automatic inventory/dispatch-plan.json)" >> "$GITHUB_OUTPUT"
+          echo "assembly=$(jq -c '[.automatic[]|select(.family!="linker")]' inventory/dispatch-plan.json)" >> "$GITHUB_OUTPUT"
+          echo "linker=$(jq -c '[.automatic[]|select(.family=="linker")]' inventory/dispatch-plan.json)" >> "$GITHUB_OUTPUT"
           jq '{selected,added,deferred,complete,retainedExisting}' inventory/affected-dispatch.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Record selected case identities for this run
         env:
@@ -193,19 +197,31 @@ jobs:
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   automatic-smoke:
     needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic-assembly != '[]'
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.automatic) }}
+        include: ${{ fromJSON(needs.plan.outputs.automatic-assembly) }}
     uses: ./.github/workflows/reusable-sdk-assembly.yml
     with:
       family: ${{ matrix.family }}
       scope: ${{ matrix.scope }}
 
+  automatic-linker:
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic-linker != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.automatic-linker) }}
+    uses: ./.github/workflows/handmade-c-alternative-linkers.yml
+    with:
+      scope: ${{ matrix.scope }}
+
   coverage:
-    needs: [plan, research, retarget, minimal, linker, clean, automatic-smoke]
+    needs: [plan, research, retarget, minimal, linker, clean, automatic-smoke, automatic-linker]
     if: ${{ !cancelled() && needs.plan.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report')) }}
     runs-on: ubuntu-24.04
     steps:

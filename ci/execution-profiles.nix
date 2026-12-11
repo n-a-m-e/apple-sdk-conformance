@@ -5,7 +5,7 @@ let
     research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/research/" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
     retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget-execute.sh" "ci/scalino-sdk.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
     minimal = { smoke = "isim"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" "scripts/minimal-linux-execute.sh" "scripts/run-fresh-minimal-lit.sh" "tests/fresh-minimal/" ".github/workflows/minimal-linux-sdks.yml" ]; };
-    linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "scripts/handmade-alternative" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
+    linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "scripts/handmade-alternative" "ci/alternative-plan.nix" "ci/patched-llvm.nix" "minidarwin-native-linker.nix" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
     clean-link = { smoke = null; full = "both"; dependencies = [ ".github/workflows/reusable-clean-link.yml" "ci/clean-link-plan.nix" ]; };
   };
   ids = builtins.attrNames families;

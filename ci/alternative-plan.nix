@@ -18,7 +18,10 @@ let
     simulator-padding = { select = t: isSimulator t && !(isCombined t); sdkFilter = "minidarwin"; };
     simulator-combined = { select = t: isCombined t && !(isAligned t); };
     simulator-alignment = { select = isAligned; };
-  };
+  } // builtins.listToAttrs (map (version: {
+    name = "llvm" + version + "-layout";
+    value = { select = t: t.id == "llvm" + version + "-modern-layout"; };
+  }) (import ./llvm-versions.nix {}));
   selected = scopes.${scope} or (throw "Unknown linker experiment scope: " + scope);
   lane = r: r.tool.id + "--" + r.target;
   matrix.include = builtins.filter (r: selected.select r.tool && (scope != "focused" || builtins.elem (lane r) focus)) registry.matrix.include;

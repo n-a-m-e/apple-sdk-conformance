@@ -56,3 +56,8 @@ printf '%s\n' "Validate research adapter dispatch and ordering"
 set -euo pipefail
 test "$(MODE=bitten-sdk bash scripts/research/run-adapter.sh --plan)" = "$(printf '%s\n' scripts/research/probe-headers.sh scripts/research/assemble-bitten.sh scripts/research/link-stubs.sh)"
 test "$(MODE=zig-sdk bash scripts/research/run-adapter.sh --plan)" = "$(printf '%s\n' scripts/research/assemble-and-probe-headers.sh scripts/research/link-stubs.sh)"
+
+# Dependency-selected linker scopes preserve both independent replicas and the job budget.
+nix eval --impure --json --expr 'let recommend = import ./ci/derivation-selection.nix { comparison = { complete = true; changes = [{ id = "host.llvm22-layout"; state = "changed"; }]; }; }; in import ./ci/merge-affected-selection.nix { existing = [{ family = "research"; scope = "zig-history"; jobs = 8; }]; recommendation = recommend; }' | jq -e '.selected[1]=={family:"linker",scope:"llvm22-layout",jobs:4} and (.deferred|length)==0'
+nix eval --impure --json --expr 'let p = import ./ci/alternative-plan.nix { scope = "llvm22-layout"; }; in { inherit (p) matrix packageCount; }' | jq -e '.packageCount==1 and (.matrix.include|length)==4 and all(.matrix.include[]; .tool.id=="llvm22-modern-layout")'
+nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { maxJobs = 10; existing = [{family="research";scope="zig-history";jobs=8;}]; recommendation = { complete=true; recommended=[{family="linker";scope="llvm22-layout";}]; }; }' | jq -e '(.selected|length)==1 and .deferred[0].reason=="job-budget"'
