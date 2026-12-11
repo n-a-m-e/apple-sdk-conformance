@@ -2,11 +2,14 @@
 name: Replay fresh UUID controls and x86 fixture evidence
 on:
   workflow_dispatch:
+  push:
+    paths: [.github/workflows/fresh-uuid-evidence.yml]
 permissions:
   contents: read
   actions: read
 jobs:
   inspect:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -105,6 +108,42 @@ jobs:
             done
           done
           mkdir -p report
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Decode the differing ARM64 object instructions and remaining x86 fixture bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.llvm")
+          for side in modern-native-1 modern-native-2 modern-linux-23-1 modern-linux-23-2; do
+            (cd "inputs/$side" && sha256sum -c object.sha256)
+            "$llvm/bin/llvm-objdump" --macho --disassemble "inputs/$side/main.o" > "report/$side.disassembly.txt"
+          done
+          cmp inputs/modern-native-1/main.o inputs/modern-native-2/main.o
+          cmp inputs/modern-linux-23-1/main.o inputs/modern-linux-23-2/main.o
+          diff -u report/modern-native-1.disassembly.txt report/modern-linux-23-1.disassembly.txt > report/arm64-instructions.diff || test "$?" = 1
+          cat report/arm64-instructions.diff | tee -a "$GITHUB_STEP_SUMMARY"
+          for r in 1 2; do
+            download_pinned_artifact 48718355195 35a6822eed274419819431657e5cfc0074f652a5 name "binder-controls-$r" "inputs/binder-$r"
+            download_pinned_artifact 48716719552 5d557340dd4658126652b2648d9d5da043808ce3 name "differential-apple-$r" "inputs/x86-native-$r"
+            (cd "inputs/binder-$r" && sha256sum -c SHA256SUMS)
+            (cd "inputs/x86-native-$r" && sha256sum -c SHA256SUMS)
+          done
+          cmp inputs/binder-1/binder/no-uuid/a inputs/binder-2/binder/no-uuid/a
+          cmp inputs/x86-native-1/d inputs/x86-native-2/d
+          for side in native binder; do
+            exe=inputs/x86-native-1/d
+            if [ "$side" = binder ]; then exe=inputs/binder-1/binder/no-uuid/a; fi
+            "$llvm/bin/llvm-objdump" --macho --private-headers "$exe" > "report/x86-$side.headers"
+            "$llvm/bin/llvm-nm" -m "$exe" > "report/x86-$side.symbols"
+          done
+          diff -u report/x86-native.headers report/x86-binder.headers > report/x86-residual-headers.diff || test "$?" = 1
+          diff -u report/x86-native.symbols report/x86-binder.symbols > report/x86-residual-symbols.diff || test "$?" = 1
+          cmp -l inputs/x86-native-1/d inputs/binder-1/binder/no-uuid/a > report/x86-residual-bytes.txt || test "$?" = 1
+          test "$(wc -l < report/x86-residual-bytes.txt)" = 13
+          cat report/x86-residual-headers.diff report/x86-residual-symbols.diff report/x86-residual-bytes.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Classify original fresh object and executable bytes
         run: |
           set -euo pipefail
