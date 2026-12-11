@@ -220,6 +220,28 @@ jobs:
             jq -s '[.[] | {group,contract,requiredRows:[.cases[].requiredRow]}] | sort_by(.group)' "${files[@]}" > plans/mandatory/required-rows.json
             jq -c '.[]' plans/mandatory/required-rows.json | sed 's/^/MANDATORY_BASELINE_JSON /'
           fi
+      - name: Replay complete fresh classic parity report against frozen 45-row catalogue
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p plans/full-classic-replay
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48675708761" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha=="43cbf23b9f2b1dbf4ed2d3963657f4f92f617b7d" and .path==".github/workflows/cctools-clean-adoption.yml" and .status=="completed"'
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/48675708761/artifacts?per_page=100" | jq -e 'any(.artifacts[]; .name=="clean-classic-adoption-report" and (.expired|not))' >/dev/null; then
+            echo 'Full report unavailable; no new parity claim.'
+          else
+            d=plans/full-classic-replay
+            gh run download 48675708761 -n clean-classic-adoption-report -D "$d"
+            jq -r '.[]|select(.group=="full-clean-classic")|.requiredRows[]' tests/qualification/required-rows.json | LC_ALL=C sort > "$d/frozen.tsv"
+            awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/current/report.tsv" | LC_ALL=C sort -u > "$d/actual.tsv"
+            rc=0
+            python3 scripts/check-mandatory-variants.py full-clean-classic "$d/frozen.tsv" "$d/actual.tsv" "$d" || rc=$?
+            test -f "$d/full-clean-classic.mandatory.json"
+            jq '{actualExactRows,missing,qualification}' "$d/full-clean-classic.mandatory.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            cat "$d/full-clean-classic.regressions.tsv"
+            if [ "$rc" = 0 ]; then echo 'Full historical exact-row parity verified; unrelated failing SDKs remain unqualified.' | tee -a "$GITHUB_STEP_SUMMARY"; else echo 'Full parity remains blocked.' | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          fi
       - name: Enumerate historical modern linker diagnostic coverage contracts
         if: github.ref == 'refs/heads/main'
         env:
