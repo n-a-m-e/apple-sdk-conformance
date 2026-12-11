@@ -1,0 +1,11 @@
+# Preserve existing shellcheck-enforced workflows; all YAML gets actionlint.
+.github/workflows/ci-validate.yml
+.github/workflows/reusable-artifact-compare.yml
+.github/workflows/handmade-c-alternative-linkers.yml
+.github/workflows/handmade-c-modern-snapshot.yml
+.github/workflows/handmade-c-modern-recover.yml
+.github/workflows/reusable-classic-recovery.yml
+.github/workflows/reusable-native-reference.yml
+.github/workflows/handmade-c-modern-llvm23.yml
+.github/workflows/handmade-c-native-simulator-uuid.yml
+.github/workflows/conformance-dashboard.yml
