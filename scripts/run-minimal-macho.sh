@@ -32,6 +32,11 @@ if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then
   test "$MODE" = linux && test "${MINIMAL_LEGACY:-0}" = 1
   if [ "${MINIMAL_MACOS_LEGACY:-0}" = 1 ]; then rows=(x86_64:macos:macosx); else rows=(arm64:ios:iphoneos); fi
 fi
+if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then
+  test "${MINIMAL_LEGACY:-0}" = 1
+  test "${MINIMAL_MACOS_LEGACY:-0}" = 0
+  rows=(arm64:ios:iphoneos)
+fi
 for row in "${rows[@]}"; do
   IFS=: read -r arch platform sdk <<< "$row"
   minimum=17.0
@@ -106,6 +111,8 @@ for row in "${rows[@]}"; do
       esac
       case "$variant" in *-no-uuid) cmd+=(-no_uuid);; esac
       if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then cmd+=(-u dyld_stub_binder); fi
+      # Unsigned synthetic control only; never used by an application build.
+      if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then cmd+=(-no_encryption); fi
       cmd+=(-o "$o/minimal")
       printf '%q ' "${cmd[@]}" > "$o/command.txt"
       rc=0
@@ -114,6 +121,7 @@ for row in "${rows[@]}"; do
       if [ "$rc" = 0 ]; then
         "$objdump" --macho --private-headers "$o/minimal" > "$o/macho.txt"
         ! grep -q LC_CODE_SIGNATURE "$o/macho.txt"
+        if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then ! grep -q LC_ENCRYPTION_INFO "$o/macho.txt"; fi
         (cd "$o" && shasum -a 256 minimal > SHA256SUMS)
       else
         cat "$o/link.log"
