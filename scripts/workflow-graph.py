@@ -1,19 +1,30 @@
 """Generate the actual local workflow/job dependency graph from GitHub Actions YAML."""
 import json
+import hashlib
+from collections import defaultdict
+from graphlib import TopologicalSorter
 from pathlib import Path
 import yaml
 
 root = Path(".github/workflows")
 nodes, edges, missing = {}, [], []
+steps_by_signature = defaultdict(list)
+job_graph = {}
+call_graph = {}
 for path in sorted(root.glob("*.y*ml")):
     doc = yaml.safe_load(path.read_text())
     if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
         raise ValueError(f"Invalid workflow: {path}")
     nodes[path.name] = {"jobs": sorted(doc["jobs"]), "name": doc.get("name", path.name)}
+    call_graph[path.name] = set()
     for job, config in doc["jobs"].items():
         needs = config.get("needs", [])
         if isinstance(needs, str):
             needs = [needs]
+        job_graph[f"{path.name}:{job}"] = {f"{path.name}:{dep}" for dep in needs}
+        for index, step in enumerate(config.get("steps", [])):
+            signature = json.dumps({k: v for k, v in step.items() if k != "name"}, sort_keys=True, default=str)
+            steps_by_signature[signature].append({"workflow": path.name, "job": job, "index": index, "name": step.get("name", step.get("uses", "run"))})
         for dep in needs:
             if dep not in doc["jobs"]:
                 missing.append(f"{path.name}:{job} needs {dep}")
@@ -21,12 +32,29 @@ for path in sorted(root.glob("*.y*ml")):
         uses = config.get("uses", "")
         if isinstance(uses, str) and uses.startswith("./.github/workflows/"):
             target = Path(uses).name
+            call_graph[path.name].add(target)
             if not (root / target).is_file():
                 missing.append(f"{path.name}:{job} calls {target}")
             edges.append({"from": f"{path.name}:{job}", "to": target, "kind": "workflow_call"})
+# Reject job dependency cycles and recursive local workflow calls.
+list(TopologicalSorter(job_graph).static_order())
+list(TopologicalSorter(call_graph).static_order())
 out = Path("inventory")
 out.mkdir(exist_ok=True)
 (out / "workflow-graph.json").write_text(json.dumps({"workflows": nodes, "edges": edges, "missing": missing}, indent=2) + "\n")
+duplicates = [{"sha256": hashlib.sha256(signature.encode()).hexdigest(), "count": len(locations),
+               "locations": locations, "kind": "action" if "uses" in json.loads(signature) else "command"}
+              for signature, locations in steps_by_signature.items() if len(locations) > 1]
+duplicates.sort(key=lambda r: (-r["count"], r["sha256"]))
+(out / "workflow-duplication.json").write_text(json.dumps({
+    "schemaVersion": 1, "workflowCount": len(nodes),
+    "workflowBytes": sum(p.stat().st_size for p in root.glob("*.y*ml")),
+    "stepCount": sum(map(len, steps_by_signature.values())),
+    "duplicateGroups": len(duplicates),
+    "repeatedOccurrences": sum(r["count"] - 1 for r in duplicates),
+    "duplicates": duplicates,
+    "meaning": "Exact repeated step definitions, not automatically removable code"
+}, indent=2) + "\n")
 # Compact workflow-level call graph; JSON also contains every local needs edge.
 ids = {name: f"w{i}" for i, name in enumerate(nodes)}
 lines = ["flowchart TD"] + [f'  {ident}["{name}"]' for name, ident in ids.items()]
