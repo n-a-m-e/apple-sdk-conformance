@@ -78,28 +78,33 @@ def classify(a,b,diff):
         groups.setdefault(k,[]).append(dict(d,candidateRegion=label(candidate,off)))
     return dict(counts={k:len(v) for k,v in groups.items()},bytes=groups,
         nativeRanges=ranges,linuxRanges=candidate)
-rows=[]
-for source in ("asm","c"):
-    objects={}
-    for mode in ("native","linux"):
-        dirs=[root/f"minimal-macho-{mode}-{r}"/"x86_64"/source for r in (1,2)]
-        pair=[m["verified"](d/"main.o",d/"object.sha256") for d in dirs]
-        assert pair[0]==pair[1]
-        objects[mode]=pair[0]
-    for variant in ("executable","executable-no-uuid"):
-        outputs={}
+
+def main():
+    rows=[]
+    for source in ("asm","c"):
+        objects={}
         for mode in ("native","linux"):
-            dirs=[root/f"minimal-macho-{mode}-{r}"/"x86_64"/source/variant for r in (1,2)]
-            assert all((d/"link.exit").read_text().strip()=="0" for d in dirs)
-            pair=[m["verified"](d/"imported",d/"SHA256SUMS") for d in dirs]
+            dirs=[root/f"minimal-macho-{mode}-{r}"/"x86_64"/source for r in (1,2)]
+            pair=[m["verified"](d/"main.o",d/"object.sha256") for d in dirs]
             assert pair[0]==pair[1]
-            outputs[mode]=pair[0]
-        a,b=outputs.values()
-        diff=m["compare"](a,b)
-        row=dict(source=source,variant=variant,objectEqual=objects["native"]==objects["linux"],objectSymbols={k:symbols(v) for k,v in objects.items()},symbols={k:symbols(v) for k,v in outputs.items()},dyldTables={k:imports(v) for k,v in outputs.items()},sizes=diff["sizes"],differences=diff["overlapDifferences"],sections=diff["sectionsChanged"],strictEqual=a==b,byteRegions=classify(a,b,diff),tableOrder={k:table_order(v) for k,v in outputs.items()})
-        rows.append(row)
-        print(json.dumps({k:v for k,v in row.items() if k!="byteRegions"}),flush=True)
-        print("Byte-region counts",source,variant,json.dumps(row["byteRegions"]["counts"]),flush=True)
-        print("Table order",source,variant,json.dumps(row["tableOrder"]),flush=True)
-Path("report").mkdir(exist_ok=True)
-Path("report/import-holdout-inspection.json").write_text(json.dumps(rows,indent=2)+"\n")
+            objects[mode]=pair[0]
+        for variant in ("executable","executable-no-uuid"):
+            outputs={}
+            for mode in ("native","linux"):
+                dirs=[root/f"minimal-macho-{mode}-{r}"/"x86_64"/source/variant for r in (1,2)]
+                assert all((d/"link.exit").read_text().strip()=="0" for d in dirs)
+                pair=[m["verified"](d/"imported",d/"SHA256SUMS") for d in dirs]
+                assert pair[0]==pair[1]
+                outputs[mode]=pair[0]
+            a,b=outputs.values()
+            diff=m["compare"](a,b)
+            row=dict(source=source,variant=variant,objectEqual=objects["native"]==objects["linux"],objectSymbols={k:symbols(v) for k,v in objects.items()},symbols={k:symbols(v) for k,v in outputs.items()},dyldTables={k:imports(v) for k,v in outputs.items()},sizes=diff["sizes"],differences=diff["overlapDifferences"],sections=diff["sectionsChanged"],strictEqual=a==b,byteRegions=classify(a,b,diff),tableOrder={k:table_order(v) for k,v in outputs.items()})
+            rows.append(row)
+            print(json.dumps({k:v for k,v in row.items() if k!="byteRegions"}),flush=True)
+            print("Byte-region counts",source,variant,json.dumps(row["byteRegions"]["counts"]),flush=True)
+            print("Table order",source,variant,json.dumps(row["tableOrder"]),flush=True)
+    Path("report").mkdir(exist_ok=True)
+    Path("report/import-holdout-inspection.json").write_text(json.dumps(rows,indent=2)+"\n")
+
+if __name__ == '__main__':
+    main()
