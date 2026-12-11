@@ -42,6 +42,16 @@ in {
     sdk = map (row: builtins.removeAttrs (strip row) ["scope"]) (builtins.filter (row: row.family == "sdk") p.matrix.include);
     additional = map strip (builtins.filter (row: row.family == "additional") p.matrix.include);
   in sdk == r.probeMatrix.include && additional == r.additionalMatrix.include && builtins.length p.compare.include == 2 && !p.qualification);
+  retired-probe-scopes = check "retired-probe-scopes" (let
+    registry = import ../sdks.nix;
+    p = family: additionalScope: import ./probe-plan.nix { inherit family additionalScope; };
+    strip = r: builtins.removeAttrs r [ "family" "artifact" ];
+    sdk = map (r: builtins.removeAttrs (strip r) ["scope"]) (p "sdk" "all").matrix.include;
+    additional = map strip (p "additional" "all").matrix.include;
+    unresolved = map strip (p "additional" "unresolved").matrix.include;
+  in sdk == registry.probeMatrix.include && additional == registry.additionalMatrix.include
+    && unresolved == builtins.filter (r: r.sdk == "osxcross-open") registry.additionalMatrix.include
+    && builtins.length unresolved == 2);
   resource-probe-matrix = check "resource-probe-matrix" (let
     old = (import ../tool-probes.nix).resourceMatrix.include;
     current = (import ./probe-plan.nix {}).resourceMatrix.include;

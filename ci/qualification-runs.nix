@@ -160,4 +160,5 @@
   { id = "family-selective-zip-parity"; run = "48710065573"; purpose = "Complete central historical replay passed with selective original ZIP distribution and independent digest verification"; }
   { id = "report-only-archive-transport"; run = "48709084688"; purpose = "Durable report-only archive preparation, transport and inner report verification passed"; }
   { id = "shared-probe-observed-outcomes"; run = "48708375687"; purpose = "Fourteen fresh probe executions passed; Apple SDK Gen hosted and Omarchy UIKit failures retained; additional four successful replica pairs matched"; }
+  { id = "legacy-sdk-probe-retirement-parity"; run = "48715136788"; purpose = "Eight exact successful probe evidence comparisons and two preserved Apple SDK Gen hosted failures passed across legacy and shared executors; original probe launchers retired"; }
 ]
