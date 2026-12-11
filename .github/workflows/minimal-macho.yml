@@ -1,0 +1,86 @@
+name: Minimal independent Mach-O differential
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/minimal-macho.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  LC_ALL: C
+  TZ: UTC
+  ZERO_AR_DATE: '1'
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/run-minimal-macho.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-native-${{ matrix.replica }}
+          path: evidence/
+  linux:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: linux
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: minimal-macho-native-${{ matrix.replica }}
+          path: native
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
+          source-run: '48724691988'
+          source-commit: 300a93198c364c01c6000147c3e971bbc84d0972
+      - run: bash scripts/run-minimal-macho.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-linux-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: [native, linux]
+    if: ${{ !cancelled() && needs.native.result == 'success' && needs.linux.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minimal-macho-*
+          path: inputs
+      - name: Compare all original minimal outputs and classify metadata differences
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/compare-minimal-macho.py | tee report/minimal-macho.txt
+          cat report/minimal-macho.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-report
+          path: report/
