@@ -50,7 +50,14 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 else:
                                     result=m["compare"](native[0],b)
                                     row.update(status="compared",sizes=result["sizes"],differenceBytes=result["overlapDifferences"],
-                                        sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools)
+                                        sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools,
+                                        byteDifferences=result["differences"] if len(result["differences"])<=128 else None,
+                                        hashes=dict(native=hashlib.sha256(native[0]).hexdigest(),candidate=hashlib.sha256(b).hexdigest()))
+                                    if uid is not None and len(b)<32768:
+                                        row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
+                                        row["uuidVersion"]=uid[6]>>4
+                                        if tool=="mold-smalluuid":
+                                            row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
 Path("report/non-llvm-minimal.json").write_text(json.dumps(rows,indent=2)+"\n")
