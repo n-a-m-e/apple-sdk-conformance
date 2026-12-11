@@ -8,6 +8,7 @@ let
   mold = [ (lookup "mold-macho") ((lookup "mold-macho") // { id = "mold-smalluuid"; smallContentUuid = true; }) ];
   layout = [ ((lookup "mold-macho") // { id = "mold-legacylayout"; smallContentUuid = true; legacyLayout = true; }) ];
   imports = [ ((builtins.head layout) // { id = "mold-legacyimports"; legacyImports = true; }) ];
+  helpers = [ ((builtins.head imports) // { id = "mold-legacyhelper"; legacyHelper = true; }) ];
   armLayout = [ ((lookup "mold-macho") // { id = "mold-arm64layout"; smallContentUuid = true; arm64Layout = true; }) ];
   arm64 = [ ((lookup "mold-macho") // { id = "mold-smalluuid"; smallContentUuid = true; }) (lookup "qld") (lookup "zig-native") ];
   scope = let requested = builtins.getEnv "NON_LLVM_SCOPE"; in if requested == "" then "recovery" else requested;
@@ -17,6 +18,7 @@ let
     else if scope == "arm64" then arm64
     else if scope == "arm64-layout" then armLayout
     else if scope == "mold-imports" then imports
+    else if scope == "mold-helper" then helpers
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -32,7 +34,7 @@ let
     { id = "macos-holdout"; nativeRun = "48743410447"; nativeCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; linuxRun = "48743410447"; linuxCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; archs = [ "x86_64" ]; leaf = "holdout"; legacy = true; }
   ];
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
-    else if scope == "mold-imports" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
+    else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;
   perTool = 4 * builtins.length (builtins.concatMap (p: p.archs) profiles);
 in {
