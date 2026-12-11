@@ -146,9 +146,7 @@ jobs:
           mkdir -p dashboard/history
           nix eval --json --file ci/history-workflows.nix > dashboard/history/families.json
           printf 'family\trun\tcommit\tcreated\tstatus\tconclusion\turl\n' > dashboard/history/runs.tsv
-          while IFS=
-          path: dashboard/
-\t' read -r id workflow; do
+          while IFS=$'\t' read -r id workflow; do
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&per_page=20" > "dashboard/history/$id.json"
             jq -r --arg id "$id" --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[] | select(.head_repository.full_name==$repo) | [$id,(.id|tostring),.head_sha,.created_at,.status,(.conclusion // "pending"),.html_url]|@tsv' "dashboard/history/$id.json" >> dashboard/history/runs.tsv
           done < <(jq -r '.[]|[.id,.workflow]|@tsv' dashboard/history/families.json)
