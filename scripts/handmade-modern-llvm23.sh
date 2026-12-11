@@ -66,7 +66,7 @@ else
   case "$candidate:$lane" in
     minidarwin:*) ;;
     isim:simulator) ;;
-    scalino:simulator|puredarwin:simulator) ;;
+    scalino:simulator|scalino:device|puredarwin:simulator|puredarwin:device) ;;
     *) echo "Unsupported fresh candidate/target: $candidate:$lane"; exit 2;;
   esac
   printf '%s\n' "$candidate" > "$out/candidate-sdk.txt"
