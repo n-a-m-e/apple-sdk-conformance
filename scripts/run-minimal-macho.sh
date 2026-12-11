@@ -113,6 +113,11 @@ for row in "${rows[@]}"; do
       if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then cmd+=(-u dyld_stub_binder); fi
       # Unsigned synthetic control only; never used by an application build.
       if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then cmd+=(-no_encryption); fi
+      if [ "${MINIMAL_ARM64_PAD_CONTROL:-0}" = 1 ]; then
+        test "$MODE" = linux && test "$arch:$platform:$minimum" = arm64:ios:11.0
+        test "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1
+        cmd+=(-headerpad 30)
+      fi
       cmd+=(-o "$o/minimal")
       printf '%q ' "${cmd[@]}" > "$o/command.txt"
       rc=0
