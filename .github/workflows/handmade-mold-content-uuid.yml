@@ -19,6 +19,7 @@ jobs:
       REPLICA: ${{ matrix.replica }}
       NON_LLVM_SCOPE: modern-rsasm-complete-uuid
       UUID_HANDMADE_RELINK: '1'
+      UUID_HANDMADE_STUB_ALIGN: '1'
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'

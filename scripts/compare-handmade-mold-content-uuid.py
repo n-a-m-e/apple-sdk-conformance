@@ -31,7 +31,7 @@ for lane in ("device","simulator"):
                 a,b=[verified(p/"handmade-ios") for p in ds]
                 uid,off,tools,commands,sig=u["info"](a)
                 assert sig==len(a) and tools==[(54321,"0.0.1")]
-                row.update(replicasEqual=a==b,sha256=sha(a),uuidVerified=(u["recovered_uuid"](a)==uid if mode=="default" else uid is None))
+                row.update(replicasEqual=a==b,sha256=sha(a),uuidVerified=(uid is not None and u["recovered_uuid"](a)==uid if mode=="default" else uid is None))
                 diff=m["compare"](refs[0],a)
                 row.update(sizes=diff["sizes"],overlapDifferences=diff["overlapDifferences"],sectionsChanged=diff["sectionsChanged"],strictEqual=a==refs[0])
                 counts={}
