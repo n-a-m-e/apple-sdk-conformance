@@ -103,4 +103,9 @@
   { id = "prepared-sdk-live-coverage"; run = "48686704840"; purpose = "Central bounded smoke and prepared-SDK handoff across research, retarget and minimal; execution coverage, not native equality"; }
   { id = "post-retirement-configuration"; run = "48687284681"; purpose = "Configuration validation after launcher retirement and exact-revision replay changes"; }
   { id = "post-retirement-inventory"; run = "48687284843"; purpose = "Central plan and inventory after launcher retirement; report-only"; }
+  { id = "parallel-validation-suites"; run = "48689782853"; purpose = "All three independent suites and aggregate artifact gate passed, including initial four native flake checks"; }
+  { id = "matching-llvm-initial"; run = "48690124688"; purpose = "Seven of nine configurations passed; LLVM23 pair stopped before lit due to release 23.1.7 versus packaged 23.1.5"; }
+  { id = "sdk-unique-statistics"; run = "48690124804"; purpose = "Three clean-comparison cohorts mapped 39 unique observed candidates without unmatched aliases; diagnostic counts only"; }
+  { id = "historical-replay-matrix-parity"; run = "48690414063"; purpose = "Four immutable historical cohorts and exact original diagnostic report parity passed"; }
+  { id = "expanded-flake-checks"; run = "48690413942"; purpose = "All independent validation suites including seven native flake checks passed"; }
 ]

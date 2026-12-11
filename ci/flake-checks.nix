@@ -14,5 +14,6 @@ in {
   historical-replay-matrix = check "historical-replay-matrix" (builtins.length (import ./historical-linker-replays.nix { scope = "all"; }).matrix.include == 5);
   upstream-macho-matrix = check "upstream-macho-matrix" (builtins.length (import ./upstream-macho-plan.nix).matrix.include == 9);
   sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
+  reprotest-variation-matrix = check "reprotest-variation-matrix" (let rows = (import ./reprotest-plan.nix).matrix.include; in builtins.length rows == 3 && unique (map (r: r.variation) rows));
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 }

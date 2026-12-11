@@ -20,6 +20,8 @@
   evidence = import ./reference-evidence.nix;
   dashboard = import ./dashboard-sources.nix;
   retryHolds = import ./retry-holds.nix;
+  reprotest = import ./reprotest-plan.nix;
+  historyWorkflows = import ./history-workflows.nix;
   qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;
   sdkCapabilityPlan = import ./sdk-capability-plan.nix;

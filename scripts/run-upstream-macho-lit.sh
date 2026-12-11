@@ -37,7 +37,9 @@ sha256sum "$(readlink -f "$linker")" > "$out/linker.sha256"
 if [ "$suite" = matching ]; then
   release=$(jq -er .release "$out/source.json")
   expected=${release#llvmorg-}
-  test "$(nix eval --raw "$nixpkgs#llvmPackages_${version}.lld.version")" = "$expected"
+  actual=$(nix eval --raw "$nixpkgs#llvmPackages_${version}.lld.version")
+  printf 'expected=%s\nactual=%s\n' "$expected" "$actual" | tee "$out/release-check.txt"
+  test "$actual" = "$expected"
   grep -F "LLD $expected" "$out/linker-version.txt"
 fi
 export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/llvm-macho-exec"

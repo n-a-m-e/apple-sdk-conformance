@@ -2,7 +2,7 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
   push:
-    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -138,6 +138,21 @@ jobs:
             fi
           done < <(jq -r '.[]|[.id,.run,.purpose]|@tsv' dashboard/qualification-runs.json)
           { echo '## Execution status (not payload qualification)'; echo '~~~'; cat dashboard/qualification-execution.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate bounded historical workflow timeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dashboard/history
+          nix eval --json --file ci/history-workflows.nix > dashboard/history/families.json
+          printf 'family\trun\tcommit\tcreated\tstatus\tconclusion\turl\n' > dashboard/history/runs.tsv
+          while IFS=
+          path: dashboard/
+\t' read -r id workflow; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&per_page=20" > "dashboard/history/$id.json"
+            jq -r --arg id "$id" --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[] | select(.head_repository.full_name==$repo) | [$id,(.id|tostring),.head_sha,.created_at,.status,(.conclusion // "pending"),.html_url]|@tsv' "dashboard/history/$id.json" >> dashboard/history/runs.tsv
+          done < <(jq -r '.[]|[.id,.workflow]|@tsv' dashboard/history/families.json)
+          { echo '## Recent workflow execution history (not payload qualification)'; echo '~~~'; awk -F '\t' 'NR>1 {n[$1 SUBSEP $6]++} END{for (k in n) {split(k,a,SUBSEP); print a[1],a[2],n[k]}}' dashboard/history/runs.tsv | sort; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
