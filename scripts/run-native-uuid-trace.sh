@@ -23,7 +23,7 @@ for i,r in enumerate(ranges):
     print(r["name"],hex(r["start"]),hex(r["end"]),"disassembly exit",result.returncode,flush=True)
     # Preserve relevant branch, immediate and digest-call clues in CI logs.
     for line in result.stdout.splitlines():
-        if any(s in line.lower() for s in ("sha256","ccdigest","dispatch","0x8000","0x4000","0x10000","getuuidcontentregions","updatecontentuuid","0x20, lsl")):
+        if any(s in line.lower() for s in ("sha256","ccdigest","dispatch","0x8000","0x4000","0x10000","getuuidcontentregions","updatecontentuuid","0x20, lsl","0x40000")):
             print(line[:500])
 PY
 root=$(xcrun --sdk iphonesimulator --show-sdk-path)

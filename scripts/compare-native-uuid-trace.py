@@ -1,5 +1,5 @@
 """Verify native trace outputs and classify observed digest spans."""
-import hashlib,json,runpy
+import hashlib,json,runpy,itertools
 from pathlib import Path
 m=runpy.run_path(str(Path(__file__).with_name("inspect-uuid-domain-controls.py")))
 info=m["info"]
@@ -25,6 +25,20 @@ for n in (462,463,464):
                 if "offset" in e and "sha256" in e:
                     pos=e["offset"];end=pos+e["length"]
                     if end<=len(raw): e["finalRangeMatches"]=hashlib.sha256(raw[pos:end]).hexdigest()==e["sha256"]
+            # Locate exact native leaf domains even when entry-span capture
+            # was unavailable. Hashes are observations, not candidate inputs.
+            for e in events:
+                if e["kind"] not in ("leaf","direct") or "sha256" not in e: continue
+                length=e["length"]
+                if 0<length<=len(raw):
+                    offsets=[i for i in range(len(raw)-length+1) if hashlib.sha256(raw[i:i+length]).hexdigest()==e["sha256"]]
+                    e["matchingFinalOffsets"]=offsets[:64]
+                    e["matchingFinalOffsetCount"]=len(offsets)
+            updates=[e for e in events if e["kind"]=="update"]
+            if updates and all("mergeHex" in e for e in updates):
+                digest=bytearray(hashlib.sha256(b"".join(bytes.fromhex(e["mergeHex"]) for e in updates)).digest()[:16])
+                digest[6]=(digest[6]&15)|48;digest[8]=(digest[8]&63)|128
+                row["observedUpdatesPredictUUID"]=bytes(digest)==uid
             row["events"]=events
         rows.append(row)
         print(json.dumps(row),flush=True)

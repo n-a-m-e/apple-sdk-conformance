@@ -2,7 +2,7 @@ name: Native UUID digest input observations
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/large-uuid-trace.yml]
+    paths: [.github/workflows/large-uuid-trace.yml, scripts/trace_native_uuid.py, scripts/run-native-uuid-trace.sh, scripts/compare-native-uuid-trace.py]
 permissions:
   contents: read
   actions: read
@@ -48,4 +48,27 @@ jobs:
         if: always()
         with:
           name: native-uuid-trace-report
+          path: report/
+
+  previous-trace-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Locate measured digest inputs in original paired executable bytes
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48768807137 df31d8a8a065b33c5cd653005b349b24326d4eca name "native-uuid-trace-$r" "inputs/native-uuid-trace-$r"
+          done
+          python3 scripts/compare-native-uuid-trace.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: prior-native-uuid-trace-region-report
           path: report/
