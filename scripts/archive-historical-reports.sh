@@ -17,10 +17,15 @@ while IFS= read -r row; do
   artifact=$(jq -er .artifact <<< "$row")
   file=$(jq -er .file <<< "$row")
   [[ "$id" =~ ^[a-z0-9-]+$ ]]
-  test "$file" = report.tsv
+  format=$(jq -r '.format // "tsv"' <<< "$row")
+  case "$format:$file" in tsv:report.tsv|json-rows:handmade-mold-content-uuid.json|json-rows:metadata-route-comparison.json) ;; *) exit 2;; esac
   download_pinned_artifact "$run" "$commit" name "$artifact" "$scratch/$id"
   test -s "$scratch/$id/$file"
-  test "$(head -n 1 "$scratch/$id/$file")" = "$(jq -er .header <<< "$row")"
+  if [ "$format" = tsv ]; then
+    test "$(head -n 1 "$scratch/$id/$file")" = "$(jq -er .header <<< "$row")"
+  else
+    jq -e --argjson keys "$(jq -ec .requiredKeys <<< "$row")" 'type=="array" and length>0 and all(.[]; type=="object" and ($keys - keys | length)==0)' "$scratch/$id/$file" >/dev/null
+  fi
   # Retain the original report bytes and explicitly no other downloaded files.
   mkdir -p "archive/reports/$id"
   cp "$scratch/$id/$file" "archive/reports/$id/$file"

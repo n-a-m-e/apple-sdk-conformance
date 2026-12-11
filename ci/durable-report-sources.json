@@ -22,5 +22,52 @@
     "artifact": "clean-classic-comparison",
     "file": "report.tsv",
     "header": "target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"
+  },
+  {
+    "id": "mold-genuine-handmade",
+    "run": "48787926167",
+    "commit": "fdc4d7567f3d9b2e53fd8ad0405afe09fb0bf232",
+    "artifact": "handmade-mold-uuid-report",
+    "file": "handmade-mold-content-uuid.json",
+    "format": "json-rows",
+    "requiredKeys": [
+      "lane",
+      "origin",
+      "mode",
+      "classification",
+      "strictEqual",
+      "uuidVerified"
+    ]
+  },
+  {
+    "id": "mold-synthetic-handmade",
+    "run": "48878118585",
+    "commit": "5dea3ed4b10c5fc51cdb3b448a0d58984d4029fa",
+    "artifact": "synthetic-identity-diagnostic-report",
+    "file": "handmade-mold-content-uuid.json",
+    "format": "json-rows",
+    "requiredKeys": [
+      "lane",
+      "origin",
+      "mode",
+      "classification",
+      "strictEqual",
+      "uuidVerified"
+    ]
+  },
+  {
+    "id": "mold-shared-and-classic",
+    "run": "48873900608",
+    "commit": "734908141173abd277cce70cc36e5603f0d5bbc8",
+    "artifact": "metadata-route-report",
+    "file": "metadata-route-comparison.json",
+    "format": "json-rows",
+    "requiredKeys": [
+      "route",
+      "lane",
+      "mode",
+      "strictEqual",
+      "replicasEqual"
+    ]
   }
 ]

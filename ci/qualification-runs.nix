@@ -161,4 +161,11 @@
   { id = "report-only-archive-transport"; run = "48709084688"; purpose = "Durable report-only archive preparation, transport and inner report verification passed"; }
   { id = "shared-probe-observed-outcomes"; run = "48708375687"; purpose = "Fourteen fresh probe executions passed; Apple SDK Gen hosted and Omarchy UIKit failures retained; additional four successful replica pairs matched"; }
   { id = "legacy-sdk-probe-retirement-parity"; run = "48715136788"; purpose = "Eight exact successful probe evidence comparisons and two preserved Apple SDK Gen hosted failures passed across legacy and shared executors; original probe launchers retired"; }
+  { id = "mold-uuid-consolidated"; run = "48786260042"; purpose = "52 independent UUID and signature controls; not native payload qualification"; }
+  { id = "mold-synthetic-exact"; run = "48878118585"; purpose = "Four exact synthetic-identity relinks, not genuine native linker qualification"; }
+  { id = "mold-shared-classic"; run = "48873900608"; purpose = "Ten exact shared-linker and classic relinks"; }
+  { id = "mold-fresh-cross-host"; run = "48875151090"; purpose = "Fresh full app comparison; macOS workers cancelled"; }
+  { id = "mold-package-migration-first"; run = "48880409226"; purpose = "First Nix migration attempt; sandbox patch path failure"; }
+  { id = "mold-package-migration-retry"; run = "48880769898"; purpose = "Corrected Nix package migration parity gate"; }
+  { id = "llvm-synthetic-metadata"; run = "48879109771"; purpose = "Synthetic identity diagnostic, never genuine native qualification"; }
 ]
