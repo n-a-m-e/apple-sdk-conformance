@@ -31,6 +31,9 @@ if [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ]; then
   # Distinct nonzero payload sizes around 16/32/64KiB boundaries.
   rows=(arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0)
   fixtures=(size0 size4096 size8192 size12288 size16384 size20480 size28672 size32768 size49152 size65536)
+  if [ "${UUID_LARGE_BOUNDARY:-0}" = 1 ]; then
+    fixtures=(size196608 size229376 size245760 size262144 size278528 size491520 size524288 size1048576)
+  fi
   modes=(default)
   for kind in "${fixtures[@]}"; do
     printf '.text\n.globl _main\n_main:\n ret\n.section __TEXT,__const\n.space %s, 0x5a\n' "${kind#size}" > "evidence/$kind.s"
