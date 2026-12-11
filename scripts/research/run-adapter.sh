@@ -4,7 +4,8 @@
 set -euo pipefail
 contract=$(nix eval --json --file ci/sdk-adapters.nix research)
 mode=${MODE:?}
-mapfile -t stages < <(jq -r --arg mode "$mode" '. as $c | .stageOrder[] | $c.stages[.] | select(.modes|index($mode)!=null) | .script' <<< "$contract")
+selected=$(jq -ce --arg mode "$mode" '[. as $c | .stageOrder[] | $c.stages[.] | select(.modes|index($mode)!=null) | .script]' <<< "$contract")
+mapfile -t stages < <(jq -r '.[]' <<< "$selected")
 if [ "${1:-}" = --plan ]; then
   printf '%s\n' "${stages[@]}"
   exit 0

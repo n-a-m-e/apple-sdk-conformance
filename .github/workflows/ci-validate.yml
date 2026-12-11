@@ -206,6 +206,16 @@ jobs:
             python3 scripts/check-mandatory-variants.py full-clean-classic "$d/full/exact.tsv" "$d/full/exact.tsv" "$d/catalogue"
             echo '45 full mandatory rows enumerated from baseline only; no fresh parity claim.'
           fi
+      - name: Publish exact mandatory row catalogue identities from available baseline evidence
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(plans/mandatory/coverage/*.mandatory.json plans/mandatory/catalogue/*.mandatory.json)
+          if [ "${#files[@]}" -gt 0 ]; then
+            jq -s '[.[] | {group,contract,requiredRows:[.cases[].requiredRow]}] | sort_by(.group)' "${files[@]}" > plans/mandatory/required-rows.json
+            jq -c '.[]' plans/mandatory/required-rows.json | sed 's/^/MANDATORY_BASELINE_JSON /'
+          fi
       - name: Verify retries retain actual scope and application contract
         run: |
           set -euo pipefail
