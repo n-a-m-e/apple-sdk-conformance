@@ -7,26 +7,34 @@ nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
 tool=$(jq -er .id <<< "$TOOL_JSON")
 printf '%s\n' "$TOOL_JSON" > evidence/tool.json
 case "$tool" in
-  cctools-classic)
+  cctools-classic|cctools-current)
+    family=${tool#cctools-}
     download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name cctools-nix-closure tool-cache
     download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name cctools-nix-build-evidence tool-evidence
-    expected=$(nix eval --impure --raw --file ci/cctools-packages.nix classic.outPath)
-    test "$expected" = "$(cat tool-evidence/classic.path)"
+    expected=$(nix eval --impure --raw --file ci/cctools-packages.nix "$family.outPath")
+    test "$expected" = "$(cat tool-evidence/$family.path)"
     nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$(cat tool-evidence/tapi.path)"
-    sha256sum -c tool-evidence/classic.linker.sha256
+    sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho)
+  mold-rust|mold-macho|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
     cp -a "$(jq -er .storePath evidence/source.json)/." "$src/"
     chmod -R u+w "$src"
     pkg=mold; if [ "$tool" = mold-macho ]; then pkg=mold-macho-cli; fi
-    (cd "$src" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake" -c cargo build --locked --release -p "$pkg" --no-default-features --features macho-arm64,macho-x86_64)
+    rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     mkdir -p "$RUNNER_TEMP/linker-bin"
-    linker="$RUNNER_TEMP/linker-bin/ld64.mold"
-    ln -s "$src/target/release/mold" "$linker"
+    if [ "$tool" = qld ]; then
+      (cd "$src" && nix shell "${rustenv[@]}" -c cargo build --locked --release --bin qld)
+      linker="$RUNNER_TEMP/linker-bin/ld64.qld"
+      ln -s "$src/target/release/qld" "$linker"
+    else
+      (cd "$src" && nix shell "${rustenv[@]}" -c cargo build --locked --release -p "$pkg" --no-default-features --features macho-arm64,macho-x86_64)
+      linker="$RUNNER_TEMP/linker-bin/ld64.mold"
+      ln -s "$src/target/release/mold" "$linker"
+    fi
     ;;
   *) exit 2;;
 esac
@@ -52,13 +60,20 @@ while IFS= read -r profile; do
       platform=ios; minimum=17.0
       if [ "$arch" = x86_64 ]; then platform=ios-simulator; fi
     fi
+    # Recover exactly the public SDK root used to prepare the archived stub.
+    # The classic linker resolves reexported companion libraries via syslibroot.
+    mkdir -p "$d/$arch"
+    bash scripts/resolve-prepared-sdk.sh minidarwin "$arch" "$d/$arch/release.json"
+    key=original; if [ "$id" = modern ]; then key=retargeted; fi
+    root=$(jq -er ".$key" "$d/$arch/release.json.sdk.json")
+    test "$(jq -er ".${key}Hash" "$d/$arch/release.json.sdk.json")" = "$(jq -er ".${key}Hash" "$l/release.json.sdk.json")"
     for kind in asm c; do
       (cd "$n/$kind" && sha256sum -c object.sha256)
       (cd "$l/$kind" && sha256sum -c object.sha256)
       cmp "$n/$kind/main.o" "$l/$kind/main.o"
       for variant in executable executable-no-uuid; do
         o="$d/$arch/$kind/$variant"; mkdir -p "$o"
-        cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+        cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
         if [ "$id" = modern ]; then cmd+=(-fixup_chains); else cmd+=(-u dyld_stub_binder); fi
         if [ "$variant" = executable-no-uuid ]; then cmd+=(-no_uuid); fi
         cmd+=(-o "$o/$leaf")
