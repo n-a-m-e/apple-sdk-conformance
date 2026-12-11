@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "git": {
+    "nixpkgs": {
+      "repo": "NixOS/nixpkgs",
+      "rev": "300bae71132bafa9129482de1f63f66e7dd22543",
+      "tree": "080a08830649e6992566157103a2e5eeeecd8fd3"
+    },
+    "handmade": {
+      "repo": "tommylau-exe/handmade-ios",
+      "rev": "b2d74e0841616519748ac29b13c789d5aaa94e10",
+      "tree": "b272f42c50432c100eb4fa96a7b638e588afd575"
+    },
+    "mold": {
+      "repo": "rui314/mold-macho",
+      "rev": "03ee61e0954d031cea5deab3159e328b37626a98",
+      "tree": "428b0db02985ce4233461418888e5c39daf3eb55"
+    },
+    "cctools": {
+      "repo": "tpoechtrager/cctools-port",
+      "rev": "c6fff8497ce090bd74dd1fdf71d59c02593223c9",
+      "tree": "ee05405158545e1b71932b1950e8413a2b13caec"
+    },
+    "tapi": {
+      "repo": "tpoechtrager/apple-libtapi",
+      "rev": "2a5705470a92691520fa2ff589482ea6c4039740",
+      "tree": "163f4badec8828ede98de969a01ccc6755515040"
+    },
+    "dispatch": {
+      "repo": "tpoechtrager/apple-libdispatch",
+      "rev": "75d416fbffb9ef05e94559d193917ffb007c6f0d",
+      "tree": "5eec921cf05e930e4fec78fda8c471d86be37022"
+    },
+    "lit": {
+      "repo": "llvm/llvm-project",
+      "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff",
+      "tree": "157e69d5386f911eaba3ed8b03abccadb65cdf38"
+    }
+  },
+  "llvm": {
+    "18": {
+      "version": "18.1.8",
+      "sha256": "sha256-iiZKMRo/WxJaBXct9GdAcAT3cz9d9pnAcO1mmR6oPNE="
+    },
+    "19": {
+      "version": "19.1.7",
+      "sha256": "sha256-cZAB5vZjeTsXt9QHbP5xluWNQnAHByHtHnAhVDV0E6I="
+    },
+    "20": {
+      "version": "20.1.8",
+      "sha256": "sha256-ysyB/EYxi2qE9fD5x/F2zI4vjn8UDoo1Z9ukiIrjFGw="
+    },
+    "21": {
+      "version": "21.1.8",
+      "sha256": "sha256-pgd8g9Yfvp7abjCCKSmIn1smAROjqtfZaJkaUkBSKW0="
+    },
+    "22": {
+      "version": "22.1.8",
+      "sha256": "sha256-SF7wFuh4kXZTytpdgX7vUZItKtRobnVICm+ixze4iG0="
+    },
+    "23": {
+      "version": "23.1.5",
+      "sha256": "sha256-CeCwHrT0xHr4aL+X57yYAETIkcZIoNRFXj/gF0Qkpc8="
+    }
+  },
+  "sdk": {
+    "minidarwin": {
+      "repo": "microlift/minidarwin",
+      "tag": "v21.0.0",
+      "assets": {
+        "device": {
+          "name": "minidarwin-sdk-aarch64-r21.tar.gz",
+          "sha256": "a01922e617075558f5f0f609e6a4fba68a334fd8eef442256cbe8c3c80d6d30f"
+        },
+        "simulator": {
+          "name": "minidarwin-sdk-x86_64-r21.tar.gz",
+          "sha256": "0e43735673b3dfaecea82bda1627d9bff89ba6c00f930620760b3ac081331745"
+        }
+      }
+    },
+    "isim": {
+      "repo": "kolabs-dev/isim",
+      "tag": "v0.36.0",
+      "assets": {
+        "simulator": {
+          "name": "isim-0.36.0-linux-x86_64.tar.gz",
+          "sha256": "d8c53a24daa9eddbad0bc8e51efe93d3854c9f2d868f3d7f452102aa34746520"
+        }
+      }
+    },
+    "ravynos": {
+      "repo": "ravynsoft/ravynos",
+      "tag": "SDK_0.7.0.1",
+      "assets": {
+        "simulator": {
+          "name": "SDK_0.7.0.1.tar.xz",
+          "sha256": "9d6cd47b156c5cda0e2333814d0b267703ec5980fcbd700607747d3c08fbb7d8"
+        }
+      }
+    }
+  },
+  "actions": {
+    "actions/checkout": "11d5960a326750d5838078e36cf38b85af677262",
+    "cachix/install-nix-action": "3dc140bfc76c49fbd4dd958429132e3746bcb086",
+    "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
+    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "nix-community/cache-nix-action": "7df957e333c1e5da7721f60227dbba6d06080569"
+  }
+}

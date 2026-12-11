@@ -1,16 +1,19 @@
-# Copy to experiment.nix on experiment/<topic>, never on the stable branch.
+# Copy to experiment.nix only on an experiment/<topic> branch.
 {
   schema = 1;
-  name = "minimal-mold";
-  hypothesis = "Compare minimal device output with the native Mold baseline.";
+  name = "llvm-unwind";
+  hypothesis = "Does compact unwind alone change the minimal device output?";
   cases = [
-    { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "mold"; }
+    { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+    { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; }
   ];
   regressions = [];
-  variants = {};
-  # A variant is e.g. linkers.mold-uuid = {
-  #   base = "mold"; patches = [ "patches/uuid.patch" ];
-  # };
-  # Use its name in a case. SDK and compiler variants work identically.
-  # Remote patches: upstreamPatches = [{ url = "https://..."; hash = "sha256-..."; }];
+  variants.linkers.llvm22-unwind = {
+    base = "llvm22-upstream";
+    compatibility = [ "compact-unwind" ];
+    runtime.CG_COMPACT_LAST_UNWIND = "8";
+    # Optional typed settings: buildOptions.doCheck = true;
+    # Optional local unified diffs: patches = [ "patches/extra.patch" ];
+    # Optional remote patch: upstreamPatches = [{ url = "https://..."; hash = "sha256-..."; }];
+  };
 }

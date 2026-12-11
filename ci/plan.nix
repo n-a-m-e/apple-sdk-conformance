@@ -6,6 +6,7 @@ let
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: focused || levels.${level} <= levels.${scope};
+  activeIds = defs: builtins.filter (id: focused || !(defs.${id}.focusedOnly or false)) (builtins.attrNames defs);
   rawCases = builtins.concatMap (app: builtins.concatMap (target:
     builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
       map (alignment:
@@ -27,7 +28,7 @@ let
              runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
              identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
       ) [ "original" "aligned" ]
-    ) (builtins.attrNames linkers)) (builtins.attrNames compilers)) (builtins.attrNames sdks)
+    ) (activeIds linkers)) (activeIds compilers)) (activeIds sdks)
   ) (builtins.attrNames targets)) (builtins.attrNames apps);
   requested = if focused then map (c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ]) experiment.cases else [];
   eligible = builtins.filter (c: c.selected) rawCases;
@@ -65,6 +66,7 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (id: builtins.elem id (ids eligible)) requested && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
+assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;

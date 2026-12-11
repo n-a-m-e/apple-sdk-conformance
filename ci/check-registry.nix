@@ -1,0 +1,53 @@
+# Pure structural checks; no downloads or builds.
+let
+  compatibility = import ./compatibility.nix;
+  active = import ./experiment.nix;
+  registry = import ./registry.nix {};
+  permanent = import ./registry.nix { experiment = null; };
+  sources = import ./sources.nix;
+  lock = sources.lock;
+  full = import ./plan.nix { scope = "experimental"; experiment = null; };
+  measured = builtins.filter (c: c.selected) full.cases ++ full.regressionCases;
+  unique = xs: builtins.attrNames (builtins.listToAttrs (map (n: { name = n; value = true; }) xs));
+  walk = prefix: dir: builtins.concatMap (name:
+    let kind = (builtins.readDir dir).${name};
+        path = prefix + "/" + name;
+    in if kind == "directory" then walk path (dir + ("/" + name))
+       else if kind == "regular" && builtins.match ".*[.]patch" name != null then [ path ]
+       else throw ("Unexpected patch-tree entry: " + path)
+  ) (builtins.attrNames (builtins.readDir dir));
+  patchFiles = unique (walk "patches" ../patches);
+  declared = unique (compatibility.paths ++ builtins.concatMap
+    (family: builtins.concatMap (d: map (p: p.path) d.patches) (builtins.attrValues registry.${family}))
+    [ "sdks" "compilers" "linkers" ]);
+  workflowFiles = [ ../.github/workflows/conformance.yml ../.github/workflows/build.yml ];
+  actionPins = unique (builtins.concatMap (path: builtins.concatMap (line:
+    let m = builtins.match ".*uses: ([^ @]+)@([0-9a-f]{40}).*" line;
+    in if m == null then
+      if builtins.match ".*uses: .*" line == null || builtins.match ".*uses: [.](/.*)?" line != null then []
+      else throw ("Unpinned action: " + line)
+    else [ (builtins.elemAt m 0) + "@" + (builtins.elemAt m 1) ]
+  ) (builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path)))) workflowFiles);
+  lockedActions = unique (map (n: n + "@" + lock.actions.${n}) (builtins.attrNames lock.actions));
+  unusedDefinitions = builtins.concatMap (family:
+    let field = if family == "apps" then "app" else if family == "sdks" then "sdk" else if family == "compilers" then "compiler" else "linker";
+    in map (n: family + "/" + n) (builtins.filter (n: !(permanent.${family}.${n}.focusedOnly or false)
+      && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
+  ) [ "apps" "sdks" "compilers" "linkers" ];
+  suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  upstream = permanent.linkers.llvm22-upstream;
+  pristine = permanent.linkers.llvm22-pristine;
+in
+assert builtins.deepSeq registry true;
+assert lock.schema == 1;
+assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
+assert suite.commit == lock.git.lit.rev;
+assert actionPins == lockedActions;
+assert patchFiles == declared;
+assert unusedDefinitions == [];
+assert upstream.patches == [] && upstream.runtime == {};
+assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
+{ patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
+  lockedActions = builtins.length actionPins; inherit unusedDefinitions;
+  activeExperiment = if active == null then null else active.name;
+}

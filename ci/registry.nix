@@ -20,7 +20,7 @@ let
     let
       v = if variant == null then {} else variant;
       features = if family == "linkers" then compatibility.resolve definition (v.compatibility or (definition.compatibility or (compatibility.defaults definition))) else { names = []; paths = []; };
-      runtime = compatibility.runtime features.names (v.runtime or (definition.runtime or null));
+      runtime = compatibility.runtime features.names (v.runtime or (if v ? compatibility then null else (definition.runtime or null)));
       options = import ./build-options.nix { inherit family definition; options = (definition.buildOptions or {}) // (v.buildOptions or {}); };
       patches = map localPatch (features.paths ++ (v.patches or []));
       upstreamPatches = map remotePatch (v.upstreamPatches or []);
@@ -34,6 +34,8 @@ let
     in
     assert builtins.all (k: builtins.elem k [ "base" "patches" "upstreamPatches" "compatibility" "runtime" "buildOptions" ]) (builtins.attrNames v);
     assert family == "linkers" || !(v ? compatibility || v ? runtime);
+    assert family != "linkers" || definition.kind == "lld" || !(v ? runtime);
+    assert builtins.length upstreamPatches == builtins.length (builtins.attrNames (builtins.listToAttrs (map (p: { name = p.url; value = true; }) upstreamPatches)));
     assert builtins.length patches == builtins.length (builtins.attrNames (builtins.listToAttrs (map (p: { name = p.path; value = true; }) patches)));
     result;
   variants = family: defs:

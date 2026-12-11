@@ -1,44 +1,44 @@
 # Disposable declarative experiments
 
-Branch from a reviewed clean-conformance commit, e.g. experiment/uuid. Copy
-experiment.example.nix to experiment.nix. Each case specifies one exact
-application, target, SDK, compiler, linker and optional alignment. The planner
-adds matching native references; impossible cases fail evaluation, and both
-replicas remain mandatory. The normal smoke/full/experimental profiles do not
-select variants. No workflow per experiment and no results in Git.
+Create a branch from a reviewed clean-conformance commit; copy experiment.example.nix to experiment.nix.
+The focused planner selects exact cases and adds their native references. Two fresh independent replicas
+remain mandatory; ordinary scopes do not expand with focused-only variants.
 
-Variants inherit an existing Linux SDK, Nix compiler or linker definition.
-Only named variants can add patches; do not alter shared base definitions to
-test a hypothesis. Place local unified diffs beneath patches/ or specify
-HTTPS upstream patches with SRI SHA256 hashes. The registry records local
-patch content hashes and uses Nix's native patch phase after base package patches. SDK variants retain the original SDK hash and
-separately record the patched compilation and linked SDK hashes. Experimental
-patch variants are diagnostic, never official qualification. Native Xcode
-is not patched or exported. No vendor source or binary is committed.
+## Compatibility and runtime options
 
-Shared package interface: import ./default.nix. Source revision locks are in
-ci/sources.nix and SDK archive hashes in sdks.nix. This is a pinned Nix import
-interface, not a flake.lock; no lock hash has been fabricated. Nixpkgs'
-default signed substituter remains available; the pinned cache-nix-action
-also caches runner Nix stores by OS, architecture, replica, shard and
-definition digest. GitHub cache visibility is branch-scoped (default branch
-caches may be restored); cross-branch shared custom closures would require
-a separately configured trusted signed substituter. No custom cache service
-or credentials are assumed. Fresh application compilation remains outside
-the Nix store and never uses cached application objects or payloads.
+Use `compatibility = [ "compact-unwind" "stub-binder" ];` to replace the default feature set.
+Feature names and dependencies are in ci/compatibility.nix. Required shared includes are added automatically.
+Related hunks are kept together (e.g. bind-only-offset modifies a header and implementation).
+Use `compatibility = [];` for no project compatibility patches. Runtime keys are validated against the
+selected features. An explicit `runtime = {};` disables all switches; an omitted runtime enables the
+default switches for the selected features. False is represented by absence, not the string "0".
+The same archived runtime configuration is used by both application and lit runners.
 
-Validate without building: nix eval --json --file ci/check-plan.nix.
-Review the resolved focused plan with nix eval --json --file ci/plan.nix
---argstr scope focused. Do not activate until approved. Once approved, a
-change to ci/start.json containing {"scope":"focused"} on experiment/**
-triggers the common workflow. The stable branch still uses the existing
-activation path. Record conclusions in an issue; extract only useful
-regressions into a clean PR and delete the experimental branch.
+Each LLVM release has three focused controls: the existing patched variant, `llvm22-upstream`
+(no project patches, Nixpkgs packaging patches retained), and `llvm22-pristine` (no project or Nixpkgs
+patches; the build may fail if packaging patches are necessary). Mold has `mold-upstream`.
+Cctools already builds pinned portable upstream source without custom compatibility patches.
+No control adds jobs to ordinary scopes. Comparing a patched variant with a pristine build does not
+make either Apple provenance. Synthetic metadata remains diagnostic-only.
 
-Linker source transformations use standard unified patches. SDK target and reference-dependent stub preparation still use shared transformations because their input contents and values vary by SDK/attempt.
+All SDK/compiler/linker overrides use the same standard Nix patch resolver and typed package override
+function. Local diffs are hashed; remote patches require SHA256 SRI hashes. Native Apple tools and SDKs
+cannot be patched. Typed options: SDK `retarget` (boolean), Linux tool `doCheck` (boolean), LLVM linker
+or Clang `cmakeFlags` (restricted -D options), LLD `packagingPatches` (boolean). No arbitrary shell hooks.
+SDK target and fresh-reference stub alignment are shared parameterized transforms, not vendored sources.
 
-Focused experiments may also select only upstream regression suites (`cases = []; regressions = [ "llvm22" ];`). Empty job matrices are skipped. Linux-only dependency caching roots the requested SDK/compiler/linker/inspection closures for GC; macOS stores are never uploaded. The LLVM22 header-reservation edit is included in the LLVM22 patch against the actual pinned release 22.1.8.
+## Input locks and checks
 
-All six Mold transformations now use ordered standard unified diffs against the pinned Mold revision (including synthetic identity, which remains diagnostic-only). Source-context and transformation equivalence were checked in memory; actual Nix patchPhase/build parity remains untested. The synthetic profile retains its declared metadata configuration and patched writer digest in package evidence.
+ci/source-lock.json centralizes Git revisions and independently retrieved tree IDs, existing SDK archive
+SHA256s, LLVM release SHA256s inherited from pinned Nixpkgs, and Actions commit pins. Nixpkgs dependencies
+and upstream Cargo.lock are reused. This is a revision/content manifest, not a generated flake.lock:
+Nix NAR hashes have not been generated. No source trees, Apple SDKs, binaries or results are committed.
+ci/check-registry.nix checks patch coverage, unused permanent definitions, pinned workflow actions,
+the lit revision and unpatched controls. The focused planner rejects unused experiment variants.
+The checks are included in the existing ci/check-plan.nix, without an additional workflow.
 
-The six pinned LLVM releases use four patch files: 18, 19/20, 21/23 and 22. Shared pairs have identical hunk bodies after ignoring line offsets; each release's source replacements were checked in memory before consolidation. LLVM22 also includes the existing stub-alignment and header-reservation modifications. The old override chain and Python source-edit script were removed. A common pinned Git fetch helper is shared by Mold and cctools. No source checkout, Nix build, patchPhase execution or Actions run was performed in this migration; these are structural/source-context checks only.
+Review: nix eval --json --file ci/check-plan.nix. Focused plan: nix eval --json --file ci/plan.nix --argstr scope focused.
+Only after approval change ci/start.json to {"scope":"focused"} on experiment/**. Do not commit that file
+during design. Keep conclusions in GitHub issues, promote only useful changes and delete the branch.
+Linux dependency caching remains separate by replica and GitHub ref; no cached application products.
+Source patch splitting and structural checks require fresh Nix evaluation and build parity before qualification.

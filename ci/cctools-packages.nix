@@ -82,5 +82,4 @@ let
 in {
   inherit tapi dispatch;
   classic = makePort "956.6" definitions.classic;
-  current = makePort "957.1" definitions.current;
 }

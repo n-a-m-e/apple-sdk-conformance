@@ -3,6 +3,8 @@ let
   scopes = [ "smoke" "full" "experimental" ];
   sample = import ./plan.nix { scope = "focused"; experiment = import ../experiment.example.nix; };
   active = import ./experiment.nix;
+  registryChecks = import ./check-registry.nix;
+  sampleRegistry = import ./registry.nix { experiment = import ../experiment.example.nix; };
   regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ "llvm22" ]; }; };
   ids = p: map (c: c.id) (builtins.filter (c: c.selected) p.cases) ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
@@ -16,12 +18,16 @@ assert builtins.all (s: let p = plan s; in
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
   && builtins.all (c: c.selected == (c.reasons == [])) p.cases
 ) scopes;
-assert sample.counts.selected == 2 && sample.counts.regressions == 0;
+assert sample.counts.selected == 3 && sample.counts.regressions == 0;
+assert sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ];
+assert sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; };
+assert builtins.deepSeq registryChecks true;
 assert sample.experiment.name == "minimal-mold";
 assert regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1;
 assert regressionOnly.references.include == [] && regressionOnly.builds.include == [];
 assert builtins.length regressionOnly.regressions.include == 2;
 { schema = 2; scopes = map (s: { scope = s; inherit (plan s) counts; }) scopes;
+  inherit registryChecks;
   focusedExample = sample.counts;
   activeExperiment = if active == null then null else (plan "focused").counts;
 }
