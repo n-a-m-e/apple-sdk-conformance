@@ -19,7 +19,7 @@ on:
         default: false
         description: Verify the pinned ARM64 legacy unsigned size-control pair
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded external-call symbol-table ordering experiment
+    paths: [.github/workflows/minimal-macho.yml] # bounded external-call table patch composition retry
 permissions:
   contents: read
   actions: read
