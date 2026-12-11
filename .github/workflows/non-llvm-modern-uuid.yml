@@ -1,0 +1,14 @@
+name: Modern native Mold recovered UUID controls
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/non-llvm-modern-uuid.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  modern:
+    uses: ./.github/workflows/non-llvm-minimal.yml
+    with:
+      scope: modern-rsasm-uuid
+      artifact_prefix: modern-uuid

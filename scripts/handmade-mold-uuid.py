@@ -22,6 +22,16 @@ def info(b):
         if c==0x1d: sig=struct.unpack_from('<I',b,pos+8)[0]
         pos+=s
     return uid,off,tools,commands,sig
+def recovered_uuid(b,name=b'handmade-ios',salt=b''):
+    """Recovered modern unsigned non-debug domain, validated below 256 KiB."""
+    uid,off,_,_,sig=info(b)
+    if uid is None or sig!=len(b) or sig>=262144: return None
+    domain=b[:off]+bytes(16)+b[off+16:sig]
+    sha=lambda x:hashlib.sha256(x).digest()
+    inner=sha(domain) if len(domain)<32768 else sha(b"".join(sha(domain[i:i+16384]) for i in range(0,len(domain),16384)))
+    digest=bytearray(sha(b"/"+name+salt+inner)[:16])
+    digest[6]=(digest[6]&15)|48; digest[8]=(digest[8]&63)|128
+    return bytes(digest)
 def matches(b,name=b'handmade-ios'):
     uid,off,_,_,sig=info(b)
     if uid is None: return []

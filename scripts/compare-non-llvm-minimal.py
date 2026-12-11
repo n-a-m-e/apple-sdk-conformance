@@ -124,6 +124,9 @@ for tool in [t["id"] for t in plan["tools"]]:
                                         sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools,
                                         byteDifferences=result["differences"] if len(result["differences"])<=128 else None,
                                         hashes=dict(native=hashlib.sha256(native[0]).hexdigest(),candidate=hashlib.sha256(b).hexdigest()))
+                                    if uid is not None and tool in ("mold-arm64uuid","mold-modernuuid"):
+                                        row["uuidAlgorithmVerified"]=u["recovered_uuid"](b,leaf.encode())==uid
+                                        row["nativeUuidAlgorithmVerified"]=u["recovered_uuid"](native[0],leaf.encode())==u["info"](native[0])[0]
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
@@ -171,7 +174,7 @@ if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm","arm64-c
     assert len(rows)==plan["counts"]["configurations"]==({"cproc":2,"arm64-cproc":4,"arm64-cproc12":4,"arm64-qbego":4}.get(plan["scope"],6))
     assert all(r.get("objectOrigin")==("fresh-cproc-qbego-rsasm" if plan["scope"]=="arm64-qbego" else "fresh-cproc-qbe-rsasm" if plan["scope"] in ("cproc-rsasm","arm64-cproc","cproc-rsasm12","arm64-cproc12") else "fresh-cproc-qbe-yasm") and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
 
-if plan["scope"]=="arm64-rsasm":
+if plan["scope"] in ("arm64-rsasm","arm64-rsasm-uuid"):
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "independent ARM64 assembly strict equality not established; inspect original comparison evidence"
 
@@ -179,7 +182,7 @@ if plan["scope"]=="modern-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) for r in rows), "modern independent device/simulator assembly equality not established; inspect original comparison evidence"
 
-if plan["scope"]=="modern-rsasm-layout":
+if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid"):
     assert len(rows)==plan["counts"]["configurations"]==4
     for row in rows:
         assert row.get("objectOrigin")=="fresh-rsasm" and row.get("status")=="compared",row
@@ -191,6 +194,6 @@ if plan["scope"]=="modern-rsasm-layout":
         assert sum(d["region"]=="LC_BUILD_VERSION" for d in row["byteDifferences"])==6,row
         if row["variant"].endswith("no-uuid"):
             assert row["differenceBytes"]==6,row
-        elif row["arch"]=="x86_64":
+        elif row["arch"]=="x86_64" or plan["scope"]=="modern-rsasm-uuid":
             assert row.get("uuidAlgorithmVerified"),row
     print("Modern layout diagnostic passed; original Apple strict equality remains unqualified.")

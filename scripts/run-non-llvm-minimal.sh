@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -27,6 +27,10 @@ case "$tool" in
     if [ "$(jq -r '.smallContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-small-uuid.py "$src"
       sha256sum scripts/patch-mold-small-uuid.py > evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.largeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-large-uuid.py "$src"
+      sha256sum scripts/patch-mold-large-uuid.py >> evidence/patch.sha256
     fi
     if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-layout.py "$src"

@@ -14,7 +14,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [arm64-qbego, modern-rsasm-layout, arm64-cproc12, cproc-rsasm12, modern-rsasm, arm64-rsasm, arm64-cproc, cproc-rsasm, cproc-qbe13, cproc-simple, nasm-three, cproc, nasm-multi, nasm, mold-multi, mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
+        options: [arm64-rsasm-uuid, modern-rsasm-uuid, arm64-qbego, modern-rsasm-layout, arm64-cproc12, cproc-rsasm12, modern-rsasm, arm64-rsasm, arm64-cproc, cproc-rsasm, cproc-qbe13, cproc-simple, nasm-three, cproc, nasm-multi, nasm, mold-multi, mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
         default: all
   push:
     paths: [.github/workflows/non-llvm-minimal.yml]
@@ -22,7 +22,7 @@ permissions:
   contents: read
   actions: read
 env:
-  NON_LLVM_SCOPE: ${{ inputs.scope || 'arm64-qbego' }}
+  NON_LLVM_SCOPE: ${{ inputs.scope || 'arm64-rsasm-uuid' }}
   NON_LLVM_ARTIFACT_PREFIX: ${{ inputs.artifact_prefix || 'non-llvm' }}
 jobs:
   plan:
