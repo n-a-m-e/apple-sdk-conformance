@@ -110,7 +110,7 @@ jobs:
       - name: Generate JUnit for verified historical linker report sources
         run: |
           set -euo pipefail
-          for id in fresh-classic fresh-modern; do
+          for id in fresh-classic fresh-classic-full-parity fresh-modern; do
             python3 scripts/classify-linker-results.py clean "dashboard/raw/$id/report.tsv" "dashboard/junit/$id"
           done
           for id in llvm-cross-run-replay shared-llvm23-pilot sim-combined sim-alignment; do

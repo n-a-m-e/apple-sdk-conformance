@@ -99,4 +99,8 @@
   { id = "resolved-plan-live-inventory"; run = "48686468204"; purpose = "Live report-only resolved plan published; no execution qualification"; }
   { id = "combined-cctools-diagnostics"; run = "48686704854"; purpose = "Classic and current independent diagnostic and verification jobs passed"; }
   { id = "consolidated-launcher-caller-check"; run = "48686704804"; purpose = "No executable callers of three retired manual launchers"; }
+  { id = "full-classic-fresh-comparison-evidence"; run = "48675708761"; purpose = "Complete fresh comparison artifact; unrelated assembly failures retained; separate 45-row parity replay passed in 48682776929"; }
+  { id = "prepared-sdk-live-coverage"; run = "48686704840"; purpose = "Central bounded smoke and prepared-SDK handoff across research, retarget and minimal; execution coverage, not native equality"; }
+  { id = "post-retirement-configuration"; run = "48687284681"; purpose = "Configuration validation after launcher retirement and exact-revision replay changes"; }
+  { id = "post-retirement-inventory"; run = "48687284843"; purpose = "Central plan and inventory after launcher retirement; report-only"; }
 ]
