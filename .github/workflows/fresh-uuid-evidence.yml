@@ -27,6 +27,8 @@ jobs:
           48550211021	f88000286d5e81fb15c8dac8ee1765d3c2fec4c5	16406634469	native-tools-x86_64-apple-ios17.0-simulator-1	a8e6aecddbc9be72ba6f0801d3ba79bd5c67c95cbe34bdfcd330ff0f5b31925d	sim-native-1
           48550211021	f88000286d5e81fb15c8dac8ee1765d3c2fec4c5	16406844353	native-tools-x86_64-apple-ios17.0-simulator-2	a35d52a5ce4eec2028bf661a05e0aae65a6453b12b0ad935d774e2dbe3e62704	sim-native-2
           48716719552	5d557340dd4658126652b2648d9d5da043808ce3	16488227836	macho-differential-report	57dc1d7130efbc3aae0924914f8883758ab0cc6f21543dd03bc15c9463e737c5	layout-report
+          48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16487598704	research-component-comparison	b69041f0e4c0a37eecdb33c6077cf3bc6e22e8d246cb5dcdd7d686bad0a0029a	research-report
+          48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488537381	minimal-linux-comparison	459a56425f034b2c641769321359bde451ddef15822a74e1cf8ae16c3497db19	minimal-report
           PINS
           while IFS=$'\t' read -r run commit id name digest dest; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg run "$run" --arg commit "$commit" --arg id "$id" --arg name "$name" --arg digest "sha256:$digest" '
@@ -42,6 +44,15 @@ jobs:
           set -euo pipefail
           python3 scripts/replay-fresh-uuid-controls.py | tee report/diagnostics.txt
           cat report/diagnostics.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Read original SDK recovery classifications
+        run: |
+          set -euo pipefail
+          test "$(wc -l < inputs/research-report/report.tsv)" = 8
+          cp inputs/research-report/report.tsv report/research-recovery.tsv
+          cat report/research-recovery.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          find inputs/minimal-report -type f -name '*.tsv' -print -exec cat {} \; | tee report/minimal-recovery.txt
+          test -s report/minimal-recovery.txt
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
