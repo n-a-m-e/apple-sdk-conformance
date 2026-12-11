@@ -82,4 +82,12 @@
   { id = "fresh-lit-independent-isim"; run = "48680700291"; purpose = "Two independent fresh lit compilation/link jobs and all three iSim payload comparisons identical"; }
   { id = "additive-derivation-dispatch-validation"; run = "48680849025"; purpose = "Bounded additive derivation selection and callable configuration suite tests passed"; }
   { id = "lnt-report-format-pilot"; run = "48681320983"; purpose = "Real observational CI timing exported in LNT v2 custom schema; upstream package unavailable"; }
+
+  { id = "full-clean-classic-45-row-parity"; run = "48682776929"; purpose = "Fresh full report replay preserved 45/45 historical exact rows, 49 actual exact rows; unrelated failed SDKs remain unqualified"; }
+  { id = "nix-only-current-cctools-diagnostic"; run = "48683243284"; purpose = "Fresh packaged 957.1 diagnostic after legacy removal, 26 attempted, 20 reproducible, zero native matches"; }
+  { id = "nix-only-llvm23-recovery"; run = "48683243376"; purpose = "Fresh compiler/linker recovery after removal of runner-local cctools"; }
+  { id = "shared-fresh-sdk-lit"; run = "48682353119"; purpose = "Common prepared-SDK execution across three assembly families; bounded fresh lit pilots passed"; }
+  { id = "modern-diagnostic-variant-catalogue"; run = "48682520254"; purpose = "282 historical diagnostic coverage cases across four reports, zero strict modern historical rows"; }
+  { id = "same-commit-shard-benchmark"; run = "48683389937"; purpose = "Same commit weighted and sequential research arm timing and report equality, outcome pending"; }
+  { id = "pinned-lnt-package-pilot"; run = "48683526591"; purpose = "Pinned local package attempted; Nixpkgs dependency marked broken, no CLI qualification"; }
 ]
