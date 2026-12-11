@@ -157,6 +157,7 @@ jobs:
           path: report/
 
   codegen:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -237,7 +238,7 @@ jobs:
           path: evidence/
   platform-uuid-compare:
     needs: native-platform-uuid
-    if: ${{ !cancelled() && (needs.native-platform-uuid.result == 'success' || needs.native-platform-uuid.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.native-platform-uuid.result == 'success' || needs.native-platform-uuid.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -268,4 +269,33 @@ jobs:
         if: always()
         with:
           name: native-platform-uuid-report
+          path: report/
+
+  simulator-regions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve both verified simulator reference and layout replica pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48721438227 c50754f56c96204e2009382d92775f5418e29540 name "modern-native-$r" "inputs/sim-native-$r"
+            download_pinned_artifact 48722153985 ac75b0665db80d24ebaaca03786f82e6283dc704 name "modern-linux-22-$r" "inputs/sim-linux-$r"
+          done
+      - name: Classify original simulator bytes without transforming payload
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-simulator-layout-regions.py | tee report/simulator-regions.txt
+          cat report/simulator-regions.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: simulator-layout-regions
           path: report/
