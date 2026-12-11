@@ -18,20 +18,20 @@
   "runtime": "not-tested",
   "requiredCases": {
     "smoke": [
-      "minimal-device-apple-apple-modern-original",
-      "minimal-simulator-apple-apple-modern-original",
-      "handmade-device-apple-apple-modern-original",
-      "handmade-simulator-apple-apple-modern-original",
-      "handmade-device-minidarwin-mold-original",
-      "handmade-simulator-minidarwin-mold-original",
-      "handmade-device-minidarwin-mold-compat-aligned",
-      "handmade-simulator-minidarwin-mold-compat-aligned"
+      "minimal-device-apple-apple-clang-apple-modern-original",
+      "minimal-simulator-apple-apple-clang-apple-modern-original",
+      "handmade-device-apple-apple-clang-apple-modern-original",
+      "handmade-simulator-apple-apple-clang-apple-modern-original",
+      "handmade-device-minidarwin-llvm22-clang-mold-original",
+      "handmade-simulator-minidarwin-llvm22-clang-mold-original",
+      "handmade-device-minidarwin-llvm22-clang-mold-compat-aligned",
+      "handmade-simulator-minidarwin-llvm22-clang-mold-compat-aligned"
     ],
     "full": [
-      "handmade-device-apple-apple-classic-original",
-      "handmade-simulator-apple-apple-classic-original",
-      "handmade-simulator-isim-llvm22-original",
-      "handmade-simulator-ravynos-cctools-original",
+      "handmade-device-apple-apple-clang-apple-classic-original",
+      "handmade-simulator-apple-apple-clang-apple-classic-original",
+      "handmade-simulator-isim-llvm22-clang-llvm22-original",
+      "handmade-simulator-ravynos-llvm22-clang-cctools-original",
       "lit-llvm22"
     ],
     "experimental": [

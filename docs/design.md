@@ -41,3 +41,5 @@ The GitHub API directory inventory provides concrete layout references:
 - LLVM: this repository has many unrelated compiler/tool-specific workflows; use its existing lit suite and FileCheck rather than copying its workflow count.
 
 No workflow file is added by this change. Nix, shell, and Python execution are deliberately deferred until authorized activation; these files still require validation.
+
+The compiler registry is independent of the linker registry. Case identities include both pins; native reference lookup uses their declared baselines. This separates compiler reproducibility from linker-only comparisons. The worker records the selected compiler definition as provenance. Initially there are two compiler definitions; adding experimental compiler versions remains a registry change.

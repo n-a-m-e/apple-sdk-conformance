@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import struct
 import tarfile
 import xml.etree.ElementTree as ET
 
@@ -74,7 +75,7 @@ def application(case, replica):
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
             return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
-                    "sdk.json", "linker.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt"}
+                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-linked.hash"}
         if case["alignment"] == "aligned":
             required |= {"aligned-stub.sha256"}
@@ -94,7 +95,7 @@ def application(case, replica):
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
         return {"root": str(root), "manifest": m, "provenance": provenance,
                 "buildMetadata": metadata((root / "executable").read_bytes())}, {"status": "complete", "sha256": m["payload.tar"]}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AssertionError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AssertionError, struct.error) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
 def exact(a, b, key):

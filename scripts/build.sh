@@ -9,10 +9,12 @@ printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
 stage=setup
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi' EXIT
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
+compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
 nix eval --json --file ci/apps.nix "$app" > evidence/app.json
 nix eval --json --file ci/linkers.nix "$linker" > evidence/linker.json
+nix eval --json --file ci/compilers.nix "$compiler" > evidence/compiler-definition.json
 nix eval --json --file sdks.nix "candidates.$sdk" > evidence/sdk.json
 nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
@@ -29,8 +31,6 @@ if [ "$sdk" = apple ]; then
   original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"
   xcodebuild -version > evidence/xcode.txt
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
-  cc=$(xcrun --sdk "$sdkname" --find clang)
-  extra_compile=()
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
   expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
@@ -38,9 +38,17 @@ else
   root=$(nix build --impure --no-link --print-out-paths --expr "($expr).linked")
   nix hash path "$original" > evidence/sdk-original.hash
   nix hash path "$root" > evidence/sdk-linked.hash
-  cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.clang-unwrapped")/bin/clang"
-  extra_compile=(-Xclang "-target-sdk-version=$ver")
 fi
+stage=compiler
+case "$(jq -er .kind evidence/compiler-definition.json)" in
+  xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
+  nix)
+    compiler_pin=$(jq -er .nixpkgs evidence/compiler-definition.json)
+    compiler_package=$(jq -er .package evidence/compiler-definition.json)
+    cc="$(nix build --no-link --print-out-paths "$compiler_pin#$compiler_package")/bin/clang"
+    extra_compile=(-Xclang "-target-sdk-version=$ver");;
+  *) echo "Unsupported compiler adapter" >&2; exit 2;;
+esac
 "$cc" --version > evidence/compiler.txt
 sha256sum "$cc" | awk '{print $1}' > evidence/compiler.sha256
 stage=source

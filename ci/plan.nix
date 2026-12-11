@@ -2,31 +2,33 @@
 let
   sdks = (import ../sdks.nix).candidates;
   linkers = import ./linkers.nix;
+  compilers = import ./compilers.nix;
   apps = import ./apps.nix;
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: levels.${level} <= levels.${scope};
   cases = builtins.concatMap (app: builtins.concatMap (target:
-    builtins.concatMap (sdk: builtins.concatMap (linker:
+    builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
       map (alignment:
         let
-          a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker};
-          reasons = (if !allowed a.scope || !allowed l.scope || !allowed s.scope then [ "outside-scope" ] else [])
+          a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
+          reasons = (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
             ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
-            ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-host" ] else [])
+            ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
+            ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
             ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
             ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
             ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle) then [ "alignment-not-applicable" ] else [])
             ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
-          id = builtins.concatStringsSep "-" [ app target sdk linker alignment ];
-          ref = builtins.concatStringsSep "-" [ app target "apple" l.baseline "original" ];
-        in { inherit id app target sdk linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
+          id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
+          ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];
+        in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
              triple = targets.${target}; host = s.host;
              runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
              identity = l.identity; sdkStage = s.stage; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
       ) [ "original" "aligned" ]
-    ) (builtins.attrNames linkers)) (builtins.attrNames sdks)
+    ) (builtins.attrNames linkers)) (builtins.attrNames compilers)) (builtins.attrNames sdks)
   ) (builtins.attrNames targets)) (builtins.attrNames apps);
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
