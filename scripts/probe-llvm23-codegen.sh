@@ -16,7 +16,7 @@ cc=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.clang-unwra
 llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.llvm")
 "$cc" --version > report/codegen/compiler.txt
 printf 'option\tcompile\tnative-object\tstack-check-imports\tsha256\n' > report/codegen/results.tsv
-for variant in default no-fast-isel no-selectiondag-sp no-branch-fold no-block-placement no-tail-merge; do
+for variant in default no-fast-isel no-selectiondag-sp no-branch-fold no-block-placement no-tail-merge no-global-isel no-aarch64-global-isel; do
   extra=()
   case "$variant" in
     no-fast-isel) extra=(-mllvm -fast-isel=false);;
@@ -24,6 +24,8 @@ for variant in default no-fast-isel no-selectiondag-sp no-branch-fold no-block-p
     no-branch-fold) extra=(-mllvm -disable-branch-fold);;
     no-block-placement) extra=(-mllvm -disable-block-placement);;
     no-tail-merge) extra=(-mllvm -enable-tail-merge=false);;
+    no-global-isel) extra=(-mllvm -global-isel=false);;
+    no-aarch64-global-isel) extra=(-mllvm -aarch64-enable-global-isel-at-O=-1);;
   esac
   dir=report/codegen/$variant; mkdir -p "$dir"
   printf '%s\n' "${flags[@]}" "${metadata[@]}" "${extra[@]}" > "$dir/flags.txt"
