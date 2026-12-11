@@ -63,6 +63,7 @@ case "$MODE" in
         malloc-resolved)
           mkdir -p "$base/mach_debug"
           cp "$xnu/osfmk/mach_debug/ipc_info.h" "$base/mach_debug/"
+          cp "$xnu/libsyscall/mach/mach/vm_page_size.h" "$base/mach/"
           ;;
         dispatch-resolved|swift-dispatch-resolved)
           mkdir -p "$base/libkern/arm" "$base/libkern/i386"
@@ -72,6 +73,16 @@ case "$MODE" in
           done
           ;;
       esac
+      if [ "$SDK" = dispatch-resolved ]; then
+        # Libc's _stdlib.h imports public libmalloc headers. Record that
+        # component independently; use no proprietary or host headers.
+        nix flake prefetch --json "$(nix eval --raw --file sdks.nix candidates.apple-oss-libmalloc.source)" > evidence/malloc-source.json
+        malloc=$(jq -er .storePath evidence/malloc-source.json)
+        mkdir -p "$base/malloc"
+        for h in _malloc.h _malloc_type.h _ptrcheck.h; do
+          cp "$malloc/include/malloc/$h" "$base/malloc/"
+        done
+      fi
       # Some dispatch headers use Clang blocks syntax.
       if [[ "$SDK" == *dispatch* ]]; then args+=(-fblocks); fi
       if [ -n "$INCLUDE_ROOT" ]; then inc="source/$INCLUDE_ROOT"; fi
