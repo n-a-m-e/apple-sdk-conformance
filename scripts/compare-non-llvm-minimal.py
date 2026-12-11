@@ -141,6 +141,6 @@ if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
     assert len(rows)==plan["counts"]["configurations"]=={"nasm":6,"nasm-multi":8,"nasm-three":10}[plan["scope"]]
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
 
-if plan["scope"] in ("cproc","cproc-simple"):
-    assert len(rows)==plan["counts"]["configurations"]==(6 if plan["scope"]=="cproc-simple" else 2)
+if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13"):
+    assert len(rows)==plan["counts"]["configurations"]==(2 if plan["scope"]=="cproc" else 6)
     assert all(r.get("objectOrigin")=="fresh-cproc-qbe-yasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"

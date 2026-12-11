@@ -140,7 +140,11 @@ while IFS= read -r profile; do
           chmod -R u+w "$cprocSrc"
           (cd "$cprocSrc" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c make cproc-qbe CC=gcc CFLAGS=-O2)
         fi
-        qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
+        if [ "$(jq -r '.qbeRelease // "1.2"' <<< "$profile")" = 1.3 ]; then
+          qbe="$(nix build --impure --no-link --print-out-paths --file ci/non-llvm-qbe.nix)/bin/qbe"
+        else
+          qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
+        fi
         yasm="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
         sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$yasm" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
         cp "inputs/$id/native/$(jq -r '.cSource // "multi.c"' <<< "$profile")" "$objdir/main.c"
