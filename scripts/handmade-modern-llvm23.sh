@@ -66,17 +66,17 @@ else
   case "$candidate:$lane" in
     minidarwin:*) ;;
     isim:simulator) ;;
-    scalino:simulator) ;;
+    scalino:simulator|puredarwin:simulator) ;;
     *) echo "Unsupported fresh candidate/target: $candidate:$lane"; exit 2;;
   esac
   printf '%s\n' "$candidate" > "$out/candidate-sdk.txt"
-  if [ "$candidate" = scalino ]; then
-    # Delegate to the existing pinned Scalino assembler; its environment
+  if [[ "$candidate" = scalino || "$candidate" = puredarwin ]]; then
+    # Delegate to the existing pinned Nix SDK assembler; its environment
     # output is scoped to this worker and never taken from a reference.
     export SDK_SOURCE
-    SDK_SOURCE=$(nix eval --raw --file sdks.nix candidates.scalino.source)
-    EVIDENCE="$PWD/$out" GITHUB_ENV="$PWD/$out/scalino-env.txt" bash scripts/prepare-retarget-adapter.sh scalino
-    root=$(sed -n 's/^SYSROOT=//p' "$out/scalino-env.txt")
+    SDK_SOURCE=$(nix eval --raw --file sdks.nix "candidates.$candidate.source")
+    EVIDENCE="$PWD/$out" GITHUB_ENV="$PWD/$out/assembled-env.txt" bash scripts/prepare-retarget-adapter.sh "$candidate"
+    root=$(sed -n 's/^SYSROOT=//p' "$out/assembled-env.txt")
     test -d "$root"
     jq -n --arg source "$SDK_SOURCE" --arg root "$root" --arg narHash "$(nix hash path "$root")" '{source:$source,original:$root,narHash:$narHash,method:"pinned-nix-sysroot"}' > "$out/release.json"
     jq -n --arg original "$root" '{original:$original}' > "$out/release.json.sdk.json"
@@ -106,7 +106,7 @@ else
     if [ -f "$f" ] && grep -q 'tbd-version:' "$f"; then stub="$f"; break; fi
   done
   test -n "$stub"
-  if [ "$candidate" = scalino ]; then
+  if [[ "$candidate" = scalino || "$candidate" = puredarwin ]]; then
     cp -L "$stub" "$out/original-candidate.tbd"
     # Same target-declaration adaptation as the existing retarget adapter.
     sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/, riscv64-macos//g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$out/original-candidate.tbd" > "$out/original-retargeted.tbd"
