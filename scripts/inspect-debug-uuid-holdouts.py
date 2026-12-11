@@ -36,3 +36,5 @@ assert len(rows)==72
 Path("report").mkdir(exist_ok=True)
 Path("report/debug-holdouts.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Holdout matches",sum(bool(r.get("uuidMatchesBoth",r.get("uuidMatches"))) for r in rows),"of",len(rows))
+
+assert all(r.get("replicasEqual") and r.get("uuidMatchesBoth",r.get("uuidMatches")) for r in rows), "Complex debug holdout recovery failed"

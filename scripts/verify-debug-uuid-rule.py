@@ -36,8 +36,10 @@ def predict(b,leaf,allow_signed=False):
     regular_offsets={e[0] for e in entries if not e[1]&0xe0}
     debug_offsets=[e[0] for e in entries if e[1]&0xe0 and e[0]>1 and e[0] not in regular_offsets]
     assert debug_offsets
-    excluded.append((so+16*min(stab_indices),so+16*min(stab_indices)+len(stab_indices)))
-    excluded.append((st+min(debug_offsets),len(raw)))
+    # Observed modern linker uses entry indices/counts as byte offsets/lengths.
+    excluded.append((so+min(stab_indices),so+min(stab_indices)+len(stab_indices)))
+    # Preserve any trailing zero-reserved code-signature domain.
+    excluded.append((st+min(debug_offsets),st+ss))
     excluded.sort()
     regions=[];last=0
     for a,z in excluded:
