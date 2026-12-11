@@ -62,7 +62,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -76,3 +76,14 @@ if plan["scope"]=="mold-holdout":
 if plan["scope"]=="mold-imports":
     controls=[row for row in rows if row.get("profile") in ("macos","macos-holdout")]
     assert len(controls)==8 and all(row.get("strictEqual",False) for row in controls), "native Mold exact minimal regression controls failed"
+
+if plan["scope"]=="arm64-layout":
+    assert len(rows)==8
+    for row in rows:
+        assert row["status"]=="compared",row
+        if row["profile"]=="arm64-small":
+            assert row["strictEqual"] and (row["variant"].endswith("no-uuid") or row.get("uuidAlgorithmVerified",False)),row
+        elif row["variant"].endswith("no-uuid"):
+            assert row["strictEqual"],row
+        else:
+            assert row["sizes"][0]==row["sizes"][1] and row["byteDifferences"] and all(d["region"]=="LC_UUID" for d in row["byteDifferences"]),row
