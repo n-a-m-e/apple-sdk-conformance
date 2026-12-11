@@ -100,11 +100,29 @@ while IFS= read -r profile; do
     key=$(jq -r '.sdkKey // "original"' <<< "$profile"); if [ "$id" = modern ]; then key=retargeted; fi
     root=$(jq -er ".$key" "$d/$arch/release.json.sdk.json")
     test "$(jq -er ".${key}Hash" "$d/$arch/release.json.sdk.json")" = "$(jq -er ".${key}Hash" "$l/release.json.sdk.json")"
-    for kind in asm c; do
+    for kind in $(jq -r '(.sources // ["asm","c"])[]' <<< "$profile"); do
       (cd "$n/$kind" && sha256sum -c object.sha256)
       mkdir -p "$d/$arch/$kind"
       object="$l/$kind/main.o"; origin=independently-compiled-linux
-      if [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
+      if [ "$(jq -r '.freshNasm // false' <<< "$profile")" = true ]; then
+        test "$arch:$kind" = x86_64:asm
+        nasm="$(nix build --no-link --print-out-paths "$nixpkgs#nasm")/bin/nasm"
+        objdir="$d/$arch/$kind"
+        "$nasm" -v > "$objdir/assembler.txt"
+        sha256sum "$nasm" | cut -d' ' -f1 > "$objdir/assembler-digest.txt"
+        {
+          printf 'bits 64\nsection .text align=1\nglobal _main\n'
+          case "$id" in
+            macos) printf '_main:\n xor eax,eax\n ret\n';;
+            macos-holdout) printf '_main:\n mov eax,37\n ret\n';;
+            imported) printf 'extern _getpid\n_main:\n jmp _getpid\n';;
+            *) exit 2;;
+          esac
+        } > "$objdir/main.asm"
+        object="$objdir/fresh.o"; origin=fresh-nasm
+        "$nasm" -f macho64 "$objdir/main.asm" -o "$object"
+        (cd "$objdir" && sha256sum main.asm fresh.o > fresh-inputs.sha256)
+      elif [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
         object="$n/$kind/main.o"; origin=archived-native-object
       else
         (cd "$l/$kind" && sha256sum -c object.sha256)
