@@ -1,0 +1,2 @@
+# REQUIRES: compiled, link-required
+# RUN: cd %evidence && test "$(cat link.exit)" = 0 && test -s macho.txt && bash %repo/scripts/check-unsigned-macho.sh "$TARGET" macho.txt arch

@@ -168,12 +168,14 @@ while IFS= read -r app; do
     # Link directly from source, matching the existing cross-host baseline.
     "${driver[@]}" "${common[@]}" "${link[@]}" "$fixture" "${flags[@]}" -o "$bundle/$executable"
     test -s "$bundle/$executable"
+    echo 0 > "$OUT/link.exit"
     chmod 755 "$bundle/$executable"
     llvm-objdump --macho --private-headers "$bundle/$executable" > "$OUT/macho.txt"
     llvm-objdump --macho --dylibs-used "$bundle/$executable" > "$OUT/dependencies.txt"
     bash "$GITHUB_WORKSPACE/scripts/check-unsigned-macho.sh" "$target" "$OUT/macho.txt" arch
     (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
     bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" "$bundle" "$OUT"
+    echo 0 > "$OUT/package.exit"
   ' > "$out/build.log" 2>&1 || rc=$?
   cat "$out/build.log"
   echo "$rc" > "$out/build.exit"

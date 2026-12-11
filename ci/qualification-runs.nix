@@ -118,4 +118,5 @@
   { id = "composable-experiment-preset-validation"; run = "48693130680"; purpose = "All native flake checks including exact existing-plan parity for six named presets passed"; }
   { id = "historical-byte-diagnostics-initial"; run = "48693130769"; purpose = "Native UUID exact report passed; MiniDarwin JSON serialization key-order differences prevented raw-byte parity; subsequent semantic parity required"; }
   { id = "canonical-reprotest-transport"; run = "48691591622"; purpose = "All three same-run environment variation checks passed with canonical outer diagnostic transport; no Apple equivalence qualification"; }
+  { id = "historical-byte-diagnostics-parity"; run = "48693450513"; purpose = "Three consolidated read-only reports matched all original report values; JSON object key ordering ignored, non-JSON bytes exact"; }
 ]

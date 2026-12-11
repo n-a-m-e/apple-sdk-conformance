@@ -2,7 +2,7 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
   push:
-    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, ci/upstream-test-history.nix, scripts/report-upstream-test-history.sh, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -138,6 +138,10 @@ jobs:
             fi
           done < <(jq -r '.[]|[.id,.run,.purpose]|@tsv' dashboard/qualification-runs.json)
           { echo '## Execution status (not payload qualification)'; echo '~~~'; cat dashboard/qualification-execution.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect individual upstream LLVM test-result history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/report-upstream-test-history.sh dashboard/test-history
       - name: Generate bounded historical workflow timeline
         env:
           GH_TOKEN: ${{ github.token }}

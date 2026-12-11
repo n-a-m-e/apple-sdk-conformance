@@ -22,4 +22,16 @@ export SDK_TEST_FAMILY="$family"
 export SDK_TEST_EXECUTOR="$executor"
 mkdir -p "$FRESH_LIT_ROOT"
 lit=$(nix build --no-link --print-out-paths "$NIXPKGS#python3Packages.lit")/bin/lit
-"$lit" -v -j 1 --output "$EVIDENCE/fresh-lit-results.json" --xunit-xml-output "$EVIDENCE/fresh-lit-results.xml" --time-tests tests/fresh-sdk
+rc=0
+"$lit" -v -j 1 --output "$EVIDENCE/fresh-lit-results.json" --xunit-xml-output "$EVIDENCE/fresh-lit-results.xml" --time-tests tests/fresh-sdk || rc=$?
+# A separate lit invocation observes completed Handmade C stages, even if
+# a later stage or another application failed. No inter-test ordering.
+if [ "$family" = minimal ] && jq -e '.order | index("handmade-c") != null' "$PLAN" >/dev/null; then
+  export FRESH_STAGE_EVIDENCE="$EVIDENCE/handmade-c"
+  export FRESH_STAGE_ROOT="$RUNNER_TEMP/lit-fresh-stages"
+  mkdir -p "$FRESH_STAGE_ROOT"
+  stage_rc=0
+  "$lit" -v -j 3 --output "$EVIDENCE/fresh-stage-results.json" --xunit-xml-output "$EVIDENCE/fresh-stage-results.xml" tests/fresh-sdk-stages || stage_rc=$?
+  if [ "$stage_rc" != 0 ]; then rc=1; fi
+fi
+exit "$rc"

@@ -96,7 +96,7 @@ jobs:
       - name: Verify retired recovery aliases have no executable callers
         run: |
           set -euo pipefail
-          for alias in handmade-c-modern-snapshot.yml handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml handmade-c-current-cctools.yml; do
+          for alias in handmade-c-native-uuid.yml minidarwin-byte-diff.yml minidarwin-multi-version-diff.yml handmade-c-modern-snapshot.yml handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml handmade-c-current-cctools.yml; do
             if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
               echo "Live reference to $alias"; exit 1
             fi
@@ -105,7 +105,7 @@ jobs:
         run: bash scripts/validate-workflows.sh
       - name: Check extracted adapter syntax
         run: |
-          for script in scripts/official-xcode-adapters.sh scripts/prepare-retarget-adapter.sh scripts/prepare-minimal-adapter.sh tests/configuration/validate-contracts.sh; do bash -n "$script"; done
+          for script in scripts/official-xcode-adapters.sh scripts/prepare-retarget-adapter.sh scripts/prepare-minimal-adapter.sh tests/configuration/validate-contracts.sh scripts/report-upstream-test-history.sh; do bash -n "$script"; done
       - name: Build native Nix flake checks
         run: nix flake check --no-write-lock-file
       - name: Export versioned qualification profiles
