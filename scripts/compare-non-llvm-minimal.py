@@ -124,7 +124,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                         sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools,
                                         byteDifferences=result["differences"] if len(result["differences"])<=128 else None,
                                         hashes=dict(native=hashlib.sha256(native[0]).hexdigest(),candidate=hashlib.sha256(b).hexdigest()))
-                                    if uid is not None and tool in ("mold-arm64uuid","mold-modernuuid","mold-signeduuid","mold-kinduuid","mold-debuguuid"):
+                                    if uid is not None and tool in ("mold-arm64uuid","mold-modernuuid","mold-signeduuid","mold-kinduuid","mold-debuguuid","mold-completeuuid"):
                                         row["uuidAlgorithmVerified"]=u["recovered_uuid"](b,leaf.encode())==uid
                                         row["nativeUuidAlgorithmVerified"]=u["recovered_uuid"](native[0],leaf.encode())==u["info"](native[0])[0]
                                     if uid is not None and len(b)<32768:
@@ -182,7 +182,7 @@ if plan["scope"]=="modern-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) for r in rows), "modern independent device/simulator assembly equality not established; inspect original comparison evidence"
 
-if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid"):
+if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid","modern-rsasm-complete-uuid"):
     assert len(rows)==plan["counts"]["configurations"]==4
     for row in rows:
         assert row.get("objectOrigin")=="fresh-rsasm" and row.get("status")=="compared",row
@@ -194,11 +194,11 @@ if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-sig
         assert sum(d["region"]=="LC_BUILD_VERSION" for d in row["byteDifferences"])==6,row
         if row["variant"].endswith("no-uuid"):
             assert row["differenceBytes"]==6,row
-        elif row["arch"]=="x86_64" or plan["scope"] in ("modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid"):
+        elif row["arch"]=="x86_64" or plan["scope"] in ("modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid","modern-rsasm-complete-uuid"):
             assert row.get("uuidAlgorithmVerified"),row
     print("Modern layout diagnostic passed; original Apple strict equality remains unqualified.")
 
-if plan["scope"] in ("modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid"):
+if plan["scope"] in ("modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern-rsasm-debug-uuid","modern-rsasm-complete-uuid"):
     def validate_signature(b,sig):
         blob=b[sig:]
         magic,length,count=struct.unpack_from(">III",blob)
@@ -249,7 +249,7 @@ if plan["scope"] in ("modern-rsasm-signed-uuid","modern-rsasm-kind-uuid","modern
     Path("report/uuid-signed-salt.json").write_text(json.dumps(extra,indent=2)+"\n")
     print("All eight independent signed/salted/default candidate configurations verified; no strict signed Apple parity claim.")
 
-if plan["scope"] in ("modern-rsasm-kind-uuid","modern-rsasm-debug-uuid"):
+if plan["scope"] in ("modern-rsasm-kind-uuid","modern-rsasm-debug-uuid","modern-rsasm-complete-uuid"):
     extra=[]
     for arch in ("arm64","x86_64"):
         bases=[root/f"{artifact_prefix}-{plan['tools'][0]['id']}-{r}"/"modern"/arch/"asm" for r in (1,2)]
@@ -270,12 +270,12 @@ if plan["scope"] in ("modern-rsasm-kind-uuid","modern-rsasm-debug-uuid"):
     Path("report/uuid-output-kinds.json").write_text(json.dumps(extra,indent=2)+"\n")
     print("All eight independent non-debug dylib/bundle candidate configurations verified.")
 
-if plan["scope"]=="modern-rsasm-debug-uuid":
+if plan["scope"] in ("modern-rsasm-debug-uuid","modern-rsasm-complete-uuid"):
     predict=runpy.run_path("scripts/verify-debug-uuid-rule.py")["predict"]
     extra=[]
     for arch,lane in (("arm64","arm64-ios"),("x86_64","x86_64-ios-simulator")):
         for size in (0,49152):
-            bases=[root/f"{artifact_prefix}-mold-debuguuid-{r}"/"modern"/arch/"asm"/f"debug-size{size}" for r in (1,2)]
+            bases=[root/f"{artifact_prefix}-{plan['tools'][0]['id']}-{r}"/"modern"/arch/"asm"/f"debug-size{size}" for r in (1,2)]
             for r,base in enumerate(bases,1):
                 native=Path(f"debug-native/{r}/{lane}/size{size}")
                 for name in ("debug.o","helper-debug.o"):
@@ -302,3 +302,30 @@ if plan["scope"]=="modern-rsasm-debug-uuid":
     Path("report/uuid-debug-candidate.json").write_text(json.dumps(extra,indent=2)+"\n")
     assert all(r["uuidMatches"] and r["stabs"]>0 and len(r["osoValues"])>=2 for r in extra)
     print("All 24 independent debug UUID relinks verified; original Apple binary equality not asserted.")
+
+if plan["scope"]=="modern-rsasm-complete-uuid":
+    extra=[]
+    for r in (1,2):
+        p=root/f"{artifact_prefix}-mold-completeuuid-{r}"/"uuid-source-parity.sha256"
+        assert len({line.split()[0] for line in p.read_text().splitlines()})==1
+    for arch,lane in (("arm64","arm64-ios"),("x86_64","x86_64-ios-simulator")):
+        for size in (2097152,8388608,16777216):
+            bases=[root/f"{artifact_prefix}-mold-completeuuid-{r}"/"modern"/arch/"asm"/f"large-size{size}" for r in (1,2)]
+            for r,base in enumerate(bases,1):
+                native=Path(f"multimeg-native/{r}/{lane}/size{size}")
+                original=m["verified"](native/"main.o",native/"object.sha256")
+                assert m["verified"](base/"main.o",base/"object.sha256")==original
+            for mode in ("unsigned","signed"):
+                ds=[p/mode for p in bases]
+                assert all((p/"link.exit").read_text().strip()=="0" for p in ds)
+                values=[m["verified"](p/"fixture",p/"SHA256SUMS") for p in ds]
+                assert values[0]==values[1]
+                b=values[0];uid,off,tools,commands,sig=u["info"](b)
+                signed=mode=="signed"
+                assert tools==[(54321,"0.0.1")] and (sig<len(b))==signed
+                assert u["recovered_uuid"](b,b"fixture",allow_signed=signed)==uid
+                row={"arch":arch,"size":size,"mode":mode,"bytes":len(b),"uuidVerified":True,"objectOrigin":"archived-native-object","signatureDirectories":validate_signature(b,sig) if signed else []}
+                extra.append(row);print(json.dumps(row),flush=True)
+    assert len(extra)==12
+    Path("report/uuid-multimeg-candidate.json").write_text(json.dumps(extra,indent=2)+"\n")
+    print("All 12 multimegabyte independent UUID relinks verified.")

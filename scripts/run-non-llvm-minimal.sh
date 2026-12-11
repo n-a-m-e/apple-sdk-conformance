@@ -17,32 +17,47 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|mold-kinduuid|mold-debuguuid|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|mold-kinduuid|mold-debuguuid|mold-completeuuid|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
     cp -a "$(jq -er .storePath evidence/source.json)/." "$src/"
     chmod -R u+w "$src"
     pkg=mold; if [ "$tool" != mold-rust ] && [ "$tool" != qld ]; then pkg=mold-macho-cli; fi
-    if [ "$(jq -r '.smallContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
-      python3 scripts/patch-mold-small-uuid.py "$src"
-      sha256sum scripts/patch-mold-small-uuid.py > evidence/patch.sha256
-    fi
-    if [ "$(jq -r '.largeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
-      python3 scripts/patch-mold-large-uuid.py "$src"
-      sha256sum scripts/patch-mold-large-uuid.py >> evidence/patch.sha256
-    fi
-    if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
-      python3 scripts/patch-mold-signed-uuid.py "$src"
-      sha256sum scripts/patch-mold-signed-uuid.py >> evidence/patch.sha256
-    fi
-    if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
-      python3 scripts/patch-mold-kind-uuid.py "$src"
-      sha256sum scripts/patch-mold-kind-uuid.py >> evidence/patch.sha256
-    fi
-    if [ "$(jq -r '.debugContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
-      python3 scripts/patch-mold-debug-uuid.py "$src"
-      sha256sum scripts/patch-mold-debug-uuid.py >> evidence/patch.sha256
+    if [ "$(jq -r '.completeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+      old="$RUNNER_TEMP/uuid-incremental"; new="$RUNNER_TEMP/uuid-consolidated"
+      mkdir -p "$old/macho" "$new/macho"
+      cp "$src/macho/passes.rs" "$old/macho/"
+      cp "$src/macho/passes.rs" "$new/macho/"
+      for patch in small large signed kind debug; do
+        python3 "scripts/patch-mold-$patch-uuid.py" "$old"
+      done
+      python3 scripts/patch-mold-content-uuid.py "$new" 1081520
+      cmp "$old/macho/passes.rs" "$new/macho/passes.rs"
+      sha256sum "$old/macho/passes.rs" "$new/macho/passes.rs" > evidence/uuid-source-parity.sha256
+      python3 scripts/patch-mold-content-uuid.py "$src"
+      sha256sum scripts/patch-mold-content-uuid.py > evidence/patch.sha256
+    else
+      if [ "$(jq -r '.smallContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        python3 scripts/patch-mold-small-uuid.py "$src"
+        sha256sum scripts/patch-mold-small-uuid.py > evidence/patch.sha256
+      fi
+      if [ "$(jq -r '.largeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        python3 scripts/patch-mold-large-uuid.py "$src"
+        sha256sum scripts/patch-mold-large-uuid.py >> evidence/patch.sha256
+      fi
+      if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        python3 scripts/patch-mold-signed-uuid.py "$src"
+        sha256sum scripts/patch-mold-signed-uuid.py >> evidence/patch.sha256
+      fi
+      if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        python3 scripts/patch-mold-kind-uuid.py "$src"
+        sha256sum scripts/patch-mold-kind-uuid.py >> evidence/patch.sha256
+      fi
+      if [ "$(jq -r '.debugContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        python3 scripts/patch-mold-debug-uuid.py "$src"
+        sha256sum scripts/patch-mold-debug-uuid.py >> evidence/patch.sha256
+      fi
     fi
     if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-layout.py "$src"
@@ -255,6 +270,32 @@ while IFS= read -r profile; do
           (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
         else head -n 5 "$o/link.log"; fi
       done
+      if [ "$(jq -r '.completeContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        test "$id:$kind" = modern:asm
+        if [ ! -d inputs/uuid-multimeg ]; then
+          download_pinned_artifact 48785639962 ed0297fac419c4ed6941ab00ee467443449a79ab name "native-uuid-multimeg-$REPLICA" inputs/uuid-multimeg
+        fi
+        for size in 2097152 8388608 16777216; do
+          original="$PWD/inputs/uuid-multimeg/$arch-$platform/size$size"
+          (cd "$original" && sha256sum -c object.sha256)
+          input="$PWD/$d/$arch/$kind/large-size$size"
+          mkdir -p "$input"
+          cp "$original/main.o" "$input/main.o"
+          (cd "$input" && sha256sum main.o > object.sha256)
+          for mode in unsigned signed; do
+            o="$input/$mode"; mkdir -p "$o"
+            signing=-no_adhoc_codesign
+            if [ "$mode" = signed ]; then signing=-adhoc_codesign; fi
+            cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" "$signing" -syslibroot "$root" -L "$PWD/$l/library" -fixup_chains -e _main "$input/main.o" -lSystem -o "$o/fixture")
+            printf '%q ' "${cmd[@]}" > "$o/command.txt"
+            rc=0; RC_UUID_SALT= "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+            echo "$rc" > "$o/link.exit"
+            if [ "$rc" = 0 ] && [ -s "$o/fixture" ]; then
+              (cd "$o" && sha256sum fixture > SHA256SUMS)
+            else cat "$o/link.log"; fi
+          done
+        done
+      fi
       if [ "$(jq -r '.debugContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
         test "$id:$kind" = modern:asm
         if [ ! -d inputs/debug-holdout ]; then
