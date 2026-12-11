@@ -22,7 +22,7 @@ assert sample.counts.selected == 3 && sample.counts.regressions == 0;
 assert sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ];
 assert sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; };
 assert builtins.deepSeq registryChecks true;
-assert sample.experiment.name == "minimal-mold";
+assert sample.experiment.name == "llvm-unwind";
 assert regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1;
 assert regressionOnly.references.include == [] && regressionOnly.builds.include == [];
 assert builtins.length regressionOnly.regressions.include == 2;
