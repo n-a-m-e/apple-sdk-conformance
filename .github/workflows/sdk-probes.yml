@@ -35,71 +35,13 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Retrieve immutable SDK source and record provenance
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/source"
-          nix eval --json --file sdks.nix "candidates.$SDK" > "$RUNNER_TEMP/evidence/candidate.json"
-          url=$(jq -er '.source' "$RUNNER_TEMP/evidence/candidate.json")
-          nix flake prefetch --json "$url" > "$RUNNER_TEMP/evidence/source.json"
-          cp -R "$(jq -er '.storePath' "$RUNNER_TEMP/evidence/source.json")/." "$RUNNER_TEMP/source/"
-          chmod -R u+w "$RUNNER_TEMP/source"
-          echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
-          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
-          echo "SOURCE=$RUNNER_TEMP/source" >> "$GITHUB_ENV"
+        run: FAMILY=sdk bash scripts/prepare-sdk-probe.sh
       - name: Run graphics.gd upstream iOS SDK ABI value probe
         if: matrix.sdk == 'graphics-gd'
         run: FAMILY=sdk bash scripts/run-sdk-probe.sh
       - name: Generate restricted iOS SDK using upstream apple-sdk-gen
         if: matrix.sdk == 'apple-sdk-gen'
-        run: |
-          cd "$SOURCE"
-          # No Swift runtime download or Xcode input. Live public API responses
-          # are not locked: this is a capability probe, not a qualification.
-          nix shell --impure --expr 'let pkgs = import (builtins.getFlake (builtins.getEnv "NIXPKGS")) { system = "x86_64-linux"; }; in pkgs.python3.withPackages (p: [ p.httpx p.h2 ])' -c python3 -m tools.apple_sdk_gen \
-            --sdk-version 26.2 --platforms ios --frameworks Foundation,UIKit,CoreFoundation,CoreGraphics,QuartzCore \
-            --include-libc --output "$RUNNER_TEMP/generated"
-          sysroot="$RUNNER_TEMP/generated/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
-          test -d "$sysroot"
-          nix hash path "$sysroot" > "$EVIDENCE/generated-sdk.narHash"
-          nix flake archive --json --no-update-lock-file "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/references.json"
-          fixture="$(jq -er '.inputs.isim.path' "$RUNNER_TEMP/references.json")/isim/samples/HelloCounter/HelloCounter"
-          # First retain the normal hosted compilation test. The generated
-          # stdint.h uses include_next, but the SDK lacks a complete libc.
-          # Diagnose further with Clang's own freestanding headers, without
-          # changing the SDK or treating the diagnostic as a hosted pass.
-          rc=0
-          nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
-            -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
-            -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/hosted-compile.txt" 2>&1 || rc=$?
-          cat "$EVIDENCE/hosted-compile.txt"
-          echo "$rc" > "$EVIDENCE/hosted-compile.exit"
-          if [ "$rc" != 0 ]; then
-            diagnostic=0
-            nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
-              -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
-              -ffreestanding -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/freestanding-compile.txt" 2>&1 || diagnostic=$?
-            echo "$diagnostic" > "$EVIDENCE/freestanding-compile.exit"
-            cat "$EVIDENCE/freestanding-compile.txt"
-            # Separate compatibility diagnostic: use the existing pinned Zig
-            # Darwin headers, not an Apple SDK or newly authored header.
-            # Retain the original hosted failure and generated SDK unchanged.
-            zig_root=$(nix build --no-link --print-out-paths "$NIXPKGS#zig")
-            header=$(find -L "$zig_root" -path '*/any-darwin-any/sys/_symbol_aliasing.h' -print -quit)
-            test -n "$header"
-            overlay="$RUNNER_TEMP/zig-header-overlay"
-            mkdir -p "$overlay/sys"
-            cp "$header" "$overlay/sys/_symbol_aliasing.h"
-            printf '%s\n' "$zig_root" > "$EVIDENCE/zig-package.txt"
-            (cd "$overlay" && sha256sum sys/_symbol_aliasing.h) > "$EVIDENCE/zig-header.sha256"
-            diagnostic=0
-            nix shell "$NIXPKGS#llvmPackages_22.clang-unwrapped" -c clang \
-              -target arm64-apple-ios15.0 -isysroot "$sysroot" -F "$sysroot/System/Library/Frameworks" \
-              -isystem "$overlay" -fobjc-arc -fblocks -fsyntax-only "$fixture/"*.m > "$EVIDENCE/zig-single-header-compile.txt" 2>&1 || diagnostic=$?
-            echo "$diagnostic" > "$EVIDENCE/zig-single-header-compile.exit"
-            cat "$EVIDENCE/zig-single-header-compile.txt"
-            exit "$rc"
-          fi
-          cp "$EVIDENCE/generated-sdk.narHash" "$EVIDENCE/result.sha256"
+        run: FAMILY=sdk bash scripts/run-sdk-probe.sh
       - name: Build upstream PadMint ARM64 iOS C and C++ module probe
         if: matrix.sdk == 'padmint'
         run: FAMILY=sdk bash scripts/run-sdk-probe.sh
@@ -162,5 +104,3 @@ jobs:
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
         run: FAMILY=sdk bash scripts/compare-sdk-probes.sh
-
-
