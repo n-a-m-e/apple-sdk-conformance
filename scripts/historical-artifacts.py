@@ -331,11 +331,16 @@ def budget_plan(manifest, requests, rate, reserve):
     require(len(sizes) == len(manifest["selections"]), "Duplicate planned selector")
     downloads = sum(sizes[r["run"], r["mode"], r["selector"]]
                     for r in requests if "mode" in r)
-    # Native bundle reuse can reduce this count; include duplicates conservatively.
+    # The coordinator fetches each explicitly planned repeated ZIP once.
+    # Keep the estimate conservative for other reuse and all unrelated API calls.
+    saved = manifest.get("sharedZipPlan", {}).get("estimatedAvoidedHistoricalDownloads", 0)
+    require(type(saved) is int and 0 <= saved <= downloads, "Invalid shared ZIP savings")
+    estimate = downloads - saved
     result = dict(coreRemaining=remaining, coreLimit=limit, resetEpoch=reset,
-                  plannedHistoricalZipRequests=downloads, reserve=reserve,
-                  minimumRequired=downloads+reserve,
-                  admitted=remaining >= downloads+reserve,
+                  logicalHistoricalZipRequests=downloads, sharedZipRequestsAvoided=saved,
+                  plannedHistoricalZipRequests=estimate, reserve=reserve,
+                  minimumRequired=estimate+reserve,
+                  admitted=remaining >= estimate+reserve,
                   liveRunMetadataRequests=manifest["uniqueRunCount"]-manifest["frozenInventoryRunCount"],
                   liveInventoryTraversals=manifest["inventoryRunCount"])
     return result
@@ -393,10 +398,10 @@ def main():
         manifest = json.load(sys.stdin)
         requests = json.loads(Path(sys.argv[2]).read_text())
         result = resolve(manifest, [r for r in requests if "mode" in r])
-        apply_budget(result, requests)
         cap = os.environ.get("HISTORICAL_SHARED_ZIP_MAX_BYTES")
         if cap is not None:
             result["sharedZipPlan"] = shared_zip_plan(result, requests, int(cap))
+        apply_budget(result, requests)
         encoded = json.dumps(result, separators=(",", ":"))
         # GitHub job outputs are bounded and Linux env strings have a lower limit.
         require(len(encoded.encode()) <= 100_000, "Artifact manifest exceeds bounded job output; shard planning")

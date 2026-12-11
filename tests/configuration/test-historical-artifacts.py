@@ -180,6 +180,11 @@ class TestHistoricalArtifacts(unittest.TestCase):
         self.assertEqual(low["minimumRequired"],104)
         self.assertFalse(low["admitted"])
         self.assertTrue(h.budget_plan(m,requests,rate(104),100)["admitted"])
+        shared = dict(m, sharedZipPlan=h.shared_zip_plan(m, requests, len(self.data)))
+        admitted = h.budget_plan(shared,requests,rate(103),100)
+        self.assertEqual(admitted["logicalHistoricalZipRequests"],4)
+        self.assertEqual(admitted["plannedHistoricalZipRequests"],2)
+        self.assertTrue(admitted["admitted"])
         with self.assertRaises(ValueError):
             h.budget_plan(m,requests,rate(1001),100)
         with patch.dict(os.environ,HISTORICAL_API_BUDGET_RESERVE="100"):

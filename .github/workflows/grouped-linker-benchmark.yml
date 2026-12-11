@@ -1,4 +1,4 @@
-name: Grouped linker same-commit diagnostic benchmark
+name: Grouped linker same-commit diagnostic benchmark (five configurations)
 on:
   workflow_dispatch:
   push:
@@ -11,7 +11,7 @@ jobs:
     uses: ./.github/workflows/handmade-c-alternative-linkers.yml
     with:
       scope: focused
-      focus: '["llvm23-sim-headerpad-20--x86_64-apple-ios17.0-simulator","llvm23-sim-headerpad-30--x86_64-apple-ios17.0-simulator"]'
+      focus: '["llvm23-sim-headerpad-20--x86_64-apple-ios17.0-simulator","llvm23-sim-headerpad-30--x86_64-apple-ios17.0-simulator","llvm23-sim-headerpad-40--x86_64-apple-ios17.0-simulator","llvm23-sim-headerpad-50--x86_64-apple-ios17.0-simulator","llvm23-sim-headerpad-60--x86_64-apple-ios17.0-simulator"]'
       benchmark-grouped: true
       package-source-run: '48647878558'
       package-source-commit: '8ede4b3061a2d8b332b4c58da3818216884ced0b'

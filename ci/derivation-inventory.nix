@@ -4,14 +4,14 @@ let
   release = import ./release-sdk-sources.nix;
   candidates = (import ../sdks.nix).candidates;
   scalino = arch: (import ./scalino-sdk.nix { source = candidates.scalino.source; triple = arch + "-apple-darwin"; }).sysroot;
-  mini = arch: import ./minidarwin-sdk.nix { inherit arch; };
+  mini = arch: import ./prepared-sdk.nix { sdk = "minidarwin"; inherit arch; };
 in {
   host = cctools // {
     llvm18-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "18"; }; }).package;
     llvm22-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "22"; }; }).package;
     llvm23-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "23"; }; }).package;
   };
-  sdk = builtins.mapAttrs (sdk: _: (import ./release-sdk.nix { inherit sdk; }).original) release // {
+  sdk = builtins.mapAttrs (sdk: _: (import ./prepared-sdk.nix { inherit sdk; }).original) release // {
     minidarwin-arm64 = (mini "arm64").original;
     minidarwin-arm64-retargeted = (mini "arm64").retargeted;
     minidarwin-x86_64 = (mini "x86_64").original;

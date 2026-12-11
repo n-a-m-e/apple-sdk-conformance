@@ -27,6 +27,12 @@ in {
     clean = import ./stage-plan.nix { family = "clean-link"; scope = "both"; };
     key = r: r.tool.id + "--" + r.target + "--" + toString r.replica;
   in builtins.length rows == 4 && builtins.length p.groupedLinking.include == 2 && builtins.sort builtins.lessThan (map key grouped) == builtins.sort builtins.lessThan (map key rows) && builtins.all (g: builtins.all (r: r.target == g.target && r.replica == g.replica) g.cases) p.groupedLinking.include && builtins.length clean.sdkPreparation.include == 3 && builtins.length clean.linking.include == 8);
+  expanded-grouped-linker = check "expanded-grouped-linker" (let
+    p = import ./stage-plan.nix { family = "linker"; scope = "focused"; focus = ["llvm23-sim-headerpad-20--x86_64-apple-ios17.0-simulator" "llvm23-sim-headerpad-30--x86_64-apple-ios17.0-simulator" "llvm23-sim-headerpad-40--x86_64-apple-ios17.0-simulator" "llvm23-sim-headerpad-50--x86_64-apple-ios17.0-simulator" "llvm23-sim-headerpad-60--x86_64-apple-ios17.0-simulator"]; };
+    rows = p.linking.include;
+    grouped = builtins.concatLists (map (g: g.cases) p.groupedLinking.include);
+    key = r: r.tool.id + "--" + r.target + "--" + toString r.replica;
+  in builtins.length rows == 10 && builtins.length p.groupedLinking.include == 2 && builtins.all (g: builtins.length g.cases == 5) p.groupedLinking.include && builtins.sort builtins.lessThan (map key grouped) == builtins.sort builtins.lessThan (map key rows));
   dependency-consumer-roots = check "dependency-consumer-roots" (let inventory = import ./derivation-inventory.nix; rows = import ./dependency-consumers.nix; in builtins.all (r: let parts = pkgs.lib.splitString "." r.root; in builtins.hasAttr (builtins.elemAt parts 1) inventory.${builtins.head parts}) rows);
   relink-route-parity = check "relink-route-parity" (let p = import ./relink-routes.nix {}; q = import ./relink-routes.nix { scope = "all"; }; in builtins.length p.matrix.include == 8 && builtins.length q.matrix.include == 14 && builtins.length p.compare.include == 2 && builtins.length (builtins.head q.compare.include).baselines == 3 && builtins.length (builtins.head p.compare.include).baselines == 1 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.route + "--" + r.sdk + "--" + r.target) q.matrix.include)));
   shared-probe-matrix = check "shared-probe-matrix" (let
@@ -36,5 +42,9 @@ in {
     sdk = map (row: builtins.removeAttrs (strip row) ["scope"]) (builtins.filter (row: row.family == "sdk") p.matrix.include);
     additional = map strip (builtins.filter (row: row.family == "additional") p.matrix.include);
   in sdk == r.probeMatrix.include && additional == r.additionalMatrix.include && builtins.length p.compare.include == 2 && !p.qualification);
+  prepared-sdk-identity = check "prepared-sdk-identity" (let
+    release = sdk: let p = import ./prepared-sdk.nix { inherit sdk; }; old = import ./release-sdk.nix { inherit sdk; }; in p.original.drvPath == old.original.drvPath && p.archive.drvPath == old.archive.drvPath && p.metadata.sha256 == old.definition.sha256;
+    mini = arch: let p = import ./prepared-sdk.nix { sdk = "minidarwin"; inherit arch; }; old = import ./minidarwin-sdk.nix { inherit arch; }; in p.original.drvPath == old.original.drvPath && p.retargeted.drvPath == old.retargeted.drvPath && p.archive.drvPath == old.archive.drvPath;
+  in builtins.all release ["ravynos" "isim" "touchhle"] && builtins.all mini ["arm64" "x86_64"]);
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 } // import ./offline-checks.nix { inherit pkgs; }

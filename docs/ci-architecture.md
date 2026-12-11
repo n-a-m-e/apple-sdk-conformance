@@ -344,3 +344,7 @@ All four historical executor push filters are now combined into the verified cen
 ### Shared SDK probe pilot
 
 The shared SDK probe executor projects both original probe matrices into a single Nix plan, reuses immutable source preparation, retains separate per-candidate original upstream commands and family-specific comparisons, preserves the seven-day report-only artifact naming/retention and does not qualify full applications. The original workflows remain pending live comparison, including failure outcomes. The additional probes preserve their UTC/C/zero-ar-date environment; touchHLE alone receives the GitHub token for its existing release request.
+
+### Standard public SDK preparation and expanded grouping
+
+The uniform prepared-sdk Nix interface delegates to the existing exact release-backed SDK derivations (iSim, RavynOS, touchHLE, and both MiniDarwin architectures), sharing the old archive verification and evidence serialization through one resolver. Native checks compare original archive and SDK derivation identities, including separate MiniDarwin retargeted outputs. No SDK contents or compile flags change. The grouped linker benchmark now selects five LLVM23 simulator padding values, comparing ten separate diagnostic jobs against two grouped jobs. Neither pilot changes strict fresh application qualification. Historical admission counts only explicitly planned shared ZIP savings before applying its unchanged 100-request reserve; other savings remain conservatively excluded.
