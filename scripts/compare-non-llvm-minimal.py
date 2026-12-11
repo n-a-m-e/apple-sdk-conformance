@@ -1,0 +1,54 @@
+"""Compare non-LLVM diagnostic relinks against verified native originals.
+Never count failed, signed, wrong-target, or nonreproducible outputs as parity.
+"""
+import json,struct,runpy,hashlib
+from pathlib import Path
+m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")))
+u=runpy.run_path(str(Path(__file__).with_name("handmade-mold-uuid.py")))
+root=Path("inputs")
+rows=[]
+for tool in ("cctools-classic","mold-rust","mold-macho"):
+    pair=[root/f"non-llvm-{tool}-{r}" for r in (1,2)]
+    if not all((p/"linker.sha256").is_file() for p in pair):
+        rows.append(dict(tool=tool,status="setup-failed-or-missing")); continue
+    assert len({(p/"linker.sha256").read_text().split()[0] for p in pair})==1
+    for profile in ("modern","macos","imported"):
+        refroot=Path("native")/profile
+        configs=json.loads((pair[0]/profile/"profile.json").read_text())
+        assert (pair[0]/profile/"profile.json").read_bytes()==(pair[1]/profile/"profile.json").read_bytes()
+        leaf=configs["leaf"]
+        for arch in configs["archs"]:
+            for source in ("asm","c"):
+                for variant in ("executable","executable-no-uuid"):
+                    ds=[p/profile/arch/source/variant for p in pair]
+                    ns=[refroot/str(r)/arch/source/variant for r in (1,2)]
+                    native=[m["verified"](p/leaf,p/"SHA256SUMS") for p in ns]
+                    assert native[0]==native[1]
+                    row=dict(tool=tool,profile=profile,arch=arch,source=source,variant=variant)
+                    if not all((p/"link.exit").exists() for p in ds):
+                        row["status"]="missing"
+                    else:
+                        exits=[int((p/"link.exit").read_text()) for p in ds]
+                        row["exits"]=exits
+                        if exits!=[0,0]:
+                            row["status"]="link-failed"
+                        elif not all((p/"SHA256SUMS").exists() for p in ds):
+                            row["status"]="missing-output"
+                        else:
+                            b,c=[m["verified"](p/leaf,p/"SHA256SUMS") for p in ds]
+                            if b!=c: row["status"]="nonreproducible"
+                            elif b[:4]!=native[0][:4] or len(b)<32: row["status"]="not-mach-o64"
+                            else:
+                                uid,_,tools,commands,_=u["info"](b)
+                                if struct.unpack_from("<I",b,12)[0]!=2 or any(k=="0x1d" for k,_ in commands):
+                                    row["status"]="wrong-type-or-signed"
+                                elif bool(uid)==variant.endswith("no-uuid"):
+                                    row["status"]="uuid-option-ignored"
+                                else:
+                                    result=m["compare"](native[0],b)
+                                    row.update(status="compared",sizes=result["sizes"],differenceBytes=result["overlapDifferences"],
+                                        sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools)
+                    rows.append(row);print(json.dumps(row),flush=True)
+Path("report").mkdir(exist_ok=True)
+Path("report/non-llvm-minimal.json").write_text(json.dumps(rows,indent=2)+"\n")
+print("Original exact matches",sum(r.get("strictEqual",False) for r in rows),"of 48 planned configurations")
