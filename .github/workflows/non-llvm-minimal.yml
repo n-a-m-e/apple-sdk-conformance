@@ -1,4 +1,5 @@
 name: Non-LLVM minimal Mach-O linker controls
+# Retry cproc with the upstream revision preceding its QBE 1.3 upgrade.
 on:
   workflow_dispatch:
     inputs:

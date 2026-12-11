@@ -45,7 +45,7 @@ let
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
-    else if scope == "cproc" then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; }) multiProfiles
+    else if scope == "cproc" then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; }) multiProfiles
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;

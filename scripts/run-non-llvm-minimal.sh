@@ -138,9 +138,9 @@ while IFS= read -r profile; do
         cp "inputs/$id/native/multi.c" "$objdir/main.c"
         # Header-free original C fixture; no Apple SDK or LLVM preprocessing.
         "$cprocSrc/cproc-qbe" -t x86_64-sysv -o "$objdir/main.qbe" "$objdir/main.c"
-        "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe"
+        "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }
         object="$objdir/fresh.o"; origin=fresh-cproc-qbe-yasm
-        "$yasm" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1
+        "$yasm" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
         test "$(od -An -tx1 -N4 "$object" | tr -d ' \n')" = cffaedfe
         (cd "$objdir" && sha256sum main.c main.qbe main.s fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
