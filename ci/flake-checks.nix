@@ -37,7 +37,7 @@ in {
     retry = import ./assembly-plan.nix { family = "research"; scope = "component-header-retry"; };
     finalPair = import ./assembly-plan.nix { family = "research"; scope = "component-header-final-pair"; };
     dispatch = import ./assembly-plan.nix { family = "research"; scope = "dispatch-header-retry"; };
-    allowed = [ [ { family = "research"; scope = "remaining-compile"; jobs = 14; } { family = "minimal"; scope = "isim-device"; jobs = 2; } ] [ { family = "research"; scope = "component-header-retry"; jobs = 6; } ] [ { family = "research"; scope = "component-header-final-pair"; jobs = 4; } ] [ { family = "research"; scope = "dispatch-header-retry"; jobs = 2; } ] ];
+    allowed = [ [ { family = "research"; scope = "remaining-compile"; jobs = 14; } { family = "minimal"; scope = "isim-device"; jobs = 2; } ] [ { family = "research"; scope = "component-header-retry"; jobs = 6; } ] [ { family = "research"; scope = "component-header-final-pair"; jobs = 4; } ] [ { family = "research"; scope = "dispatch-header-retry"; jobs = 2; } ] [ { family = "linker"; scope = "modern-reservation"; jobs = 4; } ] ];
   in builtins.elem p.automatic allowed
     && research.count == 14 && minimal.count == 2 && retry.count == 6 && finalPair.count == 4 && dispatch.count == 2
     && builtins.all (r: r.scope != "isim-device" && r.scope != "remaining-compile") ordinary.automatic
