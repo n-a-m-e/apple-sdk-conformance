@@ -13,10 +13,10 @@ def stamp(d):
     return bytes(u)
 def region_digest(b):
     return sha(b) if len(b)<32768 else sha(b"".join(sha(b[i:i+16384]) for i in range(0,len(b),16384)))
-def predict(b,leaf):
+def predict(b,leaf,allow_signed=False):
     uid,off,_,_,sig=info(b)
-    assert uid is not None and sig==len(b)
-    raw=b[:off]+bytes(16)+b[off+16:]
+    assert uid is not None and (allow_signed or sig==len(b))
+    raw=b[:off]+bytes(16)+b[off+16:sig]+bytes(len(b)-sig)
     p=32;excluded=[];sym=None;install=None
     for _ in range(struct.unpack_from("<I",raw,16)[0]):
         cmd,size=struct.unpack_from("<II",raw,p)
@@ -47,7 +47,7 @@ def predict(b,leaf):
     if last<len(raw):regions.append((last,len(raw)))
     salt=b"/"+(install.rsplit(b"/",1)[-1] if install else leaf)
     computed=stamp(sha(salt+b"".join(region_digest(raw[a:z]) for a,z in regions)))
-    return {"uuidMatches":computed==uid,"regions":regions,"excluded":excluded,"stabs":len(stab_indices),"debugStringStart":st+min(debug_offsets),"bytes":len(b)}
+    return {"uuidMatches":computed==uid,"regions":regions,"excluded":excluded,"stabs":len(stab_indices),"firstStabIndex":min(stab_indices),"osoValues":[e[4] for e in entries if e[1]==0x66],"debugStringStart":st+min(debug_offsets),"bytes":len(b)}
 def main():
     rows=[]
     for lane in ("arm64-ios","arm64-ios-simulator","x86_64-ios-simulator"):
