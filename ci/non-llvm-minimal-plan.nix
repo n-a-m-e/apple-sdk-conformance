@@ -18,12 +18,12 @@ let
     else if scope == "mold" then mold
     else if builtins.elem scope [ "mold-layout" "mold-holdout" ] then layout
     else if scope == "arm64" then arm64
-    else if builtins.elem scope [ "arm64-layout" "arm64-cproc" "arm64-rsasm" "modern-rsasm" ] then armLayout
+    else if builtins.elem scope [ "arm64-layout" "arm64-cproc" "arm64-cproc12" "arm64-rsasm" "modern-rsasm" ] then armLayout
     else if scope == "mold-imports" then imports
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
     else if scope == "nasm" then helpers
-    else if builtins.elem scope [ "nasm-multi" "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" ] then multi
+    else if builtins.elem scope [ "nasm-multi" "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" "cproc-rsasm12" ] then multi
     else if scope == "nasm-three" then triple
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
@@ -48,11 +48,11 @@ let
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
     else if scope == "modern-rsasm" then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) (builtins.filter (p: p.id == "modern") standardProfiles)
     else if scope == "arm64-rsasm" then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) armProfiles
-    else if scope == "arm64-cproc" then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = "1.3"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
+    else if builtins.elem scope [ "arm64-cproc" "arm64-cproc12" ] then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = if scope == "arm64-cproc12" then "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2" else "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = if scope == "arm64-cproc12" then "1.2" else "1.3"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
     else if scope == "nasm-three" then nasmMultiProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) tripleProfiles
-    else if builtins.elem scope [ "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" ] then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f" else "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; qbeRelease = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "1.3" else "1.2"; assembler = if scope == "cproc-rsasm" then "rsasm" else "yasm"; cSource = if p.id == "macos-multi" then "multi.c" else "minimal.c"; }) (if scope == "cproc" then multiProfiles else (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles)
+    else if builtins.elem scope [ "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" "cproc-rsasm12" ] then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f" else "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; qbeRelease = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "1.3" else "1.2"; assembler = if builtins.elem scope [ "cproc-rsasm" "cproc-rsasm12" ] then "rsasm" else "yasm"; cSource = if p.id == "macos-multi" then "multi.c" else "minimal.c"; }) (if scope == "cproc" then multiProfiles else (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles)
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;

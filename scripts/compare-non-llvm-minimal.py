@@ -166,9 +166,9 @@ if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
     assert len(rows)==plan["counts"]["configurations"]=={"nasm":6,"nasm-multi":8,"nasm-three":10}[plan["scope"]]
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
 
-if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm","arm64-cproc"):
-    assert len(rows)==plan["counts"]["configurations"]==({"cproc":2,"arm64-cproc":4}.get(plan["scope"],6))
-    assert all(r.get("objectOrigin")==("fresh-cproc-qbe-rsasm" if plan["scope"] in ("cproc-rsasm","arm64-cproc") else "fresh-cproc-qbe-yasm") and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
+if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm","arm64-cproc","arm64-cproc12","cproc-rsasm12"):
+    assert len(rows)==plan["counts"]["configurations"]==({"cproc":2,"arm64-cproc":4,"arm64-cproc12":4}.get(plan["scope"],6))
+    assert all(r.get("objectOrigin")==("fresh-cproc-qbe-rsasm" if plan["scope"] in ("cproc-rsasm","arm64-cproc","cproc-rsasm12","arm64-cproc12") else "fresh-cproc-qbe-yasm") and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
 
 if plan["scope"]=="arm64-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
