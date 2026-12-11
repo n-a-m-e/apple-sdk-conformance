@@ -90,9 +90,12 @@ else
   sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
   source scripts/modern-layout-environment.sh
   env | grep '^CG_' | sort > "$out/experimental-switches.txt"
+  # LLVM18 does not enable chained fixups by default. Make the intended modern
+  # route explicit; never fabricate the lazy binder or remove real exports.
+  printf "%s\n" -Wl,-fixup_chains > "$out/link-mode.txt"
   d="$out/default"; mkdir -p "$d/handmade-ios.app"
   cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
-  "$cc" -target "$TARGET" --ld-path="$linker" -nostdlib -isysroot "$root" "${unsigned[@]}" "-Wl,-platform_version,$platform,$deployment,$sdkversion" -L "$out/library" "$out/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || { cat "$d/link.log"; exit 1; }
+  "$cc" -target "$TARGET" --ld-path="$linker" -nostdlib -isysroot "$root" "${unsigned[@]}" -Wl,-fixup_chains "-Wl,-platform_version,$platform,$deployment,$sdkversion" -L "$out/library" "$out/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || { cat "$d/link.log"; exit 1; }
   package "$d"; diagnose "$d"
   echo "Fresh payload versus native: $(same "$d/payload.tar" native/default/payload.tar)"
 fi
