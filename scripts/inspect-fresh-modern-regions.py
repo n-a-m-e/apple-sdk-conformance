@@ -50,33 +50,37 @@ def payload(p):
     with tarfile.open(p/"default/payload.tar") as tar:
         return tar.extractfile("handmade-ios.app/handmade-ios").read()
 
-root=Path("inputs")
-native=[root/f"modern-native-{r}" for r in (1,2)]
-nobj=[verified(p/"main.o",p/"object.sha256") for p in native]
-nexe=[payload(p) for p in native]
-assert nobj[0]==nobj[1] and nexe[0]==nexe[1]
-assert (native[0]/"default/payload.tar").read_bytes()==(native[1]/"default/payload.tar").read_bytes()
-report={}
-for v in (19,20,21,22,23):
-    paths=[root/f"modern-linux-{v}-{r}" for r in (1,2)]
-    objs=[verified(p/"main.o",p/"object.sha256") for p in paths]
-    exes=[payload(p) for p in paths]
-    assert objs[0]==objs[1] and exes[0]==exes[1]
-    assert (paths[0]/"default/payload.tar").read_bytes()==(paths[1]/"default/payload.tar").read_bytes()
-    for p in paths:
-        assert (p/"source-hash.txt").read_bytes()==(native[0]/"source-hash.txt").read_bytes()
-        assert (p/"profile.json").read_bytes()==(native[0]/"profile.json").read_bytes()
-        assert (p/"llvm-version.txt").read_text().strip()==str(v)
-    result={"objectEqual":objs[0]==nobj[0],"executable":compare(nexe[0],exes[0]),
-            "object":compare(nobj[0],objs[0]),
-            "strictPayloadEqual":(paths[0]/"default/payload.tar").read_bytes()==(native[0]/"default/payload.tar").read_bytes()}
-    report[str(v)]=result
-    print("LLVM",v,"object equal",result["objectEqual"],"strict payload equal",result["strictPayloadEqual"])
-    for k in ("executable","object"):
-        d=result[k]
-        print(k,"sizes",d["sizes"],"overlapping differences",d["overlapDifferences"])
-        print("regions",sorted({x["region"] for x in d["differences"]}))
-        print("changed sections",json.dumps(d["sectionsChanged"]))
-        if k=="executable":
-            print("outside UUID/build version",json.dumps([x for x in d["differences"] if x["region"] not in ("LC_UUID","LC_BUILD_VERSION")]))
-Path("report/modern-byte-regions.json").write_text(json.dumps(report,indent=2)+"\n")
+def main():
+    root=Path("inputs")
+    native=[root/f"modern-native-{r}" for r in (1,2)]
+    nobj=[verified(p/"main.o",p/"object.sha256") for p in native]
+    nexe=[payload(p) for p in native]
+    assert nobj[0]==nobj[1] and nexe[0]==nexe[1]
+    assert (native[0]/"default/payload.tar").read_bytes()==(native[1]/"default/payload.tar").read_bytes()
+    report={}
+    for v in (19,20,21,22,23):
+        paths=[root/f"modern-linux-{v}-{r}" for r in (1,2)]
+        objs=[verified(p/"main.o",p/"object.sha256") for p in paths]
+        exes=[payload(p) for p in paths]
+        assert objs[0]==objs[1] and exes[0]==exes[1]
+        assert (paths[0]/"default/payload.tar").read_bytes()==(paths[1]/"default/payload.tar").read_bytes()
+        for p in paths:
+            assert (p/"source-hash.txt").read_bytes()==(native[0]/"source-hash.txt").read_bytes()
+            assert (p/"profile.json").read_bytes()==(native[0]/"profile.json").read_bytes()
+            assert (p/"llvm-version.txt").read_text().strip()==str(v)
+        result={"objectEqual":objs[0]==nobj[0],"executable":compare(nexe[0],exes[0]),
+                "object":compare(nobj[0],objs[0]),
+                "strictPayloadEqual":(paths[0]/"default/payload.tar").read_bytes()==(native[0]/"default/payload.tar").read_bytes()}
+        report[str(v)]=result
+        print("LLVM",v,"object equal",result["objectEqual"],"strict payload equal",result["strictPayloadEqual"])
+        for k in ("executable","object"):
+            d=result[k]
+            print(k,"sizes",d["sizes"],"overlapping differences",d["overlapDifferences"])
+            print("regions",sorted({x["region"] for x in d["differences"]}))
+            print("changed sections",json.dumps(d["sectionsChanged"]))
+            if k=="executable":
+                print("outside UUID/build version",json.dumps([x for x in d["differences"] if x["region"] not in ("LC_UUID","LC_BUILD_VERSION")]))
+    Path("report/modern-byte-regions.json").write_text(json.dumps(report,indent=2)+"\n")
+
+if __name__ == "__main__":
+    main()
