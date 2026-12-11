@@ -377,6 +377,7 @@ jobs:
           path: report/
 
   uuid-domain-controls:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -403,4 +404,52 @@ jobs:
         if: always()
         with:
           name: uuid-domain-controls-report
+          path: report/
+
+  native-uuid-domain:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+      UUID_DOMAIN_SWEEP: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Build native size and encryption metadata fixtures
+        run: bash scripts/run-native-uuid-platform-controls.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-uuid-domain-${{ matrix.replica }}
+          path: evidence/
+  uuid-domain-holdout:
+    needs: native-uuid-domain
+    if: ${{ !cancelled() && needs.native-uuid-domain.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-uuid-domain-*
+          path: inputs
+      - name: Compare paired original UUID domain holdouts
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-uuid-domain-holdout.py | tee report/uuid-domain-holdout.txt
+          cat report/uuid-domain-holdout.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-domain-holdout-report
           path: report/
