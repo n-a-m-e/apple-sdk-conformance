@@ -19,12 +19,12 @@ assert version == "22";
         anchor="auto addSymbol ="
         assert part.count(anchor)==1
         part=part.replace(anchor,"bool legacyTables = "+profile+";\n  "+anchor,1)
-        anchor="uint32_t strx = stringTableSection.addString(sym->getName());"
+        anchor="uint32_t strx = sortedStrings ? 0 : stringTableSection.addString(sym->getName());"
         assert part.count(anchor)==1
-        part=part.replace(anchor,"uint32_t strx = (legacyTables && in.stubHelper && sym == in.stubHelper->dyldPrivate) ? 0 : stringTableSection.addString(sym->getName());",1)
+        part=part.replace(anchor,"uint32_t strx = (sortedStrings || (legacyTables && in.stubHelper && sym == in.stubHelper->dyldPrivate)) ? 0 : stringTableSection.addString(sym->getName());",1)
         anchor="  emitStabs();"
         assert part.count(anchor)==1
-        part=part.replace(anchor,"  if (legacyTables && in.stubHelper && in.stubHelper->dyldPrivate)\n    for (auto &entry : localSymbols)\n      if (entry.sym == in.stubHelper->dyldPrivate)\n        entry.strx = stringTableSection.addString(entry.sym->getName());\n"+anchor,1)
+        part=part.replace(anchor,"  if (legacyTables && !sortedStrings && in.stubHelper && in.stubHelper->dyldPrivate)\n    for (auto &entry : localSymbols)\n      if (entry.sym == in.stubHelper->dyldPrivate)\n        entry.strx = stringTableSection.addString(entry.sym->getName());\n"+anchor,1)
         return part
     edit("void SymtabSection::finalizeContents()", "uint32_t SymtabSection::getNumSymbols()",symtab)
     def finalize(part):
