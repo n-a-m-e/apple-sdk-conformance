@@ -736,6 +736,7 @@ jobs:
           path: report/
 
   legacy-binder-linux:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -802,4 +803,88 @@ jobs:
         if: always()
         with:
           name: legacy-binder-report
+          path: report/
+
+  minimal-size-native:
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: native
+      MINIMAL_LEGACY: '1'
+      MINIMAL_NO_ENCRYPTION_CONTROL: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/run-minimal-macho.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-native-${{ matrix.replica }}
+          path: evidence/
+  minimal-size-linux:
+    needs: minimal-size-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      MODE: linux
+      MINIMAL_LEGACY: '1'
+      MINIMAL_LEGACY_BINDER: '1'
+      MINIMAL_NO_ENCRYPTION_CONTROL: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: minimal-macho-native-${{ matrix.replica }}
+          path: native
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
+          source-run: '48732943117'
+          source-commit: f913d29416d445d20c9f59d2b3a4266c920c0fb3
+      - run: bash scripts/run-minimal-macho.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-macho-linux-${{ matrix.replica }}
+          path: evidence/
+  minimal-size-compare:
+    needs: [minimal-size-native, minimal-size-linux]
+    if: ${{ !cancelled() && needs.minimal-size-native.result == 'success' && needs.minimal-size-linux.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      MINIMAL_LEGACY: '1'
+      MINIMAL_NO_ENCRYPTION_CONTROL: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: minimal-macho-*
+          path: inputs
+      - name: Compare original small ARM64 controls and UUID hypotheses
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/compare-minimal-macho.py | tee report/minimal-macho.txt
+          cat report/minimal-macho.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: minimal-size-control-report
           path: report/
