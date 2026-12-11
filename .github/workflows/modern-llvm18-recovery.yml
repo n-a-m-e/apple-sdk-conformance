@@ -4,7 +4,7 @@ on:
     inputs:
       lane:
         type: choice
-        options: [arm64-llvm18, simulator-llvm22, simulator-layout, simulator-reserve, simulator-isim, simulator-scalino, simulator-puredarwin]
+        options: [arm64-llvm18, simulator-llvm22, simulator-layout, simulator-reserve, simulator-isim, simulator-scalino, simulator-puredarwin, device-scalino, device-puredarwin]
         default: arm64-llvm18
   push:
     paths: [.github/workflows/modern-llvm18-recovery.yml]
@@ -12,14 +12,14 @@ permissions:
   contents: read
   actions: read
 env:
-  TARGET: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && 'x86_64-apple-ios17.0-simulator' || 'arm64-apple-ios17.0' }}
-  LLVM_VERSION: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && '22' || '18' }}
+  TARGET: ${{ (github.event_name == 'push' || inputs.lane == 'arm64-llvm18' || startsWith(inputs.lane, 'device-')) && 'arm64-apple-ios17.0' || 'x86_64-apple-ios17.0-simulator' }}
+  LLVM_VERSION: ${{ (github.event_name == 'workflow_dispatch' && inputs.lane == 'arm64-llvm18') && '18' || '22' }}
   SIMULATOR_LAYOUT_PROBES: ${{ inputs.lane == 'simulator-layout' && '1' || '0' }}
-  SIM_REPLAY: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino' || inputs.lane == 'simulator-puredarwin') && '1' || '0' }}
-  RESERVATION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino' || inputs.lane == 'simulator-puredarwin') && '1' || '0' }}
-  CANDIDATE_SDK: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-puredarwin') && 'puredarwin' || inputs.lane == 'simulator-scalino' && 'scalino' || inputs.lane == 'simulator-isim' && 'isim' || 'minidarwin' }}
-  SIM_RUN: '48721438227'
-  SIM_COMMIT: c50754f56c96204e2009382d92775f5418e29540
+  SIM_REPLAY: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino' || inputs.lane == 'simulator-puredarwin' || startsWith(inputs.lane, 'device-')) && '1' || '0' }}
+  RESERVATION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino' || inputs.lane == 'simulator-puredarwin' || startsWith(inputs.lane, 'device-')) && '1' || '0' }}
+  CANDIDATE_SDK: ${{ (github.event_name == 'push' || inputs.lane == 'device-scalino' || inputs.lane == 'simulator-scalino') && 'scalino' || (inputs.lane == 'device-puredarwin' || inputs.lane == 'simulator-puredarwin') && 'puredarwin' || inputs.lane == 'simulator-isim' && 'isim' || 'minidarwin' }}
+  SIM_RUN: ${{ (github.event_name == 'push' || startsWith(inputs.lane, 'device-')) && '48716363287' || '48721438227' }}
+  SIM_COMMIT: ${{ (github.event_name == 'push' || startsWith(inputs.lane, 'device-')) && 'e4a39ff4357ff0f42170c16a48039286d310b676' || 'c50754f56c96204e2009382d92775f5418e29540' }}
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
@@ -86,7 +86,7 @@ jobs:
           nix copy --no-check-sigs --from "file://$PWD/package/cache" "$path"
           sha256sum -c package/evidence/linker.sha256
           echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
-      - name: Retrieve original independent simulator reference
+      - name: Retrieve original independent target reference
         if: env.SIM_REPLAY == '1'
         run: |
           set -euo pipefail
@@ -139,7 +139,7 @@ jobs:
           for r in 1 2; do
             download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-$r" "builds/modern-native-$r"
           done
-      - name: Retrieve previously verified simulator replicas
+      - name: Retrieve previously verified target replicas
         if: env.SIM_REPLAY == '1'
         env:
           GH_TOKEN: ${{ github.token }}
