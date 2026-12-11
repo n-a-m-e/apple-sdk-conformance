@@ -28,6 +28,10 @@ printf '.text\n.globl _main\n_main:\n mov w0, #0\n ret\n' > evidence/arm64.s
 printf '.text\n.globl _main\n_main:\n xor %%eax, %%eax\n ret\n' > evidence/x86_64.s
 rows=(arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator)
 if [ "${MINIMAL_MACOS_LEGACY:-0}" = 1 ]; then rows=(x86_64:macos:macosx); fi
+if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then
+  test "$MODE" = linux && test "${MINIMAL_LEGACY:-0}" = 1
+  rows=(arm64:ios:iphoneos)
+fi
 for row in "${rows[@]}"; do
   IFS=: read -r arch platform sdk <<< "$row"
   minimum=17.0
@@ -66,6 +70,15 @@ for row in "${rows[@]}"; do
     current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$ref")
     compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$ref")
     python3 scripts/align-libsystem-version.py "$dir/original.tbd" "$dir/library/libSystem.tbd" "$current" "$compat"
+    if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then
+      # MiniDarwin documents dyld_stub_binder as runtime-provided. Use its
+      # existing explicit diagnostic adapter, not a reference export list.
+      if ! grep -qw dyld_stub_binder "$dir/library/libSystem.tbd"; then
+        cp "$dir/library/libSystem.tbd" "$dir/library-before-binder.tbd"
+        python3 scripts/declare-runtime-binder.py "$dir/library-before-binder.tbd" "$dir/library/libSystem.tbd" "$target"
+        diff -u "$dir/library-before-binder.tbd" "$dir/library/libSystem.tbd" > "$dir/binder.diff" || test "$?" = 1
+      fi
+    fi
     (cd "$dir" && shasum -a 256 original.tbd library/libSystem.tbd > stub.sha256)
   fi
   "$cc" --version > "$dir/compiler.txt"
@@ -92,6 +105,7 @@ for row in "${rows[@]}"; do
         relocatable) cmd=("$linker" -r -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" "$d/main.o");;
       esac
       case "$variant" in *-no-uuid) cmd+=(-no_uuid);; esac
+      if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then cmd+=(-u dyld_stub_binder); fi
       cmd+=(-o "$o/minimal")
       printf '%q ' "${cmd[@]}" > "$o/command.txt"
       rc=0
