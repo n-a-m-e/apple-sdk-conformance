@@ -36,15 +36,34 @@ if [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ]; then
     printf '.text\n.globl _main\n_main:\n ret\n.section __TEXT,__const\n.space %s, 0x5a\n' "${kind#size}" > "evidence/$kind.s"
   done
 fi
+if [ "${UUID_LINKEDIT_SWEEP:-0}" = 1 ]; then
+  test "${PADDING_SWEEP:-0}" = 0
+  test "${UUID_DOMAIN_SWEEP:-0}" = 0
+  test "${UUID_BOUNDARY_SWEEP:-0}" = 0
+  rows=(arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0)
+  fixtures=(symbols0 symbols100 symbols500 symbols900 symbols1300 symbols1800 symbols2500)
+  modes=(default)
+  for kind in "${fixtures[@]}"; do
+    python3 - "${kind#symbols}" > "evidence/$kind.s" <<'PY'
+import sys
+n=int(sys.argv[1])
+print(".text\n.globl _main\n_main:\n ret")
+print(".section __DATA,__data")
+for i in range(n):
+    name=f"_uuid_layout_control_{i:05d}"
+    print(f".globl {name}\n{name}:\n.byte 0x5a")
+PY
+  done
+fi
 for row in "${rows[@]}"; do
   IFS=: read -r arch sdk platform minimum <<< "$row"
   id="$arch-$platform"
   for kind in "${fixtures[@]}"; do
   dir="evidence/$id"; fixture=evidence/fixture.s
-  if [ "${PADDING_SWEEP:-0}" = 1 ] || [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ] || [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
+  if [ "${PADDING_SWEEP:-0}" = 1 ] || [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ] || [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ] || [ "${UUID_LINKEDIT_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
   if [ "$kind" = aligned ]; then fixture=evidence/aligned.s; fi
   if [ "$kind" = filled ]; then fixture=evidence/filled.s; fi
-  if [[ "$kind" = size* ]]; then fixture="evidence/$kind.s"; fi
+  if [[ "$kind" = size* || "$kind" = symbols* ]]; then fixture="evidence/$kind.s"; fi
   mkdir -p "$dir"
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
   version=$(xcrun --sdk "$sdk" --show-sdk-version)
