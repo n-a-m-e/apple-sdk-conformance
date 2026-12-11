@@ -2,7 +2,7 @@
 { profile ? "report", family ? "research", scope ? "", changedPaths ? [] }:
 let
   families = {
-    research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
+    research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/research/" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
     retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget-execute.sh" "ci/scalino-sdk.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
     minimal = { smoke = "isim"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" "scripts/minimal-linux-execute.sh" ".github/workflows/minimal-linux-sdks.yml" ]; };
     linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "scripts/handmade-alternative" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
@@ -38,7 +38,7 @@ let
   ];
   direct = builtins.filter (r: builtins.any (path: builtins.elem path changedPaths) r.paths) registryTriggers;
   autoFamilies = if changedPaths != [] && direct == [] && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]
-    else if changedPaths != [] && direct == [] then builtins.filter (id: builtins.any (p: builtins.elem p changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
+    else if changedPaths != [] && direct == [] then builtins.filter (id: builtins.any (p: builtins.any (path: prefix p path) changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
     else [];
   automatic = if direct != [] then map (r: { inherit (r) family scope; jobs = builtins.length (plan r.family r.scope).matrix.include; }) direct
     else map (id: { family = id; scope = families.${id}.smoke; jobs = builtins.length (plan id families.${id}.smoke).matrix.include; }) autoFamilies;
