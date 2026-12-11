@@ -46,8 +46,7 @@ jobs:
           set -euo pipefail
           source scripts/evidence-common.sh
           while IFS=$'\t' read -r run commit pattern dest; do
-            verify_pinned_run "$run" "$commit"
-            gh run download "$run" --pattern "$pattern" --dir "$dest"
+            download_pinned_artifact "$run" "$commit" pattern "$pattern" "$dest"
           done < <(jq -r '.inputs[]|[.run,.commit,.pattern,.path]|@tsv' <<< "$SPEC")
       - name: Execute existing read-only diagnostic and require original artifact parity
         run: |

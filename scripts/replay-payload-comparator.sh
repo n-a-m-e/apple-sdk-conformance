@@ -3,13 +3,13 @@
 set -euo pipefail
 source scripts/evidence-common.sh
 while IFS=$'\t' read -r run commit pattern dest; do
-  verify_pinned_run "$run" "$commit"
-  gh run download "$run" --pattern "$pattern" --dir "$dest"
+  download_pinned_artifact "$run" "$commit" pattern "$pattern" "$dest"
 done < <(jq -r '.inputs[]|[.run,.commit,.pattern,.dest]|@tsv' <<< "$SPEC")
 run=$(jq -er .run <<< "$SPEC")
 commit=$(jq -er .commit <<< "$SPEC")
-verify_pinned_run "$run" "$commit"
-gh run download "$run" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous
+if [ "$(jq -r .artifact <<< "$SPEC")" != null ]; then
+  download_pinned_artifact "$run" "$commit" name "$(jq -er .artifact <<< "$SPEC")" previous
+fi
 export GITHUB_RUN_ID="$run" GITHUB_SHA="$commit"
 id=$(jq -er .id <<< "$SPEC")
 # Report-only transport variation: unified diff header mtimes are set by
@@ -64,6 +64,26 @@ case "$id" in
     cmp previous/report.tsv report.tsv
     python3 scripts/classify-linker-results.py clean report.tsv linker-test-report
     if [ -d previous/linker-test-report ]; then diff -r previous/linker-test-report linker-test-report; fi;;
+  object-link)
+    bash scripts/compare-minimal-object-link.sh
+    diff -r previous report
+    test "$(cat report/diagnostic.exit)" = 0;;
+  isim-metadata)
+    # Original successful compare job published its report only in the summary.
+    # Verify exact original report content in both input artifacts and preserve it.
+    bash scripts/compare-minimal-isim-metadata.sh
+    mkdir report
+    cp evidence/isim-metadata-1/{result.txt,version-controls.tsv} report/;;
+  objc-alignment)
+    # Both historical build jobs failed before alignment. Keep the failure,
+    # and additionally ensure no successful payload can be claimed.
+    rc=0
+    bash scripts/compare-minimal-objc-alignment.sh || rc=$?
+    test "$rc" != 0
+    test ! -f evidence/objc-alignment-1/payload.tar
+    test ! -f evidence/objc-alignment-2/payload.tar
+    mkdir report
+    printf 'historical-build-failure-preserved\n' > report/status.txt;;
   *) exit 2;;
 esac
 echo "Historical comparator report parity: $id (not fresh qualification)" >> "$GITHUB_STEP_SUMMARY"

@@ -107,6 +107,16 @@ verify_pinned_run() {
   test -n "$2" && verify_source_run "$@"
 }
 
+# Download exactly the requested artifact from a verified same-repository run.
+# gh preserves the existing name/pattern extraction semantics.
+download_pinned_artifact() {
+  local run=$1 commit=$2 mode=$3 selector=$4 dest=$5
+  case "$mode" in name|pattern) ;; *) return 1;; esac
+  test -n "$selector" && test -n "$dest" &&
+    verify_pinned_run "$run" "$commit" &&
+    gh run download "$run" --repo "$GITHUB_REPOSITORY" "--$mode" "$selector" --dir "$dest"
+}
+
 # Python callers use the same GNU-backed verifier; sourcing does not dispatch.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   command=$1

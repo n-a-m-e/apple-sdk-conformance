@@ -152,5 +152,47 @@
         "dest": "evidence"
       }
     ]
+  },
+  {
+    "id": "object-link",
+    "run": "48500122530",
+    "commit": "83af40f87c0ac5bd1179eaf5d3735d3e62e82b1a",
+    "artifact": "object-link-comparison",
+    "inputs": [
+      {
+        "run": "48500122530",
+        "commit": "83af40f87c0ac5bd1179eaf5d3735d3e62e82b1a",
+        "pattern": "object-link-diagnostic-*",
+        "dest": "evidence"
+      }
+    ]
+  },
+  {
+    "id": "isim-metadata",
+    "run": "48523197732",
+    "commit": "01bc936e6c3085048e6aef120102140acbf65c1b",
+    "artifact": null,
+    "inputs": [
+      {
+        "run": "48523197732",
+        "commit": "01bc936e6c3085048e6aef120102140acbf65c1b",
+        "pattern": "isim-metadata-*",
+        "dest": "evidence"
+      }
+    ]
+  },
+  {
+    "id": "objc-alignment",
+    "run": "48517615274",
+    "commit": "c961266afd1b4f9566a8b95e796cdb6bbe49e004",
+    "artifact": null,
+    "inputs": [
+      {
+        "run": "48517615274",
+        "commit": "c961266afd1b4f9566a8b95e796cdb6bbe49e004",
+        "pattern": "objc-alignment-*",
+        "dest": "evidence"
+      }
+    ]
   }
 ]

@@ -132,36 +132,15 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: object-link-diagnostic-*
           path: evidence
       - name: Compare all four linked payloads per profile (shared library SDK only)
-        run: |
-          set -euo pipefail
-          a=evidence/object-link-diagnostic-1
-          b=evidence/object-link-diagnostic-2
-          for f in tools.txt compiler.txt sdk-source.json sysroot-hash.txt; do cmp "$a/$f" "$b/$f"; done
-          mkdir report
-          printf 'app\tprofile\tgraphics-replicas\tomarchy-replicas\tcross-object-origin-bundle\n' > report/diagnostic.tsv
-          status=0
-          for app in handmade-c bazel-minimal; do
-            if [ "$app" = handmade-c ]; then profiles=(main aligned unoptimized-strong unoptimized-all); else profiles=(main aligned); fi
-            for profile in "${profiles[@]}"; do
-              p="$a/$app/$profile/graphics-gd"; q="$b/$app/$profile/graphics-gd"
-              r="$a/$app/$profile/omarchy"; s="$b/$app/$profile/omarchy"
-              for d in "$p" "$q" "$r" "$s"; do (cd "$d" && sha256sum -c SHA256SUMS); done
-              g=different; o=different; cross=different
-              if cmp -s "$p/payload.tar" "$q/payload.tar"; then g=identical; fi
-              if cmp -s "$r/payload.tar" "$s/payload.tar"; then o=identical; fi
-              if [ "$g" = identical ] && [ "$o" = identical ] && cmp -s "$p/payload.tar" "$r/payload.tar"; then cross=identical; fi
-              printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$profile" "$g" "$o" "$cross" >> report/diagnostic.tsv
-              if [ "$g" != identical ] || [ "$o" != identical ]; then status=1; fi
-              if [[ "$profile" == unoptimized-* || ( "$app" == bazel-minimal && "$profile" == aligned ) ]] && [ "$cross" != identical ]; then status=1; fi
-            done
-          done
-          { echo 'Shared Graphics-GD link SDK: diagnostic only, not independent SDK application qualification.'; echo '~~~'; cat report/diagnostic.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "$status" > report/diagnostic.exit
+        run: bash scripts/compare-minimal-object-link.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

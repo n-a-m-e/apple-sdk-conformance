@@ -147,18 +147,11 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: isim-metadata-*
           path: evidence
-      - run: |
-          set -euo pipefail
-          for f in tools.txt sdk-hash.txt source.json main.o payload.tar result.txt; do cmp "evidence/isim-metadata-1/$f" "evidence/isim-metadata-2/$f"; done
-          cat evidence/isim-metadata-1/result.txt | tee -a "$GITHUB_STEP_SUMMARY"
-          cmp evidence/isim-metadata-1/version-controls.tsv evidence/isim-metadata-2/version-controls.tsv
-          for reference in generated apple; do
-            for replica in 1 2; do (cd "evidence/isim-metadata-$replica/$reference-version" && sha256sum -c SHA256SUMS); done
-            cmp "evidence/isim-metadata-1/$reference-version/payload.tar" "evidence/isim-metadata-2/$reference-version/payload.tar"
-          done
-          cat evidence/isim-metadata-1/version-controls.tsv | tee -a "$GITHUB_STEP_SUMMARY"
-          echo 'Diagnostic metadata alignment, not unmodified SDK qualification.' >> "$GITHUB_STEP_SUMMARY"
+      - run: bash scripts/compare-minimal-isim-metadata.sh

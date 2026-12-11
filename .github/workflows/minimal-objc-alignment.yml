@@ -161,18 +161,12 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: objc-alignment-*
           path: evidence
       - name: Require independent reproducibility and report alignment and runtime separately
-        run: |
-          set -euo pipefail
-          a=evidence/objc-alignment-1; b=evidence/objc-alignment-2
-          for f in tools.txt sdk-hash.txt library-versions.tsv source.json reference.json stubs.sha256 main.o payload.tar result.txt; do cmp "$a/$f" "$b/$f"; done
-          for dir in "$a" "$b"; do (cd "$dir" && sha256sum -c SHA256SUMS); done
-          cat "$a/result.txt" | tee -a "$GITHUB_STEP_SUMMARY"
-          for app in handmade-c bazel-minimal; do
-            printf '%s runtime replicas: %s / %s\n' "$app" "$(cat "$a/runtime/$app.exit")" "$(cat "$b/runtime/$app.exit")" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-          echo 'Version-aligned iSim input diagnostic; not unmodified SDK or default Xcode equivalence.' >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/compare-minimal-objc-alignment.sh

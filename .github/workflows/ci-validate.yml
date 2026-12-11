@@ -365,6 +365,12 @@ jobs:
           fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: mkdir -p plans
+      - name: Validate portable comparison contracts and extracted comparator syntax
+        run: |
+          nix eval --json --file ci/comparison-contracts.nix > plans/comparison-contracts.json
+          diff <(jq -S . ci/comparison-contracts.json) <(jq -S . plans/comparison-contracts.json)
+          for script in scripts/compare-minimal-{object-link,isim-metadata,objc-alignment,all-hashes}.sh; do bash -n "$script"; done
+          bash tests/configuration/test-comparison-contracts.sh
       - name: Verify shared checksum and replica contract edge cases
         run: bash tests/configuration/test-evidence-common.sh
       - name: Validate shared JUnit status serialization
