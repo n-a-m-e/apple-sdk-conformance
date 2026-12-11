@@ -4,7 +4,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
+        options: [mold-multi, mold-helper, arm64-layout, mold-imports, zig-arm64, mold-holdout, arm64, mold-layout, mold, recovery, baseline, all]
         default: all
   push:
     paths: [.github/workflows/non-llvm-minimal.yml]
@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 env:
-  NON_LLVM_SCOPE: ${{ inputs.scope || 'mold-helper' }}
+  NON_LLVM_SCOPE: ${{ inputs.scope || 'mold-multi' }}
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -75,9 +75,9 @@ jobs:
           while IFS= read -r p; do
             id=$(jq -er .id <<< "$p")
             for r in 1 2; do
-              download_pinned_artifact "$(jq -er .nativeRun <<< "$p")" "$(jq -er .nativeCommit <<< "$p")" name "minimal-macho-native-$r" "native/$id/$r"
+              download_pinned_artifact "$(jq -er .nativeRun <<< "$p")" "$(jq -er .nativeCommit <<< "$p")" name "$(jq -r '.nativeArtifactPrefix // "minimal-macho-native"' <<< "$p")-$r" "native/$id/$r"
             done
-          done < <(nix eval --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
+          done < <(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
           mkdir -p report
           export NON_LLVM_PLAN=$(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix)
           python3 scripts/compare-non-llvm-minimal.py | tee report/non-llvm-minimal.txt
