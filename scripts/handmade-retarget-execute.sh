@@ -110,7 +110,7 @@ if [ "$SDK" = minidarwin ]; then
   common[3]="$retarget_root"
   diff -ru "$SYSROOT/usr/lib" "$retarget_root/usr/lib" > "$EVIDENCE/retargeted-dependencies.diff" || test "$?" = 1
   nix hash path "$retarget_root" > "$EVIDENCE/retargeted-dependencies-hash.txt"
-  if [ "${RETARGET_SCOPE:?}" = classic-clean ]; then
+  if [ "${RETARGET_SCOPE:-}" = classic-clean ]; then
     tar -cf "$EVIDENCE/retargeted-libs.tar" -C "$retarget_root" usr/lib
     tar -cf "$EVIDENCE/original-libs.tar" -C "$SYSROOT" usr/lib
   fi

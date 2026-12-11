@@ -394,6 +394,7 @@ jobs:
         run: |
           bash -n scripts/record-compiled-object.sh
           bash -n scripts/handmade-retarget-execute.sh
+          bash -n scripts/minimal-linux-execute.sh
           bash -n scripts/check-unsigned-macho.sh
       - name: Verify resolved tools
         run: |
