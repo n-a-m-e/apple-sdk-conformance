@@ -22,7 +22,7 @@ let
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
     else if scope == "nasm" then helpers
-    else if scope == "nasm-multi" then multi
+    else if builtins.elem scope [ "nasm-multi" "cproc" ] then multi
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -45,6 +45,7 @@ let
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
+    else if scope == "cproc" then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; }) multiProfiles
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;

@@ -123,6 +123,26 @@ while IFS= read -r profile; do
         object="$objdir/fresh.o"; origin=fresh-nasm
         "$nasm" -f macho64 "$objdir/main.asm" -o "$object"
         (cd "$objdir" && sha256sum main.asm fresh.o > fresh-inputs.sha256)
+      elif [ "$(jq -r '.freshCproc // false' <<< "$profile")" = true ]; then
+        test "$arch:$kind" = x86_64:c
+        objdir="$d/$arch/$kind"
+        cprocPin=$(jq -er .cprocSource <<< "$profile")
+        nix flake prefetch --json "$cprocPin" > "$objdir/cproc-source.json"
+        cprocSrc="$RUNNER_TEMP/cproc-src"; mkdir -p "$cprocSrc"
+        cp -a "$(jq -er .storePath "$objdir/cproc-source.json")/." "$cprocSrc/"
+        chmod -R u+w "$cprocSrc"
+        (cd "$cprocSrc" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c make cproc-qbe CC=gcc CFLAGS=-O2)
+        qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
+        yasm="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
+        sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$yasm" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
+        cp "inputs/$id/native/multi.c" "$objdir/main.c"
+        # Header-free original C fixture; no Apple SDK or LLVM preprocessing.
+        "$cprocSrc/cproc-qbe" -t x86_64-sysv -o "$objdir/main.qbe" "$objdir/main.c"
+        "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe"
+        object="$objdir/fresh.o"; origin=fresh-cproc-qbe-yasm
+        "$yasm" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1
+        test "$(od -An -tx1 -N4 "$object" | tr -d ' \n')" = cffaedfe
+        (cd "$objdir" && sha256sum main.c main.qbe main.s fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
         object="$n/$kind/main.o"; origin=archived-native-object
       else

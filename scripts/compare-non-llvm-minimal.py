@@ -46,6 +46,22 @@ for tool in [t["id"] for t in plan["tools"]]:
                             native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                             assert native_objects[0]==native_objects[1]
                             row.update(objectOrigin="fresh-nasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
+                    if configs.get("freshCproc"):
+                        inputs=[p.parent for p in ds]
+                        if all((p/"fresh-inputs.sha256").is_file() for p in inputs):
+                            for p in inputs:
+                                manifest={name:digest for digest,name in (line.split() for line in (p/"fresh-inputs.sha256").read_text().splitlines())}
+                                assert set(manifest)=={"main.c","main.qbe","main.s","fresh.o"}
+                                assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
+                            assert all((inputs[0]/name).read_bytes()==(inputs[1]/name).read_bytes() for name in manifest)
+                            assert all((p/"object-origin.txt").read_text().strip()=="fresh-cproc-qbe-yasm" for p in inputs)
+                            assert (inputs[0]/"compiler-tools.sha256").read_bytes()==(inputs[1]/"compiler-tools.sha256").read_bytes()
+                            assert all((inputs[i]/"main.c").read_bytes()==(refroot/str(i+1)/"multi.c").read_bytes() for i in range(2))
+                            objects=[(p/"fresh.o").read_bytes() for p in inputs]
+                            assert all((p/"object-digest.txt").read_text().strip()==hashlib.sha256(objects[0]).hexdigest() for p in inputs)
+                            native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
+                            assert native_objects[0]==native_objects[1]
+                            row.update(objectOrigin="fresh-cproc-qbe-yasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
                     if configs.get("nativeObjectInput"):
                         obj=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                         assert obj[0]==obj[1]
@@ -124,3 +140,7 @@ if plan["scope"]=="mold-multi":
 if plan["scope"] in ("nasm","nasm-multi"):
     assert len(rows)==plan["counts"]["configurations"]==(8 if plan["scope"]=="nasm-multi" else 6)
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
+
+if plan["scope"]=="cproc":
+    assert len(rows)==plan["counts"]["configurations"]==2
+    assert all(r.get("objectOrigin")=="fresh-cproc-qbe-yasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
