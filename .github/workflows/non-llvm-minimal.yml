@@ -4,7 +4,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [recovery, baseline, all]
+        options: [mold, recovery, baseline, all]
         default: all
   push:
     paths: [.github/workflows/non-llvm-minimal.yml]
@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 env:
-  NON_LLVM_SCOPE: ${{ inputs.scope || 'recovery' }}
+  NON_LLVM_SCOPE: ${{ inputs.scope || 'mold' }}
 jobs:
   plan:
     runs-on: ubuntu-24.04
