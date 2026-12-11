@@ -17,16 +17,20 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
     cp -a "$(jq -er .storePath evidence/source.json)/." "$src/"
     chmod -R u+w "$src"
-    pkg=mold; if [ "$tool" = mold-macho ] || [ "$tool" = mold-smalluuid ]; then pkg=mold-macho-cli; fi
-    if [ "$tool" = mold-smalluuid ]; then
+    pkg=mold; if [ "$tool" != mold-rust ] && [ "$tool" != qld ]; then pkg=mold-macho-cli; fi
+    if [ "$(jq -r '.smallContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-small-uuid.py "$src"
       sha256sum scripts/patch-mold-small-uuid.py > evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-legacy-layout.py "$src"
+      sha256sum scripts/patch-mold-legacy-layout.py >> evidence/patch.sha256
     fi
     rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     mkdir -p "$RUNNER_TEMP/linker-bin"
