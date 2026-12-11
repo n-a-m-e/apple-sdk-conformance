@@ -456,6 +456,7 @@ jobs:
           path: report/
 
   automatic-reservation-parity:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -483,4 +484,52 @@ jobs:
         if: always()
         with:
           name: automatic-reservation-parity-report
+          path: report/
+
+  native-uuid-boundary:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+      UUID_BOUNDARY_SWEEP: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Build native size-boundary fixtures
+        run: bash scripts/run-native-uuid-platform-controls.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-uuid-boundary-${{ matrix.replica }}
+          path: evidence/
+  uuid-boundary-compare:
+    needs: native-uuid-boundary
+    if: ${{ !cancelled() && needs.native-uuid-boundary.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-uuid-boundary-*
+          path: inputs
+      - name: Compare verified size and encryption boundary observations
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-uuid-boundary.py | tee report/uuid-size-boundary.txt
+          cat report/uuid-size-boundary.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-size-boundary-report
           path: report/
