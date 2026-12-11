@@ -75,11 +75,12 @@ def application(case, replica):
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
             return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
-                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt"}
+                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt", "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
         if case["alignment"] == "aligned":
             required |= {"aligned-stub.sha256"}
         require(required <= m.keys(), "incomplete successful evidence")
+        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         require((root / "status.txt").read_text().strip() == "complete", "missing completion")
         with tarfile.open(root / "payload.tar") as tar:
             app = read_json(root / "app.json")
@@ -140,8 +141,9 @@ def regression(case, replica):
         return outcome
     root, m = data["root"], data["manifest"]
     try:
-        if not {"lit.xml", "lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.txt"} <= m.keys():
+        if not {"lit.xml", "lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.json", "linker.json"} <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
+        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
         require(suite == read_json(Path("tests/upstream-macho/suite.json")), "wrong suite")
         tests = {}
@@ -153,7 +155,7 @@ def regression(case, replica):
         rc = int((root / "lit.exit").read_text())
         require(rc == data["exit"], "lit exit mismatch")
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
-                "source": m["upstream-files.sha256"], "switches": m["switches.txt"]}
+                "source": m["upstream-files.sha256"], "switches": m["switches.json"], "definition": m["linker.json"]}
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
         return {"status": "invalid", "detail": str(exc)}
 

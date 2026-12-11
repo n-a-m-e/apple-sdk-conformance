@@ -24,8 +24,8 @@ export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
 ld64.lld --version > evidence/linker-version.txt
-source scripts/modern-layout-environment.sh
-env | grep '^CG_' | sort > evidence/switches.txt
+source scripts/linker-environment.sh
+nix eval --impure --json --expr "(import ./ci/registry.nix {}).linkers.$LINKER_ID" > evidence/linker.json
 export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/macho-exec"
 "$lit" --show-tests "$suite" > evidence/discovered.txt
 rc=0

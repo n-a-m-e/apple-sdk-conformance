@@ -112,11 +112,11 @@ if [ "$bundle" = true ]; then
   cp "$srcroot/$(jq -er .plist evidence/app.json)" "payload/$entry/Info.plist"
   exe="payload/$entry/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
+source scripts/linker-environment.sh
 if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
   cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o -o "$exe")
 else
-  if [ "$kind" = lld ]; then source scripts/modern-layout-environment.sh; fi
   cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign -fixup_chains -syslibroot "$root" ${extra_link[@]+"${extra_link[@]}"} evidence/main.o -lSystem -o "$exe")
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt

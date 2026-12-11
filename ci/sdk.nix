@@ -18,13 +18,13 @@ let
     cp -a "$root" "$out"
   '';
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  compiled = if patches == [] then original else pkgs.stdenvNoCC.mkDerivation {
+  patchBase = pkgs.stdenvNoCC.mkDerivation {
     name = "${sdk}-${target}-patched";
     src = original;
-    inherit patches;
     dontConfigure = true; dontBuild = true; dontFixup = true;
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
+  compiled = if patches == [] then original else import ./package-overrides.nix { inherit pkgs; definition = def; base = patchBase; };
   linked = if (def.baseStage or def.stage) == "original" then compiled else pkgs.runCommand "${sdk}-${target}-retargeted" {
     nativeBuildInputs = with pkgs; [ bash gnused findutils coreutils ];
   } ''

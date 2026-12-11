@@ -1,25 +1,15 @@
 # One pinned source, upstream Cargo.lock and ordered, previously tested patches.
 # Keep synthetic identity in a distinct derivation; never use it as official provenance.
-{ profile ? "handmade", system ? builtins.currentSystem }:
+{ profile ? "handmade", diagnostic ? false, system ? builtins.currentSystem }:
 let
   sourcePin = (import ./sources.nix).mold;
   source = import ./fetch-source.nix sourcePin;
   pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.${system};
-  diagnostic = profile == "synthetic";
-  patches = [
-    ../patches/mold-content-uuid.patch
-    ../patches/mold-arm64-small-layout.patch
-    ../patches/mold-modern-simulator-layout.patch
-  ] ++ (if profile == "uuid" then [] else [
-    ../patches/mold-modern-stub-alignment.patch
-    ../patches/mold-modern-single-unwind.patch
-  ]) ++ (if diagnostic then [ ../patches/mold-synthetic-metadata.patch ] else []);
   package = pkgs.rustPlatform.buildRustPackage {
     pname = "mold-macho-${profile}";
     version = builtins.substring 0 12 source.rev;
     src = source.outPath;
     cargoLock.lockFile = source.outPath + "/Cargo.lock";
-    inherit patches;
     nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
     cargoBuildFlags = [ "-p" "mold-macho-cli" ];
     buildNoDefaultFeatures = true;
@@ -45,5 +35,4 @@ let
     '';
   };
 in
-assert builtins.elem profile [ "uuid" "handmade" "synthetic" ];
-{ inherit package patches profile diagnostic; inherit sourcePin; sourceHash = source.narHash; }
+{ inherit package profile diagnostic; inherit sourcePin; sourceHash = source.narHash; }
