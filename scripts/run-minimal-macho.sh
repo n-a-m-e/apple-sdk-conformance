@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Independent minimal C/assembly compilation and original Mach-O linking.
+# Library-free dylibs isolate the linker without an SDK; executables use
+# each platform's own pinned libSystem. Diagnostic fixtures, not apps.
+set -euo pipefail
+umask 022
+mkdir -p evidence
+nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.llvm")
+objdump="$llvm/bin/llvm-objdump"
+sdkversion=$(nix eval --raw --file minimal-build-profiles.nix handmade.sdkVersion)
+if [ "$MODE" = native ]; then
+  nix eval --json --file xcode-policy.nix toolchain > evidence/xcode-policy.json
+  bash scripts/select-official-xcode.sh evidence/xcode-policy.json iphoneos strict
+  xcodebuild -version > evidence/xcode.txt
+  linker=$(xcrun --find ld)
+else
+  test "$MODE" = linux
+  linker="${SHARED_LLVM_PATH:?}/bin/ld64.lld"
+  cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.clang-unwrapped")/bin/clang"
+  source scripts/modern-layout-environment.sh
+  env | grep '^CG_' | sort > evidence/layout-switches.txt
+fi
+{ "$linker" -v || "$linker" --version; } > evidence/linker.txt 2>&1
+shasum -a 256 "$linker" > evidence/linker.sha256
+printf 'int main(void) { return 0; }\n' > evidence/minimal.c
+printf '.text\n.globl _main\n_main:\n mov w0, #0\n ret\n' > evidence/arm64.s
+printf '.text\n.globl _main\n_main:\n xor %%eax, %%eax\n ret\n' > evidence/x86_64.s
+for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
+  IFS=: read -r arch platform sdk <<< "$row"
+  target="$arch-apple-ios17.0"
+  if [ "$platform" = ios-simulator ]; then target="$target-simulator"; fi
+  dir="evidence/$arch"; mkdir -p "$dir"
+  printf '%s\n' "$target" "$sdkversion" > "$dir/profile.txt"
+  if [ "$MODE" = native ]; then
+    root=$(xcrun --sdk "$sdk" --show-sdk-path)
+    test "$(xcrun --sdk "$sdk" --show-sdk-version)" = "$sdkversion"
+    cc=$(xcrun --sdk "$sdk" --find clang)
+    xcrun --sdk "$sdk" --show-sdk-build-version > "$dir/sdk-build.txt"
+  else
+    bash scripts/resolve-prepared-sdk.sh minidarwin "$arch" "$dir/release.json"
+    root=$(jq -er .retargeted "$dir/release.json.sdk.json")
+    # Own public stub; align only the library's declared versions as an
+    # explicit experimental input. Never copy a reference object or UUID.
+    stub="$root/usr/lib/libSystem.tbd"
+    if ! grep -q 'tbd-version:' "$stub"; then stub="$root/usr/lib/libSystem.B.tbd"; fi
+    test -f "$stub"
+    mkdir -p "$dir/library"
+    cp -L "$stub" "$dir/original.tbd"
+    ref="native/$arch/asm/executable/macho.txt"
+    current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$ref")
+    compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$ref")
+    python3 scripts/align-libsystem-version.py "$dir/original.tbd" "$dir/library/libSystem.tbd" "$current" "$compat"
+    (cd "$dir" && shasum -a 256 original.tbd library/libSystem.tbd > stub.sha256)
+  fi
+  "$cc" --version > "$dir/compiler.txt"
+  for kind in asm c; do
+    d="$dir/$kind"; mkdir -p "$d"
+    if [ "$kind" = asm ]; then
+      "$cc" -target "$target" -c "evidence/$arch.s" -o "$d/main.o"
+    else
+      "$cc" -target "$target" -O2 -g0 -ffreestanding -fno-stack-protector -c evidence/minimal.c -o "$d/main.o"
+    fi
+    (cd "$d" && shasum -a 256 main.o > object.sha256)
+    for variant in executable executable-no-uuid dylib dylib-no-uuid; do
+      o="$d/$variant"; mkdir -p "$o"
+      cmd=("$linker" -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" -no_adhoc_codesign -fixup_chains "$d/main.o")
+      case "$variant" in
+        executable*) cmd+=(-syslibroot "$root" -e _main)
+          if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
+          cmd+=(-lSystem);;
+        dylib*) cmd+=(-dylib -install_name @rpath/minimal.dylib);;
+      esac
+      case "$variant" in *-no-uuid) cmd+=(-no_uuid);; esac
+      cmd+=(-o "$o/minimal")
+      printf '%q ' "${cmd[@]}" > "$o/command.txt"
+      rc=0
+      "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+      echo "$rc" > "$o/link.exit"
+      if [ "$rc" = 0 ]; then
+        "$objdump" --macho --private-headers "$o/minimal" > "$o/macho.txt"
+        ! grep -q LC_CODE_SIGNATURE "$o/macho.txt"
+        (cd "$o" && shasum -a 256 minimal > SHA256SUMS)
+      else
+        cat "$o/link.log"
+      fi
+    done
+  done
+done
