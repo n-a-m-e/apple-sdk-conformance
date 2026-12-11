@@ -62,7 +62,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -87,3 +87,7 @@ if plan["scope"]=="arm64-layout":
             assert row["strictEqual"],row
         else:
             assert row["sizes"][0]==row["sizes"][1] and row["byteDifferences"] and all(d["region"]=="LC_UUID" for d in row["byteDifferences"]),row
+
+if plan["scope"]=="mold-helper":
+    assert len(rows)==12
+    assert all(row.get("strictEqual",False) and (row["variant"].endswith("no-uuid") or row.get("uuidAlgorithmVerified",False)) for row in rows), "native Mold imported-call strict gate failed"
