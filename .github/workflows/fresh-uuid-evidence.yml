@@ -29,6 +29,9 @@ jobs:
           48716719552	5d557340dd4658126652b2648d9d5da043808ce3	16488227836	macho-differential-report	57dc1d7130efbc3aae0924914f8883758ab0cc6f21543dd03bc15c9463e737c5	layout-report
           48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16487598704	research-component-comparison	b69041f0e4c0a37eecdb33c6077cf3bc6e22e8d246cb5dcdd7d686bad0a0029a	research-report
           48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488537381	minimal-linux-comparison	459a56425f034b2c641769321359bde451ddef15822a74e1cf8ae16c3497db19	minimal-report
+          48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488108588	research-malloc-resolved--arm64-apple-ios17.0-1	ac3314d09bcd8184c7f412d4fdd6bffef06ac2746c1d91d733ff1ff880d9c168	malloc-resolved
+          48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488439624	research-dispatch-resolved--arm64-apple-ios17.0-1	ed7a84ab7156498535d52ba01486afefe67bb0690a2b39ff1545c92e2b18fb61	dispatch-resolved
+          48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16487694485	research-swift-dispatch-resolved--arm64-apple-ios17.0-1	0860a93150a5c053fdba08907c198b4da74547195a6788d9733e02945068c641	swift-dispatch-resolved
           PINS
           while IFS=$'\t' read -r run commit id name digest dest; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg run "$run" --arg commit "$commit" --arg id "$id" --arg name "$name" --arg digest "sha256:$digest" '
@@ -52,6 +55,18 @@ jobs:
           cat report/research-recovery.tsv | tee -a "$GITHUB_STEP_SUMMARY"
           find inputs/minimal-report -type f -name '*.tsv' -print -exec cat {} \; | tee report/minimal-recovery.txt
           test -s report/minimal-recovery.txt
+      - name: Isolate failed header inputs and remaining x86 load command changes
+        run: |
+          set -euo pipefail
+          for sdk in malloc-resolved dispatch-resolved swift-dispatch-resolved; do
+            echo "=== $sdk ==="
+            test "$(cat "inputs/$sdk/compile.exit")" = 1
+            grep -E 'error:|fatal error:' "inputs/$sdk/compile.log"
+          done | tee report/header-errors.txt
+          cat report/header-errors.txt >> "$GITHUB_STEP_SUMMARY"
+          diff -u inputs/layout-report/apple-a.headers inputs/layout-report/llvm22-layout-a.headers > report/x86-headers.diff || test "$?" = 1
+          cat report/x86-headers.diff
+
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
