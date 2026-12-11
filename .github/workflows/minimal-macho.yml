@@ -110,6 +110,8 @@ jobs:
             download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
           done
       - name: Compare all original minimal outputs and classify metadata differences
+        env:
+          EXPECT_SMALL_UUID: ${{ needs.small-uuid-package.result == 'success' && '1' || '0' }}
         run: |
           set -euo pipefail
           mkdir -p report
