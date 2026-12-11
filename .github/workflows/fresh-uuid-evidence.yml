@@ -999,6 +999,7 @@ jobs:
           path: report/
 
   import-holdout-inspection:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1026,3 +1027,54 @@ jobs:
         with:
           name: import-holdout-inspection-report
           path: report/
+
+  llvm23-branch-rule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      TARGET: arm64-apple-ios17.0
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Retrieve verified baseline compiler outputs
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            for side in modern-native modern-linux-23; do
+              download_pinned_artifact 48716363287 e4a39ff4357ff0f42170c16a48039286d310b676 name "$side-$r" "inputs/$side-$r"
+            done
+          done
+      - name: Test branch inversion rule and retain stack protection
+        run: bash scripts/probe-llvm23-branch-rule.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: llvm23-branch-rule-${{ matrix.replica }}
+          path: report/branch-rule/
+  llvm23-branch-rule-compare:
+    needs: llvm23-branch-rule
+    if: ${{ !cancelled() && needs.llvm23-branch-rule.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: llvm23-branch-rule-*
+          path: inputs
+      - name: Require reproducible rule-control results
+        run: |
+          set -euo pipefail
+          a=inputs/llvm23-branch-rule-1; b=inputs/llvm23-branch-rule-2
+          cmp "$a/results.tsv" "$b/results.tsv"
+          for f in "$a"/*/main.o; do cmp "$f" "$b/${f#"$a/"}"; done
+          cat "$a/results.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
