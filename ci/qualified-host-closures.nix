@@ -71,4 +71,11 @@
     packageJobName = "macos-package / package";
     workflow = ".github/workflows/minimal-macho.yml";
   };
+  llvm22-arm64smalluuid = {
+    run = "48741367259";
+    commit = "12c8fe294e4e7e3e0895f6c75f20019b4ddf2ea8";
+    packageJob = "149834163636";
+    packageJobName = "arm64-package / package";
+    workflow = ".github/workflows/minimal-macho.yml";
+  };
 }
