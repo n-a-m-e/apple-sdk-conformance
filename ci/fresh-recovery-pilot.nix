@@ -1,7 +1,5 @@
-# Explicit diagnostic retry request. Editing this file selects the existing scopes
-# through the central planner; neither route grants application qualification.
-# Seven research target lanes (14 jobs) plus two iSim device diagnostics.
+# Explicit diagnostic retry request. Existing scopes remain available manually.
+# Retry only the three public component-header failures after XNU repair.
 [
-  { family = "research"; scope = "remaining-compile"; }
-  { family = "minimal"; scope = "isim-device"; }
+  { family = "research"; scope = "component-header-retry"; }
 ]
