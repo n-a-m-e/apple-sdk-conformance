@@ -971,6 +971,7 @@ jobs:
           path: report/
 
   llvm23-branch-pass-replay:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -995,4 +996,33 @@ jobs:
         if: always()
         with:
           name: llvm23-branch-pass-report
+          path: report/
+
+  import-holdout-inspection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original external-call fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for mode in native linux; do
+            for r in 1 2; do
+              download_pinned_artifact 48744049542 2d67983a5eb601a304d6d2f364007ca21f77f124 name "minimal-macho-$mode-$r" "inputs/minimal-macho-$mode-$r"
+            done
+          done
+      - name: Inspect original object and executable symbols and dyld tables
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-import-holdout.py | tee report/import-holdout-inspection.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: import-holdout-inspection-report
           path: report/
