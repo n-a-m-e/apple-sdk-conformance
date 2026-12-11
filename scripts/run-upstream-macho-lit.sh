@@ -46,7 +46,7 @@ export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/llvm-macho-exec"
 # Test the same upstream expectations with the actual project layout switches
 # as a separate diagnostic configuration. Never mark deviations as XFAIL.
 if [ "$profile" = layout ]; then
-  export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1
+  source scripts/modern-layout-environment.sh
 fi
 printf '%s\n' "$variant:$version:$profile:$suite" > "$out/configuration.txt"
 env | LC_ALL=C sort | grep '^CG_' > "$out/layout-switches.txt" || test "$profile" = default

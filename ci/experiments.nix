@@ -27,6 +27,7 @@
   qualificationRuns = import ./qualification-runs.nix;
   sdkCapabilityPlan = import ./sdk-capability-plan.nix;
   historicalLinkerReplays = import ./historical-linker-replays.nix;
+  machoDifferential = import ./macho-differential-plan.nix;
   upstreamMacho = import ./upstream-macho-plan.nix;
   capability = import ./capability-plan.nix;
 }
