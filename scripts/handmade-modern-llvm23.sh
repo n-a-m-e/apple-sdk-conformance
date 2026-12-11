@@ -66,11 +66,24 @@ else
   case "$candidate:$lane" in
     minidarwin:*) ;;
     isim:simulator) ;;
+    scalino:simulator) ;;
     *) echo "Unsupported fresh candidate/target: $candidate:$lane"; exit 2;;
   esac
   printf '%s\n' "$candidate" > "$out/candidate-sdk.txt"
-  bash scripts/resolve-prepared-sdk.sh "$candidate" "$arch" "$out/release.json"
-  root=$(jq -er .original "$out/release.json.sdk.json")
+  if [ "$candidate" = scalino ]; then
+    # Delegate to the existing pinned Scalino assembler; its environment
+    # output is scoped to this worker and never taken from a reference.
+    export SDK_SOURCE
+    SDK_SOURCE=$(nix eval --raw --file sdks.nix candidates.scalino.source)
+    EVIDENCE="$PWD/$out" GITHUB_ENV="$PWD/$out/scalino-env.txt" bash scripts/prepare-retarget-adapter.sh scalino
+    root=$(sed -n 's/^SYSROOT=//p' "$out/scalino-env.txt")
+    test -d "$root"
+    jq -n --arg source "$SDK_SOURCE" --arg root "$root" --arg narHash "$(nix hash path "$root")" '{source:$source,original:$root,narHash:$narHash,method:"pinned-nix-sysroot"}' > "$out/release.json"
+    jq -n --arg original "$root" '{original:$original}' > "$out/release.json.sdk.json"
+  else
+    bash scripts/resolve-prepared-sdk.sh "$candidate" "$arch" "$out/release.json"
+    root=$(jq -er .original "$out/release.json.sdk.json")
+  fi
   nix hash path "$root" > "$out/original-sdk.hash"
   version=${LLVM_VERSION:-23}
   case "$version" in 18|19|20|21|22|23) ;; *) exit 2;; esac
@@ -93,7 +106,14 @@ else
     if [ -f "$f" ] && grep -q 'tbd-version:' "$f"; then stub="$f"; break; fi
   done
   test -n "$stub"
-  cp -L "$stub" "$out/original-retargeted.tbd"
+  if [ "$candidate" = scalino ]; then
+    cp -L "$stub" "$out/original-candidate.tbd"
+    # Same target-declaration adaptation as the existing retarget adapter.
+    sed -E '/targets:|platform:/ {s/x86_64-macos/x86_64-ios-simulator/g; s/arm64-macos/arm64-ios/g; s/, riscv64-macos//g; s/platform:[[:space:]]*macosx?$/platform: ios/;}' "$out/original-candidate.tbd" > "$out/original-retargeted.tbd"
+    diff -u "$out/original-candidate.tbd" "$out/original-retargeted.tbd" > "$out/retarget.diff" || test "$?" = 1
+  else
+    cp -L "$stub" "$out/original-retargeted.tbd"
+  fi
   current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/default/macho.txt)
   compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
   python3 scripts/align-libsystem-version.py "$out/original-retargeted.tbd" "$out/library/libSystem.tbd" "$current" "$compat"
