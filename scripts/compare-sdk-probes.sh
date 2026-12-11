@@ -8,9 +8,9 @@ case "$FAMILY" in
       a="evidence/sdk-probe-$sdk-1"
       b="evidence/sdk-probe-$sdk-2"
       if [ -s "$a/result.sha256" ] && [ -s "$b/result.sha256" ] && cmp -s "$a/result.sha256" "$b/result.sha256" && cmp -s "$a/source.json" "$b/source.json" && { [ "$sdk" != touchhle ] || { cmp -s "$a/sdk-release.txt" "$b/sdk-release.txt" && cmp -s "$a/fixture.json" "$b/fixture.json" && cmp -s "$a/fixture-dependency.json" "$b/fixture-dependency.json"; }; }; then
-        echo "$sdk: identical recorded probe result; not full application qualification" >> "$GITHUB_STEP_SUMMARY"
+        echo "$sdk: identical recorded probe result; not full application qualification" | tee -a "$GITHUB_STEP_SUMMARY"
       else
-        echo "$sdk: missing or differing probe evidence" >> "$GITHUB_STEP_SUMMARY"
+        echo "$sdk: missing or differing probe evidence" | tee -a "$GITHUB_STEP_SUMMARY"
         status=1
       fi
     done

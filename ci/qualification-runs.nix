@@ -157,4 +157,7 @@
   { id = "routine-validation-selection"; run = "48708375715"; purpose = "Routine configuration and adapter validation passed with explicitly unselected historical validation skipped"; }
   { id = "shared-app-packaging-generated-c"; run = "48708857545"; purpose = "All four fresh generated C builds and comparison passed using shared canonical packaging"; }
   { id = "shared-app-packaging-checks"; run = "48708857537"; purpose = "Native canonical archive parity fixture and configuration validation passed"; }
+  { id = "family-selective-zip-parity"; run = "48710065573"; purpose = "Complete central historical replay passed with selective original ZIP distribution and independent digest verification"; }
+  { id = "report-only-archive-transport"; run = "48709084688"; purpose = "Durable report-only archive preparation, transport and inner report verification passed"; }
+  { id = "shared-probe-observed-outcomes"; run = "48708375687"; purpose = "Fourteen fresh probe executions passed; Apple SDK Gen hosted and Omarchy UIKit failures retained; additional four successful replica pairs matched"; }
 ]

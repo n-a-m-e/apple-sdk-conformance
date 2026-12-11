@@ -7,86 +7,11 @@ on:
         description: Select all controls or the unresolved controls
         default: all
         options: [all, unresolved]
-  push:
-    paths:
-      - .github/workflows/additional-sdks.yml
 permissions:
   contents: read
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - id: plan
-        env:
-          SELECTED: ${{ inputs.scope || 'unresolved' }}
-        run: |
-          matrix=$(nix eval --json --file sdks.nix additionalMatrix | jq -c --arg scope "$SELECTED" '{include: [.include[] | select($scope == "all" or .sdk == "osxcross-open")]}')
-          test "$(jq '.include | length' <<< "$matrix")" -gt 0
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-  probe:
-    needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    name: ${{ matrix.sdk }} / replica ${{ matrix.replica }}
-    env:
-      SDK: ${{ matrix.sdk }}
-      SCOPE: ${{ matrix.scope }}
-      TZ: UTC
-      LC_ALL: C
-      ZERO_AR_DATE: '1'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Resolve immutable source and common upstream fixture
-        run: FAMILY=additional bash scripts/prepare-sdk-probe.sh
-      - name: Omarchy iOS headers only, no firmware or Xcode
-        if: matrix.sdk == 'omarchy'
-        run: FAMILY=additional bash scripts/run-sdk-probe.sh
-      - name: TinyGo minimal SDK upstream tests
-        if: matrix.sdk == 'tinygo-macos'
-        run: FAMILY=additional bash scripts/run-sdk-probe.sh
-      - name: Build OSXCross Open SDK core from upstream pinned manifests
-        if: matrix.sdk == 'osxcross-open'
-        run: FAMILY=additional bash scripts/run-sdk-probe.sh
-      - name: Xenolith upstream open Darwin headers and stubs
-        if: matrix.sdk == 'xenolith-open'
-        run: FAMILY=additional bash scripts/run-sdk-probe.sh
-      - name: Zig bundled Darwin sysroot control
-        if: matrix.sdk == 'zig-darwin'
-        run: FAMILY=additional bash scripts/run-sdk-probe.sh
-      - name: Record complete original probe outputs
-        run: bash scripts/finalize-sdk-probe.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: additional-${{ matrix.sdk }}-${{ matrix.replica }}
-          path: ${{ runner.temp }}/evidence/
-          if-no-files-found: error
-          retention-days: 7
-  compare:
-    needs: [plan, probe]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    env:
-      MATRIX: ${{ needs.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: additional-*
-          path: evidence
-      - name: Require exact independent output equality for each scope
-        run: FAMILY=additional bash scripts/compare-sdk-probes.sh
+  controls:
+    uses: ./.github/workflows/shared-sdk-probes.yml
+    with:
+      family: additional
+      additional-scope: ${{ inputs.scope }}

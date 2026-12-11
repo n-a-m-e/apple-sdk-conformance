@@ -19,7 +19,7 @@ on:
         type: string
         default: all
   push:
-    paths: [.github/workflows/shared-sdk-probes.yml, ci/probe-plan.nix, scripts/prepare-sdk-probe.sh, scripts/run-sdk-probe.sh, scripts/finalize-sdk-probe.sh, scripts/compare-sdk-probes.sh]
+    paths: [.github/workflows/shared-sdk-probes.yml, ci/probe-plan.nix, sdks.nix, scripts/prepare-sdk-probe.sh, scripts/fetch-pinned-source.sh, scripts/run-sdk-probe.sh, scripts/finalize-sdk-probe.sh, scripts/compare-sdk-probes.sh, ci/prepared-sdk.nix, ci/release-sdk-sources.nix, ci/release-sdk.nix]
 permissions:
   contents: read
 jobs:
