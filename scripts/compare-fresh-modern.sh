@@ -30,6 +30,22 @@ done
 diff -u report/native-build-version.txt report/linux-build-version.txt > report/build-version.diff || test "$?" = 1
 cmp -l "$n1/default/handmade-ios.app/handmade-ios" "$l1/default/handmade-ios.app/handmade-ios" > report/byte-differences.txt || test "$?" = 1
 sha256sum "$n1/default/payload.tar" "$l1/default/payload.tar" > report/payloads.sha256
+# Optional simulator probes compare original outputs and never alter the default gate.
+if [ "${SIMULATOR_LAYOUT_PROBES:-0}" = 1 ]; then
+  printf 'variant\tnative-bytes\tcandidate-bytes\toverlap-differences\tentry-offset\tstrict-payload\n' > report/simulator-layout.tsv
+  for variant in default pad40 pad50 pad60; do
+    for d in "$l1" "$l2"; do (cd "$d/$variant" && sha256sum -c SHA256SUMS); done
+    cmp "$l1/$variant/payload.tar" "$l2/$variant/payload.tar"
+    n="$n1/default/handmade-ios.app/handmade-ios"
+    c="$l1/$variant/handmade-ios.app/handmade-ios"
+    cmp -l "$n" "$c" > "report/$variant-byte-differences.txt" || test "$?" = 1
+    diff -u "$n1/default/macho.txt" "$l1/$variant/macho.txt" > "report/$variant-macho.diff" || test "$?" = 1
+    equal=different
+    if cmp -s "$n1/default/payload.tar" "$l1/$variant/payload.tar"; then equal=identical; fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$variant" "$(wc -c < "$n")" "$(wc -c < "$c")" "$(wc -l < "report/$variant-byte-differences.txt")" "$(awk '/entryoff /{print $2;exit}' "$l1/$variant/macho.txt")" "$equal" >> report/simulator-layout.tsv
+  done
+  cat report/simulator-layout.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+fi
 if ! cmp -s "$n1/default/payload.tar" "$l1/default/payload.tar"; then
   echo "Strict native payload equality NOT achieved; no SDK rollout." | tee -a "$GITHUB_STEP_SUMMARY"
   cmp -l "$n1/default/handmade-ios.app/handmade-ios" "$l1/default/handmade-ios.app/handmade-ios" | head -n 80 || true
