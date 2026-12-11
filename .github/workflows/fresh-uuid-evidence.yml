@@ -185,6 +185,8 @@ jobs:
             done
           done
       - name: Test original compiler options without removing security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/probe-llvm23-codegen.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
