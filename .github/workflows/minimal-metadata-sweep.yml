@@ -2,7 +2,7 @@ name: Minimal native metadata output-kind and deployment sweep
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/minimal-metadata-sweep.yml]
+    paths: [.github/workflows/minimal-metadata-sweep.yml, scripts/inspect-minimal-metadata.py]
 permissions:
   contents: read
   actions: read

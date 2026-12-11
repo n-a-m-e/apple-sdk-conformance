@@ -129,7 +129,7 @@ for row in "${rows[@]}"; do
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
           cmd+=(-lSystem);;
         dylib*) cmd+=(-dylib -install_name @rpath/minimal.dylib);;
-        relocatable) cmd=("$linker" -r -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" "$d/main.o");;
+        relocatable) partial_min=17.0; if [ "${MINIMAL_METADATA_SWEEP:-0}" = 1 ]; then partial_min="$minimum"; fi; cmd=("$linker" -r -arch "$arch" -platform_version "$platform" "$partial_min" "$sdkversion" "$d/main.o");;
         bundle) cmd+=(-bundle);;
         bundle-system) cmd+=(-bundle -syslibroot "$root" -lSystem);;
         static|static-version|preload)

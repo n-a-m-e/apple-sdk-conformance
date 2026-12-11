@@ -26,7 +26,7 @@ for profile in ("modern","legacy"):
                 out=metadata(a)
                 row.update(replicasEqual=a==b,bytes=len(a),textBytes=sections.get("__TEXT/__text",{}).get("size"),filetype=struct.unpack_from("<I",a,12)[0],metadata=out,uuidPresent=uid is not None,signed=sig<len(a),sha256=hashlib.sha256(a).hexdigest())
                 row["toolFreeModernCommand"]=any(x["command"]=="LC_BUILD_VERSION" and x["ntools"]==0 for x in out)
-                row["toolFreeDynamicExecutable"]=row["filetype"]==2 and row["toolFreeModernCommand"] and any(struct.unpack_from("<I",a,offset)[0]==0xe for offset in m["describe"](a)[0] if isinstance(offset,int))
+                row["toolFreeDynamicExecutable"]=row["filetype"]==2 and row["toolFreeModernCommand"] and any(c=="0xe" for c,_ in cmds)
             rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
 Path("report/minimal-metadata.json").write_text(json.dumps(rows,indent=2)+"\n")
