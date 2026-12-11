@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-arm64layout|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-arm64layout|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -43,6 +43,10 @@ case "$tool" in
     if [ "$(jq -r '.legacyHelper // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-helper.py "$src"
       sha256sum scripts/patch-mold-legacy-helper.py >> evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.multiHelper // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-legacy-multi-helper.py "$src"
+      sha256sum scripts/patch-mold-legacy-multi-helper.py >> evidence/patch.sha256
     fi
     rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     mkdir -p "$RUNNER_TEMP/linker-bin"
@@ -75,7 +79,9 @@ while IFS= read -r profile; do
   for mode in native linux; do
     run=$(jq -er ".${mode}Run" <<< "$profile")
     commit=$(jq -er ".${mode}Commit" <<< "$profile")
-    download_pinned_artifact "$run" "$commit" name "minimal-macho-$mode-$REPLICA" "inputs/$id/$mode"
+    prefix="minimal-macho-$mode"
+    if [ "$mode" = native ]; then prefix=$(jq -r '.nativeArtifactPrefix // "minimal-macho-native"' <<< "$profile"); fi
+    download_pinned_artifact "$run" "$commit" name "$prefix-$REPLICA" "inputs/$id/$mode"
   done
   while IFS= read -r arch; do
     n="inputs/$id/native/$arch"; l="inputs/$id/linux/$arch"
@@ -96,11 +102,19 @@ while IFS= read -r profile; do
     test "$(jq -er ".${key}Hash" "$d/$arch/release.json.sdk.json")" = "$(jq -er ".${key}Hash" "$l/release.json.sdk.json")"
     for kind in asm c; do
       (cd "$n/$kind" && sha256sum -c object.sha256)
-      (cd "$l/$kind" && sha256sum -c object.sha256)
-      cmp "$n/$kind/main.o" "$l/$kind/main.o"
+      mkdir -p "$d/$arch/$kind"
+      object="$l/$kind/main.o"; origin=independently-compiled-linux
+      if [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
+        object="$n/$kind/main.o"; origin=archived-native-object
+      else
+        (cd "$l/$kind" && sha256sum -c object.sha256)
+        cmp "$n/$kind/main.o" "$l/$kind/main.o"
+      fi
+      printf '%s\n' "$origin" > "$d/$arch/$kind/object-origin.txt"
+      sha256sum "$object" | cut -d' ' -f1 > "$d/$arch/$kind/object-digest.txt"
       for variant in executable executable-no-uuid; do
         o="$d/$arch/$kind/$variant"; mkdir -p "$o"
-        cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+        cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$object" -lSystem)
         if [ "$id" = modern ]; then cmd+=(-fixup_chains); else cmd+=(-u dyld_stub_binder); fi
         # The unsigned size control is an explicit fixture-only profile.
         if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-no_encryption); fi
@@ -110,7 +124,7 @@ while IFS= read -r profile; do
           # Explicit native Mach-O linker; never fall back to LLD.
           # build-exe, unlike the clang-compatible cc frontend, accepts -fno-lld.
           # Capture the supported native driver options; do not silently drop controls.
-          cmd=("$linker" build-exe -fno-lld -target "aarch64-ios.$minimum" --sysroot "$root" -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+          cmd=("$linker" build-exe -fno-lld -target "aarch64-ios.$minimum" --sysroot "$root" -L "$PWD/$l/library" "$PWD/$object" -lSystem)
           if grep -Fq -- "-fno-adhoc-codesign" evidence/zig-build-exe-help.txt; then cmd+=(-fno-adhoc-codesign); fi
           if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-no_encryption); fi
           if [ "$variant" = executable-no-uuid ]; then cmd+=(-no_uuid); fi
