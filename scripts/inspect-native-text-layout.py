@@ -51,7 +51,7 @@ def app(p):
     with tarfile.open(p) as t:
         return t.extractfile("handmade-ios.app/handmade-ios").read()
 
-def predicted_first(row, arch, platform, minimum):
+def predicted_first(row, arch, platform, minimum, floor=False):
     # Hypothesis from the independent platform fixtures: 32-byte default
     # minimum, an additional x86_64 32 bytes and simulator 16 bytes. Explicit
     # headerpad replaces the default minimum. Device uses encrypted page layout.
@@ -59,7 +59,7 @@ def predicted_first(row, arch, platform, minimum):
     alignment=row["firstSection"]["alignment"]
     if platform=="ios":
         alignment=max(alignment,16384)
-    first=row["headerBytes"]+minimum+reserve
+    first=row["headerBytes"]+(max(32,minimum) if floor else minimum)+reserve
     return (first+alignment-1)&-alignment
 
 def main():
