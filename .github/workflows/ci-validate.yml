@@ -332,6 +332,8 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'let p = import ./ci/capability-plan.nix; ids = map (r: r.id) (p {}).required; in { blocked = p { completedReferences = [ "handmade-c" "localized-it" ]; }; base = p { qualified = ids; fullSuiteQualified = true; }; packaging = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-it" ]; }; localized = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-fr" ]; }; }' > plans/capability-gate-tests.json
           jq -e '.blocked.next==null and .blocked.accepted==[] and .base.next=="bazel-minimal" and .packaging.next=="handmade-uikit" and (.packaging.ready|index("localized-it")|not) and (.packaging.ignoredCompletions|index("localized-it")!=null) and (.localized.ready|index("localized-it")!=null)' plans/capability-gate-tests.json
+      - name: Verify exact shard comparison coverage independently
+        run: python3 tests/configuration/test-shard-coverage.py
       - name: Validate automatic research sharding
         run: |
           set -euo pipefail
