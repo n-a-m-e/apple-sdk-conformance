@@ -42,8 +42,15 @@ def compare(a,b):
             "loadCommandsEqual":ca==cb}
 
 def verified(p,manifest):
-    assert hashlib.sha256(p.read_bytes()).hexdigest()==manifest.read_text().split()[0],p
-    return p.read_bytes()
+    b=p.read_bytes()
+    lines=manifest.read_text().splitlines()
+    if len(lines)==1:
+        expected=lines[0].split()[0]
+    else:
+        entries={name.removeprefix("./").lstrip("*"):digest for digest,name in (line.split(maxsplit=1) for line in lines)}
+        expected=entries[str(p.relative_to(manifest.parent))]
+    assert hashlib.sha256(b).hexdigest()==expected,p
+    return b
 
 def payload(p):
     verified(p/"default/payload.tar",p/"default/SHA256SUMS")

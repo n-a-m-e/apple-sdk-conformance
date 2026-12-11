@@ -5,9 +5,7 @@ u=runpy.run_path("scripts/handmade-mold-uuid.py")
 m=runpy.run_path("scripts/inspect-fresh-modern-regions.py")
 sha=lambda b:hashlib.sha256(b).hexdigest()
 def read(p,manifest):
-    b=p.read_bytes()
-    assert sha(b)==(p.parent/manifest).read_text().split()[0],p
-    return b
+    return m["verified"](p,p.parent/manifest)
 def payload(p):
     b=read(p,"SHA256SUMS")
     with tarfile.open(p) as t:

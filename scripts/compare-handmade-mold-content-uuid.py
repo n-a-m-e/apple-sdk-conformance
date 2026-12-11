@@ -5,10 +5,7 @@ u=runpy.run_path("scripts/handmade-mold-uuid.py")
 m=runpy.run_path("scripts/inspect-fresh-modern-regions.py")
 sha=lambda b:hashlib.sha256(b).hexdigest()
 def verified(p,manifest="SHA256SUMS"):
-    b=p.read_bytes()
-    entries={name:digest for digest,name in (line.split() for line in (p.parent/manifest).read_text().splitlines())}
-    assert sha(b)==entries[p.name],p
-    return b
+    return m["verified"](p,p.parent/manifest)
 compat=os.environ.get("APPLE_METADATA_COMPAT")=="1"
 if compat:
     records=[json.loads(Path(f"inputs/handmade-mold-{r}/metadata-compatibility.json").read_text()) for r in (1,2)]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reuse original objects and public SDK inputs. No compiler execution.
 set -euo pipefail
-source scripts/evidence-common.sh
+source scripts/handmade-evidence.sh
 linker="$1"
 profile=$(nix eval --json --file minimal-build-profiles.nix handmade)
 minimum=$(jq -er .deploymentVersion <<< "$profile")
@@ -11,12 +11,12 @@ for lane in device simulator; do
   target=$(jq -er ".targets.$lane" <<< "$profile")
   arch=${target%%-*}
   if [ "$lane" = device ]; then
-    platform=ios; run=48716363287; commit=e4a39ff4357ff0f42170c16a48039286d310b676
+    platform=ios
   else
-    platform=ios-simulator; run=48721438227; commit=c50754f56c96204e2009382d92775f5418e29540
+    platform=ios-simulator
   fi
-  download_pinned_artifact "$run" "$commit" name "modern-native-$REPLICA" "inputs/native-$lane"
-  download_pinned_artifact 48550211021 f88000286d5e81fb15c8dac8ee1765d3c2fec4c5 name "sdk-inputs-$target-$REPLICA" "inputs/sdk-$lane"
+  handmade_native "$lane" "$REPLICA" "inputs/native-$lane"
+  handmade_prepared "$target" "$REPLICA" "inputs/sdk-$lane"
   native="$PWD/inputs/native-$lane"; prepared="$PWD/inputs/sdk-$lane/minidarwin"
   (cd "$native" && sha256sum -c object.sha256 && cd default && sha256sum -c SHA256SUMS)
   test "$(cat "$prepared/status.txt")" = ready
@@ -26,11 +26,8 @@ for lane in device simulator; do
   cp "$prepared/main.o" "$d/prepared.o"
   cp "$prepared/provenance.json" "$d/prepared-provenance.json"
   cp "$prepared/libSystem.tbd" "$d/original.tbd"
-  current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$native/default/macho.txt")
-  compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$native/default/macho.txt")
-  test -n "$current" && test -n "$compat"
   mkdir -p "$d/library"
-  python3 scripts/align-libsystem-version.py "$prepared/libSystem.tbd" "$d/library/libSystem.tbd" "$current" "$compat"
+  handmade_align_stub "$native/default/macho.txt" "$prepared/libSystem.tbd" "$d/library/libSystem.tbd"
   (cd "$d" && sha256sum native.o prepared.o original.tbd library/libSystem.tbd prepared-provenance.json > inputs.sha256)
   nix hash path "$prepared/sysroot" > "$d/sysroot.hash"
   for origin in native prepared; do

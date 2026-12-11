@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fresh original source on each host; no archived object or executable enters linking.
 source scripts/handmade-toolchain-common.sh
-source scripts/evidence-common.sh
+source scripts/handmade-evidence.sh
 linker="$1"
 out="$PWD/evidence/handmade/$lane"; mkdir -p "$out"
 printf '%s\n' "$profile" > "$out/profile.json"
@@ -32,21 +32,16 @@ else
   modes=(default aligned)
   # For the aligned diagnostic only, derive stub version from the archived
   # native metadata, never use a native SDK file, object or executable.
-  if [ "$lane" = device ]; then run=48716363287; commit=e4a39ff4357ff0f42170c16a48039286d310b676
-  else run=48721438227; commit=c50754f56c96204e2009382d92775f5418e29540; fi
-  download_pinned_artifact "$run" "$commit" name "modern-native-$REPLICA" "reference-metadata/$lane"
+  handmade_native "$lane" "$REPLICA" "reference-metadata/$lane"
   (cd "reference-metadata/$lane/default" && sha256sum -c SHA256SUMS)
   macho="reference-metadata/$lane/default/macho.txt"
-  current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$macho")
-  compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$macho")
-  test -n "$current" && test -n "$compat"
   stub=""
   for f in "$root/usr/lib/libSystem.tbd" "$root/usr/lib/libSystem.B.tbd" "$root/lib/libSystem.tbd"; do
     if [ -f "$f" ] && grep -q 'tbd-version:' "$f"; then stub="$f"; break; fi
   done
   test -n "$stub"
   mkdir -p "$out/library"; cp -L "$stub" "$out/original.tbd"
-  python3 scripts/align-libsystem-version.py "$out/original.tbd" "$out/library/libSystem.tbd" "$current" "$compat"
+  handmade_align_stub "$macho" "$out/original.tbd" "$out/library/libSystem.tbd"
   (cd "$out" && sha256sum original.tbd library/libSystem.tbd > stub.sha256)
 fi
 "$cc" --version > "$out/compiler.txt"
