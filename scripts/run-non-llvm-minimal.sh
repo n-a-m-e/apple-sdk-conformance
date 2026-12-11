@@ -47,6 +47,9 @@ case "$tool" in
   zig-native)
     zig=$(nix build --no-link --print-out-paths "$nixpkgs#zig")
     linker="$zig/bin/zig"
+    "$linker" version > evidence/zig-version.txt
+    "$linker" build-exe --help > evidence/zig-build-exe-help.txt
+    grep -F -- "-fno-lld" evidence/zig-build-exe-help.txt
     ;;
   *) exit 2;;
 esac
@@ -93,11 +96,14 @@ while IFS= read -r profile; do
         if [ "$tool" = zig-native ]; then
           test "$arch:$platform" = arm64:ios
           # Explicit native Mach-O linker; never fall back to LLD.
-          cmd=("$linker" cc -fno-lld -target "aarch64-ios$minimum" -nostdlib -isysroot "$root" "-Wl,-platform_version,$platform,$minimum,$sdk" -Wl,-no_adhoc_codesign -Wl,-u,dyld_stub_binder -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
-          if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-Wl,-no_encryption); fi
-          if [ "$variant" = executable-no-uuid ]; then cmd+=(-Wl,-no_uuid); fi
+          # build-exe, unlike the clang-compatible cc frontend, accepts -fno-lld.
+          # Capture the supported native driver options; do not silently drop controls.
+          cmd=("$linker" build-exe -fno-lld -target "aarch64-ios.$minimum" --sysroot "$root" -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+          if grep -Fq -- "-fno-adhoc-codesign" evidence/zig-build-exe-help.txt; then cmd+=(-fno-adhoc-codesign); fi
+          if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-no_encryption); fi
+          if [ "$variant" = executable-no-uuid ]; then cmd+=(-no_uuid); fi
         fi
-        cmd+=(-o "$o/$leaf")
+        if [ "$tool" = zig-native ]; then cmd+=("-femit-bin=$o/$leaf"); else cmd+=(-o "$o/$leaf"); fi
         printf '%q ' "${cmd[@]}" > "$o/command.txt"
         rc=0; "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
         echo "$rc" > "$o/link.exit"
