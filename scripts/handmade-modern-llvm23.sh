@@ -98,4 +98,15 @@ else
   "$cc" -target "$TARGET" --ld-path="$linker" -nostdlib -isysroot "$root" "${unsigned[@]}" -Wl,-fixup_chains "-Wl,-platform_version,$platform,$deployment,$sdkversion" -L "$out/library" "$out/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || { cat "$d/link.log"; exit 1; }
   package "$d"; diagnose "$d"
   echo "Fresh payload versus native: $(same "$d/payload.tar" native/default/payload.tar)"
+  if [ "${SIMULATOR_LAYOUT_PROBES:-0}" = 1 ]; then
+    test "$lane" = simulator
+    for pad in 40 50 60; do
+      d="$out/pad$pad"; mkdir -p "$d/handmade-ios.app"
+      cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
+      printf '%s\n' "-Wl,-headerpad,$pad" > "$d/options.txt"
+      "$cc" -target "$TARGET" --ld-path="$linker" -nostdlib -isysroot "$root" "${unsigned[@]}" -Wl,-fixup_chains "-Wl,-headerpad,$pad" "-Wl,-platform_version,$platform,$deployment,$sdkversion" -L "$out/library" "$out/main.o" -lSystem -o "$d/handmade-ios.app/handmade-ios" > "$d/link.log" 2>&1 || { cat "$d/link.log"; exit 1; }
+      package "$d"; diagnose "$d"
+      echo "Fresh simulator headerpad $pad versus native: $(same "$d/payload.tar" native/default/payload.tar)"
+    done
+  fi
 fi
