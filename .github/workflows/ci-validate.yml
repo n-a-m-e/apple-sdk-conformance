@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Check bounded upstream lit pilot configuration
         run: |
@@ -489,6 +490,7 @@ jobs:
         run: |
           set -euo pipefail
           for alias in sharded-sdk-research.yml sharded-sdk-retarget.yml handmade-c-classic-956.yml; do
+            test ! -e ".github/workflows/$alias"
             if git grep -n -F "$alias" -- .github/workflows .github/actions scripts ci ':!.github/workflows/ci-validate.yml'; then exit 1; fi
           done
       - name: Verify common SDK preparation handoff schema

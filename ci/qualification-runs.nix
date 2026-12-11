@@ -90,4 +90,13 @@
   { id = "modern-diagnostic-variant-catalogue"; run = "48682520254"; purpose = "282 historical diagnostic coverage cases across four reports, zero strict modern historical rows"; }
   { id = "same-commit-shard-benchmark"; run = "48683389937"; purpose = "Same commit weighted and sequential research arm timing and report equality, outcome pending"; }
   { id = "pinned-lnt-package-pilot"; run = "48683526591"; purpose = "Pinned local package attempted; Nixpkgs dependency marked broken, no CLI qualification"; }
+
+  { id = "upstream-macho-llvm18-pilot"; run = "48685565175"; purpose = "Eight untouched upstream test executions passed across baseline and patched LLVM18"; }
+  { id = "upstream-macho-native-lit-shards"; run = "48686280675"; purpose = "20 upstream diagnostic test executions passed across five configurations with native two-shard coverage"; }
+  { id = "shared-assembly-sharding-parity"; run = "48685666295"; purpose = "Eight research and two retarget independent jobs and exact shard coverage passed"; }
+  { id = "same-commit-timing-replay"; run = "48685718763"; purpose = "Identical comparison rows and benchmark replay; weighted 642/229s vs unweighted 635/216s runner/build-span"; }
+  { id = "resolved-plan-selection-validation"; run = "48686467900"; purpose = "418 canonical case decisions; exact replay and missing selected jobs fixture"; }
+  { id = "resolved-plan-live-inventory"; run = "48686468204"; purpose = "Live report-only resolved plan published; no execution qualification"; }
+  { id = "combined-cctools-diagnostics"; run = "48686704854"; purpose = "Classic and current independent diagnostic and verification jobs passed"; }
+  { id = "consolidated-launcher-caller-check"; run = "48686704804"; purpose = "No executable callers of three retired manual launchers"; }
 ]
