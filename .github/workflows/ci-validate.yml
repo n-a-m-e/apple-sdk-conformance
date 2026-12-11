@@ -216,6 +216,29 @@ jobs:
             jq -s '[.[] | {group,contract,requiredRows:[.cases[].requiredRow]}] | sort_by(.group)' "${files[@]}" > plans/mandatory/required-rows.json
             jq -c '.[]' plans/mandatory/required-rows.json | sed 's/^/MANDATORY_BASELINE_JSON /'
           fi
+      - name: Enumerate historical modern linker diagnostic coverage contracts
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p plans/modern-variants
+          nix eval --json --file ci/modern-variant-sources.nix > plans/modern-variants/sources.json
+          while IFS=$'\t' read -r id kind run artifact file; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .status=="completed"' >/dev/null
+            if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -e --arg name "$artifact" 'any(.[] .artifacts[]; .name==$name and (.expired|not))' >/dev/null; then
+              echo "$id unavailable; no coverage claim"
+              continue
+            fi
+            gh run download "$run" -n "$artifact" -D "plans/modern-variants/$id"
+            path="plans/modern-variants/$id/$file"
+            python3 scripts/check-modern-variants.py "$kind" "$path" "$path" > "plans/modern-variants/$id.json"
+            jq -c --arg id "$id" '{id:$id,required,historicalStrictModernRows,qualification}' "plans/modern-variants/$id.json"
+            jq -c --arg id "$id" '{id:$id,cases}' "plans/modern-variants/$id.json" | sed 's/^/MODERN_BASELINE_JSON /'
+            sed '2d' "$path" > plans/modern-variants/missing.tsv
+            if python3 scripts/check-modern-variants.py "$kind" "$path" plans/modern-variants/missing.tsv > plans/modern-variants/negative.json; then exit 1; fi
+            jq -e '.missing==1' plans/modern-variants/negative.json
+          done < <(jq -r '.[]|[.id,.kind,.run,.artifact,.file]|@tsv' plans/modern-variants/sources.json)
       - name: Verify retries retain actual scope and application contract
         run: |
           set -euo pipefail
