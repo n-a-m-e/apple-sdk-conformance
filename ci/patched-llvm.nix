@@ -2,7 +2,8 @@
 # set, not by target architecture or runtime headerpad option.
 { tool }:
 let
-  family = if tool.legacyMacos or false then "legacymacos"
+  family = if tool.smallArm64Uuid or false then "arm64smalluuid"
+    else if tool.legacyMacos or false then "legacymacos"
     else if tool.smallContentUuid or false then "smalluuid"
     else if tool.modernHeaderReservation or false then "reserve"
     else if tool.alignX86Stubs or false then "align2"
@@ -10,6 +11,7 @@ let
     else "layout";
   version = tool.version;
   definitions = {
+    arm64smalluuid = ../handmade-modern-arm64-small-uuid.nix;
     legacymacos = ../handmade-modern-macos-legacy.nix;
     smalluuid = ../handmade-modern-small-uuid.nix;
     reserve = ../handmade-modern-header-reservation.nix;
@@ -19,6 +21,7 @@ let
   };
 in
 assert tool.kind == "patched-lld";
+assert !(tool.smallArm64Uuid or false) || (tool.legacyMacos or false);
 assert !(tool.legacyMacos or false) || (tool.smallContentUuid or false);
 assert !(tool.smallContentUuid or false) || (tool.modernHeaderReservation or false);
 assert !(tool.modernHeaderReservation or false) || ((tool.alignX86Stubs or false) && (tool.skipOpportunisticBinder or false));
