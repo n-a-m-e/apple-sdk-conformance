@@ -19,29 +19,18 @@ assert version == "22";
     start=s.index("void BindingSection::finalizeContents()")
     end=s.index("void BindingSection::writeTo",start)
     part=s[start:end]
-    old="""    os << flags << sym->getName() << '\0'
-       << static_cast<uint8_t>(BIND_OPCODE_SET_TYPE_IMM | BIND_TYPE_POINTER);
-    int16_t ordinal = ordinalForSymbol(*sym);
-    if (ordinal != lastOrdinal) {
-      encodeDylibOrdinal(ordinal, os);
-      lastOrdinal = ordinal;
-    }"""
-    # Python literal uses a raw string for the C++ escaped NUL.
-    old=old.replace(chr(0),r"\0")
-    new="""    bool legacyOrder = """+profile+""";
-    int16_t ordinal = ordinalForSymbol(*sym);
-    if (legacyOrder && ordinal != lastOrdinal)
-      encodeDylibOrdinal(ordinal, os);
-    os << flags << sym->getName() << '\0'
-       << static_cast<uint8_t>(BIND_OPCODE_SET_TYPE_IMM | BIND_TYPE_POINTER);
-    if (ordinal != lastOrdinal) {
-      if (!legacyOrder)
-        encodeDylibOrdinal(ordinal, os);
-      lastOrdinal = ordinal;
-    }"""
-    new=new.replace(chr(0),r"\0")
-    assert part.count(old)==1, "binding order anchor"
-    p.write_text(s[:start]+part.replace(old,new,1)+s[end:])
+    # Extract the existing symbol/type emission verbatim, without relying
+    # on Nix heredoc indentation or escaped character literals.
+    a=part.index("os << flags << sym->getName()")
+    b=part.index("int16_t ordinal = ordinalForSymbol(*sym);",a)
+    c=part.index("std::vector<BindIR> opcodes;",b)
+    symbol=part[a:b]
+    ordinal=part[b:c]
+    assert ordinal.count("encodeDylibOrdinal(ordinal, os);")==1
+    assert ordinal.count("lastOrdinal = ordinal;")==1
+    new="bool legacyOrder = "+profile+";\n    int16_t ordinal = ordinalForSymbol(*sym);\n    if (legacyOrder && ordinal != lastOrdinal)\n      encodeDylibOrdinal(ordinal, os);\n    "+symbol+ordinal.split(";",1)[1].lstrip().replace("encodeDylibOrdinal(ordinal, os);","if (!legacyOrder) encodeDylibOrdinal(ordinal, os);",1)
+    part=part[:a]+new+part[c:]
+    p.write_text(s[:start]+part+s[end:])
     PY
   '';
 })
