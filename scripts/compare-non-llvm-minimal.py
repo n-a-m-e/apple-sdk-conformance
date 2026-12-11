@@ -57,6 +57,9 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 assert (p/"object-origin.txt").read_text().strip()=="fresh-rsasm"
                                 assert (p/"object-digest.txt").read_text().strip()==manifest["fresh.o"]
                             assert (inputs[0]/"assembler-digest.txt").read_bytes()==(inputs[1]/"assembler-digest.txt").read_bytes()
+                            for p in inputs:
+                                assert hashlib.sha256((p/"assembler.Cargo.lock").read_bytes()).hexdigest()==(p/"assembler-lock.sha256").read_text().strip()
+                            assert (inputs[0]/"assembler.Cargo.lock").read_bytes()==(inputs[1]/"assembler.Cargo.lock").read_bytes()
                             objects=[(p/"fresh.o").read_bytes() for p in inputs]
                             assert objects[0]==objects[1]
                             native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
@@ -71,6 +74,10 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
                             assert all((inputs[0]/name).read_bytes()==(inputs[1]/name).read_bytes() for name in manifest)
                             origin="fresh-cproc-qbe-"+configs.get("assembler","yasm")
+                            if configs.get("assembler")=="rsasm":
+                                for p in inputs:
+                                    assert hashlib.sha256((p/"assembler.Cargo.lock").read_bytes()).hexdigest()==(p/"assembler-lock.sha256").read_text().strip()
+                                assert (inputs[0]/"assembler.Cargo.lock").read_bytes()==(inputs[1]/"assembler.Cargo.lock").read_bytes()
                             assert all((p/"object-origin.txt").read_text().strip()==origin for p in inputs)
                             assert (inputs[0]/"compiler-tools.sha256").read_bytes()==(inputs[1]/"compiler-tools.sha256").read_bytes()
                             assert all((inputs[i]/"main.c").read_bytes()==(refroot/str(i+1)/configs.get("cSource","multi.c")).read_bytes() for i in range(2))

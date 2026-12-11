@@ -1,4 +1,5 @@
 name: Non-LLVM minimal Mach-O linker controls
+# rsasm upstream does not ship a Cargo.lock: retain and compare generated locks.
 # Retry cproc with the upstream revision preceding its QBE 1.3 upgrade.
 on:
   workflow_dispatch:

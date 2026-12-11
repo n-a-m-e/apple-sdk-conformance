@@ -85,9 +85,11 @@ build_rsasm() {
     mkdir -p "$rsasmSrc"
     cp -a "$(jq -er .storePath "$objdir/assembler-source.json")/." "$rsasmSrc/"
     chmod -R u+w "$rsasmSrc"
-    (cd "$rsasmSrc" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" -c cargo build --locked --release --no-default-features --features x86,aarch64)
+    (cd "$rsasmSrc" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" -c sh -c 'if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi; cargo build --locked --release --no-default-features --features x86,aarch64')
   fi
   assembler="$rsasmSrc/target/release/rsasm"
+  cp "$rsasmSrc/Cargo.lock" "$objdir/assembler.Cargo.lock"
+  sha256sum "$objdir/assembler.Cargo.lock" | cut -d' ' -f1 > "$objdir/assembler-lock.sha256"
 }
 while IFS= read -r profile; do
   id=$(jq -er .id <<< "$profile"); leaf=$(jq -er .leaf <<< "$profile")
