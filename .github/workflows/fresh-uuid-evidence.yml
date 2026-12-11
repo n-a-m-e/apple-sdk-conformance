@@ -943,6 +943,7 @@ jobs:
           path: report/
 
   uuid-uniform-widths:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -967,4 +968,31 @@ jobs:
         if: always()
         with:
           name: uuid-uniform-widths-report
+          path: report/
+
+  llvm23-branch-pass-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original paired LLVM pass trace evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48722674122 d647552567b2745179cf8b5361090c3977c7272e name "llvm23-codegen-$r" "inputs/llvm23-codegen-$r"
+          done
+      - name: Identify first common differing machine pass snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-llvm23-branch-passes.py | tee report/llvm23-branch-pass-analysis.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: llvm23-branch-pass-report
           path: report/
