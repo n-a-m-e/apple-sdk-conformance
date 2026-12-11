@@ -2,6 +2,8 @@
 name: Replay fresh UUID controls and x86 fixture evidence
 on:
   workflow_dispatch:
+  push:
+    paths: [.github/workflows/fresh-uuid-evidence.yml]
 permissions:
   contents: read
   actions: read
@@ -30,6 +32,8 @@ jobs:
           48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488108588	research-malloc-resolved--arm64-apple-ios17.0-1	ac3314d09bcd8184c7f412d4fdd6bffef06ac2746c1d91d733ff1ff880d9c168	malloc-resolved
           48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16488439624	research-dispatch-resolved--arm64-apple-ios17.0-1	ed7a84ab7156498535d52ba01486afefe67bb0690a2b39ff1545c92e2b18fb61	dispatch-resolved
           48716664000	44f86ff2e983ab4d1080bad22947e5a8c9bf3ae0	16487694485	research-swift-dispatch-resolved--arm64-apple-ios17.0-1	0860a93150a5c053fdba08907c198b4da74547195a6788d9733e02945068c641	swift-dispatch-resolved
+          48717774912	09b9aa9469671eba06be23cf3173e597287833dd	16489645202	research-malloc-resolved--arm64-apple-ios17.0-1	ed6f04c3cf9f5b9806717a0d22ef3916c68dfbd26a74fda00d38a6c70c5dd979	retry-malloc-resolved
+          48717774912	09b9aa9469671eba06be23cf3173e597287833dd	16489391239	research-dispatch-resolved--arm64-apple-ios17.0-1	d95031ef7d8ddb8ab8faaaf2d846c46bb38b1b733a2f0556de15bb83fd9c159d	retry-dispatch-resolved
           PINS
           while IFS=$'\t' read -r run commit id name digest dest; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg run "$run" --arg commit "$commit" --arg id "$id" --arg name "$name" --arg digest "sha256:$digest" '
@@ -64,6 +68,16 @@ jobs:
           cat report/header-errors.txt >> "$GITHUB_STEP_SUMMARY"
           diff -u inputs/layout-report/apple-a.headers inputs/layout-report/llvm22-layout-a.headers > report/x86-headers.diff || test "$?" = 1
           cat report/x86-headers.diff
+      - name: Extract next missing public component-header dependencies
+        run: |
+          set -euo pipefail
+          for sdk in malloc-resolved dispatch-resolved; do
+            echo "=== $sdk after XNU repair ==="
+            test "$(cat "inputs/retry-$sdk/compile.exit")" = 1
+            grep -E 'error:|fatal error:' "inputs/retry-$sdk/compile.log"
+          done | tee report/retry-header-errors.txt
+          cat report/retry-header-errors.txt >> "$GITHUB_STEP_SUMMARY"
+
 
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
