@@ -9,7 +9,8 @@ import re
 import sys
 
 src, dst, target = sys.argv[1:]
-platform = {"arm64-apple-ios11.0": "arm64-ios",
+platform = {"x86_64-apple-macos10.13": "x86_64-macos",
+            "arm64-apple-ios11.0": "arm64-ios",
             "arm64-apple-ios17.0": "arm64-ios",
             "x86_64-apple-ios17.0-simulator": "x86_64-ios-simulator"}[target]
 text = pathlib.Path(src).read_text()
