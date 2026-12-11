@@ -32,7 +32,17 @@ runs:
         if [ -n "$SOURCE_RUN" ]; then
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           pin=$(nix eval --json --file ci/qualified-host-closures.nix | jq -c --arg key "$key" '.[$key] // null')
+          # A pinned host-package job can succeed inside a deliberately failing
+          # strict payload comparison. Validate the exact registered job and
+          # workflow; do not relax the normal successful-run import policy.
+          if jq -e '.packageJob != null' <<< "$pin" >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" --arg run "$SOURCE_RUN" --argjson pin "$pin" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed" and .path==$pin.workflow and $pin.run==$run and $pin.commit==$sha'
+            job=$(jq -er .packageJob <<< "$pin")
+            [[ "$job" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --arg run "$SOURCE_RUN" --arg name "$(jq -er .packageJobName <<< "$pin")" '(.run_id|tostring)==$run and .name==$name and .conclusion=="success"'
+          else
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" --arg run "$SOURCE_RUN" --argjson pin "$pin" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml" or (.path==".github/workflows/hestia-host-pilot.yml" and $pin.run==$run and $pin.commit==$sha and $pin.cacheRun==$run))'
+          fi
         else
           test -z "$SOURCE_COMMIT"
         fi
