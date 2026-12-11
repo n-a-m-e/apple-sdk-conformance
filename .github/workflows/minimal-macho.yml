@@ -6,6 +6,10 @@ on:
         type: boolean
         default: false
         description: Test opt-in small-content UUID linker against archived native originals
+      legacy:
+        type: boolean
+        default: false
+        description: Compare legacy deployment targets with ordinary version load commands
   push:
     paths: [.github/workflows/minimal-macho.yml] # bounded minimal fixture replay
 permissions:
@@ -15,9 +19,11 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
+  MINIMAL_LEGACY: ${{ (github.event_name == 'push' || inputs.legacy) && '1' || '0' }}
+  EXPECT_SMALL_UUID: ${{ (github.event_name == 'push' || inputs.legacy || inputs.small-uuid) && '1' || '0' }}
 jobs:
   native:
-    if: github.event_name == 'workflow_dispatch' && !inputs.small-uuid
+    if: github.event_name == 'push' || inputs.legacy || !inputs.small-uuid
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -37,15 +43,9 @@ jobs:
         with:
           name: minimal-macho-native-${{ matrix.replica }}
           path: evidence/
-  small-uuid-package:
-    if: github.event_name == 'push' || inputs.small-uuid
-    uses: ./.github/workflows/reusable-patched-llvm.yml
-    with:
-      key: llvm22-smalluuid
-      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
   linux:
-    needs: [native, small-uuid-package]
-    if: ${{ !cancelled() && (needs.native.result == 'success' || needs.small-uuid-package.result == 'success') }}
+    needs: native
+    if: ${{ !cancelled() && (needs.native.result == 'success' || (needs.native.result == 'skipped' && inputs.small-uuid && !inputs.legacy)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -66,21 +66,23 @@ jobs:
           name: minimal-macho-native-${{ matrix.replica }}
           path: native
       - name: Retrieve verified original native minimal fixture
-        if: needs.small-uuid-package.result == 'success'
+        if: needs.native.result == 'skipped'
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
           download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-native-${{ matrix.replica }}" native
       - uses: ./.github/actions/import-patched-llvm
-        if: needs.native.result == 'success'
+        if: env.EXPECT_SMALL_UUID == '0'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
           source-run: '48724691988'
           source-commit: 300a93198c364c01c6000147c3e971bbc84d0972
       - uses: ./.github/actions/import-patched-llvm
-        if: needs.small-uuid-package.result == 'success'
+        if: env.EXPECT_SMALL_UUID == '1'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true}'
+          source-run: '48732943117'
+          source-commit: f913d29416d445d20c9f59d2b3a4266c920c0fb3
       - run: bash scripts/run-minimal-macho.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -88,7 +90,7 @@ jobs:
           name: minimal-macho-linux-${{ matrix.replica }}
           path: evidence/
   compare:
-    needs: [native, linux, small-uuid-package]
+    needs: [native, linux]
     if: ${{ !cancelled() && needs.linux.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
@@ -100,7 +102,7 @@ jobs:
           pattern: minimal-macho-*
           path: inputs
       - name: Retrieve original native pair when using new UUID linker
-        if: needs.small-uuid-package.result == 'success'
+        if: needs.native.result == 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -110,8 +112,6 @@ jobs:
             download_pinned_artifact 48732173241 54a0c760660e15bccfe1b0c7e5eb3e7ac695bc87 name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
           done
       - name: Compare all original minimal outputs and classify metadata differences
-        env:
-          EXPECT_SMALL_UUID: ${{ needs.small-uuid-package.result == 'success' && '1' || '0' }}
         run: |
           set -euo pipefail
           mkdir -p report
