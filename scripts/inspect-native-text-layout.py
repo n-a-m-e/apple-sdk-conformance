@@ -51,18 +51,40 @@ def app(p):
     with tarfile.open(p) as t:
         return t.extractfile("handmade-ios.app/handmade-ios").read()
 
-root=Path("inputs")
-rows={}
-for lane in ("arm64-ios","arm64-ios-simulator","x86_64-ios-simulator","arm64-macos","x86_64-macos"):
-    for mode in ("default","pad10000","pad20000"):
-        samples=[checked(root/f"native-uuid-platform-{r}"/lane/mode/"fixture",root/f"native-uuid-platform-{r}"/lane/mode/"SHA256SUMS") for r in (1,2)]
+def predicted_first(row, arch, platform, minimum):
+    # Hypothesis from the independent platform fixtures: 32-byte default
+    # minimum, an additional x86_64 32 bytes and simulator 16 bytes. Explicit
+    # headerpad replaces the default minimum. Device uses encrypted page layout.
+    reserve=(32 if arch=="x86_64" else 0)+(16 if platform=="ios-simulator" else 0)
+    alignment=row["firstSection"]["alignment"]
+    if platform=="ios":
+        alignment=max(alignment,16384)
+    first=row["headerBytes"]+minimum+reserve
+    return (first+alignment-1)&-alignment
+
+def main():
+    root=Path("inputs")
+    rows={}
+    for lane in ("arm64-ios","arm64-ios-simulator","x86_64-ios-simulator","arm64-macos","x86_64-macos"):
+        for mode in ("default","pad10000","pad20000"):
+            samples=[checked(root/f"native-uuid-platform-{r}"/lane/mode/"fixture",root/f"native-uuid-platform-{r}"/lane/mode/"SHA256SUMS") for r in (1,2)]
+            assert samples[0]==samples[1]
+            rows[lane+"/"+mode]=text_layout(samples[0])
+    for label,basename,variant in (("native-simulator","sim-native","default"),("linux-align-default","sim-linux","default"),("linux-align-pad50","sim-linux","pad50")):
+        samples=[app(root/f"{basename}-{r}"/variant/"payload.tar") for r in (1,2)]
         assert samples[0]==samples[1]
-        rows[lane+"/"+mode]=text_layout(samples[0])
-for label,basename,variant in (("native-simulator","sim-native","default"),("linux-align-default","sim-linux","default"),("linux-align-pad50","sim-linux","pad50")):
-    samples=[app(root/f"{basename}-{r}"/variant/"payload.tar") for r in (1,2)]
-    assert samples[0]==samples[1]
-    rows[label]=text_layout(samples[0])
-for label,row in rows.items():
-    print(label,"header",row["headerBytes"],"segment",row["textSegmentBytes"],"observed",row["firstSection"]["offset"],"forward",row["forwardFirst"],"reverse",row["reverseFirst"],"reverse exact",row["reverseMatches"])
-Path("report").mkdir(exist_ok=True)
-Path("report/native-layout-model.json").write_text(json.dumps(rows,indent=2)+"\n")
+        rows[label]=text_layout(samples[0])
+    for label,row in rows.items():
+        if "/" in label:
+            lane,mode=label.split("/")
+            arch,platform=lane.split("-",1)
+            minimum=32 if mode=="default" else int(mode.removeprefix("pad"),16)
+            row["reservationPrediction"]=predicted_first(row,arch,platform,minimum)
+        elif label=="native-simulator":
+            row["reservationPrediction"]=predicted_first(row,"x86_64","ios-simulator",32)
+        print(label,"header",row["headerBytes"],"segment",row["textSegmentBytes"],"observed",row["firstSection"]["offset"],"forward",row["forwardFirst"],"reverse",row["reverseFirst"],"reverse exact",row["reverseMatches"],"reservation prediction",row.get("reservationPrediction"),"reservation exact",row.get("reservationPrediction")==row["firstSection"]["offset"])
+    Path("report").mkdir(exist_ok=True)
+    Path("report/native-layout-model.json").write_text(json.dumps(rows,indent=2)+"\n")
+
+if __name__=="__main__":
+    main()
