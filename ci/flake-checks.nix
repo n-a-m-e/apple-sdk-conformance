@@ -23,6 +23,9 @@ in {
       smalluuid = reserved // { smallContentUuid = true; };
       macos = smalluuid // { legacyMacos = true; };
       arm64small = macos // { smallArm64Uuid = true; };
+      macosimports = macos // { legacyMacosImports = true; };
+      invalidImports = builtins.tryEval (key (smalluuid // { legacyMacosImports = true; }));
+      invalidMixed = builtins.tryEval (key (arm64small // { legacyMacosImports = true; }));
       invalidArm64 = builtins.tryEval (key (smalluuid // { smallArm64Uuid = true; }));
       invalidMacos = builtins.tryEval (key (reserved // { legacyMacos = true; }));
       invalidUuid = builtins.tryEval (key (aligned // { smallContentUuid = true; }));
@@ -31,6 +34,7 @@ in {
       && key aligned == "llvm22-align2" && key reserved == "llvm22-reserve"
       && key smalluuid == "llvm22-smalluuid" && key macos == "llvm22-legacymacos"
       && key arm64small == "llvm22-arm64smalluuid" && !invalidArm64.success
+      && key macosimports == "llvm22-macosimports" && !invalidImports.success && !invalidMixed.success
       && !invalidMacos.success && !invalidUuid.success && !invalid.success
   );
   sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
