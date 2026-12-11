@@ -6,10 +6,11 @@ from pathlib import Path
 m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")))
 u=runpy.run_path(str(Path(__file__).with_name("handmade-mold-uuid.py")))
 root=Path("inputs")
+artifact_prefix=os.environ.get("NON_LLVM_ARTIFACT_PREFIX","non-llvm")
 rows=[]
 plan=json.loads(os.environ["NON_LLVM_PLAN"])
 for tool in [t["id"] for t in plan["tools"]]:
-    pair=[root/f"non-llvm-{tool}-{r}" for r in (1,2)]
+    pair=[root/f"{artifact_prefix}-{tool}-{r}" for r in (1,2)]
     if not all((p/"linker.sha256").is_file() for p in pair):
         rows.append(dict(tool=tool,status="setup-failed-or-missing")); continue
     assert len({(p/"linker.sha256").read_text().split()[0] for p in pair})==1
