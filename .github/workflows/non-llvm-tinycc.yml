@@ -1,6 +1,11 @@
 name: Non-LLVM TinyCC native Mach-O capability
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [handmade, minimal]
+        default: handmade
   push:
     paths: [.github/workflows/non-llvm-tinycc.yml]
 permissions:
@@ -10,6 +15,7 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
+  TINYCC_SCOPE: ${{ inputs.scope || 'handmade' }}
   TINYCC_SOURCE: github:TinyCC/tinycc/79ba990875c3c316f8cd06672896063e38f40887
 jobs:
   build:
@@ -47,6 +53,11 @@ jobs:
           source scripts/evidence-common.sh
           download_pinned_artifact 48735252663 0c987808b59db3a22fdcf439f903c8f1388c9b0f name "minimal-macho-native-$REPLICA" native
           cp native/minimal.c evidence/main.c
+          if [ "$TINYCC_SCOPE" = handmade ]; then
+            pin=$(nix eval --raw --file minimal-references.nix refs.handmade-c.source)
+            nix flake prefetch --json "$pin" > evidence/application-source.json
+            cp "$(jq -er .storePath evidence/application-source.json)/main.c" evidence/main.c
+          fi
           bash scripts/resolve-prepared-sdk.sh minidarwin "$ARCH" evidence/sdk.json
           root=$(jq -er .original evidence/sdk.json.sdk.json)
           stub="$root/usr/lib/libSystem.tbd"
@@ -54,15 +65,17 @@ jobs:
           test -f "$stub"
           sha256sum "$stub" | cut -d' ' -f1 > evidence/stub.sha256
           compiler="$RUNNER_TEMP/tinycc/$ARCH-osx-tcc"
+          # Original public headers only, no Apple SDK and no custom declarations.
+          includes=(); if [ "$TINYCC_SCOPE" = handmade ]; then includes=(-nostdinc -I"$root/usr/include"); fi
           # Compile-only format is independently recorded; do not convert ELF objects.
-          rc=0; "$compiler" -nostdlib -c evidence/main.c -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
+          rc=0; "$compiler" -nostdlib "${includes[@]}" -c evidence/main.c -o evidence/main.o > evidence/compile.log 2>&1 || rc=$?
           echo "$rc" > evidence/compile.exit
           cat evidence/compile.log
           if [ "$rc" = 0 ]; then
             file evidence/main.o | tee evidence/object-format.txt
             (cd evidence && sha256sum main.o > object.sha256)
           fi
-          rc=0; "$compiler" -nostdlib evidence/main.c "$stub" -o evidence/minimal > evidence/link.log 2>&1 || rc=$?
+          rc=0; "$compiler" -nostdlib "${includes[@]}" evidence/main.c "$stub" -o evidence/minimal > evidence/link.log 2>&1 || rc=$?
           echo "$rc" > evidence/link.exit
           cat evidence/link.log
           test "$rc" = 0
@@ -71,7 +84,7 @@ jobs:
           (cd evidence && sha256sum main.c minimal > SHA256SUMS)
           # x86_64 native macOS fixture is a descriptive comparison only:
           # TinyCC currently declares its own macOS 10.6 SDK metadata.
-          if [ "$ARCH" = x86_64 ]; then
+          if [ "$ARCH" = x86_64 ] && [ "$TINYCC_SCOPE" = minimal ]; then
             (cd native/x86_64/c/executable && sha256sum -c SHA256SUMS)
             cp native/x86_64/c/executable/minimal evidence/apple-original
             (cd evidence && sha256sum apple-original > apple.sha256)
@@ -102,11 +115,13 @@ jobs:
           a="inputs/tinycc-$ARCH-1"; b="inputs/tinycc-$ARCH-2"
           for dir in "$a" "$b"; do
             cat "$dir/compile.exit" "$dir/link.exit"
+            test "$(cat "$dir/compile.exit")" = 0
             test "$(cat "$dir/link.exit")" = 0
+            (cd "$dir" && sha256sum -c object.sha256)
             (cd "$dir" && sha256sum -c SHA256SUMS)
           done
-          for f in main.c compiler.sha256 stub.sha256 minimal; do cmp "$a/$f" "$b/$f"; done
-          if [ "$ARCH" = x86_64 ]; then
+          for f in main.c compiler.sha256 stub.sha256 main.o minimal; do cmp "$a/$f" "$b/$f"; done
+          if [ "$ARCH" = x86_64 ] && [ "$TINYCC_SCOPE" = minimal ]; then
             for dir in "$a" "$b"; do (cd "$dir" && sha256sum -c apple.sha256); done
             cmp "$a/apple-original" "$b/apple-original"
             if cmp -s "$a/minimal" "$a/apple-original"; then
@@ -116,4 +131,5 @@ jobs:
               wc -c "$a/minimal" "$a/apple-original"
             fi
           fi
-          echo "Independent TinyCC executable reproducibility passed for $ARCH."
+          sha256sum "$a/minimal" "$b/minimal"
+          echo "Independent TinyCC $TINYCC_SCOPE executable reproducibility passed for $ARCH."
