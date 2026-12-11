@@ -161,6 +161,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: experiment-inventory
@@ -174,6 +175,8 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > coverage/jobs.json
           python3 scripts/reconcile-case-coverage.py inventory/selected-cases.json coverage/jobs.json inventory/retry-holds.json > coverage/report.json
           jq '{counts,retry,unexpectedJobs}' coverage/report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./coverage/report.json); }' > coverage/retry-matrix.json
+          jq '{matrix,deferred,review,automaticExecution}' coverage/retry-matrix.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

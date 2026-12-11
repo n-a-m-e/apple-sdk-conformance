@@ -190,6 +190,14 @@ jobs:
           jq 'map(.jobs |= map(select(.name|endswith("research / zig-darwin-014 / arm64-apple-ios17.0 / replica 1")|not)))' plans/coverage/jobs.json > plans/coverage/missing-fixture.json
           python3 scripts/reconcile-case-coverage.py plans/coverage/planned.json plans/coverage/missing-fixture.json plans/coverage/holds.json > plans/coverage/missing-report.json
           jq -e '.counts.missing==1 and (.retry|length)==1 and .retry[0].lane=="zig-darwin-014--arm64-apple-ios17.0" and (.retry[0].caseIds|length)==2 and (.retry[0].reviewOnly|not)' plans/coverage/missing-report.json
+      - name: Verify failed-case retry matrices preserve exact cohort definitions
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./plans/coverage/missing-report.json); }' > plans/coverage/retry-matrix.json
+          jq -e '(.matrix.include|length)==1 and .matrix.include[0].count==2 and (.matrix.include[0].laneKeys|fromjson)==["zig-darwin-014--arm64-apple-ios17.0"] and (.automaticExecution|not)' plans/coverage/retry-matrix.json
+          jq '.retry[0].reviewOnly=true' plans/coverage/missing-report.json > plans/coverage/review-fixture.json
+          nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./plans/coverage/review-fixture.json); }' | jq -e '.matrix.include==[] and (.review|length)==1'
       - name: Validate canonical case manifest and independent replica coverage
         run: |
           set -euo pipefail
