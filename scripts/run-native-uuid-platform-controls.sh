@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Native linker controls: same tiny return-only semantic fixture, four targets.
+# No Apple SDK material is uploaded. Output bytes and provenance only.
+set -euo pipefail
+mkdir -p evidence
+nix eval --json --file xcode-policy.nix toolchain > evidence/xcode-policy.json
+bash scripts/select-official-xcode.sh evidence/xcode-policy.json iphoneos strict
+xcodebuild -version > evidence/xcode.txt
+linker=$(xcrun --find ld)
+"$linker" -version_details > evidence/linker.txt 2>&1 || "$linker" -v > evidence/linker.txt 2>&1
+printf '.text\n.globl _main\n_main:\n ret\n' > evidence/fixture.s
+for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0 arm64:macosx:macos:13.0 x86_64:macosx:macos:13.0; do
+  IFS=: read -r arch sdk platform minimum <<< "$row"
+  id="$arch-$platform"; dir="evidence/$id"; mkdir -p "$dir"
+  root=$(xcrun --sdk "$sdk" --show-sdk-path)
+  version=$(xcrun --sdk "$sdk" --show-sdk-version)
+  xcrun --sdk "$sdk" --show-sdk-build-version > "$dir/sdk-build.txt"
+  cc=$(xcrun --sdk "$sdk" --find clang)
+  target="$arch-apple-$platform$minimum"
+  case "$platform" in ios-simulator) target="$arch-apple-ios$minimum-simulator";; macos) target="$arch-apple-macos$minimum";; esac
+  "$cc" -target "$target" -isysroot "$root" -c evidence/fixture.s -o "$dir/main.o"
+  printf '%s\n' "$arch" "$platform" "$minimum" "$version" "$target" > "$dir/profile.txt"
+  for mode in default pad10000 pad20000; do
+    out="$dir/$mode"; mkdir -p "$out"
+    common=(-arch "$arch" -platform_version "$platform" "$minimum" "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign "$dir/main.o")
+    if [ "$mode" = default ]; then
+      "$linker" "${common[@]}" -o "$out/fixture"
+    else
+      "$linker" "${common[@]}" -headerpad "${mode#pad}" -o "$out/fixture"
+    fi
+    xcrun otool -l "$out/fixture" > "$out/macho.txt"
+    (cd "$out" && shasum -a 256 fixture > SHA256SUMS)
+  done
+done
