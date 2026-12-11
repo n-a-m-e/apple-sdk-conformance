@@ -38,7 +38,11 @@ let
     { family = "retarget"; scope = "scalino-arm"; paths = [ "minimal-build-profiles.nix" "sdks.nix" "handmade-c-retarget.nix" ]; }
     { family = "minimal"; scope = "isim-device"; paths = [ "minimal-build-profiles.nix" "minimal-linux-matrix.nix" ]; }
   ];
-  direct = builtins.filter (r: builtins.any (path: builtins.elem path changedPaths) r.paths) registryTriggers;
+  # Explicit bounded research recovery request; ordinary shared changes retain smoke policy.
+  # Never silently lift the deterministic device retry hold for generic changes.
+  recoveryRequest = builtins.elem "ci/fresh-recovery-pilot.nix" changedPaths;
+  recoveryTriggers = if recoveryRequest then import ./fresh-recovery-pilot.nix else [];
+  direct = if recoveryRequest then recoveryTriggers else builtins.filter (r: builtins.any (path: builtins.elem path changedPaths) r.paths) registryTriggers;
   autoFamilies = if changedPaths != [] && direct == [] && builtins.any (path: builtins.any (p: prefix p path) automaticPaths) changedPaths then [ "research" "retarget" "minimal" ]
     else if changedPaths != [] && direct == [] then builtins.filter (id: builtins.any (p: builtins.any (path: prefix p path) changedPaths) families.${id}.dependencies) [ "research" "retarget" "minimal" ]
     else [];
