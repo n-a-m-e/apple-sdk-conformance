@@ -17,6 +17,15 @@ in {
   reprotest-variation-matrix = check "reprotest-variation-matrix" (let rows = (import ./reprotest-plan.nix).matrix.include; in builtins.length rows == 3 && unique (map (r: r.variation) rows));
   capability-execution-scope = check "capability-execution-scope" (let p = import ./assembly-plan.nix { family = "research"; scope = "stage-link"; allowSharding = true; }; q = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; key = r: r.sdk + "--" + r.target; ids = xs: builtins.attrNames (builtins.listToAttrs (map (r: { name = key r; value = true; }) xs)); in ids p.matrix.include == ids (builtins.filter (r: r.selected) q.lanes));
   experiment-presets = check "experiment-presets" (let presets = import ./experiment-presets.nix; in builtins.all (name: let p = presets.${name}; plan = import ./execution-profiles.nix { profile = "focused"; preset = name; }; direct = import ./execution-profiles.nix { inherit (p) profile family scope; }; in plan.selected == direct.selected && p.replicas == 2 && !p.qualification) (builtins.attrNames presets));
+  bounded-fresh-recovery = check "bounded-fresh-recovery" (let
+    p = import ./execution-profiles.nix { changedPaths = [ "ci/fresh-recovery-pilot.nix" ]; };
+    ordinary = import ./execution-profiles.nix { changedPaths = [ "ci/sdk-adapters.nix" ]; };
+    research = import ./assembly-plan.nix { family = "research"; scope = "remaining-compile"; };
+    minimal = import ./assembly-plan.nix { family = "minimal"; scope = "isim-device"; };
+  in p.automatic == [ { family = "research"; scope = "remaining-compile"; jobs = 14; } { family = "minimal"; scope = "isim-device"; jobs = 2; } ]
+    && research.count == 14 && minimal.count == 2
+    && builtins.all (r: r.scope != "isim-device" && r.scope != "remaining-compile") ordinary.automatic
+    && !p.qualification);
   macho-differential-matrix = check "macho-differential-matrix" (let p = import ./macho-differential-plan.nix; in builtins.length p.matrix.include == 6 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.id) p.matrix.include)));
   comparison-contracts = check "comparison-contracts" (let p = import ./comparison-contracts.nix; in p.contracts.native-linker-reference.required == [ "profile.json" "source-hash.txt" "xcode.txt" "sdk.txt" "compiler.txt" "linker.txt" "main.o" "default/payload.tar" ] && p.contracts.clean-reference.optional == [ "native-provenance.sha256" "linker.sha256" "switches.txt" ] && builtins.length (builtins.attrNames p.contracts) == 23);
   durable-report-sources = check "durable-report-sources" (let rows = builtins.fromJSON (builtins.readFile ./durable-report-sources.json); in builtins.length rows == 3 && unique (map (r: r.id) rows) && builtins.all (r: r.file == "report.tsv" && builtins.match "[0-9a-f]{40}" r.commit != null && builtins.match "[0-9]+" r.run != null) rows);
