@@ -1,0 +1,82 @@
+name: Fresh LLVM18 chained-fixup recovery
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/modern-llvm18-recovery.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  TARGET: arm64-apple-ios17.0
+  LLVM_VERSION: '18'
+  LC_ALL: C
+  TZ: UTC
+  ZERO_AR_DATE: '1'
+  SOURCE_RUN: '48716363287'
+  SOURCE_COMMIT: e4a39ff4357ff0f42170c16a48039286d310b676
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: linux
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Verify original source and successful host package job
+        env:
+          TOOL_JSON: '{"kind":"patched-lld","version":"18","skipOpportunisticBinder":true}'
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149751824424" | jq -e '.run_id==48716363287 and .name=="package (18) / package" and .conclusion=="success"'
+          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-${{ matrix.replica }}" native
+          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name patched-llvm-llvm18-binder package
+          test "$(cat package/evidence/run.txt)" = "$SOURCE_RUN"
+          test "$(cat package/evidence/commit.txt)" = "$SOURCE_COMMIT"
+          path=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package.outPath')
+          test "$path" = "$(cat package/evidence/store-path.txt)"
+          nix copy --no-check-sigs --from "file://$PWD/package/cache" "$path"
+          sha256sum -c package/evidence/linker.sha256
+          echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
+      - run: bash scripts/handmade-modern-llvm23.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: modern-linux-18-${{ matrix.replica }}
+          path: evidence/
+  exact:
+    needs: linux
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: modern-linux-18-*
+          path: builds
+      - name: Retrieve both original native replicas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-$r" "builds/modern-native-$r"
+          done
+      - name: Require original strict payload comparison
+        run: bash scripts/compare-fresh-modern.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fresh-modern-comparison-llvm18
+          path: report/
