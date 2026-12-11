@@ -806,7 +806,7 @@ jobs:
           path: report/
 
   minimal-size-native:
-    if: github.event_name == 'push'
+    if: false # completed size cohort retained in pinned evidence; use minimal workflow for new controls
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -887,4 +887,32 @@ jobs:
         if: always()
         with:
           name: minimal-size-control-report
+          path: report/
+
+  legacy-macos-final-byte:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve exact original macOS minimal pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48735252663 0c987808b59db3a22fdcf439f903c8f1388c9b0f name "minimal-macho-native-$r" "inputs/minimal-macho-native-$r"
+            download_pinned_artifact 48736593682 099b38361b4ff1a9256037a2858b3c048520465e name "minimal-macho-linux-$r" "inputs/minimal-macho-linux-$r"
+          done
+      - name: Locate the remaining non-UUID byte
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-legacy-macos-final-byte.py | tee report/legacy-macos-final-byte.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: legacy-macos-final-byte-report
           path: report/
