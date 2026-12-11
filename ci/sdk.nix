@@ -1,7 +1,7 @@
 { sdk, target }:
 let
   registry = import ../sdks.nix;
-  def = registry.candidates.${sdk};
+  def = (import ./registry.nix {}).sdks.${sdk};
   pkgs = (builtins.getFlake registry.nixpkgs).legacyPackages.x86_64-linux;
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
@@ -17,12 +17,20 @@ let
     fi
     cp -a "$root" "$out"
   '';
-  linked = if def.stage == "original" then original else pkgs.runCommand "${sdk}-${target}-retargeted" {
+  patches = import ./patches.nix { inherit pkgs; definition = def; };
+  compiled = if patches == [] then original else pkgs.stdenvNoCC.mkDerivation {
+    name = "${sdk}-${target}-patched";
+    src = original;
+    inherit patches;
+    dontConfigure = true; dontBuild = true;
+    installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
+  };
+  linked = if (def.baseStage or def.stage) == "original" then compiled else pkgs.runCommand "${sdk}-${target}-retargeted" {
     nativeBuildInputs = with pkgs; [ bash gnused findutils coreutils ];
   } ''
-    cp -a ${original} "$out"
+    cp -a ${compiled} "$out"
     chmod -R u+w "$out"
     bash ${../scripts/retarget-sdk-stubs.sh} "$out/usr/lib"
   '';
 in assert def.host == "linux" && builtins.elem target def.targets;
-{ inherit original linked; }
+{ inherit original compiled linked; }

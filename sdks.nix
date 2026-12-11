@@ -1,5 +1,5 @@
 {
-  nixpkgs = "github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543";
+  nixpkgs = (import ./ci/sources.nix).nixpkgs;
   candidates = {
     apple = { kind = "installed"; scope = "smoke"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" ]; host = "macos"; targets = [ "device" "simulator" ]; stage = "original"; };
     minidarwin = {

@@ -12,10 +12,10 @@ sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); 
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-nix eval --json --file ci/apps.nix "$app" > evidence/app.json
-nix eval --json --file ci/linkers.nix "$linker" > evidence/linker.json
-nix eval --json --file ci/compilers.nix "$compiler" > evidence/compiler-definition.json
-nix eval --json --file sdks.nix "candidates.$sdk" > evidence/sdk.json
+nix eval --json --expr "(import ./ci/registry.nix {}).apps.$app" > evidence/app.json
+nix eval --json --expr "(import ./ci/registry.nix {}).linkers.$linker" > evidence/linker.json
+nix eval --json --expr "(import ./ci/registry.nix {}).compilers.$compiler" > evidence/compiler-definition.json
+nix eval --json --expr "(import ./ci/registry.nix {}).sdks.$sdk" > evidence/sdk.json
 nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
 leaf=$(jq -er .leaf evidence/app.json)
@@ -28,14 +28,16 @@ stage=sdk
 if [ "$sdk" = apple ]; then
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
   bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname" strict
-  original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"
+  original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"; compiled="$original"
   xcodebuild -version > evidence/xcode.txt
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
   expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
   original=$(nix build --impure --no-link --print-out-paths --expr "($expr).original")
+  compiled=$(nix build --impure --no-link --print-out-paths --expr "($expr).compiled")
   root=$(nix build --impure --no-link --print-out-paths --expr "($expr).linked")
+  nix hash path "$compiled" > evidence/sdk-compiled.hash
   nix hash path "$original" > evidence/sdk-original.hash
   nix hash path "$root" > evidence/sdk-linked.hash
 fi
@@ -43,9 +45,8 @@ stage=compiler
 case "$(jq -er .kind evidence/compiler-definition.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
-    compiler_pin=$(jq -er .nixpkgs evidence/compiler-definition.json)
-    compiler_package=$(jq -er .package evidence/compiler-definition.json)
-    cc="$(nix build --no-link --print-out-paths "$compiler_pin#$compiler_package")/bin/clang"
+    export COMPILER_ID="$compiler"
+    cc="$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/compiler-package.nix { id = builtins.getEnv "COMPILER_ID"; }')/bin/clang"
     extra_compile=(-Xclang "-target-sdk-version=$ver");;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
@@ -62,7 +63,7 @@ else
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
-"$cc" -target "$triple" -isysroot "$original" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
+"$cc" -target "$triple" -isysroot "$compiled" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else

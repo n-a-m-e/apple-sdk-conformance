@@ -21,3 +21,7 @@ First review the structure. To explicitly start a fresh run, add ci/start.json w
 Rust and Wasmtime: generated matrices. Nix/Nixpkgs/Hestia: separate evaluation, packages and checks. Meson/Emscripten/Crosstool-NG/WASI SDK: reusable platform/toolchain jobs. Zephyr: resolved plans. WPT/Mesa: expectations and failures. Khronos CTS: mandatory lists. Zig: target dimensions. LLVM: upstream lit/FileCheck. Kubernetes: history distinct from outcomes. Rebuilderd: independent reproduction. See docs/design.md. Inspect all three scopes without building applications with `nix eval --json --file ci/check-plan.nix`. The first activation must run these checks and fresh smoke only.
 
 Compiler choice is a separate matrix dimension (`ci/compilers.nix`), initially Apple Clang and pinned LLVM 22 Clang. A linker-version sweep does not implicitly change the compiler. New compiler pins can be added without changing workflow YAML.
+
+## Disposable experiments
+
+See [declarative experiment interface](docs/experiments.md). `default.nix` exposes the common registry, planner and package functions. `experiment.example.nix` is inert; focused experiments inherit the baseline on `experiment/**` branches. Standard Nix patch variants are diagnostic-only. No activation file is included.

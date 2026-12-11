@@ -1,19 +1,18 @@
-{ scope ? "smoke" }:
+{ scope ? "smoke", experiment ? import ./experiment.nix }:
 let
-  sdks = (import ../sdks.nix).candidates;
-  linkers = import ./linkers.nix;
-  compilers = import ./compilers.nix;
-  apps = import ./apps.nix;
+  inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
+  focused = scope == "focused";
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
-  allowed = level: levels.${level} <= levels.${scope};
-  cases = builtins.concatMap (app: builtins.concatMap (target:
+  allowed = level: focused || levels.${level} <= levels.${scope};
+  rawCases = builtins.concatMap (app: builtins.concatMap (target:
     builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
       map (alignment:
         let
           a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
-          reasons = (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
+          reasons = (if !focused && (s ? variantOf || l ? variantOf || cc ? variantOf) then [ "experiment-only-variant" ] else [])
+            ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
             ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
             ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
             ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
@@ -26,14 +25,19 @@ let
         in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
              triple = targets.${target}; host = s.host;
              runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-             identity = l.identity; sdkStage = s.stage; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
+             identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
       ) [ "original" "aligned" ]
     ) (builtins.attrNames linkers)) (builtins.attrNames compilers)) (builtins.attrNames sdks)
   ) (builtins.attrNames targets)) (builtins.attrNames apps);
+  requested = if focused then map (c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ]) experiment.cases else [];
+  eligible = builtins.filter (c: c.selected) rawCases;
+  requestedRows = builtins.filter (c: builtins.elem c.id requested) eligible;
+  wanted = requested ++ map (c: c.ref) requestedRows;
+  cases = map (c: if focused && c.selected && !(builtins.elem c.id wanted) then c // { selected = false; reason = "not-requested"; reasons = [ "not-requested" ]; } else c) rawCases;
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
-  regressionCases = map (linker: { id = "lit-" + linker; inherit linker; runner = "ubuntu-24.04"; suite = "upstream-macho"; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope) (builtins.attrNames linkers));
+  regressionCases = map (linker: { id = "lit-" + linker; inherit linker; runner = "ubuntu-24.04"; suite = "upstream-macho"; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope && (if focused then builtins.elem id (experiment.regressions or []) else !(linkers.${id} ? variantOf))) (builtins.attrNames linkers));
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
@@ -57,15 +61,17 @@ let
   shards = shard "reference" native ++ shard "candidate" candidates ++ shard "regression" regressionCases;
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
-  mandatory = builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
+  mandatory = if focused then wanted ++ map (id: "lit-" + id) (experiment.regressions or []) else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
-assert builtins.hasAttr scope levels;
+assert builtins.hasAttr scope levels || (focused && experiment != null);
+assert !focused || (requested != [] && unique requested && builtins.all (id: builtins.elem id (ids eligible)) requested && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
 { schema = 2; inherit scope cases regressionCases shards mandatory;
+  experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; builds = matrix "candidate"; regressions = matrix "regression";
   counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };
 }
