@@ -26,6 +26,49 @@ for i,r in enumerate(ranges):
         if any(s in line.lower() for s in ("sha256","ccdigest","dispatch","0x8000","0x4000","0x10000","getuuidcontentregions","updatecontentuuid","0x20, lsl","0x40000")):
             print(line[:500])
 PY
+trace_link() {
+  # Ordinary debugging of our own child process. If the OS refuses, retain
+  # the refusal; no re-signing, entitlement modification or security bypass.
+  python3 - "$linker" "$out" "${common[@]}" <<'PY'
+import json,os,subprocess,sys
+from pathlib import Path
+linker,out,*args=sys.argv[1:]
+out=Path(out)
+env=os.environ.copy()
+env["UUID_TRACE_SPEC"]=json.dumps({"linker":linker,"args":args,"output":str(out),"globalLeaf":os.environ.get("UUID_DEBUG_TRACE")=="1"})
+try:
+    result=subprocess.run(["xcrun","lldb","--batch","-o","command script import scripts/trace_native_uuid.py","-o","uuid-observe"],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=100)
+    (out/"debugger.txt").write_text(result.stdout)
+    print("fixture",out.name,"debugger exit",result.returncode,flush=True)
+    print(result.stdout[-12000:],flush=True)
+except subprocess.TimeoutExpired as e:
+    (out/"debugger.txt").write_bytes(e.stdout or b"")
+    print("fixture",out.name,"debugger timed out",flush=True)
+PY
+  if [ -f "$out/fixture" ]; then (cd "$out" && shasum -a 256 fixture > SHA256SUMS); fi
+}
+
+if [ "${UUID_DEBUG_TRACE:-0}" = 1 ]; then
+  download_pinned_artifact 48781911979 8ac1b5ba57c770cc6fb0b485708137002a781d52 name "native-uuid-kinds-$REPLICA" native
+  for size in 0 49152; do
+    for mode in debug debug-alternate; do
+      original="native/x86_64-ios-simulator/size$size"
+      out="$PWD/evidence/size$size/$mode"; mkdir -p "$out"
+      (cd "$original/executable/$mode" && shasum -a 256 -c SHA256SUMS)
+      cp "$original/executable/$mode/fixture" "$out/original"
+      (cd "$out" && shasum -a 256 original > original.sha256)
+      object=debug.o; timestamp=200001010000
+      if [ "$mode" = debug-alternate ]; then object=alternate-debug-longer-name.o; timestamp=202001010000; fi
+      (cd "$original" && shasum -a 256 -c inputs.sha256)
+      cp "$original/$object" "$out/$object"
+      touch -t "$timestamp" "$out/$object"
+      root=$(xcrun --sdk iphonesimulator --show-sdk-path)
+      version=$(xcrun --sdk iphonesimulator --show-sdk-version)
+      common=(-arch x86_64 -platform_version ios-simulator 17.0 "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign -oso_prefix "$out/" "$out/$object" -o "$out/fixture")
+      trace_link
+    done
+  done
+else
 root=$(xcrun --sdk iphonesimulator --show-sdk-path)
 version=$(xcrun --sdk iphonesimulator --show-sdk-version)
 download_pinned_artifact 48731075523 dc034e714f3ebe190c22b6ecda6beea232f4d8e6 name "native-uuid-linkedit-$REPLICA" native
@@ -39,23 +82,6 @@ for n in 462 463 464; do
   cp "$original/main.o" "$out/main.o"
   unset RC_UUID_SALT
   common=(-arch x86_64 -platform_version ios-simulator 17.0 "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign "$out/main.o" -o "$out/fixture")
-  # Ordinary debugging of our own child process. If the OS refuses, retain
-  # the refusal; no re-signing, entitlement modification or security bypass.
-  python3 - "$linker" "$out" "${common[@]}" <<'PY'
-import json,os,subprocess,sys
-from pathlib import Path
-linker,out,*args=sys.argv[1:]
-out=Path(out)
-env=os.environ.copy()
-env["UUID_TRACE_SPEC"]=json.dumps({"linker":linker,"args":args,"output":str(out)})
-try:
-    result=subprocess.run(["xcrun","lldb","--batch","-o","command script import scripts/trace_native_uuid.py","-o","uuid-observe"],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=100)
-    (out/"debugger.txt").write_text(result.stdout)
-    print("fixture",out.name,"debugger exit",result.returncode,flush=True)
-    print(result.stdout[-12000:],flush=True)
-except subprocess.TimeoutExpired as e:
-    (out/"debugger.txt").write_bytes(e.stdout or b"")
-    print("fixture",out.name,"debugger timed out",flush=True)
-PY
-  if [ -f "$out/fixture" ]; then (cd "$out" && shasum -a 256 fixture > SHA256SUMS); fi
+  trace_link
 done
+fi

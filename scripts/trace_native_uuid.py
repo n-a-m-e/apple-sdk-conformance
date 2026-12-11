@@ -40,6 +40,9 @@ def observe(debugger,command,result,internal_dict):
             name=match[2].lstrip("_")
             label={"CCDigest":"leaf","ccdigest_update":"update","ccdigest":"direct"}.get(name)
             if label: add(int(match[1],16),label)
+    if spec.get("globalLeaf"):
+        bp=target.BreakpointCreateByName("CCDigest")
+        bps[bp.GetID()]=("global-leaf",0)
     print("Caller breakpoint IDs",bps)
     if not any(label=="leaf" for label,_ in bps.values()):
         result.SetError("No native digest callsites resolved"); return
@@ -69,7 +72,10 @@ def observe(debugger,command,result,internal_dict):
                 events.append({"kind":"entry","spanBytes":span[1],"site":hex(site)})
                 continue
             length=reg("x1" if label=="direct" else "x2")
-            ptr=reg("x2" if label=="direct" else "x1" if label=="leaf" else "x3")
+            ptr=reg("x2" if label=="direct" else "x1" if label in ("leaf","global-leaf") else "x3")
+            if label=="global-leaf":
+                inside=span and span[0]<=ptr and ptr+length<=span[0]+span[1]
+                if not inside and not any("updateContentUUID" in x or "getUUIDContentRegions" in x for x in stack): continue
             if length>8*1024*1024: continue
             err=lldb.SBError()
             data=process.ReadMemory(ptr,length,err) if length else b""
@@ -79,7 +85,9 @@ def observe(debugger,command,result,internal_dict):
             if not err.Fail() and data is not None and len(data)==length:
                 row["sha256"]=hashlib.sha256(data).hexdigest()
                 # Only the merge input (not leaf input executable bytes).
-                if label=="update" and length<=256: row["mergeHex"]=data.hex()
+                if label=="update" and length<=4096: row["mergeHex"]=data.hex()
+                if spec.get("globalLeaf") and label in ("leaf","global-leaf") and "offset" not in row and length<=4096 and length%32==0:
+                    row["digestBufferHex"]=data.hex()
             events.append(row)
         process.Continue()
     if stops>=5000 and process.GetState()==lldb.eStateStopped:
