@@ -181,10 +181,10 @@ jobs:
           fi
       - name: Execute fresh iSim simulator compilation and linking through LLVM lit
         if: matrix.sdk == 'isim' && matrix.target == 'x86_64-apple-ios17.0-simulator'
-        run: bash scripts/run-fresh-minimal-lit.sh
+        run: bash scripts/run-sdk-tests.sh minimal lit
       - name: Execute minimal application conformance on prepared SDK
         if: matrix.sdk != 'isim' || matrix.target != 'x86_64-apple-ios17.0-simulator'
-        run: bash scripts/minimal-linux-execute.sh
+        run: bash scripts/run-sdk-tests.sh minimal direct
       - name: Publish SDK assembly evidence
         if: always()
         uses: ./.github/actions/publish-sdk-evidence

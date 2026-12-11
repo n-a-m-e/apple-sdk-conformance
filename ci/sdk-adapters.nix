@@ -2,6 +2,7 @@
 {
   research = {
     inputs = [ "MODE" "SDK" "TARGET" "PATHS" "UPSTREAM" ];
+    executor = "scripts/research/run-adapter.sh";
     sourceRoot = "source";
     evidenceRoot = "evidence";
     stageOrder = [ "originalHeaders" "assembledHeaders" "upstreamStub" "link" ];
@@ -12,6 +13,6 @@
       link = { script = "scripts/research/link-stubs.sh"; modes = [ "linker" "silk-linker" "stub-directory" "rust-fixture-linker" "bitten-sdk" "zig-sdk" "headers-and-stub" ]; };
     };
   };
-  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; };
-  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" ]; executor = "scripts/minimal-linux-execute.sh"; };
+  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "SYSROOT" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; };
+  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/minimal-linux-execute.sh"; };
 }

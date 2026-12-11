@@ -413,6 +413,9 @@ jobs:
           bash -n scripts/handmade-retarget-execute.sh
           bash -n scripts/minimal-linux-execute.sh
           bash -n scripts/run-fresh-minimal-lit.sh
+          bash -n scripts/run-sdk-tests.sh
+          python3 -m py_compile tests/fresh-sdk/lit.cfg.py
+          nix eval --json --file ci/sdk-adapters.nix | jq -e 'length==3 and all(.[]; (.executor|type)=="string" and (.inputs|index("SDK")!=null) and (.inputs|index("TARGET")!=null))'
           python3 -m py_compile tests/fresh-minimal/lit.cfg.py
           for script in scripts/research/*.sh scripts/official-xcode-{prepare,fetch,environment,package}.sh; do bash -n "$script"; done
           nix eval --json --file ci/sdk-adapters.nix | jq -e '.research.stages|length==4'
