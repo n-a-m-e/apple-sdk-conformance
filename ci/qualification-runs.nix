@@ -149,4 +149,6 @@
   { id = "budget-gated-byte"; run = "48703508195"; purpose = "All four historical byte diagnostics passed"; }
   { id = "budget-gated-modern"; run = "48703508079"; purpose = "All five comparison and report parity pairs passed with zero live historical inventory lookups"; }
   { id = "budget-gated-validation"; run = "48703508109"; purpose = "Configuration and adapter suites passed"; }
+  { id = "central-historical-replay"; run = "48704325372"; purpose = "All four historical families passed coordinated replay using one admitted source manifest"; }
+  { id = "full-aligned-relink-parity"; run = "48704525864"; purpose = "All fourteen relink executions and both comparisons passed, including exact combined report bytes from three original aligned cohorts; standalone aligned launcher retired"; }
 ]

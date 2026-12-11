@@ -1204,6 +1204,150 @@
           }
         }
       }
+    },
+    "48534062567": {
+      "source": {
+        "id": 48534062567,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "d90f4412e88d7e3e7c934525adf330a723999a60",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "selections": {
+        "name:research-bitten-darwin--x86_64-apple-ios17.0-simulator-1": [
+          16401210853
+        ],
+        "name:research-bitten-darwin--x86_64-apple-ios17.0-simulator-2": [
+          16400277748
+        ]
+      },
+      "artifacts": {
+        "16401210853": {
+          "id": 16401210853,
+          "name": "research-bitten-darwin--x86_64-apple-ios17.0-simulator-1",
+          "digest": "sha256:a8b026e1a3cc1dd3bb12b120bce2e1133732c0e80a3c617a9e0828c06a099c51",
+          "size_in_bytes": 138520,
+          "expires_at": "2027-03-10T11:18:31Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48534062567,
+            "head_sha": "d90f4412e88d7e3e7c934525adf330a723999a60",
+            "head_branch": "main"
+          }
+        },
+        "16400277748": {
+          "id": 16400277748,
+          "name": "research-bitten-darwin--x86_64-apple-ios17.0-simulator-2",
+          "digest": "sha256:a9e070010c3deba9bb80ec32ea53a77746c26ab0bd689ff4dd3a77f1daf06f06",
+          "size_in_bytes": 138520,
+          "expires_at": "2027-03-10T11:18:31Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48534062567,
+            "head_sha": "d90f4412e88d7e3e7c934525adf330a723999a60",
+            "head_branch": "main"
+          }
+        }
+      }
+    },
+    "48523197618": {
+      "source": {
+        "id": 48523197618,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "01bc936e6c3085048e6aef120102140acbf65c1b",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      "selections": {
+        "name:linux-minimal-graphics-gd--arm64-apple-ios17.0-1": [
+          16392732575
+        ],
+        "name:linux-minimal-graphics-gd--arm64-apple-ios17.0-2": [
+          16391718276
+        ]
+      },
+      "artifacts": {
+        "16392732575": {
+          "id": 16392732575,
+          "name": "linux-minimal-graphics-gd--arm64-apple-ios17.0-1",
+          "digest": "sha256:168b237cbaac0ce5b39ddde1b4e2c39edf980d80b95a5d3db4ed7529eca617af",
+          "size_in_bytes": 26678,
+          "expires_at": "2026-12-24T10:17:40Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48523197618,
+            "head_sha": "01bc936e6c3085048e6aef120102140acbf65c1b",
+            "head_branch": "main"
+          }
+        },
+        "16391718276": {
+          "id": 16391718276,
+          "name": "linux-minimal-graphics-gd--arm64-apple-ios17.0-2",
+          "digest": "sha256:79cc37d550691cca43f9d122daaf45cd1f3dbff57911c7f5731e6261daac7af1",
+          "size_in_bytes": 26680,
+          "expires_at": "2026-12-24T10:17:32Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48523197618,
+            "head_sha": "01bc936e6c3085048e6aef120102140acbf65c1b",
+            "head_branch": "main"
+          }
+        }
+      }
+    },
+    "48523990058": {
+      "source": {
+        "id": 48523990058,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "61cda3a2483c446e7577918c2f366cc09e8792a6",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "selections": {
+        "name:retarget-osxcross-open--x86_64-apple-ios17.0-simulator-2": [
+          16393792715
+        ],
+        "name:retarget-osxcross-open--x86_64-apple-ios17.0-simulator-1": [
+          16393243135
+        ]
+      },
+      "artifacts": {
+        "16393792715": {
+          "id": 16393792715,
+          "name": "retarget-osxcross-open--x86_64-apple-ios17.0-simulator-2",
+          "digest": "sha256:c92968cf61609b2b5b2954883b3f7a87390e070a1d79a0a5ff82843999d3d24c",
+          "size_in_bytes": 94945,
+          "expires_at": "2026-12-24T10:22:35Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48523990058,
+            "head_sha": "61cda3a2483c446e7577918c2f366cc09e8792a6",
+            "head_branch": "main"
+          }
+        },
+        "16393243135": {
+          "id": 16393243135,
+          "name": "retarget-osxcross-open--x86_64-apple-ios17.0-simulator-1",
+          "digest": "sha256:0aff7768c7ced201d942b9c5b0c8b33df06ceabee193758107c861b1680cc442",
+          "size_in_bytes": 94941,
+          "expires_at": "2026-12-24T10:23:14Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48523990058,
+            "head_sha": "61cda3a2483c446e7577918c2f366cc09e8792a6",
+            "head_branch": "main"
+          }
+        }
+      }
     }
   }
 }
