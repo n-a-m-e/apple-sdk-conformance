@@ -129,7 +129,8 @@ while IFS= read -r profile; do
         "$nasm" -f macho64 "$objdir/main.asm" -o "$object"
         (cd "$objdir" && sha256sum main.asm fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.freshCproc // false' <<< "$profile")" = true ]; then
-        test "$arch:$kind" = x86_64:c
+        test "$kind" = c
+        case "$arch" in x86_64) frontendTarget=x86_64-sysv; backendTarget=amd64_apple;; arm64) frontendTarget=aarch64; backendTarget=arm64_apple;; *) exit 2;; esac
         objdir="$d/$arch/$kind"
         cprocPin=$(jq -er .cprocSource <<< "$profile")
         nix flake prefetch --json "$cprocPin" > "$objdir/cproc-source.json"
@@ -162,11 +163,11 @@ while IFS= read -r profile; do
         sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$assembler" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
         cp "inputs/$id/native/$(jq -r '.cSource // "multi.c"' <<< "$profile")" "$objdir/main.c"
         # Header-free original C fixture; no Apple SDK or LLVM preprocessing.
-        "$cprocSrc/cproc-qbe" -t x86_64-sysv -o "$objdir/main.qbe" "$objdir/main.c"
-        "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }
+        "$cprocSrc/cproc-qbe" -t "$frontendTarget" -o "$objdir/main.qbe" "$objdir/main.c"
+        "$qbe" -t "$backendTarget" -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }
         object="$objdir/fresh.o"; origin="fresh-cproc-qbe-$assemblerKind"
         if [ "$assemblerKind" = rsasm ]; then
-          "$assembler" -a x86_64-apple-macos10.13 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
+          "$assembler" -a "$(head -n1 "$n/profile.txt")" -f macho -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
         else
           "$assembler" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
         fi

@@ -18,7 +18,7 @@ let
     else if scope == "mold" then mold
     else if builtins.elem scope [ "mold-layout" "mold-holdout" ] then layout
     else if scope == "arm64" then arm64
-    else if scope == "arm64-layout" then armLayout
+    else if builtins.elem scope [ "arm64-layout" "arm64-cproc" ] then armLayout
     else if scope == "mold-imports" then imports
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
@@ -46,6 +46,7 @@ let
   nasmProfiles = map (p: p // { sources = [ "asm" ]; freshNasm = true; }) ((builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles);
   nasmMultiProfiles = nasmProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) multiProfiles;
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
+    else if scope == "arm64-cproc" then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = "1.3"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
     else if scope == "nasm-three" then nasmMultiProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) tripleProfiles
