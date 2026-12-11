@@ -2,7 +2,7 @@ name: Recovered UUID Handmade C and 256 KiB holdouts
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/large-uuid-holdouts.yml]
+    paths: [.github/workflows/large-uuid-holdouts.yml, scripts/verify-handmade-recovered-uuid.py]
 permissions:
   contents: read
   actions: read

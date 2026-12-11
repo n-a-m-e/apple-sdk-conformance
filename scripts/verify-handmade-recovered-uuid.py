@@ -20,7 +20,7 @@ def check(b,name):
 root=Path("inputs")
 rows=[]
 for lane in ("device","simulator"):
-    a,b=[m["unpack"](root/f"{lane}-{r}"/"payload.tar") for r in (1,2)]
+    a,b=[m["unpack"](root/f"{lane}-{r}"/"default"/"payload.tar") for r in (1,2)]
     assert a==b
     row=check(a,b"handmade-ios");row["lane"]=lane;rows.append(row);print(json.dumps(row),flush=True)
 assert all(r["recoveredFormula"] for r in rows), "Original Handmade C UUID formula mismatch"
