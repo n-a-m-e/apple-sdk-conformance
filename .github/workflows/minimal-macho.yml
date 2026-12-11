@@ -2,7 +2,7 @@ name: Minimal independent Mach-O differential
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/minimal-macho.yml]
+    paths: [.github/workflows/minimal-macho.yml] # bounded minimal fixture replay
 permissions:
   contents: read
   actions: read
@@ -41,6 +41,7 @@ jobs:
         replica: [1, 2]
     env:
       MODE: linux
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
