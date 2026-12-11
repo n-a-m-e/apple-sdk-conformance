@@ -110,6 +110,14 @@ jobs:
             else [] end' inventory/dispatch-plan.json > inventory/assembly-selections.json
           nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/assembly-selections.json); }' > inventory/selected-cases.json
           nix eval --json --file ci/retry-holds.nix > inventory/retry-holds.json
+      - name: Preflight configuration gate before any selected fresh execution
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dispatch.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report')
+        run: |
+          set -euo pipefail
+          bash tests/configuration/validate-plans.sh
+          mkdir -p inventory/preflight
+          cp -R plans/. inventory/preflight/
+          echo 'Configuration preflight passed; fresh execution may proceed. No qualification implied.' >> "$GITHUB_STEP_SUMMARY"
       - name: Generate actual local workflow and job dependencies
         run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)

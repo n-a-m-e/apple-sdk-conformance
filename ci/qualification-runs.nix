@@ -75,4 +75,11 @@
   { id = "expanded-hestia-production-transport"; run = "48678131206"; purpose = "Eight production imports passed, Hestia and forced artifact for current cctools and LLVM18/22/23"; }
   { id = "case-driven-retry-matrix"; run = "48678316711"; purpose = "Full replica retry cohort fingerprint and review-only exclusion validation"; }
   { id = "shared-filecheck-assertions"; run = "48678501104"; purpose = "Historical Mach-O checks including signature and wrong-target rejection passed; fresh smoke separate"; }
+
+  { id = "mandatory-variant-catalogue-replay"; run = "48680625108"; purpose = "126 packaged historical and 39 focused exact rows preserved; 45 full baseline enumerated; deliberate missing case rejected"; }
+  { id = "frozen-mandatory-catalogue"; run = "48681320983"; purpose = "All seven exact row lists captured from validated historical baseline; not distinct SDK qualification"; }
+  { id = "research-xcode-executor-extraction"; run = "48680489126"; purpose = "Shell/configuration validation of extracted research stages and native lifecycle"; }
+  { id = "fresh-lit-independent-isim"; run = "48680700291"; purpose = "Two independent fresh lit compilation/link jobs and all three iSim payload comparisons identical"; }
+  { id = "additive-derivation-dispatch-validation"; run = "48680849025"; purpose = "Bounded additive derivation selection and callable configuration suite tests passed"; }
+  { id = "lnt-report-format-pilot"; run = "48681320983"; purpose = "Real observational CI timing exported in LNT v2 custom schema; upstream package unavailable"; }
 ]
