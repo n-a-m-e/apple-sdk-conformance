@@ -116,6 +116,7 @@ while IFS= read -r profile; do
             macos) printf '_main:\n xor eax,eax\n ret\n';;
             macos-holdout) printf '_main:\n mov eax,37\n ret\n';;
             imported) printf 'extern _getpid\n_main:\n jmp _getpid\n';;
+            macos-multi) printf 'extern _getpid, _getuid\n_main:\n push rbp\n mov rbp,rsp\n push rbx\n sub rsp,byte 8\n call _getpid\n mov ebx,eax\n call _getuid\n add eax,ebx\n add rsp,byte 8\n pop rbx\n pop rbp\n ret\n';;
             *) exit 2;;
           esac
         } > "$objdir/main.asm"
