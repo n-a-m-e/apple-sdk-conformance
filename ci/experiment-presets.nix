@@ -6,6 +6,7 @@ let
   retarget = focused // { family = "retarget"; };
 in {
   llvm22 = linker // { scope = "llvm22-layout"; };
+  modern-reservation = linker // { scope = "modern-reservation"; };
   llvm23 = linker // { scope = "llvm23-layout"; };
   retarget-hash-recovery = retarget // { scope = "hash-recovery"; };
   isim = minimal // { scope = "isim"; };
