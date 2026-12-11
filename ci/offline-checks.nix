@@ -5,6 +5,8 @@ let
     root = ../.;
     fileset = pkgs.lib.fileset.unions [
       ../scripts/evidence-common.sh
+      ../scripts/package-canonical-app.sh
+      ../tests/configuration/test-package-canonical-app.sh
       ../scripts/resolve-source-manifest.sh
       ../scripts/historical-artifacts.py
       ../scripts/replica_junit.py
@@ -19,8 +21,9 @@ let
     ];
   };
   run = name: commands: pkgs.runCommand name {
-    nativeBuildInputs = with pkgs; [ bash coreutils diffutils jq python3 gnugrep gnused ];
+    nativeBuildInputs = with pkgs; [ bash coreutils diffutils jq python3 gnugrep gnused gnutar ];
     inherit src;
+    tarProfile = builtins.toJSON { inherit ((import ../minimal-build-profiles.nix).handmade) tarFlags; };
   } ''
     cp -r "$src" work
     chmod -R u+w work
@@ -35,6 +38,7 @@ in {
     bash tests/configuration/test-evidence-common.sh
     bash tests/configuration/test-source-manifest.sh
     python3 tests/configuration/test-historical-artifacts.py
+    bash tests/configuration/test-package-canonical-app.sh
   '';
   report-verification = run "report-verification-tests" ''
     python3 tests/configuration/test-replica-junit.py

@@ -126,11 +126,12 @@ jobs:
           test -f "$app/Info.plist"
           test -x "$app/HelloCounter"
           test ! -e "$app/_CodeSignature"
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$RUNNER_TEMP/canonical-app-profile.json"
           nix shell "$NIXPKGS#llvm" "$NIXPKGS#gnutar" -c bash -euc '
             llvm-objdump --macho --private-headers "$1/HelloCounter" > "$EVIDENCE/macho.txt"
             grep -i "X86_64" "$EVIDENCE/macho.txt"
             grep -Ei "IOSSIMULATOR|iOS Simulator|platform +7" "$EVIDENCE/macho.txt"
-            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$EVIDENCE/payload.tar" -C "$(dirname "$1")" "$(basename "$1")"
+            bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$RUNNER_TEMP/canonical-app-profile.json" "$1" "$EVIDENCE" archive-only
           ' bash "$app"
           cd "$EVIDENCE"
           shasum -a 256 payload.tar > SHA256SUMS

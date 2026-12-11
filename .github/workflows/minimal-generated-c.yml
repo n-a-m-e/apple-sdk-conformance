@@ -160,10 +160,7 @@ jobs:
           llvm-objdump --macho --dylibs-used "$bundle/handmade-ios" > "$OUT/dependencies.txt"
           if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then exit 1; fi
           (cd "$bundle" && sha256sum handmade-ios Info.plist) > "$OUT/files.sha256"
-          tar_flags=()
-          while IFS= read -r flag; do tar_flags+=("$flag"); done < <(jq -r ".tarFlags[]" "$PROFILE_JSON")
-          tar "${tar_flags[@]}" -cf "$OUT/payload.tar" -C "$ROOT" handmade-ios.app
-          (cd "$OUT" && sha256sum payload.tar > SHA256SUMS)
+          bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" "$bundle" "$OUT"
           # Keep the original generated payload and separately align only the
           # generator's own libSystem version declarations with the Apple SDK.
           (
@@ -191,8 +188,7 @@ jobs:
             chmod 755 "$bundle/handmade-ios"
             llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$d/macho.txt"
             if grep -q LC_CODE_SIGNATURE "$d/macho.txt"; then exit 1; fi
-            tar "${tar_flags[@]}" -cf "$d/payload.tar" -C "$ROOT" handmade-ios.app
-            (cd "$d" && sha256sum payload.tar > SHA256SUMS)
+            bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" "$bundle" "$d"
             diff -u "$ref/macho.txt" "$d/macho.txt" > "$d/macho.diff" || true
             cat "$d/SHA256SUMS"
           )

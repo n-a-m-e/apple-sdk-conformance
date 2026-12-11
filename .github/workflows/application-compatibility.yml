@@ -102,9 +102,7 @@ jobs:
           nix flake archive --json --no-update-lock-file > "$root/sources.json"
           cp -R "$(jq -er --arg app "$APP" '.inputs[$app].path' "$root/sources.json")/." "$root/source/"
           chmod -R u+w "$root/source"
-          nix flake prefetch --json "$(jq -er .source "$root/evidence/candidate.json")" > "$root/evidence/sdk-source.json"
-          cp -R "$(jq -er .storePath "$root/evidence/sdk-source.json")/." "$root/sdk/"
-          chmod -R u+w "$root/sdk"
+          bash scripts/fetch-pinned-source.sh "$(jq -er .source "$root/evidence/candidate.json")" "$root/sdk" "$root/evidence/sdk-source.json"
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "SOURCE=$root/source" >> "$GITHUB_ENV"
           echo "SDK_ROOT=$root/sdk" >> "$GITHUB_ENV"
@@ -154,10 +152,8 @@ jobs:
         if: matrix.route == 'graphics-native'
         run: |
           set -euo pipefail
-          nix flake prefetch --json "$(jq -er .fixture "$EVIDENCE/reference.json")" > "$EVIDENCE/fixture-source.json"
           mkdir "$ROOT/samples"
-          cp -R "$(jq -er .storePath "$EVIDENCE/fixture-source.json")/." "$ROOT/samples/"
-          chmod -R u+w "$ROOT/samples"
+          bash scripts/fetch-pinned-source.sh "$(jq -er .fixture "$EVIDENCE/reference.json")" "$ROOT/samples" "$EVIDENCE/fixture-source.json"
           cd "$ROOT/samples"
           cp go.mod "$ROOT/original.go.mod"
           cp go.sum "$ROOT/original.go.sum"
@@ -194,11 +190,12 @@ jobs:
           test -f "$app/$executable"
           test ! -d "$app/_CodeSignature"
           test ! -f "$app/embedded.mobileprovision"
+          nix eval --json --file "$GITHUB_WORKSPACE/minimal-build-profiles.nix" handmade > "$RUNNER_TEMP/canonical-app-profile.json"
           nix shell "$NIXPKGS#llvmPackages_22.llvm" "$NIXPKGS#gnutar" -c bash -euc '
             llvm-objdump --macho --private-headers "$1/$2" > "$EVIDENCE/macho.txt"
             grep -Ei "ARM64" "$EVIDENCE/macho.txt"
             grep -Ei "platform[[:space:]]+(IOS|2)([[:space:]]|$)" "$EVIDENCE/macho.txt"
-            tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$EVIDENCE/payload.tar" -C "$(dirname "$1")" "$(basename "$1")"
+            bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$RUNNER_TEMP/canonical-app-profile.json" "$1" "$EVIDENCE" archive-only
           ' bash "$app" "$executable"
           cd "$EVIDENCE"
           sha256sum payload.tar > SHA256SUMS
