@@ -8,6 +8,9 @@ on:
       focus:
         type: string
         default: '[]'
+      benchmark-grouped:
+        type: boolean
+        default: false
       package-source-run:
         type: string
         default: ''
@@ -32,6 +35,7 @@ jobs:
       compare: ${{ steps.plan.outputs.compare }}
       sdk-filter: ${{ steps.plan.outputs.sdk-filter }}
       packages: ${{ steps.plan.outputs.packages }}
+      grouped: ${{ steps.plan.outputs.grouped }}
       source-run: ${{ steps.plan.outputs.source-run }}
       source-commit: ${{ steps.plan.outputs.source-commit }}
     steps:
@@ -43,12 +47,20 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope || 'simulator-alignment' }}
           FOCUS: ${{ inputs.focus || '[]' }}
+          BENCHMARK: ${{ inputs.benchmark-grouped && 'true' || 'false' }}
           SOURCE_RUN: ${{ inputs.package-source-run }}
           SOURCE_COMMIT: ${{ inputs.package-source-commit }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/execution-plan.nix { family = "linker"; scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > plan.json
+          nix eval --impure --json --expr 'import ./ci/stage-plan.nix { family = "linker"; scope = builtins.getEnv "SCOPE"; focus = builtins.fromJSON (builtins.getEnv "FOCUS"); }' > stages.json
+          jq -e --slurpfile stages stages.json '.matrix==$stages[0].linking and .compare==$stages[0].comparison and .packageMatrix==$stages[0].hostPreparation' plan.json
+          if [ "$BENCHMARK" = true ]; then
+            test "$SCOPE" = focused
+            jq -e '(.ungroupedLinking.include|length)==0 and (.groupedLinking.include|length)>0 and all(.groupedLinking.include[]; (.cases|length)>1)' stages.json
+          fi
+          echo "grouped=$(jq -c .groupedLinking stages.json)" >> "$GITHUB_OUTPUT"
           if [ -n "$SOURCE_RUN" ]; then
             [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml")'
@@ -72,7 +84,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: alternative-linker-plan
-          path: plan.json
+          path: |
+            plan.json
+            stages.json
   package:
     needs: plan
     if: needs.plan.outputs.source-run == ''
@@ -209,4 +223,100 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: handmade-alternative-linkers-matrix
+          path: report/
+
+  grouped-sweep:
+    needs: [plan, package]
+    if: ${{ !cancelled() && inputs.benchmark-grouped && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.grouped) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      REPLICA: ${{ matrix.replica }}
+      CASES: ${{ toJSON(matrix.cases) }}
+      SDK_FILTER: ${{ needs.plan.outputs.sdk-filter }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: ./.github/actions/fetch-native-handmade-reference
+        with:
+          target: ${{ matrix.target }}
+          replica: ${{ matrix.replica }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          name: sdk-inputs-${{ matrix.target }}-${{ matrix.replica }}
+          path: inputs
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: ${{ toJSON(matrix.tool) }}
+          source-run: ${{ needs.plan.outputs.source-run }}
+          source-commit: ${{ needs.plan.outputs.source-commit }}
+      - name: Execute compatible linker cases with one shared dependency setup
+        run: bash scripts/run-grouped-linker-cases.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: grouped-linker-${{ matrix.key }}
+          path: grouped/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: grouped-timing-${{ matrix.key }}
+          path: group-timing.tsv
+  grouped-parity:
+    needs: [plan, grouped-sweep, compare]
+    if: ${{ !cancelled() && inputs.benchmark-grouped && needs.grouped-sweep.result == 'success' && needs.compare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
+    env:
+      TOOL: ${{ matrix.tool.id }}
+      COMPARE_TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: grouped-linker-*
+          merge-multiple: true
+          path: results
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48550211021
+          pattern: native-tools-*
+          path: native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: alternative-report-${{ matrix.tool.id }}
+          path: baseline
+      - name: Require unchanged original comparison rows and binary hashes
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for target in $COMPARE_TARGETS; do
+            for replica in 1 2; do
+              verify_envelope "results/alternative-$TOOL--$target-$replica" alternative-linker-v1 "$replica"
+            done
+          done
+          bash scripts/handmade-alternative-compare.sh
+          cmp baseline/results.tsv report/results.tsv
+          cmp baseline/byte-differences.tsv report/byte-differences.tsv
+          test "$(awk -F '\t' 'NR>1 && $8=="identical"{n++}END{print n+0}' report/results.tsv)" -gt 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: grouped-parity-${{ matrix.tool.id }}
           path: report/
