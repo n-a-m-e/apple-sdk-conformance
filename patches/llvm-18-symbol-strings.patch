@@ -1,0 +1,31 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -1222,8 +1222,9 @@
+ }
+ 
+ void SymtabSection::finalizeContents() {
++  bool sortedStrings = std::getenv("CG_SORT_SYMBOL_STRINGS");
+   auto addSymbol = [&](std::vector<SymtabEntry> &symbols, Symbol *sym) {
+-    uint32_t strx = stringTableSection.addString(sym->getName());
++    uint32_t strx = sortedStrings ? 0 : stringTableSection.addString(sym->getName());
+     symbols.push_back({sym, strx});
+   };
+ 
+@@ -1291,6 +1292,16 @@
+     }
+   }
+ 
++  if (sortedStrings) {
++    auto byName = [](const SymtabEntry &a, const SymtabEntry &b) {
++      return a.sym->getName() < b.sym->getName();
++    };
++    llvm::stable_sort(externalSymbols, byName);
++    llvm::stable_sort(undefinedSymbols, byName);
++    for (auto *group : {&localSymbols, &externalSymbols, &undefinedSymbols})
++      for (auto &entry : *group)
++        entry.strx = stringTableSection.addString(entry.sym->getName());
++  }
+   emitStabs();
+   uint32_t symtabIndex = stabs.size();
+   for (const SymtabEntry &entry :

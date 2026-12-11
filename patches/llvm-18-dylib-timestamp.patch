@@ -1,0 +1,14 @@
+diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
+--- a/MachO/Writer.cpp
++++ b/MachO/Writer.cpp
+@@ -339,7 +339,9 @@
+     c->cmd = type;
+     c->cmdsize = getSize();
+     c->dylib.name = sizeof(dylib_command);
+-    c->dylib.timestamp = 0;
++    c->dylib.timestamp =
++        std::getenv("CG_MODERN_DYLIB_TIMESTAMP") && type == LC_LOAD_DYLIB
++            ? 2 : 0;
+     c->dylib.compatibility_version = compatibilityVersion;
+     c->dylib.current_version = currentVersion;
+ 

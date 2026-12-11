@@ -1,0 +1,32 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -1407,6 +1407,12 @@
+ }
+ 
+ void IndirectSymtabSection::finalizeContents() {
++  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
++    in.stubs->reserved1 = 0;
++    in.got->reserved1 = in.stubs->getEntries().size();
++    in.tlvPointers->reserved1 = in.got->reserved1 + in.got->getEntries().size();
++    return;
++  }
+   uint32_t off = 0;
+   in.got->reserved1 = off;
+   off += in.got->getEntries().size();
+@@ -1430,6 +1436,15 @@
+ 
+ void IndirectSymtabSection::writeTo(uint8_t *buf) const {
+   uint32_t off = 0;
++  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
++    for (const Symbol *sym : in.stubs->getEntries())
++      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
++    for (const Symbol *sym : in.got->getEntries())
++      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
++    for (const Symbol *sym : in.tlvPointers->getEntries())
++      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
++    return;
++  }
+   for (const Symbol *sym : in.got->getEntries()) {
+     write32le(buf + off * sizeof(uint32_t), indirectValue(sym));
+     ++off;

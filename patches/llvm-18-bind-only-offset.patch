@@ -1,0 +1,29 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -2064,7 +2064,11 @@
+   segInfo->size = getSize();
+   segInfo->page_size = target->getPageSize();
+   // FIXME: Use DYLD_CHAINED_PTR_64_OFFSET on newer OS versions.
+-  segInfo->pointer_format = DYLD_CHAINED_PTR_64;
++  segInfo->pointer_format =
++      std::getenv("CG_BIND_ONLY_OFFSET_POINTERS") &&
++              !in.chainedFixups->hasRebaseLocations
++          ? DYLD_CHAINED_PTR_64_OFFSET
++          : DYLD_CHAINED_PTR_64;
+   segInfo->segment_offset = oseg->addr - in.header->addr;
+   segInfo->max_valid_pointer = 0; // not used on 64-bit
+   segInfo->page_count = pageStarts.back().first + 1;
+diff --git a/MachO/SyntheticSections.h b/MachO/SyntheticSections.h
+--- a/MachO/SyntheticSections.h
++++ b/MachO/SyntheticSections.h
+@@ -726,7 +726,9 @@
+   bool isNeeded() const override;
+   void writeTo(uint8_t *buf) const override;
+ 
++  bool hasRebaseLocations = false;
+   void addRebase(const InputSection *isec, uint64_t offset) {
++    hasRebaseLocations = true;
+     locations.emplace_back(isec, offset);
+   }
+   void addBinding(const Symbol *dysym, const InputSection *isec,

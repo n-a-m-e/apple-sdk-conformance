@@ -1,0 +1,33 @@
+diff --git a/MachO/UnwindInfoSection.cpp b/MachO/UnwindInfoSection.cpp
+--- a/MachO/UnwindInfoSection.cpp
++++ b/MachO/UnwindInfoSection.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "UnwindInfoSection.h"
++#include <cstdlib>
+ #include "InputSection.h"
+ #include "Layout.h"
+ #include "OutputSection.h"
+diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
+--- a/MachO/Writer.cpp
++++ b/MachO/Writer.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "Writer.h"
++#include <cstdlib>
+ #include "ConcatOutputSection.h"
+ #include "Config.h"
+ #include "InputFiles.h"
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "SyntheticSections.h"
++#include <cstdlib>
+ #include "ConcatOutputSection.h"
+ #include "Config.h"
+ #include "ExportTrie.h"

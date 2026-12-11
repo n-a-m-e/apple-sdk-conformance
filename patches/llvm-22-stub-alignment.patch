@@ -1,0 +1,12 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -706,7 +706,7 @@
+   flags = S_SYMBOL_STUBS | S_ATTR_SOME_INSTRUCTIONS | S_ATTR_PURE_INSTRUCTIONS;
+   // The stubs section comprises machine instructions, which are aligned to
+   // 4 bytes on the archs we care about.
+-  align = 4;
++  align = target->cpuType == CPU_TYPE_X86_64 ? 2 : 4;
+   reserved2 = target->stubSize;
+ }
+ 

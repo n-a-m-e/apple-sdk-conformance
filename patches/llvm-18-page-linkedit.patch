@@ -1,0 +1,13 @@
+diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
+--- a/MachO/Writer.cpp
++++ b/MachO/Writer.cpp
+@@ -1119,6 +1119,9 @@
+   assignAddresses(linkEditSegment);
+   // No need to page-align fileOff / addr here since this is the last segment.
+   linkEditSegment->vmSize = addr - linkEditSegment->addr;
++  if (std::getenv("CG_PAGE_LINKEDIT"))
++    linkEditSegment->vmSize = alignToPowerOf2(linkEditSegment->vmSize,
++                                            target->getPageSize());
+   linkEditSegment->fileSize = fileOff - linkEditSegment->fileOff;
+ }
+ 

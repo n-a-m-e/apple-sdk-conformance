@@ -1,0 +1,12 @@
+diff --git a/MachO/Driver.cpp b/MachO/Driver.cpp
+--- a/MachO/Driver.cpp
++++ b/MachO/Driver.cpp
+@@ -1301,6 +1301,8 @@
+ }
+ 
+ static void referenceStubBinder() {
++  if (config->emitChainedFixups)
++    return;
+   bool needsStubHelper = config->outputType == MH_DYLIB ||
+                          config->outputType == MH_EXECUTE ||
+                          config->outputType == MH_BUNDLE;

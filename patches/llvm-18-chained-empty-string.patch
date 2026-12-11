@@ -1,0 +1,30 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -2137,7 +2137,7 @@
+ 
+   // Write imports table.
+   header->imports_offset = curOffset();
+-  uint64_t nameOffset = 0;
++  uint64_t nameOffset = std::getenv("CG_CHAINED_EMPTY_STRING") ? 1 : 0;
+   for (auto [import, idx] : bindings) {
+     const Symbol &sym = *import.first;
+     int16_t libOrdinal = needsWeakBind(sym)
+@@ -2150,6 +2150,8 @@
+ 
+   // Write imported symbol names.
+   header->symbols_offset = curOffset();
++  if (std::getenv("CG_CHAINED_EMPTY_STRING"))
++    *buf++ = 0;
+   for (auto [import, idx] : bindings) {
+     StringRef name = import.first->getName();
+     memcpy(buf, name.data(), name.size());
+@@ -2164,6 +2166,8 @@
+ void ChainedFixupsSection::finalizeContents() {
+   assert(target->wordSize == 8 && "Only 64-bit platforms are supported");
+   assert(config->emitChainedFixups);
++  if (std::getenv("CG_CHAINED_EMPTY_STRING"))
++    ++symtabSize;
+ 
+   if (!isUInt<32>(symtabSize))
+     error("cannot encode chained fixups: imported symbols table size " +

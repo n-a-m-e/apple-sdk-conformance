@@ -1,0 +1,83 @@
+diff --git a/MachO/UnwindInfoSection.cpp b/MachO/UnwindInfoSection.cpp
+--- a/MachO/UnwindInfoSection.cpp
++++ b/MachO/UnwindInfoSection.cpp
+@@ -529,6 +529,12 @@
+                return a.second > b.second;
+              });
+ 
++  if (std::getenv("CG_LOCAL_SINGLETON_ENCODINGS"))
++    commonEncodings.erase(
++        std::remove_if(commonEncodings.begin(), commonEncodings.end(),
++                       [](const auto &e) { return e.second == 1; }),
++        commonEncodings.end());
++
+   // Truncate the vector to 127 elements.
+   // Common encoding indexes are limited to 0..126, while encoding
+   // indexes 127..255 are local to each second-level page
+@@ -608,8 +614,36 @@
+                           sizeof(unwind_info_section_header_index_entry) +
+                       entriesWithLsda.size() *
+                           sizeof(unwind_info_section_header_lsda_index_entry);
++  if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
++      secondLevelPages.size() == 1 && personalities.empty() &&
++      entriesWithLsda.empty())
++    level2PagesOffset = (level2PagesOffset + 15) & ~uint64_t(15);
+   unwindInfoSize =
+       level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;
++  // Earlier full pages remain 4 KiB. Only compact the final page, which
++  // can be shorter in ld64's public compact-unwind implementation.
++  if (const char *value = std::getenv("CG_COMPACT_LAST_UNWIND")) {
++    if (!secondLevelPages.empty()) {
++      const SecondLevelPage &last = secondLevelPages.back();
++      size_t used = last.kind == UNWIND_SECOND_LEVEL_COMPRESSED
++          ? sizeof(unwind_info_compressed_second_level_page_header) +
++                sizeof(uint32_t) * (last.entryCount + last.localEncodings.size())
++          : sizeof(unwind_info_regular_second_level_page_header) +
++                sizeof(uint32_t) * 2 * last.entryCount;
++      size_t alignment = std::strtoul(value, nullptr, 10);
++      if (alignment == 4 || alignment == 8 || alignment == 16 || alignment == 32) {
++        if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
++            secondLevelPages.size() == 1 && personalities.empty() &&
++            entriesWithLsda.empty())
++          used = ((level2PagesOffset + used + alignment - 1) &
++                  ~(alignment - 1)) - level2PagesOffset;
++        else
++          used = (used + alignment - 1) & ~(alignment - 1);
++        if (used <= SECOND_LEVEL_PAGE_BYTES)
++          unwindInfoSize -= SECOND_LEVEL_PAGE_BYTES - used;
++      }
++    }
++  }
+ }
+ 
+ // All inputs are relocated and output addresses are known, so write!
+@@ -646,6 +680,10 @@
+   uint32_t lsdaOffset =
+       uip->indexSectionOffset +
+       uip->indexCount * sizeof(unwind_info_section_header_index_entry);
++  if (std::getenv("CG_ALIGN_UNWIND_PAGE") &&
++      secondLevelPages.size() == 1 && personalities.empty() &&
++      entriesWithLsda.empty())
++    lsdaOffset = level2PagesOffset;
+   uint64_t l2PagesOffset = level2PagesOffset;
+   auto *iep = reinterpret_cast<unwind_info_section_header_index_entry *>(i32p);
+   for (const SecondLevelPage &page : secondLevelPages) {
+@@ -680,7 +718,7 @@
+   }
+ 
+   // Level-2 pages
+-  auto *pp = reinterpret_cast<uint32_t *>(lep);
++  auto *pp = reinterpret_cast<uint32_t *>(buf + level2PagesOffset);
+   for (const SecondLevelPage &page : secondLevelPages) {
+     if (page.kind == UNWIND_SECOND_LEVEL_COMPRESSED) {
+       uintptr_t functionAddressBase =
+@@ -723,7 +761,8 @@
+         *ep++ = cue.encoding;
+       }
+     }
+-    pp += SECOND_LEVEL_PAGE_WORDS;
++    if (&page != &secondLevelPages.back())
++      pp += SECOND_LEVEL_PAGE_WORDS;
+   }
+ }
+ 

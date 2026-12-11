@@ -1,0 +1,37 @@
+diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
+--- a/MachO/Writer.cpp
++++ b/MachO/Writer.cpp
+@@ -793,7 +793,7 @@
+       make<LCDysymtab>(symtabSection, indirectSymtabSection));
+   if (!config->umbrella.empty())
+     in.header->addLoadCommand(make<LCSubFramework>(config->umbrella));
+-  if (config->emitEncryptionInfo)
++  if (config->emitEncryptionInfo && !std::getenv("CG_MODERN_COMMAND_ORDER"))
+     in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());
+   for (StringRef path : config->runtimePaths)
+     in.header->addLoadCommand(make<LCRPath>(path));
+@@ -828,9 +828,23 @@
+         make<LCBuildVersion>(*config->secondaryPlatformInfo));
+   }
+ 
+-  // This is down here to match ld64's load command order.
++  // Experimental command ordering. Source version zero is the ordinary
++  // unset source version, not a copied reference field.
++  class LCZeroSourceVersion final : public LoadCommand {
++    uint32_t getSize() const override { return sizeof(source_version_command); }
++    void writeTo(uint8_t *buf) const override {
++      auto *c = reinterpret_cast<source_version_command *>(buf);
++      c->cmd = LC_SOURCE_VERSION;
++      c->cmdsize = getSize();
++      c->version = 0;
++    }
++  };
++  if (config->outputType == MH_EXECUTE && std::getenv("CG_SOURCE_VERSION"))
++    in.header->addLoadCommand(make<LCZeroSourceVersion>());
+   if (config->outputType == MH_EXECUTE)
+     in.header->addLoadCommand(make<LCMain>());
++  if (config->emitEncryptionInfo && std::getenv("CG_MODERN_COMMAND_ORDER"))
++    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());
+ 
+   // See ld64's OutputFile::buildDylibOrdinalMapping for the corresponding
+   // library ordinal computation code in ld64.

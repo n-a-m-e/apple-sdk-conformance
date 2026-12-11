@@ -1,0 +1,37 @@
+diff --git a/MachO/ExportTrie.cpp b/MachO/ExportTrie.cpp
+--- a/MachO/ExportTrie.cpp
++++ b/MachO/ExportTrie.cpp
+@@ -35,6 +35,8 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "ExportTrie.h"
++#include <cstdlib>
++#include <limits>
+ #include "Symbols.h"
+ 
+ #include "lld/Common/ErrorHandler.h"
+@@ -272,6 +274,24 @@
+ 
+   TrieNode *root = makeNode();
+   sortAndBuild(exported, root, 0, 0);
++  if (std::getenv("CG_POSTORDER_TRIE")) {
++    for (TrieNode *node : nodes)
++      llvm::sort(node->edges, [](const Edge &a, const Edge &b) {
++        return a.substring < b.substring;
++      });
++    size_t offset = 0;
++    for (const Edge &edge : root->edges)
++      edge.child->offset = std::numeric_limits<uint32_t>::max();
++    root->updateOffset(offset);
++    auto visit = [&](auto &&self, TrieNode *node) -> void {
++      for (const Edge &edge : node->edges)
++        self(self, edge.child);
++      node->updateOffset(offset);
++    };
++    for (const Edge &edge : root->edges)
++      visit(visit, edge.child);
++    return offset;
++  }
+ 
+   // Assign each node in the vector an offset in the trie stream, iterating
+   // until all uleb128 sizes have stabilized.
