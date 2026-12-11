@@ -25,7 +25,12 @@ def compare(kind,baseline,actual):
     return {"kind":kind,"cases":checks,"required":len(old),"observed":len(new),"missing":sum(c["state"]=="missing" for c in checks),"changed":sum(c["state"]=="changed" for c in checks),"historicalStrictModernRows":sum(c["historicalStrictModernRow"] for c in checks),"qualification":False}
 
 if __name__=="__main__":
-    kind,old,new=sys.argv[1:]
+    kind,old,new,*group=sys.argv[1:]
     report=compare(kind,Path(old),Path(new))
+    if group:
+        catalogue=json.loads((Path(__file__).resolve().parents[1]/"tests/qualification/modern-required-cases.json").read_text())
+        required=next(x["cases"] for x in catalogue if x["id"]==group[0])
+        if [{**c,"state":"preserved"} for c in report["cases"]]!=required:
+            raise ValueError("Historical diagnostic baseline identity changed")
     print(json.dumps(report,indent=2))
     sys.exit(1 if report["missing"] or report["changed"] else 0)
