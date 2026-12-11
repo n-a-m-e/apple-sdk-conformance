@@ -57,8 +57,6 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder else ("arm64","x86_6
                         assert not row["strictEqual"]
                         assert set(row["regions"])=={"LC_UUID","LC_BUILD_VERSION"}
                     row["contentUuidVerified"]=True
-                if macos and os.environ.get("EXPECT_MACOS_UUID")=="1":
-                    assert row["strictEqual"], row
             rows.append(row)
             print(json.dumps(row),flush=True)
 assert len(rows)==(4 if macos or binder else 8 if legacy else 28)
@@ -66,3 +64,5 @@ Path("report").mkdir(exist_ok=True)
 Path("report/minimal-macho.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches:",sum(r.get("strictEqual",False) for r in rows),"of",len(rows))
 print("Strict comparison is per original fixture; no application qualification implied.")
+if macos and os.environ.get("EXPECT_MACOS_UUID")=="1":
+    assert all(r.get("strictEqual",False) and r["objectEqual"] for r in rows), "legacy macOS strict gate failed; see complete original-output report"
