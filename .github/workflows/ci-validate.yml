@@ -17,6 +17,8 @@ on:
         default: false
   push:
     paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**', 'tests/**']
+  schedule:
+    - cron: '23 4 * * 0'
   pull_request:
     paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**', 'tests/**']
 permissions:
@@ -24,6 +26,8 @@ permissions:
   actions: read
 jobs:
   configuration:
+    outputs:
+      historical-required: ${{ steps.history.outputs.required }}
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'routine' || inputs.suite == 'configuration'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -34,6 +38,30 @@ jobs:
           fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: mkdir -p plans
+      - id: history
+        name: Select historical validation explicitly
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          required=false
+          reason=routine-validation
+          if [ "$EVENT" = schedule ]; then
+            required=true; reason=weekly-history
+          elif [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            if ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              required=true; reason=unknown-baseline
+            else
+              git diff --name-only "$BEFORE" HEAD > plans/history-changed.txt
+              if grep -Eq '^((ci/(historical-|comparator-|comparison-contracts|qualification-|retry-|modern-variant-|shared-smoke-|resolved-case-|dashboard-sources)|tests/(evidence/|performance/|qualification/))|scripts/(evidence-common|historical-artifacts|resolve-source-manifest|export-lnt|lit-evidence|reconcile-case|check-mandatory|check-modern|report-resolved|report-clean|replay-resolved|compare-same-run|refresh-assembly))' plans/history-changed.txt; then
+                required=true; reason=historical-contract-changed
+              fi
+            fi
+          fi
+          jq -n --argjson required "$required" --arg reason "$reason" '{required:$required,reason:$reason,qualification:false}' > plans/historical-selection.json
+          cat plans/historical-selection.json >> "$GITHUB_STEP_SUMMARY"
+          echo "required=$required" >> "$GITHUB_OUTPUT"
       - name: Check bounded upstream lit pilot configuration
         run: bash -e tests/configuration/validate-contracts.sh upstream-lit
       - name: Execute callable configuration-only matrix validation suite
@@ -63,6 +91,17 @@ jobs:
           cp inventory/implementation-delta.json plans/
           jq '{complete,baseline,total}' plans/implementation-delta.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq '.total' plans/implementation-size.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Validate resolved selection, exclusions and exact replay
+        run: |
+          set -euo pipefail
+          mkdir -p plans/resolved
+          nix eval --impure --json --expr 'import ./ci/resolved-case-plan.nix { selections = [{ family = "retarget"; scope = "scalino-arm"; } { family = "linker"; scope = "tinygo"; } { family = "clean-link"; scope = "classic"; }]; sourceCommit = builtins.getEnv "GITHUB_SHA"; selectionMode = "explicit"; }' > plans/resolved/plan.json
+          jq -e '.selectedCount==10 and .excludedCount==408 and (.cases|length)==418 and all(.cases[]; (.selectionReason|length)>0) and ([.cases[]|select(.activeRetryHolds|length>0)]|length)==2' plans/resolved/plan.json
+          nix eval --impure --json --expr 'let p = builtins.fromJSON (builtins.readFile ./plans/resolved/plan.json); in import ./ci/resolved-case-plan.nix { inherit (p) selections sourceCommit selectionMode; }' > plans/resolved/replay.json
+          cmp plans/resolved/plan.json plans/resolved/replay.json
+          jq '{cases:[.cases[]|select(.selection=="selected")|.+{execution:"missing",jobs:[]}],unexpectedJobs:[]}' plans/resolved/plan.json > plans/resolved/observed.json
+          python3 scripts/report-resolved-coverage.py plans/resolved/plan.json plans/resolved/observed.json > plans/resolved/report.json
+          jq -e '.executionCounts=={missing:10,"not-selected":408} and .qualificationCounts=={"not-assessed-by-job-coverage":418}' plans/resolved/report.json
       - name: Validate dashboard and conservative capability gate
         run: bash -e tests/configuration/validate-contracts.sh dashboard
       - name: Validate focused linker retry pairs
@@ -128,7 +167,8 @@ jobs:
           path: plans/
 
   historical:
-    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'historical'
+    needs: configuration
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'historical')) || (github.event_name != 'workflow_dispatch' && needs.configuration.result == 'success' && needs.configuration.outputs.historical-required == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -292,17 +332,12 @@ jobs:
           else
             echo 'Historical resolved plan artifact unavailable; no replay claim.'
           fi
-      - name: Validate resolved selection, exclusions and exact replay
+      - name: Recheck resolved selection against historical classic report
+        if: github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           mkdir -p plans/resolved
           nix eval --impure --json --expr 'import ./ci/resolved-case-plan.nix { selections = [{ family = "retarget"; scope = "scalino-arm"; } { family = "linker"; scope = "tinygo"; } { family = "clean-link"; scope = "classic"; }]; sourceCommit = builtins.getEnv "GITHUB_SHA"; selectionMode = "explicit"; }' > plans/resolved/plan.json
-          jq -e '.selectedCount==10 and .excludedCount==408 and (.cases|length)==418 and all(.cases[]; (.selectionReason|length)>0) and ([.cases[]|select(.activeRetryHolds|length>0)]|length)==2' plans/resolved/plan.json
-          nix eval --impure --json --expr 'let p = builtins.fromJSON (builtins.readFile ./plans/resolved/plan.json); in import ./ci/resolved-case-plan.nix { inherit (p) selections sourceCommit selectionMode; }' > plans/resolved/replay.json
-          cmp plans/resolved/plan.json plans/resolved/replay.json
-          jq '{cases:[.cases[]|select(.selection=="selected")|.+{execution:"missing",jobs:[]}],unexpectedJobs:[]}' plans/resolved/plan.json > plans/resolved/observed.json
-          python3 scripts/report-resolved-coverage.py plans/resolved/plan.json plans/resolved/observed.json > plans/resolved/report.json
-          jq -e '.executionCounts=={missing:10,"not-selected":408} and .qualificationCounts=={"not-assessed-by-job-coverage":418}' plans/resolved/report.json
           mkdir -p plans/resolved/qualification
           if [ -f plans/full-classic-replay/current/report.tsv ]; then
             mkdir -p plans/resolved/qualification/classic
@@ -533,10 +568,15 @@ jobs:
         env:
           CONFIGURATION: ${{ needs.configuration.result }}
           HISTORICAL: ${{ needs.historical.result }}
+          HISTORICAL_REQUIRED: ${{ github.event_name == 'workflow_dispatch' || needs.configuration.outputs.historical-required == 'true' }}
           ADAPTERS: ${{ needs.adapters.result }}
         run: |
           test "$CONFIGURATION" = success
-          test "$HISTORICAL" = success
+          if [ "$HISTORICAL_REQUIRED" = true ]; then
+            test "$HISTORICAL" = success
+          else
+            test "$HISTORICAL" = skipped
+          fi
           test "$ADAPTERS" = success
 
   lnt-package:

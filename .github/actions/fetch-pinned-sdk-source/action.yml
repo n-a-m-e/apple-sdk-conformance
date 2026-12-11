@@ -18,9 +18,4 @@ runs:
         URI: ${{ inputs.source }}
         DESTINATION: ${{ inputs.destination }}
         MANIFEST: ${{ inputs.evidence }}
-      run: |
-        set -euo pipefail
-        test -d "$DESTINATION"
-        nix flake prefetch --json "$URI" > "$MANIFEST"
-        cp -R "$(jq -er .storePath "$MANIFEST")/." "$DESTINATION/"
-        chmod -R u+w "$DESTINATION"
+      run: bash scripts/fetch-pinned-source.sh "$URI" "$DESTINATION" "$MANIFEST"
