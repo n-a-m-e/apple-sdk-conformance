@@ -1,8 +1,6 @@
 name: Fresh LLVM18 chained-fixup recovery
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/modern-llvm18-recovery.yml]
 permissions:
   contents: read
   actions: read
