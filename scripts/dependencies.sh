@@ -10,3 +10,10 @@ dependency_build() {
     nix build --no-link --print-out-paths "$@"
   fi
 }
+
+# Common pinned dependency and registry evaluation for both application and lit workers.
+registry_json() {
+  local family="$1" id="$2"
+  nix eval --impure --json --expr "(import ./ci/registry.nix {}).$family.$id"
+}
+pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }

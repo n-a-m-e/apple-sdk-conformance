@@ -16,7 +16,7 @@ done < <(jq -r --argjson selected "$(jq -c .tests <<< "$CASE_JSON")" '($selected
 (cd "$suite" && find MachO -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/upstream-files.sha256
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
-nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+nixpkgs=$(pinned_nixpkgs)
 package=$(dependency_build "linker-$LINKER_ID" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
 llvm=$(dependency_build lit-llvm "$nixpkgs#llvmPackages_18.llvm")
 lit=$(dependency_build lit "$nixpkgs#python3Packages.lit")/bin/lit
@@ -25,7 +25,7 @@ test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
 ld64.lld --version > evidence/linker-version.txt
 source scripts/linker-environment.sh
-nix eval --impure --json --expr "(import ./ci/registry.nix {}).linkers.$LINKER_ID" > evidence/linker.json
+registry_json linkers "$LINKER_ID" > evidence/linker.json
 export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/macho-exec"
 "$lit" --show-tests "$suite" > evidence/discovered.txt
 rc=0

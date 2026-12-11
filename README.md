@@ -27,3 +27,5 @@ Compiler choice is a separate matrix dimension (`ci/compilers.nix`), initially A
 See [declarative experiment interface](docs/experiments.md). `default.nix` exposes the common registry, planner and package functions. `experiment.example.nix` is inert; focused experiments inherit the baseline on `experiment/**` branches. Standard Nix patch variants are diagnostic-only. No activation file is included.
 
 Linker source modifications are ordinary unified diffs in `patches/`, selected by feature in `ci/compatibility.nix`. `ci/source-lock.json` records immutable dependency inputs; `ci/check-registry.nix` enforces patch coverage and active definitions. See [declarative experiments](docs/experiments.md).
+
+The pinned flake exposes packages and structure checks; `ci/affected.nix` compares derivation/definition snapshots, `tests/qualification.json` versions qualification criteria, and focused experiments can select lit tests, compare controls, and opt into Hestia dependency caching. NAR lock generation and actual execution remain pending.

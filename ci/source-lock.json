@@ -104,6 +104,13 @@
     "cachix/install-nix-action": "3dc140bfc76c49fbd4dd958429132e3746bcb086",
     "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
     "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
-    "nix-community/cache-nix-action": "7df957e333c1e5da7721f60227dbba6d06080569"
+    "nix-community/cache-nix-action": "7df957e333c1e5da7721f60227dbba6d06080569",
+    "Mic92/hestia": "3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1"
+  },
+  "tools": {
+    "hestia": {
+      "version": "v3.1.0",
+      "actionRevision": "3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1"
+    }
   }
 }

@@ -118,10 +118,16 @@ for c in selected:
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "state": state, "independentEqual": byte_equal and provenance_equal,
                          "bytesEqual": byte_equal, "environmentEqual": provenance_equal, "first": a, "second": b}
 
+diagnostic_budget = 12
+
 def diffoscope(control, candidate, output):
+    global diagnostic_budget
+    if diagnostic_budget <= 0:
+        return "budget-exhausted"
     tool = shutil.which("diffoscope")
     if tool is None:
         return "unavailable"
+    diagnostic_budget -= 1
     try:
         with output.open("w") as out:
             result = subprocess.run([tool, "--text", "-", "--max-report-size", "100000", str(control), str(candidate)],
@@ -147,7 +153,7 @@ for c in selected:
         row["buildMetadataEqual"] = a["buildMetadata"] == b["buildMetadata"]
         if not row["payloadEqual"]:
             # Diagnostic only; exact comparison remains the qualification authority.
-            diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable", report / "diagnostics" / (c["id"] + ".diffoscope.txt"))
+            row["diagnostic"] = diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable", report / "diagnostics" / (c["id"] + ".diffoscope.txt"))
             with (report / "diagnostics" / (c["id"] + ".diff")).open("w") as out:
                 subprocess.run(["diff", "-u", str(Path(b["root"]) / "macho.txt"), str(Path(a["root"]) / "macho.txt")], stdout=out, check=False)
 
@@ -160,7 +166,8 @@ for pair in plan.get("comparisons", []):
                       and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
                       and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler", "alignment"))
                       and a["manifest"]["compiler.sha256"] == b["manifest"]["compiler.sha256"]
-                      and a["manifest"]["sdk-linked.hash"] == b["manifest"]["sdk-linked.hash"])
+                      and all(a["manifest"][key] == b["manifest"][key] for key in ("sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"))
+                      and a["manifest"].get("aligned-stub.sha256") == b["manifest"].get("aligned-stub.sha256"))
     result = dict(pair, comparable=comparable)
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
         result[field] = exact(a, b, key) if comparable else None

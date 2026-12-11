@@ -112,9 +112,13 @@ jobs:
           pattern: shard-${{ github.run_attempt }}-*
           path: results
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - run: |
+      - name: Prepare optional diffoscope diagnostics
+        continue-on-error: true
+        run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$nixpkgs#diffoscope" "$nixpkgs#python3" -c python3 scripts/verify.py
+          path=$(nix build --no-link --print-out-paths "$nixpkgs#diffoscope")
+          echo "$path/bin" >> "$GITHUB_PATH"
+      - run: python3 scripts/verify.py
       - if: always()
         run: if [ -f report/summary.md ]; then cat report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

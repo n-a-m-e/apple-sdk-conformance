@@ -2,6 +2,7 @@
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
+  cacheBackend = if focused then experiment.cacheBackend or "store" else "store";
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
@@ -83,6 +84,7 @@ let
   mandatory = if focused then wanted ++ ids regressionCases else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
+assert builtins.elem cacheBackend [ "store" "hestia" "none" ];
 assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && unique (map (r: r.linker) regressionRequests));
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
@@ -92,7 +94,7 @@ assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
-{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons;
+{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons cacheBackend;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; builds = matrix "candidate"; regressions = matrix "regression";
   counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };

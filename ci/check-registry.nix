@@ -35,6 +35,10 @@ let
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
+  expectations = (builtins.fromJSON (builtins.readFile ../tests/expectations.json)).expectations;
+  known = full.cases ++ full.regressionCases ++ (if active == null then [] else let p = import ./plan.nix { scope = "focused"; }; in p.cases ++ p.regressionCases);
+  expectedKeys = map (e: e.case + ":" + (if e.test == null then "" else e.test)) expectations;
   upstream = permanent.linkers.llvm22-upstream;
   pristine = permanent.linkers.llvm22-pristine;
 in
@@ -42,6 +46,12 @@ assert builtins.deepSeq registry true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
+assert qualification.schema == 1 && unique qualification.mandatoryRegressionTests == unique suite.tests;
+assert builtins.length expectedKeys == builtins.length (unique expectedKeys);
+assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "issue" "test" ]
+  && builtins.isString e.issue && e.issue != "" && builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" e.expires != null
+  && builtins.any (c: c.id == e.case && (if c ? suite then builtins.elem e.test c.tests && builtins.elem e.expected [ "FAIL" "SKIPPED" "ERROR" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
+assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
 assert patchFiles == declared;
 assert unusedDefinitions == [];

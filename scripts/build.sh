@@ -12,11 +12,11 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-s
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
-nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-nix eval --impure --json --expr "(import ./ci/registry.nix {}).apps.$app" > evidence/app.json
-nix eval --impure --json --expr "(import ./ci/registry.nix {}).linkers.$linker" > evidence/linker.json
-nix eval --impure --json --expr "(import ./ci/registry.nix {}).compilers.$compiler" > evidence/compiler-definition.json
-nix eval --impure --json --expr "(import ./ci/registry.nix {}).sdks.$sdk" > evidence/sdk.json
+nixpkgs=$(pinned_nixpkgs)
+registry_json apps "$app" > evidence/app.json
+registry_json linkers "$linker" > evidence/linker.json
+registry_json compilers "$compiler" > evidence/compiler-definition.json
+registry_json sdks "$sdk" > evidence/sdk.json
 nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
 leaf=$(jq -er .leaf evidence/app.json)

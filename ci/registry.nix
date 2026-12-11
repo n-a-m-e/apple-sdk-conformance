@@ -51,7 +51,7 @@ let
     ) extra;
 in
 assert experiment == null || (experiment.schema == 1 && validName experiment.name
-  && builtins.all (k: builtins.elem k [ "schema" "name" "hypothesis" "cases" "regressions" "variants" "comparisons" ]) (builtins.attrNames experiment)
+  && builtins.all (k: builtins.elem k [ "schema" "name" "hypothesis" "cases" "regressions" "variants" "comparisons" "cacheBackend" ]) (builtins.attrNames experiment)
   && builtins.isString experiment.hypothesis && experiment.hypothesis != ""
   && builtins.all (k: builtins.elem k [ "sdks" "compilers" "linkers" ]) (builtins.attrNames (experiment.variants or {})));
 {
