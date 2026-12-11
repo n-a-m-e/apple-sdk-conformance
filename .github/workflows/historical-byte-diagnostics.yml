@@ -57,10 +57,31 @@ jobs:
           if [ -z "$DIFF_VARIANT" ]; then unset DIFF_VARIANT; fi
           python3 "$script"
           gh run download "$(jq -er .baseline <<< "$SPEC")" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous-report
-          diff -r previous-report "$(jq -er .output <<< "$SPEC")"
-          echo 'Historical report bytes preserved; not fresh qualification.' >> "$GITHUB_STEP_SUMMARY"
+          output=$(jq -er .output <<< "$SPEC")
+          # Preserve every original report. JSON object key order is not semantic;
+          # compare all values and array order, and require exact bytes for other files.
+          mkdir -p parity
+          diff -r previous-report "$output" > parity/raw.diff || test "$?" = 1
+          (cd previous-report && find . -type f | LC_ALL=C sort) > parity/previous-files.txt
+          (cd "$output" && find . -type f | LC_ALL=C sort) > parity/current-files.txt
+          cmp parity/previous-files.txt parity/current-files.txt
+          while IFS= read -r file; do
+            case "$file" in
+              *.json)
+                jq -S . "previous-report/$file" > parity/previous.json
+                jq -S . "$output/$file" > parity/current.json
+                cmp parity/previous.json parity/current.json;;
+              *) cmp "previous-report/$file" "$output/$file";;
+            esac
+          done < parity/previous-files.txt
+          echo 'Exact diagnostic report values preserved (JSON key order ignored); not fresh qualification.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.output }}/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: diagnostic-parity-${{ matrix.id }}
+          path: parity/

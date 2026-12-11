@@ -114,4 +114,8 @@
   { id = "bounded-linker-dispatch-validation"; run = "48691252423"; purpose = "Single-version linker selection, independent replica coverage and bounded budget tests passed; actual changed-linker execution not yet verified"; }
   { id = "matching-llvm-repaired"; run = "48691060915"; purpose = "All nine upstream Mach-O configurations passed with matching LLVM22.1.8 and 23.1.5 release pins; 48 test executions, diagnostic only"; }
   { id = "consolidated-snapshot-parity"; run = "48691470288"; purpose = "All five historical comparison cohorts and byte-identical report parity passed, including the snapshot replacement"; }
+  { id = "configuration-adapter-extraction"; run = "48692941102"; purpose = "All configuration, historical and adapter suites passed after moving 37 inline steps into callable scripts"; }
+  { id = "composable-experiment-preset-validation"; run = "48693130680"; purpose = "All native flake checks including exact existing-plan parity for six named presets passed"; }
+  { id = "historical-byte-diagnostics-initial"; run = "48693130769"; purpose = "Native UUID exact report passed; MiniDarwin JSON serialization key-order differences prevented raw-byte parity; subsequent semantic parity required"; }
+  { id = "canonical-reprotest-transport"; run = "48691591622"; purpose = "All three same-run environment variation checks passed with canonical outer diagnostic transport; no Apple equivalence qualification"; }
 ]

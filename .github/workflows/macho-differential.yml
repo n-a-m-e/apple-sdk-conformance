@@ -92,12 +92,14 @@ jobs:
           llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.llvm")
           printf 'linker\tvariant\treplicas\tvs-apple\tsha256\n' > report/results.tsv
           status=0
+          native_valid=false
           for tool in apple llvm22 llvm22-layout; do
             a="inputs/differential-$tool-1"; b="inputs/differential-$tool-2"
             valid=true
             for d in "$a" "$b"; do
               if ! (cd "$d" && sha256sum -c SHA256SUMS) || ! cmp -s "$d/inputs.sha256" inputs/differential-fixture/SHA256SUMS; then valid=false; status=1; fi
             done
+            if [ "$tool" = apple ]; then native_valid=$valid; fi
             for name in a b c d; do
               state=missing-or-invalid; vs=not-comparable; hash=-
               if [ "$valid" = true ]; then
@@ -107,7 +109,7 @@ jobs:
                 "$llvm/bin/llvm-objdump" --macho --private-headers "$a/$name" > "report/$tool-$name.headers"
                 "$llvm/bin/llvm-dwarfdump" --uuid "$a/$name" > "report/$tool-$name.uuid"
                 native=inputs/differential-apple-1
-                if [ -f "$native/$name" ] && [ -f "inputs/differential-apple-2/$name" ] && cmp -s "$native/$name" "inputs/differential-apple-2/$name" && [ "$state" = identical ]; then
+                if [ "$native_valid" = true ] && [ -f "$native/$name" ] && [ -f "inputs/differential-apple-2/$name" ] && cmp -s "$native/$name" "inputs/differential-apple-2/$name" && [ "$state" = identical ]; then
                   vs=different; if cmp -s "$a/$name" "$native/$name"; then vs=identical; fi
                 fi
               fi
