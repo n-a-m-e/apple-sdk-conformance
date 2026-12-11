@@ -2,6 +2,7 @@
 let
   compatibility = import ./compatibility.nix;
   active = import ./experiment.nix;
+  narLock = import ./check-lock.nix;
   registry = import ./registry.nix {};
   permanent = import ./registry.nix { experiment = null; };
   sources = import ./sources.nix;
@@ -43,6 +44,7 @@ let
   pristine = permanent.linkers.llvm22-pristine;
 in
 assert builtins.deepSeq registry true;
+assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
@@ -57,7 +59,7 @@ assert patchFiles == declared;
 assert unusedDefinitions == [];
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
-{ patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
+{ inherit narLock; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
   lockedActions = builtins.length actionPins; inherit unusedDefinitions;
   activeExperiment = if active == null then null else active.name;
 }
