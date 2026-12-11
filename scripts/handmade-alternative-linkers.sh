@@ -27,6 +27,9 @@ setup() {
       src="$RUNNER_TEMP/linker-src"; mkdir -p "$src"
       cp -a "$(jq -er .storePath "$out/linker-source.json")/." "$src/" || return 1
       chmod -R u+w "$src"
+      if [ "${APPLE_METADATA_COMPAT:-0}" = 1 ]; then
+        python3 scripts/patch-apple-metadata-compat.py "$src" "$tool" "$out" || return 1
+      fi
       if [ "$kind" = cargo ]; then
         pkg=mold; features=macho-arm64,macho-x86_64
         if [ "$tool" = mold-macho ]; then pkg=mold-macho-cli; fi
@@ -120,11 +123,19 @@ else
   if [ "$rc" = 2 ]; then status=blocked-xcode-required; fi
   echo "$status" > "$out/setup-status.txt"
   cat "$out/setup.log" | tail -n 60
+  if [ "${APPLE_METADATA_COMPAT:-0}" = 1 ]; then exit 0; fi
   while IFS= read -r row; do
     printf '%s\t%s\t-\t%s\t-\n' "$(jq -er .sdk <<< "$row")" "$(jq -er .classification <<< "$row")" "$status" >> "$out/report.tsv"
   done < inputs/lanes.jsonl
   cat "$out/report.tsv"
   exit 0
+fi
+if [ "${APPLE_METADATA_COMPAT:-0}" = 1 ]; then
+  # Separate diagnostic path: never invoke the normal qualification comparator.
+  mkdir -p evidence
+  cp "$out"/{tool.json,linker-source.json,linker.sha256,linker-version.txt,metadata-compatibility.json} evidence/
+  bash scripts/run-handmade-mold-content-uuid.sh "$linker"
+  exit
 fi
 current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' native/default/macho.txt)
 compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' native/default/macho.txt)
