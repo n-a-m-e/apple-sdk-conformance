@@ -95,6 +95,10 @@ case "$tool" in
       python3 scripts/patch-mold-modern-single-unwind.py "$src"
       sha256sum scripts/patch-mold-modern-single-unwind.py >> evidence/patch.sha256
     fi
+    if [ "${APPLE_METADATA_COMPAT:-0}" = 1 ]; then
+      python3 scripts/patch-apple-metadata-compat.py "$src" "$tool" evidence
+      sha256sum scripts/patch-apple-metadata-compat.py ci/apple-metadata-compatibility.json >> evidence/patch.sha256
+    fi
     rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     if [ "$(uname -s)" = Linux ]; then rustenv+=("$nixpkgs#gcc"); fi
     mkdir -p "$RUNNER_TEMP/linker-bin"

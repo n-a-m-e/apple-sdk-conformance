@@ -1,0 +1,42 @@
+name: Apple metadata compatibility writer source checks
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/apple-metadata-writer-checks.yml]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: |
+          set -euo pipefail
+          nix eval --json --file handmade-c-alternative-linkers.nix tools > tools.json
+          mkdir -p report
+          failed=0
+          for tool in $(jq -r '.families|keys[]' ci/apple-metadata-compatibility.json); do
+            pin=$(jq -er --arg id "$tool" '.[]|select(.id==$id)|.source' tools.json)
+            dir="$RUNNER_TEMP/$tool"
+            nix flake prefetch --json "$pin" > "$RUNNER_TEMP/source-$tool.json"
+            mkdir -p "$dir" "report/$tool"
+            cp -a "$(jq -er .storePath "$RUNNER_TEMP/source-$tool.json")/." "$dir/"
+            chmod -R u+w "$dir"
+            cp "$RUNNER_TEMP/source-$tool.json" "report/$tool/source.json"
+            if python3 scripts/patch-apple-metadata-compat.py "$dir" "$tool" "report/$tool"; then
+              echo "$tool source writer patched"
+            else
+              echo "$tool source anchor failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: diagnostic-writer-source-checks
+          path: report/

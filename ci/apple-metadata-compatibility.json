@@ -1,0 +1,108 @@
+{
+  "reference": {
+    "tool": 3,
+    "version": 80609536,
+    "displayVersion": "1230.1.0",
+    "device": {
+      "run": "48716363287",
+      "commit": "e4a39ff4357ff0f42170c16a48039286d310b676"
+    },
+    "simulator": {
+      "run": "48721438227",
+      "commit": "c50754f56c96204e2009382d92775f5418e29540"
+    }
+  },
+  "families": {
+    "mold-macho": {
+      "path": "macho/chunks/mod.rs",
+      "replacements": [
+        [
+          "buf.extend_from_slice(&54321u32.to_le_bytes());",
+          "buf.extend_from_slice(&3u32.to_le_bytes());"
+        ],
+        [
+          "buf.extend_from_slice(&1u32.to_le_bytes());\n    buf\n}",
+          "buf.extend_from_slice(&80609536u32.to_le_bytes());\n    buf\n}"
+        ]
+      ]
+    },
+    "mold-rust": {
+      "alias": "mold-macho"
+    },
+    "qld": {
+      "path": "src/macho/write.rs",
+      "replacements": [
+        [
+          "push32(&mut out, TOOL_LD);\n    push32(&mut out, tool_version());",
+          "push32(&mut out, 3);\n    push32(&mut out, 80609536);"
+        ]
+      ]
+    },
+    "mold-cpp-historical": {
+      "path": "macho/output-chunks.cc",
+      "replacements": [
+        [
+          "tool.tool = TOOL_MOLD;",
+          "tool.tool = TOOL_LD;"
+        ],
+        [
+          "tool.version = parse_version(ctx, mold_version_string);",
+          "tool.version = 80609536;"
+        ]
+      ]
+    },
+    "sold": {
+      "path": "macho/output-chunks.cc",
+      "replacements": [
+        [
+          "tool.tool = TOOL_MOLD;",
+          "tool.tool = TOOL_LD;"
+        ],
+        [
+          "tool.version = parse_version(ctx, mold_version_string).encode();",
+          "tool.version = 80609536;"
+        ]
+      ]
+    },
+    "forged": {
+      "alias": "sold"
+    },
+    "zig-zld-luuk": {
+      "path": "src/MachO/load_commands.zig",
+      "replacements": [
+        [
+          ".tool = @as(macho.TOOL, @enumFromInt(0x6)),\n        .version = 0x0,",
+          ".tool = @as(macho.TOOL, @enumFromInt(3)),\n        .version = 80609536,"
+        ]
+      ]
+    },
+    "zig-zld-rexicon": {
+      "alias": "zig-zld-luuk"
+    },
+    "zelda": {
+      "alias": "zig-zld-luuk"
+    },
+    "zig-zld": {
+      "path": "src/MachO.zig",
+      "replacements": [
+        [
+          ".tool = .LD,\n        .version = 0x0,",
+          ".tool = .LD,\n        .version = 80609536,"
+        ]
+      ]
+    },
+    "wild": {
+      "path": "libwild/src/macho_writer.rs",
+      "replacements": [
+        [
+          "tool.tool.set(LE, Tool(1684826487));",
+          "tool.tool.set(LE, Tool(3));"
+        ],
+        [
+          "env!(\"CARGO_PKG_VERSION_MAJOR\").parse()?,\n            env!(\"CARGO_PKG_VERSION_MINOR\").parse()?,\n            env!(\"CARGO_PKG_VERSION_PATCH\").parse()?,",
+          "1230,\n            1,\n            0,"
+        ]
+      ]
+    }
+  }
+}
