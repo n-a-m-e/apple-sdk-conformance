@@ -6,6 +6,10 @@ mkdir -p archive/reports
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cp ci/durable-report-sources.json archive/sources.json
+jq 'map({run,commit,mode:"name",selector:.artifact})' archive/sources.json > "$scratch/requests.json"
+export FROZEN_SOURCE_CATALOG=ci/frozen-historical-artifacts.json
+export SOURCE_MANIFEST=$(bash scripts/resolve-source-manifest.sh "$scratch/requests.json")
+jq -e '[.artifacts[] | {id,run,name,digest,size_in_bytes}] | sort_by(.run,.name)' <<< "$SOURCE_MANIFEST" > archive/artifact-identities.json
 while IFS= read -r row; do
   id=$(jq -er .id <<< "$row")
   run=$(jq -er .run <<< "$row")
@@ -25,4 +29,4 @@ done < <(jq -c '.[]' archive/sources.json)
 (cd archive && sha256sum --strict -c SHA256SUMS)
 tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C archive -cf historical-reports.tar .
 sha256sum historical-reports.tar > historical-reports.tar.sha256
-echo "Preserved three exact original comparison reports; not a substitute for raw build artifacts or qualification." >> "$GITHUB_STEP_SUMMARY"
+echo "Preserved $(jq length archive/sources.json) exact original comparison reports with source ZIP identities; not a substitute for raw build artifacts or qualification." >> "$GITHUB_STEP_SUMMARY"

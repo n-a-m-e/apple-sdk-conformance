@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    paths: [ci/durable-report-sources.json, scripts/archive-historical-reports.sh, scripts/normalize-comparison-observations.py, ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, ci/upstream-test-history.nix, scripts/report-upstream-test-history.sh, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/durable-report-sources.json, scripts/archive-historical-reports.sh, scripts/verify-report-archive.py, scripts/normalize-comparison-observations.py, ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, ci/upstream-test-history.nix, scripts/report-upstream-test-history.sh, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -209,6 +209,9 @@ jobs:
     needs: prepare-report-archive
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Verify GitHub artifact ZIP digest and original archive checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -223,6 +226,7 @@ jobs:
           echo "$EXPECTED  transport.zip" | sha256sum --strict -c -
           unzip -q transport.zip -d archive
           (cd archive && sha256sum --strict -c historical-reports.tar.sha256)
+          python3 scripts/verify-report-archive.py archive/historical-reports.tar verified-reports
           echo "GitHub ZIP digest and original report archive checksum verified." >> "$GITHUB_STEP_SUMMARY"
   attest-report-archive:
     needs: [prepare-report-archive, verify-report-transport]
