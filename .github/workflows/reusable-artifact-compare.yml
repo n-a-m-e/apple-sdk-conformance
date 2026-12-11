@@ -8,6 +8,10 @@ on:
       source-commit:
         type: string
         default: ''
+      source-manifest:
+        description: Verified historical source metadata from the current workflow planner
+        type: string
+        required: true
       allow-in-progress:
         type: boolean
         default: false
@@ -34,13 +38,16 @@ jobs:
       - name: Verify historical source run identity
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_MANIFEST: ${{ inputs.source-manifest }}
           SOURCE_RUN: ${{ inputs.run-id }}
           SOURCE_COMMIT: ${{ inputs.source-commit }}
           ALLOW_IN_PROGRESS: ${{ inputs.allow-in-progress }}
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
+          test -n "$SOURCE_MANIFEST"
           verify_source_run "$SOURCE_RUN" "$SOURCE_COMMIT" "$ALLOW_IN_PROGRESS"
+          verify_pinned_run 48550211021 f88000286d5e81fb15c8dac8ee1765d3c2fec4c5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}

@@ -19,7 +19,8 @@
         "pattern": "sweep-llvm*",
         "path": "sweep"
       }
-    ]
+    ],
+    "baselineCommit": "acaf9822575fd5e561548985a0152e898b84b290"
   },
   {
     "id": "minidarwin-byte",
@@ -41,7 +42,8 @@
         "pattern": "current-cctools-*",
         "path": "classic"
       }
-    ]
+    ],
+    "baselineCommit": "0658c31758a3958d9a9df799ba36ca080ab4ef31"
   },
   {
     "id": "minidarwin-multi",
@@ -60,7 +62,8 @@
         "pattern": "minidarwin-native-experiment-llvm*",
         "path": "modified"
       }
-    ]
+    ],
+    "baselineCommit": "0658c31758a3958d9a9df799ba36ca080ab4ef31"
   },
   {
     "id": "mold-uuid",

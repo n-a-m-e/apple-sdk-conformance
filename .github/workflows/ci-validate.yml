@@ -381,7 +381,9 @@ jobs:
           for script in scripts/compare-minimal-{object-link,isim-metadata,objc-alignment,all-hashes}.sh; do bash -n "$script"; done
           bash tests/configuration/test-comparison-contracts.sh
       - name: Verify shared checksum and replica contract edge cases
-        run: bash tests/configuration/test-evidence-common.sh
+        run: |
+          bash tests/configuration/test-evidence-common.sh
+          bash tests/configuration/test-source-manifest.sh
       - name: Validate shared JUnit status serialization
         run: python3 tests/configuration/test-replica-junit.py
       - name: Validate linker JUnit classifications and missing report handling

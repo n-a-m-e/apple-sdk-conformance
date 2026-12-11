@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
   push:
-    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, .github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh]
+    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, .github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh, scripts/resolve-source-manifest.sh]
 permissions:
   contents: read
   actions: read
@@ -21,6 +21,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       parity: ${{ steps.plan.outputs.parity }}
+      source-manifest: ${{ steps.plan.outputs.source-manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -37,11 +38,24 @@ jobs:
           if [ -n "$SNAPSHOT_RUN" ]; then
             test "$SCOPE" = snapshot
             [[ "$SNAPSHOT_RUN" =~ ^[0-9]+$ ]]
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SNAPSHOT_RUN" | jq -er --arg repo "$GITHUB_REPOSITORY" 'select(.head_repository.full_name==$repo and .head_branch=="main" and .path==".github/workflows/handmade-c-alternative-linkers.yml")|.head_sha')
-            matrix=$(jq --arg run "$SNAPSHOT_RUN" --arg sha "$sha" '.include[0] |= (.run=$run | .commit=$sha | .parity=false)' <<< "$matrix")
+            matrix=$(jq --arg run "$SNAPSHOT_RUN" '.include[0] |= (.run=$run | .commit="" | .parity=false)' <<< "$matrix")
+          fi
+          jq '[.include[]|{run,commit,allowInProgress:(.parity|not)} + (if .parity then {} else {workflowPath:".github/workflows/handmade-c-alternative-linkers.yml"} end)] + [.include[]|select(.parity)|{run:.baseline,commit:.baselineCommit}] + [.include[]|{run:"48550211021",commit:"f88000286d5e81fb15c8dac8ee1765d3c2fec4c5"}]' <<< "$matrix" > source-requests.json
+          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
+          jq '{requestCount,uniqueRunCount,avoidedIdentityRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$SNAPSHOT_RUN" ]; then
+            sha=$(jq -er --arg run "$SNAPSHOT_RUN" '.sources[]|select((.id|tostring)==$run)|.head_sha' source-manifest.json)
+            matrix=$(jq --arg sha "$sha" '.include[0].commit=$sha' <<< "$matrix")
           fi
           echo "matrix=$(jq -c . <<< "$matrix")" >> "$GITHUB_OUTPUT"
           echo "parity=$(jq -c '{include:[.include[]|select(.parity)]}' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: modern-replay-source-manifest
+          path: |
+            source-requests.json
+            source-manifest.json
   compare:
     needs: plan
     strategy:
@@ -51,6 +65,7 @@ jobs:
     with:
       run-id: ${{ matrix.run }}
       source-commit: ${{ matrix.commit }}
+      source-manifest: ${{ needs.plan.outputs.source-manifest }}
       allow-in-progress: ${{ !matrix.parity }}
       pattern: ${{ matrix.pattern }}
       tools: ${{ matrix.tools }}
@@ -67,12 +82,21 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: current
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ matrix.baseline }}
-          name: ${{ matrix.cohort == 'snapshot' && 'recovered-modern-versions' || matrix.artifact }}
-          path: previous
+          persist-credentials: false
+      - name: Fetch verified original comparison report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_MANIFEST: ${{ needs.plan.outputs.source-manifest }}
+          BASELINE: ${{ matrix.baseline }}
+          BASELINE_COMMIT: ${{ matrix.baselineCommit }}
+          BASELINE_ARTIFACT: ${{ matrix.cohort == 'snapshot' && 'recovered-modern-versions' || matrix.artifact }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          test -n "$SOURCE_MANIFEST"
+          download_pinned_artifact "$BASELINE" "$BASELINE_COMMIT" name "$BASELINE_ARTIFACT" previous
       - name: Require identical original diagnostic report rows
         env:
           TOOLS: ${{ matrix.tools }}

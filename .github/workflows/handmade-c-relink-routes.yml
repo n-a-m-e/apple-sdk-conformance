@@ -7,7 +7,7 @@ on:
         options: [pilot, all, aligned, recovery, zig, osxcross]
         default: pilot
   push:
-    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh]
+    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh]
 permissions:
   contents: read
   actions: read
@@ -17,6 +17,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       compare: ${{ steps.plan.outputs.compare }}
+      source-manifest: ${{ steps.plan.outputs.source-manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -25,15 +26,23 @@ jobs:
       - id: plan
         env:
           SCOPE: ${{ inputs.scope || 'pilot' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
+          jq '[.matrix.include[].inputs[]|{run,commit}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit}]' plan.json > source-requests.json
+          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
+          jq '{requestCount,uniqueRunCount,avoidedIdentityRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq -c .matrix plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
           jq -c .compare plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: shared-relink-plan
-          path: plan.json
+          path: |
+            plan.json
+            source-requests.json
+            source-manifest.json
   relink:
     needs: plan
     runs-on: ubuntu-24.04
@@ -47,6 +56,7 @@ jobs:
       ROUTE: ${{ matrix.route }}
       SPEC: ${{ toJSON(matrix) }}
       GH_TOKEN: ${{ github.token }}
+      SOURCE_MANIFEST: ${{ needs.plan.outputs.source-manifest }}
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
@@ -59,6 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
+          test -n "$SOURCE_MANIFEST"
           while IFS=$'\t' read -r run commit name dest; do
             download_pinned_artifact "$run" "$commit" name "$name" "$dest"
           done < <(jq -r '.inputs[]|[.run,.commit,.name,.dest]|@tsv' <<< "$SPEC")
@@ -96,6 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
+          test -n "$SOURCE_MANIFEST"
           export MATRIX=$(jq -c --arg route "$ROUTE" '{include:[.include[]|select(.route==$route)]}' <<< "$MATRIX")
           bash "scripts/compare-relink-$ROUTE.sh"
           if [ -n "$BASELINE" ]; then

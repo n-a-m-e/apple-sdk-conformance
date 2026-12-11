@@ -2,12 +2,13 @@ name: Shared payload comparator parity
 on:
   workflow_dispatch:
   push:
-    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, scripts/handmade-classic-standard-compare.sh, scripts/evidence-common.sh, scripts/handmade-classic-clean-compare.py, scripts/classify-minimal-results.py, scripts/classify-linker-results.py, scripts/replica_junit.py, scripts/compare-*.sh, .github/workflows/minimal-object-link.yml, .github/workflows/minimal-isim-metadata.yml, .github/workflows/minimal-objc-alignment.yml, scripts/replay-payload-comparator.sh, ci/comparator-replays.json, .github/workflows/classic-comparator-parity.yml]
+    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, scripts/handmade-classic-standard-compare.sh, scripts/evidence-common.sh, scripts/handmade-classic-clean-compare.py, scripts/classify-minimal-results.py, scripts/classify-linker-results.py, scripts/replica_junit.py, scripts/compare-*.sh, .github/workflows/minimal-object-link.yml, .github/workflows/minimal-isim-metadata.yml, .github/workflows/minimal-objc-alignment.yml, scripts/replay-payload-comparator.sh, ci/comparator-replays.json, scripts/resolve-source-manifest.sh, .github/workflows/classic-comparator-parity.yml]
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
+    needs: plan-replays
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -15,22 +16,19 @@ jobs:
         target: [arm64-apple-ios17.0, x86_64-apple-ios17.0-simulator]
     env:
       TARGET: ${{ matrix.target }}
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_MANIFEST: ${{ needs.plan-replays.outputs.source-manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48649629603
-          pattern: classic-all-${{ matrix.target }}-*
-          path: evidence
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48649629603
-          name: classic-all-comparison-${{ matrix.target }}
-          path: baseline
+      - name: Fetch verified historical classic input and baseline
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          test -n "$SOURCE_MANIFEST"
+          download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe pattern "classic-all-$TARGET-*" evidence
+          download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name "classic-all-comparison-$TARGET" baseline
       - name: Require byte-identical prior comparison report
         run: |
           set -euo pipefail
@@ -46,12 +44,27 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      source-manifest: ${{ steps.plan.outputs.source-manifest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - id: plan
-        run: echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq '[.[].inputs[]|{run,commit}] + [.[]|select(.artifact!=null)|{run,commit}] + ([range(0;4)]|map({run:"48649629603",commit:"9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe"}))' ci/comparator-replays.json > source-requests.json
+          bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
+          echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
+          jq '{requestCount,uniqueRunCount,avoidedIdentityRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: payload-replay-source-manifest
+          path: |
+            source-requests.json
+            source-manifest.json
   payload-replay:
     needs: plan-replays
     name: Replay / ${{ matrix.id }}
@@ -70,7 +83,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SPEC: ${{ toJSON(matrix) }}
-        run: bash scripts/replay-payload-comparator.sh
+          SOURCE_MANIFEST: ${{ needs.plan-replays.outputs.source-manifest }}
+        run: |
+          test -n "$SOURCE_MANIFEST"
+          bash scripts/replay-payload-comparator.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

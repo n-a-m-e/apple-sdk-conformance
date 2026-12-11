@@ -92,15 +92,37 @@ verify_payload_pair() {
 
 # GitHub run identity is separate from artifact/payload checks. The empty
 # commit option is retained only for the legacy explicit snapshot interface.
-verify_source_run() {
+# Validate the same policy against either a live API record or the centrally
+# resolved projection. A worker with a supplied manifest must never fall back.
+verify_source_record() {
   local run=$1 commit=$2 allow=${3:-false}
   [[ "$run" =~ ^[0-9]+$ && ( -z "$commit" || "$commit" =~ ^[a-f0-9]{40}$ ) && ( "$allow" = false || "$allow" = true ) ]] || return 1
-  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
-    jq -e --arg run "$run" --arg repo "$GITHUB_REPOSITORY" --arg commit "$commit" --arg allow "$allow" '
+  jq -e --arg run "$run" --arg repo "$GITHUB_REPOSITORY" --arg commit "$commit" --arg allow "$allow" '
       (.id|tostring)==$run and .head_repository.full_name==$repo and .head_branch=="main"
+      and (.head_sha|type)=="string" and (.head_sha|test("^[a-f0-9]{40}$"))
       and ($commit=="" or .head_sha==$commit)
       and (.status=="completed" or $allow=="true")
     ' >/dev/null
+}
+
+source_manifest_record() {
+  local run=$1
+  jq -ce --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg source "$run" '
+    select(.schemaVersion==1 and .repository==$repo and .consumerRun==$run and .consumerCommit==$sha)
+    | [.sources[]|select((.id|tostring)==$source)]
+    | select(length==1) | .[0]
+  ' <<< "$SOURCE_MANIFEST"
+}
+
+verify_source_run() {
+  local run=$1 commit=$2 allow=${3:-false} record
+  [[ "$run" =~ ^[0-9]+$ && ( -z "$commit" || "$commit" =~ ^[a-f0-9]{40}$ ) && ( "$allow" = false || "$allow" = true ) ]] || return 1
+  if [ "${SOURCE_MANIFEST+x}" = x ]; then
+    record=$(source_manifest_record "$run") || return 1
+  else
+    record=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run") || return 1
+  fi
+  verify_source_record "$run" "$commit" "$allow" <<< "$record"
 }
 
 verify_pinned_run() {
