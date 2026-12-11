@@ -54,14 +54,15 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 assert set(manifest)=={"main.c","main.qbe","main.s","fresh.o"}
                                 assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
                             assert all((inputs[0]/name).read_bytes()==(inputs[1]/name).read_bytes() for name in manifest)
-                            assert all((p/"object-origin.txt").read_text().strip()=="fresh-cproc-qbe-yasm" for p in inputs)
+                            origin="fresh-cproc-qbe-"+configs.get("assembler","yasm")
+                            assert all((p/"object-origin.txt").read_text().strip()==origin for p in inputs)
                             assert (inputs[0]/"compiler-tools.sha256").read_bytes()==(inputs[1]/"compiler-tools.sha256").read_bytes()
                             assert all((inputs[i]/"main.c").read_bytes()==(refroot/str(i+1)/configs.get("cSource","multi.c")).read_bytes() for i in range(2))
                             objects=[(p/"fresh.o").read_bytes() for p in inputs]
                             assert all((p/"object-digest.txt").read_text().strip()==hashlib.sha256(objects[0]).hexdigest() for p in inputs)
                             native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                             assert native_objects[0]==native_objects[1]
-                            row.update(objectOrigin="fresh-cproc-qbe-yasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
+                            row.update(objectOrigin=origin,objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
                     if configs.get("nativeObjectInput"):
                         obj=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                         assert obj[0]==obj[1]
@@ -141,6 +142,6 @@ if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
     assert len(rows)==plan["counts"]["configurations"]=={"nasm":6,"nasm-multi":8,"nasm-three":10}[plan["scope"]]
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
 
-if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13"):
+if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm"):
     assert len(rows)==plan["counts"]["configurations"]==(2 if plan["scope"]=="cproc" else 6)
-    assert all(r.get("objectOrigin")=="fresh-cproc-qbe-yasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
+    assert all(r.get("objectOrigin")==("fresh-cproc-qbe-rsasm" if plan["scope"]=="cproc-rsasm" else "fresh-cproc-qbe-yasm") and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"

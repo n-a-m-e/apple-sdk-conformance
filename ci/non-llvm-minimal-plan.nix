@@ -23,7 +23,7 @@ let
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
     else if scope == "nasm" then helpers
-    else if builtins.elem scope [ "nasm-multi" "cproc" "cproc-simple" "cproc-qbe13" ] then multi
+    else if builtins.elem scope [ "nasm-multi" "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" ] then multi
     else if scope == "nasm-three" then triple
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
@@ -49,7 +49,7 @@ let
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
     else if scope == "nasm-three" then nasmMultiProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) tripleProfiles
-    else if builtins.elem scope [ "cproc" "cproc-simple" "cproc-qbe13" ] then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = if scope == "cproc-qbe13" then "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f" else "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; qbeRelease = if scope == "cproc-qbe13" then "1.3" else "1.2"; cSource = if p.id == "macos-multi" then "multi.c" else "minimal.c"; }) (if scope == "cproc" then multiProfiles else (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles)
+    else if builtins.elem scope [ "cproc" "cproc-simple" "cproc-qbe13" "cproc-rsasm" ] then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f" else "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; qbeRelease = if builtins.elem scope [ "cproc-qbe13" "cproc-rsasm" ] then "1.3" else "1.2"; assembler = if scope == "cproc-rsasm" then "rsasm" else "yasm"; cSource = if p.id == "macos-multi" then "multi.c" else "minimal.c"; }) (if scope == "cproc" then multiProfiles else (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles)
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;

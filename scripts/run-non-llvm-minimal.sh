@@ -145,14 +145,31 @@ while IFS= read -r profile; do
         else
           qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
         fi
-        yasm="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
-        sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$yasm" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
+        assemblerKind=$(jq -r '.assembler // "yasm"' <<< "$profile")
+        if [ "$assemblerKind" = rsasm ]; then
+          nix flake prefetch --json github:KarpelesLab/rsasm/19bdabcc946f716dfc35465e8b6d586b6d9b45e6 > "$objdir/assembler-source.json"
+          rsasmSrc="$RUNNER_TEMP/rsasm-src"
+          if [ ! -x "$rsasmSrc/target/release/rsasm" ]; then
+            mkdir -p "$rsasmSrc"
+            cp -a "$(jq -er .storePath "$objdir/assembler-source.json")/." "$rsasmSrc/"
+            chmod -R u+w "$rsasmSrc"
+            (cd "$rsasmSrc" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" -c cargo build --locked --release --no-default-features --features x86,aarch64)
+          fi
+          assembler="$rsasmSrc/target/release/rsasm"
+        else
+          assembler="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
+        fi
+        sha256sum "$cprocSrc/cproc-qbe" "$qbe" "$assembler" | cut -d' ' -f1 > "$objdir/compiler-tools.sha256"
         cp "inputs/$id/native/$(jq -r '.cSource // "multi.c"' <<< "$profile")" "$objdir/main.c"
         # Header-free original C fixture; no Apple SDK or LLVM preprocessing.
         "$cprocSrc/cproc-qbe" -t x86_64-sysv -o "$objdir/main.qbe" "$objdir/main.c"
         "$qbe" -t amd64_apple -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }
-        object="$objdir/fresh.o"; origin=fresh-cproc-qbe-yasm
-        "$yasm" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
+        object="$objdir/fresh.o"; origin="fresh-cproc-qbe-$assemblerKind"
+        if [ "$assemblerKind" = rsasm ]; then
+          "$assembler" -a x86_64-apple-macos10.13 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
+        else
+          "$assembler" -p gas -f macho64 -m amd64 -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
+        fi
         test "$(od -An -tx1 -N4 "$object" | tr -d ' \n')" = cffaedfe
         (cd "$objdir" && sha256sum main.c main.qbe main.s fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.nativeObjectInput // false' <<< "$profile")" = true ]; then
