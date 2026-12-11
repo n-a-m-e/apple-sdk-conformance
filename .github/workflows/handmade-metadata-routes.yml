@@ -1,4 +1,4 @@
-name: Handmade C shared linker and classic legacy metadata controls
+name: Handmade C shared linker and classic legacy metadata controls (portable shell)
 on:
   workflow_dispatch:
   push:

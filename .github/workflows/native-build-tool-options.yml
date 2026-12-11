@@ -2,7 +2,7 @@ name: Native build tool identification and upstream metadata audit
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/native-build-tool-options.yml]
+    paths: [.github/workflows/native-build-tool-options.yml, scripts/audit-upstream-uuid.py]
 permissions:
   contents: read
   actions: read

@@ -56,13 +56,13 @@ for lane in device simulator; do
   (cd "$d" && sha256sum main.o > object.sha256)
   for mode in "${modes[@]}"; do
     out="$d/$mode"; mkdir -p "$out"
-    extra=(); legacy=0; search=("${lib[@]}")
+    extra=(); legacy=0; search=(${lib[@]+"${lib[@]}"})
     case "$mode" in
       no-uuid) extra=(-no_uuid);;
       legacy-env) legacy=1;;
       legacy-env-original-stub) legacy=1; search=(-L "$prepared");;
     esac
-    cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -fixup_chains -syslibroot "$root" "${search[@]}" "$d/main.o" -lSystem "${extra[@]}" -o "$out/handmade-ios")
+    cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -fixup_chains -syslibroot "$root" ${search[@]+"${search[@]}"} "$d/main.o" -lSystem ${extra[@]+"${extra[@]}"} -o "$out/handmade-ios")
     printf '%q ' "${cmd[@]}" > "$out/command.txt"
     rc=0; (if [ "$legacy" = 1 ]; then export LD_FORCE_LEGACY_VERSION_LOAD_CMDS=1; fi; "${cmd[@]}") > "$out/link.log" 2>&1 || rc=$?
     echo "$rc" > "$out/link.exit"

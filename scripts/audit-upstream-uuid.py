@@ -30,8 +30,19 @@ if metadata:
     known.update({
         "apple-oss-distributions/ld64":["src/ld/Options.cpp","src/ld/Options.h","src/ld/HeaderAndLoadCommands.hpp","src/ld/Resolver.cpp","doc/man/man1/ld-classic.1"],
         "llvm/llvm-project":["lld/MachO/Writer.cpp","lld/MachO/Driver.cpp","lld/MachO/Options.td"],
-        "rui314/mold-macho":["macho/cmdline.rs","macho/passes.rs","macho/relocatable.rs","macho/macho_consts.rs"],
-        "ziglang/zig":["src/link/MachO.zig","src/link/MachO/LoadCommand.zig"],
+        "rui314/mold-macho":["macho/chunks/mod.rs","macho/cmdline.rs","macho/relocatable.rs","macho/macho_consts.rs"],
+        "ziglang/zig":["src/link/MachO.zig","src/link/MachO/load_commands.zig"],
+        "KarpelesLab/qld":["src/macho/write.rs","src/macho/config.rs"],
+        "bluewhalesystems/sold":["macho/output-chunks.cc","macho/cmdline.cc"],
+        "danielchristiancazares/forged":["macho/output-chunks.cc","macho/cmdline.cc"],
+        "wild-linker/wild":["libwild/src/macho_writer.rs"],
+        "17robots/dyn":["src/link_macho.c"],
+        "rovelstars/rasmalai":["compiler/linker/src/macho.rs"],
+        "minicompiler/mc":["docs/macho-notes.md"],
+        "Luukdegram/zld":["src/MachO/load_commands.zig"],
+        "Rexicon226/zld":["src/MachO/load_commands.zig"],
+        "ellacrity/zelda":["src/MachO/load_commands.zig"],
+        "moosichu/zld":["src/MachO.zig"],
     })
 def audit(key):
     owner,repo,ref=key; base=f"repos/{owner}/{repo}"
@@ -57,6 +68,8 @@ def audit(key):
         if ("handmade-c-alternative-linkers.nix" in registry[key] or "explicit-source-control" in registry[key]) and score>=5: candidates.append((-score,path))
         elif score>=8: candidates.append((-score,path))
     candidates.extend((-100,path) for path in known.get(row["repository"],[]))
+    if metadata and row["repository"]=="rui314/mold":
+        candidates.append((-100,"macho/output-chunks.cc" if ref=="bd584ac05eb58c518cbf0551cfae6ae9c4cd9565" else "macho/chunks/mod.rs"))
     candidates=sorted({path:min(score for score,p in candidates if p==path) for _,path in candidates}.items(),key=lambda x:(x[1],x[0]))
     candidates=[(score,path) for path,score in candidates]
     row["candidateFiles"]=len(candidates)
@@ -69,7 +82,7 @@ def audit(key):
         row["files"].append(path)
         for i,line in enumerate(body.splitlines(),1):
             if pattern.search(line):
-                row["matches"].append({"path":path,"line":i,"text":line.strip()[:400]})
+                row["matches"].append({"path":path,"line":i,"text":line.strip()[:400], **({"context":"\n".join(body.splitlines()[max(0,i-4):i+5])[:1800]} if metadata else {})})
                 if len(row["matches"])>=100: break
         if len(row["matches"])>=100: break
     return row
@@ -79,5 +92,5 @@ Path("report").mkdir(exist_ok=True)
 Path("report/upstream-build-tool-audit.json" if metadata else "report/upstream-uuid-audit.json").write_text(json.dumps(rows,indent=2)+"\n")
 for row in rows:
     print(json.dumps({k:row[k] for k in ("repository","ref","files","errors")} | {"matches":len(row["matches"]),"truncated":row.get("truncated")}),flush=True)
-    for hit in row["matches"][:4]: print(" ",hit["path"],hit["line"],hit["text"])
+    for hit in row["matches"][:(12 if metadata else 4)]: print(" ",hit["path"],hit["line"],hit["text"])
 print("Pinned sources audited",len(rows),"with matches",sum(bool(r["matches"]) for r in rows),"with retrieval errors",sum(bool(r["errors"]) for r in rows))
