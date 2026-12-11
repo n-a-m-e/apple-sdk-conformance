@@ -11,7 +11,7 @@ def symbols(b):
         if cmd==2:
             sym,n,strings,length=struct.unpack_from("<4I",b,pos+8)
             table=b[strings:strings+length]
-            return [dict(name=table[i:table.index(b"\0",i)].decode(errors="replace"),type=hex(t),section=sect,desc=desc,value=value) for i,t,sect,desc,value in (struct.unpack_from("<IBBHQ",b,sym+16*j) for j in range(n))]
+            return [dict(name=table[i:table.index(b"\0",i)].decode(errors="replace"),stringOffset=i,type=hex(t),section=sect,desc=desc,value=value) for i,t,sect,desc,value in (struct.unpack_from("<IBBHQ",b,sym+16*j) for j in range(n))]
         pos+=size
     return []
 def imports(b):
@@ -23,6 +23,21 @@ def imports(b):
             for i,name in enumerate(("rebase","bind","weakBind","lazyBind","export")):
                 off,n=fields[i*2:i*2+2]
                 result[name]=b[off:off+n].hex()
+        pos+=size
+    return result
+def table_order(b):
+    pos=32; result={}
+    for _ in range(struct.unpack_from("<I",b,16)[0]):
+        cmd,size=struct.unpack_from("<II",b,pos)
+        if cmd==2:
+            sym,n,strings,length=struct.unpack_from("<4I",b,pos+8)
+            table=b[strings:strings+length]
+            result["stringTableHex"]=table.hex()
+            result["stringsInOrder"]=[x.decode(errors="replace") for x in table.split(bytes([0])) if x]
+        if cmd==0xb:
+            fields=struct.unpack_from("<18I",b,pos+8)
+            off,n=fields[12:14]
+            result["indirectSymbols"]=list(struct.unpack_from("<"+"I"*n,b,off)) if n else []
         pos+=size
     return result
 def layout_ranges(b):
@@ -81,9 +96,10 @@ for source in ("asm","c"):
             outputs[mode]=pair[0]
         a,b=outputs.values()
         diff=m["compare"](a,b)
-        row=dict(source=source,variant=variant,objectEqual=objects["native"]==objects["linux"],objectSymbols={k:symbols(v) for k,v in objects.items()},symbols={k:symbols(v) for k,v in outputs.items()},dyldTables={k:imports(v) for k,v in outputs.items()},sizes=diff["sizes"],differences=diff["overlapDifferences"],sections=diff["sectionsChanged"],strictEqual=a==b,byteRegions=classify(a,b,diff))
+        row=dict(source=source,variant=variant,objectEqual=objects["native"]==objects["linux"],objectSymbols={k:symbols(v) for k,v in objects.items()},symbols={k:symbols(v) for k,v in outputs.items()},dyldTables={k:imports(v) for k,v in outputs.items()},sizes=diff["sizes"],differences=diff["overlapDifferences"],sections=diff["sectionsChanged"],strictEqual=a==b,byteRegions=classify(a,b,diff),tableOrder={k:table_order(v) for k,v in outputs.items()})
         rows.append(row)
         print(json.dumps({k:v for k,v in row.items() if k!="byteRegions"}),flush=True)
         print("Byte-region counts",source,variant,json.dumps(row["byteRegions"]["counts"]),flush=True)
+        print("Table order",source,variant,json.dumps(row["tableOrder"]),flush=True)
 Path("report").mkdir(exist_ok=True)
 Path("report/import-holdout-inspection.json").write_text(json.dumps(rows,indent=2)+"\n")
