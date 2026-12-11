@@ -68,3 +68,7 @@ for tool in [t["id"] for t in plan["tools"]]:
 Path("report").mkdir(exist_ok=True)
 Path("report/non-llvm-minimal.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches",sum(r.get("strictEqual",False) for r in rows),"of",plan["counts"]["configurations"],"planned configurations")
+
+if plan["scope"]=="mold-holdout":
+    assert len(rows)==plan["counts"]["configurations"]==4
+    assert all(row.get("strictEqual",False) and (row["variant"].endswith("no-uuid") or row.get("uuidAlgorithmVerified",False)) for row in rows), "strict Mold holdout failed; see full original-output report"
