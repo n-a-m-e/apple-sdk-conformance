@@ -19,7 +19,7 @@ on:
         default: false
         description: Verify the pinned ARM64 legacy unsigned size-control pair
   push:
-    paths: [.github/workflows/minimal-macho.yml] # bounded external-call binding source-anchor repair
+    paths: [.github/workflows/minimal-macho.yml] # bounded external-call symbol-table ordering experiment
 permissions:
   contents: read
   actions: read
@@ -61,8 +61,8 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/reusable-patched-llvm.yml
     with:
-      key: llvm22-macosimports
-      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true}'
+      key: llvm22-macostables
+      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true,"legacyMacosTables":true}'
   linux:
     needs: [native, import-package]
     if: ${{ !cancelled() && (needs.import-package.result == 'success' || needs.native.result == 'success' || (needs.native.result == 'skipped' && (inputs.arm64-size || (inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)))) }}
@@ -126,7 +126,7 @@ jobs:
       - uses: ./.github/actions/import-patched-llvm
         if: needs.import-package.result == 'success'
         with:
-          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true}'
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true,"smallContentUuid":true,"legacyMacos":true,"legacyMacosImports":true,"legacyMacosTables":true}'
       - run: bash scripts/run-minimal-macho.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
