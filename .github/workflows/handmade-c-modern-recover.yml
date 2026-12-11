@@ -21,8 +21,6 @@ on:
         description: Optional same-repository linker run to inspect (snapshot scope only)
         type: string
         default: ''
-  push:
-    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, .github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
 permissions:
   contents: read
   actions: read

@@ -17,8 +17,6 @@ on:
         type: choice
         options: [pilot, all, aligned, recovery, zig, osxcross]
         default: pilot
-  push:
-    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, handmade-c-linker-hash-recovery.nix, scripts/align-libsystem-version.py, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
 permissions:
   contents: read
   actions: read

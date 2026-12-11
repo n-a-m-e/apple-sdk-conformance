@@ -30,4 +30,4 @@ in {
   dependency-consumer-roots = check "dependency-consumer-roots" (let inventory = import ./derivation-inventory.nix; rows = import ./dependency-consumers.nix; in builtins.all (r: let parts = pkgs.lib.splitString "." r.root; in builtins.hasAttr (builtins.elemAt parts 1) inventory.${builtins.head parts}) rows);
   relink-route-parity = check "relink-route-parity" (let p = import ./relink-routes.nix {}; q = import ./relink-routes.nix { scope = "all"; }; in builtins.length p.matrix.include == 8 && builtins.length q.matrix.include == 14 && builtins.length p.compare.include == 2 && builtins.length (builtins.head q.compare.include).baselines == 3 && builtins.length (builtins.head p.compare.include).baselines == 1 && !p.qualification && builtins.all (g: builtins.sort builtins.lessThan (map (r: r.replica) g) == [1 2]) (builtins.attrValues (builtins.groupBy (r: r.route + "--" + r.sdk + "--" + r.target) q.matrix.include)));
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
-}
+} // import ./offline-checks.nix { inherit pkgs; }

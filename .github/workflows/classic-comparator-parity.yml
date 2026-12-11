@@ -9,8 +9,6 @@ on:
         type: string
         required: true
   workflow_dispatch:
-  push:
-    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, scripts/handmade-classic-standard-compare.sh, scripts/evidence-common.sh, scripts/handmade-classic-clean-compare.py, scripts/classify-minimal-results.py, scripts/classify-linker-results.py, scripts/replica_junit.py, scripts/compare-*.sh, .github/workflows/minimal-object-link.yml, .github/workflows/minimal-isim-metadata.yml, .github/workflows/minimal-objc-alignment.yml, scripts/replay-payload-comparator.sh, ci/comparator-replays.json, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, .github/workflows/classic-comparator-parity.yml]
 permissions:
   contents: read
   actions: read

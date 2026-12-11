@@ -2,7 +2,44 @@ name: Central historical evidence replay
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/historical-evidence-replay.yml, scripts/plan-historical-family.sh]
+    paths:
+      - '.github/actions/restore-historical-zips/action.yml'
+      - '.github/workflows/classic-comparator-parity.yml'
+      - '.github/workflows/handmade-c-modern-recover.yml'
+      - '.github/workflows/handmade-c-relink-routes.yml'
+      - '.github/workflows/historical-byte-diagnostics.yml'
+      - '.github/workflows/historical-evidence-replay.yml'
+      - '.github/workflows/minimal-isim-metadata.yml'
+      - '.github/workflows/minimal-objc-alignment.yml'
+      - '.github/workflows/minimal-object-link.yml'
+      - '.github/workflows/reusable-artifact-compare.yml'
+      - 'ci/comparator-replays.json'
+      - 'ci/comparison-contracts.json'
+      - 'ci/comparison-contracts.nix'
+      - 'ci/frozen-historical-artifacts.json'
+      - 'ci/historical-byte-diagnostics.json'
+      - 'ci/historical-linker-replays.nix'
+      - 'ci/relink-routes.nix'
+      - 'handmade-c-linker-hash-recovery.nix'
+      - 'scripts/align-libsystem-version.py'
+      - 'scripts/classify-linker-results.py'
+      - 'scripts/classify-minimal-results.py'
+      - 'scripts/compare-*.sh'
+      - 'scripts/compare-relink-*.sh'
+      - 'scripts/evidence-common.sh'
+      - 'scripts/handmade-alternative-compare.sh'
+      - 'scripts/handmade-classic-clean-compare.py'
+      - 'scripts/handmade-classic-standard-compare.sh'
+      - 'scripts/handmade-mold-uuid.py'
+      - 'scripts/handmade-native-uuid.py'
+      - 'scripts/historical-artifacts.py'
+      - 'scripts/minidarwin-byte-diff.py'
+      - 'scripts/plan-historical-family.sh'
+      - 'scripts/prepare-relink-tools.sh'
+      - 'scripts/replay-payload-comparator.sh'
+      - 'scripts/replica_junit.py'
+      - 'scripts/resolve-source-manifest.sh'
+      - 'scripts/run-relink-*.sh'
 permissions:
   contents: read
   actions: read
@@ -28,7 +65,6 @@ jobs:
           for family in relink byte payload modern; do
             (
               export SCOPE=all SNAPSHOT_RUN=''
-              if [ "$family" = relink ]; then export SCOPE=pilot; fi
               source scripts/plan-historical-family.sh "$family"
               cp source-requests.json "plans/$family.json"
             )
@@ -60,7 +96,7 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/handmade-c-relink-routes.yml
     with:
-      scope: pilot
+      scope: all
       prepared-source-manifest: ${{ needs.prepare.outputs.manifest }}
       shared-zip-cache: true
   byte:

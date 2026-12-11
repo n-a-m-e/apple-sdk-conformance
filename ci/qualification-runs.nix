@@ -151,4 +151,5 @@
   { id = "budget-gated-validation"; run = "48703508109"; purpose = "Configuration and adapter suites passed"; }
   { id = "central-historical-replay"; run = "48704325372"; purpose = "All four historical families passed coordinated replay using one admitted source manifest"; }
   { id = "full-aligned-relink-parity"; run = "48704525864"; purpose = "All fourteen relink executions and both comparisons passed, including exact combined report bytes from three original aligned cohorts; standalone aligned launcher retired"; }
+  { id = "central-shared-zip-parity"; run = "48704952660"; purpose = "Complete central historical replay succeeded with bounded shared original ZIP bundle and independent digest checks"; }
 ]

@@ -4,6 +4,8 @@ set -euo pipefail
 before=$1
 mkdir -p inventory/derivations
 out="$PWD/inventory/derivations"
+roots_dir=$(mktemp -d)
+trap 'rm -rf "$roots_dir"' EXIT
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
 evaluate() {
   local tree=$1 name=$2
@@ -12,7 +14,8 @@ evaluate() {
     printf 'inventory-not-present\n' > "$out/$name.status"
     return
   fi
-  if (cd "$tree"; nix run "$nixpkgs#nix-eval-jobs" -- --impure --force-recurse --workers 2 --show-input-drvs ci/derivation-inventory.nix) > "$out/$name.jsonl" 2> "$out/$name.log"; then
+  mkdir -p "$roots_dir/$name"
+  if (cd "$tree"; nix run "$nixpkgs#nix-eval-jobs" -- --impure --force-recurse --workers 2 --show-input-drvs --gc-roots-dir "$roots_dir/$name" ci/derivation-inventory.nix) > "$out/$name.jsonl" 2> "$out/$name.log"; then
     jq -s 'sort_by(.attr)' "$out/$name.jsonl" > "$out/$name.json"
     if jq -e 'length>0 and all(.[]; (.drvPath|type)=="string" and (.error==null))' "$out/$name.json" >/dev/null; then
       echo evaluated > "$out/$name.status"
@@ -28,7 +31,7 @@ evaluate "$PWD" current
 if [[ "$before" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$before^{commit}" 2>/dev/null; then
   tree=$(mktemp -d)
   git worktree add --detach "$tree" "$before"
-  trap 'git worktree remove --force "$tree"' EXIT
+  trap 'git worktree remove --force "$tree"; rm -rf "$roots_dir"' EXIT
   evaluate "$tree" previous
 else
   echo '[]' > "$out/previous.json"
@@ -51,7 +54,7 @@ for revision in previous current; do
   if [ "$(cat "$out/$revision.status")" = evaluated ]; then
     mapfile -t roots < <(jq -r --slurpfile consumers "$out/dependency-consumers.json" '.[] | select(.attr as $attr | any($consumers[0][]; .root==$attr)) | .drvPath' "$out/$revision.json")
     if [ "${#roots[@]}" -gt 0 ] && nix derivation show --recursive "${roots[@]}" > "$out/$revision-graph.raw.json" 2> "$out/$revision-graph.log"; then
-      jq '.derivations // .' "$out/$revision-graph.raw.json" > "$out/$revision-graph.json"
+      jq 'def store: if startswith("/nix/store/") then . else "/nix/store/" + . end; (.derivations // .) | with_entries(.key |= store | .value.inputDrvs |= with_entries(.key |= store))' "$out/$revision-graph.raw.json" > "$out/$revision-graph.json"
     fi
   fi
 done

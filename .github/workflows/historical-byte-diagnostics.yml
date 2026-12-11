@@ -17,8 +17,6 @@ on:
         type: choice
         options: [all, native-uuid, minidarwin-byte, minidarwin-multi, mold-uuid]
         default: all
-  push:
-    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py, scripts/handmade-mold-uuid.py, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
 permissions:
   contents: read
   actions: read

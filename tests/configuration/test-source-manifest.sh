@@ -6,8 +6,8 @@ trap 'rm -rf "$root"' EXIT
 export GITHUB_REPOSITORY=fixture/repo GITHUB_RUN_ID=123 GITHUB_SHA=0123456789012345678901234567890123456789 GITHUB_RUN_ATTEMPT=1
 export FIXTURE_ROOT="$root"
 pin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-cat > "$root/gh" <<'GH'
-#!/usr/bin/env bash
+printf '#!%s\n' "$(command -v bash)" > "$root/gh"
+cat >> "$root/gh" <<'GH'
 set -euo pipefail
 test "$1" = api
 run=${2##*/}

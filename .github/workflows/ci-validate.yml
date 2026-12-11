@@ -113,8 +113,6 @@ jobs:
           nix run .#plan -- llvm22 > plans/native-plan.json
           nix eval --json --expr 'import ./ci/stage-plan.nix { family = "linker"; scope = "llvm22-layout"; }' --impure > plans/direct-stage-plan.json
           diff <(jq -S . plans/native-plan.json) <(jq -S . plans/direct-stage-plan.json)
-      - name: Validate dependency graph selection (synthetic)
-        run: python3 tests/configuration/test-derivation-dependencies.py
       - name: Build native Nix flake checks
         run: nix flake check --no-write-lock-file
       - name: Export versioned qualification profiles
@@ -379,14 +377,6 @@ jobs:
           nix eval --json --file ci/comparison-contracts.nix > plans/comparison-contracts.json
           diff <(jq -S . ci/comparison-contracts.json) <(jq -S . plans/comparison-contracts.json)
           for script in scripts/compare-minimal-{object-link,isim-metadata,objc-alignment,all-hashes}.sh; do bash -n "$script"; done
-          bash tests/configuration/test-comparison-contracts.sh
-      - name: Verify shared checksum and replica contract edge cases
-        run: |
-          bash tests/configuration/test-evidence-common.sh
-          bash tests/configuration/test-source-manifest.sh
-          python3 tests/configuration/test-historical-artifacts.py
-      - name: Validate shared JUnit status serialization
-        run: python3 tests/configuration/test-replica-junit.py
       - name: Validate linker JUnit classifications and missing report handling
         run: |
           set -euo pipefail
