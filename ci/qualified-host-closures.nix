@@ -50,4 +50,11 @@
     packageJobName = "package-align / package";
     workflow = ".github/workflows/modern-llvm18-recovery.yml";
   };
+  llvm22-reserve = {
+    run = "48724691988";
+    commit = "300a93198c364c01c6000147c3e971bbc84d0972";
+    packageJob = "149779263095";
+    packageJobName = "package-reserve / package";
+    workflow = ".github/workflows/modern-llvm18-recovery.yml";
+  };
 }
