@@ -124,6 +124,8 @@ def diffoscope(control, candidate, output):
     global diagnostic_budget
     if diagnostic_budget <= 0:
         return "budget-exhausted"
+    if os.environ.get("CONFORMANCE_DIAGNOSTICS") != "1":
+        return "disabled"
     tool = shutil.which("diffoscope")
     if tool is None:
         return "unavailable"

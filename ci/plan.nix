@@ -77,7 +77,15 @@ let
         }) count;
       groupsOut = builtins.concatMap byRunner runners;
     in groupsOut;
-  shards = shard "reference" native ++ shard "candidate" candidates ++ shard "regression" regressionCases;
+  shards = shard "reference" native
+    ++ shard "candidate-original" (builtins.filter (c: c.alignment == "original") candidates)
+    ++ shard "candidate-aligned" (builtins.filter (c: c.alignment == "aligned") candidates)
+    ++ shard "regression" regressionCases;
+  dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
+    ((builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
+      ++ map (c: c.linker) regressionCases
+      ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
+      ++ (if regressionCases == [] then [] else [ "lit-tools" ]))));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
@@ -92,10 +100,10 @@ assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
-assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
+assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate-original") (matrix "candidate-aligned") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
-{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons cacheBackend;
+{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons cacheBackend dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
-  references = matrix "reference"; builds = matrix "candidate"; regressions = matrix "regression";
+  references = matrix "reference"; builds = matrix "candidate"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
   counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };
 }

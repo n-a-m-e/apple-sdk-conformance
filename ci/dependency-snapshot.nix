@@ -14,7 +14,7 @@ in {
     ../scripts/linker-environment.sh ../scripts/dependencies.sh ../scripts/select-official-xcode.sh
     ../scripts/retarget-sdk-stubs.sh ../scripts/align-libsystem-version.py
     ../minimal-build-profiles.nix ../xcode-policy.nix ../tests/mandatory.json
-    ../tests/expectations.json ../tests/qualification.json ../.github/workflows/build.yml ../.github/workflows/conformance.yml ./sdk-assembly.nix ./check-lock.nix ../tests/upstream-macho/suite.json ../tests/upstream-macho/lit.cfg.py
+    ../tests/expectations.json ../tests/qualification.json ../.github/workflows/candidate.yml ../.github/workflows/reference.yml ../.github/workflows/regression.yml ../.github/workflows/dependencies.yml ../.github/workflows/conformance.yml ./dependency-roots.nix ./sdk-assembly.nix ./check-lock.nix ../tests/upstream-macho/suite.json ../tests/upstream-macho/lit.cfg.py
     ../tests/minimal-arm64.s ../tests/minimal-x86_64.s ];
   lit = sources.lock.git.lit;
 }

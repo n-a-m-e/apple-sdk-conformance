@@ -1,0 +1,33 @@
+name: Validate declarative conformance
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: nix eval --json --file ci/check-plan.nix > plan-checks.json
+      - name: Validate workflows and executable glue
+        run: |
+          set -euo pipefail
+          pin=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$pin#actionlint" -c actionlint -shellcheck=''
+          find scripts -name '*.sh' -type f -exec bash -n {} \;
+          python3 -m compileall -q scripts tests
+          if test -f flake.lock; then
+            nix flake check --no-build --no-update-lock-file
+          else
+            echo 'NAR lock not generated; flake evaluation deferred.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: validation-${{ github.run_attempt }}
+          path: plan-checks.json

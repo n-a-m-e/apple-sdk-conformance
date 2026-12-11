@@ -1,5 +1,4 @@
 name: Fresh Apple SDK conformance
-# Deliberate activation only; ci/start.json is absent during design.
 on:
   push:
     branches: [clean-conformance, 'experiment/**']
@@ -10,119 +9,77 @@ on:
         type: choice
         options: [smoke, full, experimental, focused]
         default: smoke
+      diagnostics:
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
   plan:
-    runs-on: ubuntu-24.04
-    outputs:
-      references: ${{ steps.plan.outputs.references }}
-      builds: ${{ steps.plan.outputs.builds }}
-      regressions: ${{ steps.plan.outputs.regressions }}
-      has-regressions: ${{ steps.plan.outputs.has-regressions }}
-      has-references: ${{ steps.plan.outputs.has-references }}
-      has-builds: ${{ steps.plan.outputs.has-builds }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - id: plan
-        env:
-          REQUESTED_SCOPE: ${{ inputs.scope }}
-        run: |
-          set -euo pipefail
-          scope="$REQUESTED_SCOPE"
-          if [ -z "$scope" ]; then scope=$(jq -er .scope ci/start.json); fi
-          case "$scope" in smoke|full|experimental|focused) ;; *) exit 2;; esac
-          case "$GITHUB_REF_NAME" in
-            experiment/*) test "$scope" = focused; test -f experiment.nix;;
-            *) test "$scope" != focused; test ! -f experiment.nix;;
-          esac
-          nix eval --json --file ci/check-plan.nix > plan-checks.json
-          nix eval --json --file ci/plan.nix --argstr scope "$scope" > plan.json
-          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
-          echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
-          echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
-          echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-references=$(jq -r '.references.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-builds=$(jq -r '.builds.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: resolved-plan-${{ github.run_attempt }}
-          path: |
-            plan.json
-            plan-checks.json
-            run.json
-          if-no-files-found: error
+    needs: validate
+    uses: ./.github/workflows/plan.yml
+    with:
+      scope: ${{ inputs.scope || '' }}
+  dependencies:
+    needs: plan
+    if: needs.plan.outputs.has-dependencies == 'true'
+    uses: ./.github/workflows/dependencies.yml
   reference:
     needs: plan
-    if: needs.plan.outputs.has-references == 'true'
+    if: ${{ needs.plan.outputs.has-references == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.references) }}
-    uses: ./.github/workflows/build.yml
+    uses: ./.github/workflows/reference.yml
     with:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
-      reference: true
   candidate:
-    needs: [plan, reference]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-builds == 'true' }}
+    needs: [plan, dependencies]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-original == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
-    uses: ./.github/workflows/build.yml
+      matrix: ${{ fromJSON(needs.plan.outputs.original) }}
+    uses: ./.github/workflows/candidate.yml
     with:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
-      reference: false
+  aligned:
+    needs: [plan, dependencies, reference]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-aligned == 'true' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.aligned) }}
+    uses: ./.github/workflows/candidate.yml
+    with:
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
+      runner: ${{ matrix.runner }}
   regression:
-    needs: plan
-    if: needs.plan.outputs.has-regressions == 'true'
+    needs: [plan, dependencies]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-regressions == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.regressions) }}
-    uses: ./.github/workflows/build.yml
+    uses: ./.github/workflows/regression.yml
     with:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
-      reference: false
-  report:
-    needs: [plan, reference, candidate, regression]
+  verify:
+    needs: [plan, dependencies, reference, candidate, aligned, regression]
     if: ${{ always() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: resolved-plan-${{ github.run_attempt }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        continue-on-error: true
-        with:
-          pattern: shard-${{ github.run_attempt }}-*
-          path: results
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Prepare optional diffoscope diagnostics
-        continue-on-error: true
-        run: |
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          path=$(nix build --no-link --print-out-paths "$nixpkgs#diffoscope")
-          echo "$path/bin" >> "$GITHUB_PATH"
-      - run: python3 scripts/verify.py
-      - if: always()
-        run: if [ -f report/summary.md ]; then cat report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: conformance-report-${{ github.run_attempt }}
-          path: report/
+    uses: ./.github/workflows/verify.yml
+  diagnostics:
+    needs: [plan, verify]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.diagnostics == true }}
+    uses: ./.github/workflows/diagnostics.yml

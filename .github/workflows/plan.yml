@@ -1,0 +1,85 @@
+name: Resolve immutable execution plan
+on:
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        default: ''
+    outputs:
+      references:
+        value: ${{ jobs.plan.outputs.references }}
+      builds:
+        value: ${{ jobs.plan.outputs.builds }}
+      regressions:
+        value: ${{ jobs.plan.outputs.regressions }}
+      has-regressions:
+        value: ${{ jobs.plan.outputs.has-regressions }}
+      has-references:
+        value: ${{ jobs.plan.outputs.has-references }}
+      has-builds:
+        value: ${{ jobs.plan.outputs.has-builds }}
+      original:
+        value: ${{ jobs.plan.outputs.original }}
+      aligned:
+        value: ${{ jobs.plan.outputs.aligned }}
+      has-original:
+        value: ${{ jobs.plan.outputs.has-original }}
+      has-aligned:
+        value: ${{ jobs.plan.outputs.has-aligned }}
+      has-dependencies:
+        value: ${{ jobs.plan.outputs.has-dependencies }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      original: ${{ steps.plan.outputs.original }}
+      aligned: ${{ steps.plan.outputs.aligned }}
+      has-original: ${{ steps.plan.outputs.has-original }}
+      has-aligned: ${{ steps.plan.outputs.has-aligned }}
+      has-dependencies: ${{ steps.plan.outputs.has-dependencies }}
+      references: ${{ steps.plan.outputs.references }}
+      builds: ${{ steps.plan.outputs.builds }}
+      regressions: ${{ steps.plan.outputs.regressions }}
+      has-regressions: ${{ steps.plan.outputs.has-regressions }}
+      has-references: ${{ steps.plan.outputs.has-references }}
+      has-builds: ${{ steps.plan.outputs.has-builds }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          REQUESTED_SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          scope="$REQUESTED_SCOPE"
+          if [ -z "$scope" ]; then scope=$(jq -er .scope ci/start.json); fi
+          case "$scope" in smoke|full|experimental|focused) ;; *) exit 2;; esac
+          case "$GITHUB_REF_NAME" in
+            experiment/*) test "$scope" = focused; test -f experiment.nix;;
+            *) test "$scope" != focused; test ! -f experiment.nix;;
+          esac
+          nix eval --json --file ci/plan.nix --argstr scope "$scope" > plan.json
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
+          echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
+          echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
+          for key in original aligned; do
+            echo "$key=$(jq -c --arg key "$key" '.[$key]' plan.json)" >> "$GITHUB_OUTPUT"
+            echo "has-$key=$(jq -r --arg key "$key" '.[$key].include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+          done
+          echo "has-dependencies=$(jq -r '(.dependencies | length > 0) and (.cacheBackend != "none")' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-references=$(jq -r '.references.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-builds=$(jq -r '.builds.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: resolved-plan-${{ github.run_attempt }}
+          path: |
+            plan.json
+            run.json
+          if-no-files-found: error

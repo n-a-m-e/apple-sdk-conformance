@@ -21,7 +21,8 @@ let
   declared = unique (compatibility.paths ++ builtins.concatMap
     (family: builtins.concatMap (d: map (p: p.path) d.patches) (builtins.attrValues registry.${family}))
     [ "sdks" "compilers" "linkers" ]);
-  workflowFiles = [ ../.github/workflows/conformance.yml ../.github/workflows/build.yml ];
+  workflowNames = builtins.attrNames (builtins.readDir ../.github/workflows);
+  workflowFiles = map (name: ../.github/workflows + ("/" + name)) workflowNames;
   actionPins = unique (builtins.concatMap (path: builtins.concatMap (line:
     let m = builtins.match ".*uses: ([^ @]+)@([0-9a-f]{40}).*" line;
     in if m == null then
@@ -55,6 +56,7 @@ assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "i
   && builtins.any (c: c.id == e.case && (if c ? suite then builtins.elem e.test c.tests && builtins.elem e.expected [ "FAIL" "SKIPPED" "ERROR" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
+assert builtins.length workflowNames >= 5 && builtins.length workflowNames <= 20;
 assert patchFiles == declared;
 assert unusedDefinitions == [];
 assert upstream.patches == [] && upstream.runtime == {};

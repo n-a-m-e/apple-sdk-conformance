@@ -1,0 +1,61 @@
+name: Fresh upstream lit regressions
+on:
+  workflow_call:
+    inputs:
+      shard:
+        required: true
+        type: string
+      replica:
+        required: true
+        type: number
+      runner:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  execute:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    env:
+      SHARD: ${{ inputs.shard }}
+      REPLICA: ${{ inputs.replica }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: resolved-plan-${{ github.run_attempt }}
+      - run: bash scripts/check-run.sh
+      - id: cache-policy
+        run: echo "backend=$(jq -er .cacheBackend plan.json)" >> "$GITHUB_OUTPUT"
+      - name: Nix dependency cache
+        if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'store'
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        continue-on-error: true
+        with:
+          primary-key: conformance-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('plan.json', 'ci/**/*.nix', 'sdks.nix', 'flake.lock', 'ci/source-lock.json', 'patches/**/*.patch', 'scripts/*.sh', 'scripts/*.py') }}
+          save: false
+      - name: Hestia dependency cache
+        if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'hestia'
+        uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
+        continue-on-error: true
+        with:
+          version: v3.1.0
+          upstream-cache-filter: 'true'
+          read-only: 'true'
+      - run: |
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/shard.sh regression
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: shard-${{ github.run_attempt }}-${{ inputs.shard }}-${{ inputs.replica }}
+          path: shard-evidence/
+          if-no-files-found: warn

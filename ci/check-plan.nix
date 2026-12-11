@@ -13,7 +13,8 @@ in
 assert subset (plan "smoke") (plan "full");
 assert subset (plan "full") (plan "experimental");
 assert builtins.all (s: let p = plan s; in
-  builtins.all (m: builtins.length m.include <= 256) [ p.references p.builds p.regressions ]
+  builtins.all (m: builtins.length m.include <= 256) [ p.references p.original p.aligned p.regressions ]
+  && builtins.length p.builds.include == builtins.length p.original.include + builtins.length p.aligned.include
   && builtins.all (id: builtins.elem id (ids p)) p.mandatory
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
   && builtins.all (c: c.selected == (c.reasons == [])) p.cases

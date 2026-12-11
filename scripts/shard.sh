@@ -3,7 +3,9 @@
 set -euo pipefail
 PLAN_SHA=$(sha256sum plan.json | cut -d' ' -f1)
 export PLAN_SHA
-jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$PLAN_SHA"   '. == {commit:$commit,run:$run,attempt:$attempt,plan:$plan}' run.json
+bash scripts/check-run.sh
+family="${1:?worker family required}"
+case "$family:$SHARD" in reference:reference-*|candidate:candidate-*|regression:regression-*) ;; *) exit 2;; esac
 case "$REPLICA" in 1|2) ;; *) exit 2;; esac
 jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
 mkdir -p shard-evidence
@@ -11,8 +13,13 @@ failed=0
 while IFS= read -r id; do
   CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.selected and .id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
-  entry=scripts/build.sh
-  if [ "$(jq -r '.suite // ""' <<< "$CASE_JSON")" = upstream-macho ]; then entry=scripts/upstream-lit.sh; fi
+  if [ "$family" = regression ]; then
+    jq -e '.suite == "upstream-macho"' <<< "$CASE_JSON" >/dev/null
+    entry=scripts/upstream-lit.sh
+  else
+    jq -e --arg family "$family" '(.suite == null) and (.reference == ($family == "reference"))' <<< "$CASE_JSON" >/dev/null
+    entry=scripts/build.sh
+  fi
   # Separate scratch/evidence for every case, no prior compiled object reuse.
   rm -rf evidence payload "$RUNNER_TEMP/macho-suite" "$RUNNER_TEMP/macho-exec"
   mkdir evidence

@@ -1,4 +1,4 @@
-name: Fresh build worker
+name: Fresh Linux candidate applications
 on:
   workflow_call:
     inputs:
@@ -11,13 +11,11 @@ on:
       runner:
         required: true
         type: string
-      reference:
-        required: true
-        type: boolean
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
+  execute:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     env:
@@ -34,28 +32,26 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: resolved-plan-${{ github.run_attempt }}
+      - run: bash scripts/check-run.sh
       - id: cache-policy
         run: echo "backend=$(jq -er .cacheBackend plan.json)" >> "$GITHUB_OUTPUT"
-      # Cache only Nix store dependencies, never workspace application products.
-      # Separate replica caches; GitHub branch visibility rules still apply.
-      - name: Reuse Nix dependency store
+      - name: Nix dependency cache
         if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'store'
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
         continue-on-error: true
         with:
-          primary-key: nix-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.replica }}-${{ inputs.shard }}-${{ hashFiles('**/*.nix', 'ci/source-lock.json', 'flake.lock', 'patches/**/*.patch', 'scripts/*.py', 'scripts/*.sh', 'tests/upstream-macho/suite.json') }}
-          restore-prefixes-first-match: nix-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.replica }}-${{ inputs.shard }}-
-          gc-max-store-size: 5G
-          # Do not upload macOS stores or official SDK material.
-      - name: Hestia dependency-only cache pilot
+          primary-key: conformance-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('plan.json', 'ci/**/*.nix', 'sdks.nix', 'flake.lock', 'ci/source-lock.json', 'patches/**/*.patch', 'scripts/*.sh', 'scripts/*.py') }}
+          save: false
+      - name: Hestia dependency cache
         if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'hestia'
         uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         continue-on-error: true
         with:
           version: v3.1.0
           upstream-cache-filter: 'true'
-      - name: Retrieve current-attempt references for optional metadata alignment only
-        if: startsWith(inputs.shard, 'candidate-')
+          read-only: 'true'
+      - name: Retrieve current-attempt alignment references only
+        if: startsWith(inputs.shard, 'candidate-aligned-')
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         continue-on-error: true
         with:
@@ -63,7 +59,7 @@ jobs:
           path: references
       - run: |
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/shard.sh
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/shard.sh candidate
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
