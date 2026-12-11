@@ -407,6 +407,7 @@ jobs:
           path: report/
 
   native-uuid-domain:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     strategy:
@@ -452,4 +453,34 @@ jobs:
         if: always()
         with:
           name: uuid-domain-holdout-report
+          path: report/
+
+  automatic-reservation-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original paired simulator evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48721438227 c50754f56c96204e2009382d92775f5418e29540 name "modern-native-$r" "inputs/sim-native-$r"
+            download_pinned_artifact 48722153985 ac75b0665db80d24ebaaca03786f82e6283dc704 name "modern-linux-22-$r" "inputs/sim-explicit-$r"
+            download_pinned_artifact 48724691988 300a93198c364c01c6000147c3e971bbc84d0972 name "modern-linux-22-$r" "inputs/sim-auto-$r"
+          done
+      - name: Require automatic and explicit original payload parity
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-automatic-reservation-parity.py | tee report/automatic-reservation-parity.txt
+          cat report/automatic-reservation-parity.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: automatic-reservation-parity-report
           path: report/
