@@ -288,6 +288,21 @@ jobs:
             download_pinned_artifact 48721438227 c50754f56c96204e2009382d92775f5418e29540 name "modern-native-$r" "inputs/sim-native-$r"
             download_pinned_artifact 48722153985 ac75b0665db80d24ebaaca03786f82e6283dc704 name "modern-linux-22-$r" "inputs/sim-linux-$r"
           done
+      - name: Retrieve paired native layout controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48722674122 d647552567b2745179cf8b5361090c3977c7272e name "native-uuid-platform-$r" "inputs/native-uuid-platform-$r"
+          done
+      - name: Evaluate public ld64 reverse layout model against original files
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-text-layout.py | tee report/native-layout-model.txt
+          cat report/native-layout-model.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Classify original simulator bytes without transforming payload
         run: |
           set -euo pipefail
