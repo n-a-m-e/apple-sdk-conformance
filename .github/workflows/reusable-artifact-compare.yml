@@ -39,8 +39,8 @@ jobs:
           ALLOW_IN_PROGRESS: ${{ inputs.allow-in-progress }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$SOURCE_COMMIT" --arg allow "$ALLOW_IN_PROGRESS" '.head_repository.full_name==$repo and .head_branch=="main" and (.status=="completed" or $allow=="true") and ($commit=="" or .head_sha==$commit)'
+          source scripts/evidence-common.sh
+          verify_source_run "$SOURCE_RUN" "$SOURCE_COMMIT" "$ALLOW_IN_PROGRESS"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}

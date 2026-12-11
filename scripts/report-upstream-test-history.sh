@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Keep test observations separate from workflow outcomes and payload qualification.
 set -euo pipefail
+source scripts/evidence-common.sh
 out=$1
 mkdir -p "$out"
 nix eval --json --file ci/upstream-test-history.nix > "$out/sources.json"
 printf 'run\tcommit\tconfiguration\tupstream-release\ttest\tresult\n' > "$out/tests.tsv"
 printf 'run\tstatus\n' > "$out/coverage.tsv"
 while IFS=$'\t' read -r run commit; do
-  if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$commit" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed"' >/dev/null; then
+  if ! verify_pinned_run "$run" "$commit"; then
     printf '%s\tunverified-run\n' "$run" >> "$out/coverage.tsv"
     continue
   fi

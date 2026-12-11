@@ -48,3 +48,20 @@ GITHUB_SHA=other reject verify_envelope "$a" test 1
 (cd "$a" && sha256sum payload.tar > evidence.sha256)
 reject verify_envelope "$a" test 1
 echo "Synthetic verification checks passed (not qualification)"
+
+# Exercise provenance validation with synthetic API responses (no network).
+export GITHUB_REPOSITORY=fixture/repo
+pin=0123456789012345678901234567890123456789
+record=$(jq -n --arg sha "$pin" '{id:123,head_repository:{full_name:"fixture/repo"},head_branch:"main",head_sha:$sha,status:"completed"}')
+gh() { test "$1" = api && test "$2" = "repos/fixture/repo/actions/runs/123" && printf '%s\n' "$record"; }
+verify_pinned_run 123 "$pin"
+reject verify_pinned_run 123 ""
+reject verify_pinned_run 123 ffffffffffffffffffffffffffffffffffffffff
+reject verify_source_run not-a-run "$pin"
+reject verify_source_run 123 "$pin" invalid
+record=$(jq '.status="in_progress"' <<< "$record")
+reject verify_pinned_run 123 "$pin"
+verify_pinned_run 123 "$pin" true
+record=$(jq '.head_repository.full_name="other/repo"' <<< "$record")
+reject verify_pinned_run 123 "$pin" true
+echo 'Synthetic run identity checks passed (not qualification)'

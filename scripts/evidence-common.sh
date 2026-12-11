@@ -64,6 +64,23 @@ verify_envelope() {
     ' "$root/evidence.json" >/dev/null
 }
 
+# GitHub run identity is separate from artifact/payload checks. The empty
+# commit option is retained only for the legacy explicit snapshot interface.
+verify_source_run() {
+  local run=$1 commit=$2 allow=${3:-false}
+  [[ "$run" =~ ^[0-9]+$ && ( -z "$commit" || "$commit" =~ ^[a-f0-9]{40}$ ) && ( "$allow" = false || "$allow" = true ) ]] || return 1
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+    jq -e --arg run "$run" --arg repo "$GITHUB_REPOSITORY" --arg commit "$commit" --arg allow "$allow" '
+      (.id|tostring)==$run and .head_repository.full_name==$repo and .head_branch=="main"
+      and ($commit=="" or .head_sha==$commit)
+      and (.status=="completed" or $allow=="true")
+    ' >/dev/null
+}
+
+verify_pinned_run() {
+  test -n "$2" && verify_source_run "$@"
+}
+
 # Python callers use the same GNU-backed verifier; sourcing does not dispatch.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   command=$1

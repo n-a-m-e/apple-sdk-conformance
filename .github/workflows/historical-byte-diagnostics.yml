@@ -7,7 +7,7 @@ on:
         options: [all, native-uuid, minidarwin-byte, minidarwin-multi]
         default: all
   push:
-    paths: [ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py]
+    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py]
 permissions:
   contents: read
   actions: read
@@ -44,8 +44,9 @@ jobs:
       - name: Fetch exactly pinned original diagnostic inputs
         run: |
           set -euo pipefail
+          source scripts/evidence-common.sh
           while IFS=$'\t' read -r run commit pattern dest; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$commit" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed"'
+            verify_pinned_run "$run" "$commit"
             gh run download "$run" --pattern "$pattern" --dir "$dest"
           done < <(jq -r '.inputs[]|[.run,.commit,.pattern,.path]|@tsv' <<< "$SPEC")
       - name: Execute existing read-only diagnostic and require original artifact parity

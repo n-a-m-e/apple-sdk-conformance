@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
   push:
-    paths: [.github/workflows/handmade-c-modern-recover.yml, ci/historical-linker-replays.nix]
+    paths: [.github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh]
 permissions:
   contents: read
   actions: read

@@ -125,4 +125,6 @@
   { id = "shared-payload-native-fresh"; run = "48694484863"; purpose = "Fresh independent Apple canonical builds and comparison passed using shared payload helper"; }
   { id = "shared-payload-generated-fresh"; run = "48694484983"; purpose = "Fresh generated SDK build and comparison completed using shared verification"; }
   { id = "shared-payload-replay-initial"; run = "48694879399"; purpose = "Both classic target reports and six of eight application/SDK replays exact; generated baseline predates comparator change and isolation diagnostic diff header mtimes differ; failures retained"; }
+  { id = "shared-payload-replay-parity"; run = "48695125872"; purpose = "All ten replay jobs passed: two classic targets and eight application/SDK cohorts; exact result tables and JUnit, diagnostic diff header timestamps ignored only where documented"; }
+  { id = "shared-payload-edge-validation"; run = "48694879371"; purpose = "All validation suites passed including tampered/missing/uncovered payload rejection, run and replica identity, and shared JUnit status fixtures"; }
 ]

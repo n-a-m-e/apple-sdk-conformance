@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # Replay immutable evidence, never build or qualify a fresh candidate.
 set -euo pipefail
-identity() {
-  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$2" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed"' >/dev/null
-}
+source scripts/evidence-common.sh
 while IFS=$'\t' read -r run commit pattern dest; do
-  identity "$run" "$commit"
+  verify_pinned_run "$run" "$commit"
   gh run download "$run" --pattern "$pattern" --dir "$dest"
 done < <(jq -r '.inputs[]|[.run,.commit,.pattern,.dest]|@tsv' <<< "$SPEC")
 run=$(jq -er .run <<< "$SPEC")
 commit=$(jq -er .commit <<< "$SPEC")
-identity "$run" "$commit"
+verify_pinned_run "$run" "$commit"
 gh run download "$run" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous
 export GITHUB_RUN_ID="$run" GITHUB_SHA="$commit"
 id=$(jq -er .id <<< "$SPEC")
