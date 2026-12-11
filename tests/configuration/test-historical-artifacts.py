@@ -169,6 +169,30 @@ class TestHistoricalArtifacts(unittest.TestCase):
                 h.download(m,"7",self.pin,"name","fixture-a",self.root/"missing")
         self.assertEqual(h.shared_zip_plan(m,requests,1)["ids"],[])
 
+    def test_partition_shared(self):
+        m = self.resolved()
+        m["apiBudget"] = {"admitted": True}
+        req = self.req("name","fixture-a")
+        other = self.req("pattern","fixture-*")
+        m["sharedZipPlan"] = h.shared_zip_plan(m,[req,req,other,other],2*len(self.data))
+        cache = self.root/"shared"
+        plans = self.root/"plans"
+        plans.mkdir()
+        for family, requests in (("relink",[req]),("byte",[req]),("payload",[other]),("modern",[self.req("pattern","fixture-a")])):
+            (plans/f"{family}.json").write_text(json.dumps(requests))
+        with patch.object(subprocess,"run",side_effect=self.fake_download) as api:
+            h.bundle_shared(m,cache)
+            result = h.partition_shared(m,cache,plans,self.root/"families")
+            self.assertEqual(api.call_count,2)
+        self.assertEqual(result["relink"]["ids"],[10])
+        self.assertEqual(result["payload"]["ids"],[10,11])
+        self.assertEqual(result["modern"]["bytesAvoidedPerRestore"],len(self.data))
+        self.assertFalse((self.root/"families"/"relink"/"11.zip").exists())
+        self.assertEqual((self.root/"families"/"payload"/"11.zip").read_bytes(),self.data)
+        (cache/"10.zip").write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            h.partition_shared(m,cache,plans,self.root/"bad-families")
+
     def test_api_budget(self):
         m = self.resolved()
         m["uniqueRunCount"]=1

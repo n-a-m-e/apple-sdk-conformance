@@ -76,6 +76,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/restore-historical-zips
         with:
+          family: byte
           enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - name: Fetch exactly pinned original diagnostic inputs
         run: |

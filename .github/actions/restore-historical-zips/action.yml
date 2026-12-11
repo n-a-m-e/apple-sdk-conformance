@@ -1,6 +1,9 @@
 name: Restore planned historical ZIP bundle
 description: Restore short-lived original ZIPs; each consumer verifies original digest before use
 inputs:
+  family:
+    description: Exact consumer workflow family
+    required: true
   enabled:
     description: Central coordinator prepared the shared ZIP bundle
     required: true
@@ -10,10 +13,14 @@ runs:
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: inputs.enabled == 'true'
       with:
-        name: central-historical-zips
+        name: central-historical-zips-${{ inputs.family }}
         path: ${{ runner.temp }}/central-historical-zips
     - shell: bash
       if: inputs.enabled == 'true'
+      env:
+        FAMILY: ${{ inputs.family }}
       run: |
-        test -s "$RUNNER_TEMP/central-historical-zips/index.json"
+        case "$FAMILY" in relink|byte|payload|modern) ;; *) exit 2;; esac
+        jq -e --arg family "$FAMILY" '.family==$family and (.ids|type)=="array"' "$RUNNER_TEMP/central-historical-zips/index.json" >/dev/null
+        jq -c '{family,bytes,bytesAvoidedPerRestore}' "$RUNNER_TEMP/central-historical-zips/index.json" >> "$GITHUB_STEP_SUMMARY"
         echo "SHARED_HISTORICAL_ZIP_CACHE=$RUNNER_TEMP/central-historical-zips" >> "$GITHUB_ENV"

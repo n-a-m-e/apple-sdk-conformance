@@ -267,6 +267,40 @@ def bundle_shared(manifest, dest):
     print("Shared original ZIP bundle: " + json.dumps(plan,sort_keys=True),file=sys.stderr)
 
 
+def partition_shared(manifest, cache, plans, dest):
+    """One historical fetch per ID, then family-specific short-lived bundles."""
+    context(manifest)
+    plan = manifest["sharedZipPlan"]
+    cached = set(plan["ids"])
+    selections = {(s["run"], s["mode"], s["selector"]): s["ids"]
+                  for s in manifest["selections"]}
+    covered = set()
+    result = {}
+    for family in ("relink", "byte", "payload", "modern"):
+        requests = json.loads((plans / f"{family}.json").read_text())
+        validate_plan(manifest, requests)
+        ids = cached.intersection(aid for req in requests
+            for aid in selections[req["run"], req["mode"], req["selector"]])
+        covered.update(ids)
+        target = dest / family
+        target.mkdir(parents=True, exist_ok=False)
+        size = 0
+        for aid in sorted(ids):
+            artifact = manifest["artifacts"][str(aid)]
+            archive = cache / f"{aid}.zip"
+            verify_zip(archive, artifact)
+            shutil.copyfile(archive, target / archive.name)
+            size += artifact["size_in_bytes"]
+        index = dict(family=family, ids=sorted(ids), bytes=size,
+                     originalBundleBytes=plan["bytes"],
+                     bytesAvoidedPerRestore=plan["bytes"]-size)
+        (target/"index.json").write_text(json.dumps(index,sort_keys=True)+"\n")
+        result[family] = index
+    require(covered == cached, "Shared ZIP partition omitted planned artifact IDs")
+    print("Family ZIP partition: "+json.dumps(result,sort_keys=True), file=sys.stderr)
+    return result
+
+
 def bundle_native(manifest, dest):
     context(manifest)
     run = "48550211021"
@@ -392,6 +426,8 @@ def main():
         print(json.dumps({run: entry["source"] for run, entry in frozen_sources(requests).items()}))
     elif sys.argv[1] == "bundle-shared":
         bundle_shared(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]))
+    elif sys.argv[1] == "partition-shared":
+        partition_shared(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
     elif sys.argv[1] == "bundle-native":
         bundle_native(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]))
     elif sys.argv[1] == "resolve":

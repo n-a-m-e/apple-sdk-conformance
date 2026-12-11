@@ -31,6 +31,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/restore-historical-zips
         with:
+          family: payload
           enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - name: Fetch verified historical classic input and baseline
         run: |
@@ -98,6 +99,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/restore-historical-zips
         with:
+          family: payload
           enabled: ${{ inputs.shared-zip-cache && 'true' || 'false' }}
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         if: matrix.id == 'minimal-sdk'

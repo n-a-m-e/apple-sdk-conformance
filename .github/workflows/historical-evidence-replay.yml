@@ -91,10 +91,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_MANIFEST: ${{ steps.prepare.outputs.manifest }}
         run: python3 scripts/historical-artifacts.py bundle-shared historical-zips
+      - name: Partition verified ZIPs by consuming workflow family
+        env:
+          SOURCE_MANIFEST: ${{ steps.prepare.outputs.manifest }}
+        run: |
+          python3 scripts/historical-artifacts.py partition-shared historical-zips plans family-zips
+          jq -s 'map({family,bytes,originalBundleBytes,bytesAvoidedPerRestore,artifacts:(.ids|length)})' family-zips/*/index.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: central-historical-zips
-          path: historical-zips/
+          name: central-historical-zips-relink
+          path: family-zips/relink/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: central-historical-zips-byte
+          path: family-zips/byte/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: central-historical-zips-payload
+          path: family-zips/payload/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: central-historical-zips-modern
+          path: family-zips/modern/
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
