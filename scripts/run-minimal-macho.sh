@@ -37,6 +37,14 @@ if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then
   test "${MINIMAL_MACOS_LEGACY:-0}" = 0
   rows=(arm64:ios:iphoneos)
 fi
+leaf=minimal
+if [ "${MINIMAL_HOLDOUT:-0}" = 1 ]; then
+  test "${MINIMAL_MACOS_LEGACY:-0}" = 1
+  leaf=holdout
+  printf 'int main(void) { return 37; }\n' > evidence/minimal.c
+  printf '.text\n.globl _main\n_main:\n mov w0, #37\n ret\n' > evidence/arm64.s
+  printf '.text\n.globl _main\n_main:\n mov $37, %%eax\n ret\n' > evidence/x86_64.s
+fi
 for row in "${rows[@]}"; do
   IFS=: read -r arch platform sdk <<< "$row"
   minimum=17.0
@@ -118,16 +126,16 @@ for row in "${rows[@]}"; do
         test "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1
         cmd+=(-headerpad 30)
       fi
-      cmd+=(-o "$o/minimal")
+      cmd+=(-o "$o/$leaf")
       printf '%q ' "${cmd[@]}" > "$o/command.txt"
       rc=0
       "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
       echo "$rc" > "$o/link.exit"
       if [ "$rc" = 0 ]; then
-        "$objdump" --macho --private-headers "$o/minimal" > "$o/macho.txt"
+        "$objdump" --macho --private-headers "$o/$leaf" > "$o/macho.txt"
         ! grep -q LC_CODE_SIGNATURE "$o/macho.txt"
         if [ "${MINIMAL_NO_ENCRYPTION_CONTROL:-0}" = 1 ]; then ! grep -q LC_ENCRYPTION_INFO "$o/macho.txt"; fi
-        (cd "$o" && shasum -a 256 minimal > SHA256SUMS)
+        (cd "$o" && shasum -a 256 "$leaf" > SHA256SUMS)
       else
         cat "$o/link.log"
       fi
