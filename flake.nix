@@ -33,5 +33,7 @@
     };
   };
 
-  outputs = { self, ... }: { };
+  outputs = { self, ... }:
+    let pkgs = (builtins.getFlake (import ./sdks.nix).nixpkgs).legacyPackages.x86_64-linux;
+    in { checks.x86_64-linux = import ./ci/flake-checks.nix { inherit pkgs; }; };
 }

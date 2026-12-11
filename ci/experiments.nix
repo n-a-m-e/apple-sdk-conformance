@@ -20,6 +20,7 @@
   evidence = import ./reference-evidence.nix;
   dashboard = import ./dashboard-sources.nix;
   retryHolds = import ./retry-holds.nix;
+  qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;
   capability = import ./capability-plan.nix;
 }

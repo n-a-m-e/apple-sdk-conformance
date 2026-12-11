@@ -2,6 +2,11 @@ name: CI configuration validation
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Run all validation suites or one independent suite
+        type: choice
+        options: [all, configuration, historical, adapters]
+        default: all
       lnt-pilot:
         description: Build the pinned local LNT package and validate reports
         type: boolean
@@ -18,7 +23,8 @@ permissions:
   contents: read
   actions: read
 jobs:
-  validate:
+  configuration:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'configuration'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -27,6 +33,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: mkdir -p plans
       - name: Check bounded upstream lit pilot configuration
         run: |
           bash -n scripts/run-upstream-macho-lit.sh
@@ -38,6 +45,156 @@ jobs:
         run: bash tests/configuration/validate-selection.sh
       - name: Parse declarative Scalino upstream adapter
         run: nix-instantiate --parse ci/scalino-sdk.nix >/dev/null
+      - name: Check derivation selection pilot syntax
+        run: |
+          bash -n scripts/compare-derivation-inventory.sh
+          nix-instantiate --parse ci/derivation-inventory.nix >/dev/null
+      - name: Verify retries retain actual scope and application contract
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let select = scope: (import ./ci/selected-case-manifest.nix { selections = [{ family = "minimal"; inherit scope; laneKeys = ["isim--x86_64-apple-ios17.0-simulator"]; }]; }).cases; in { narrow = select "handmade-c"; full = select "all"; }' > plans/scope-contract.json
+          jq -e '(.narrow|length)==2 and (.full|length)==2 and all(.narrow[]; .scope=="handmade-c" and .applicationOrder==["handmade-c"]) and (.narrow[0].id==.full[0].id) and (.narrow[0].executionSha256!=.full[0].executionSha256)' plans/scope-contract.json
+      - name: Validate canonical case manifest and independent replica coverage
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --file ci/case-manifest.nix > plans/case-manifest.json
+          jq -e '.total==(.cases|length) and .total==([.counts[].jobs]|add) and ([.cases[].id]|unique|length)==.total and all(.cases[]; .definitionSha256|test("^[0-9a-f]{64}$")) and ([.cases[]|select(.scope=="isim-device")]|length)==2' plans/case-manifest.json
+          jq '{total,cohorts,counts}' plans/case-manifest.json
+      - name: Verify actual workflow graph and local references
+        run: |
+          set -euo pipefail
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          NIXPKGS="$nixpkgs" nix shell --impure --expr 'let p = (builtins.getFlake (builtins.getEnv "NIXPKGS")).legacyPackages.x86_64-linux; in p.python3.withPackages (ps: [ ps.pyyaml ])' -c python3 scripts/workflow-graph.py
+          jq -e '(.workflows|length)>0 and (.edges|length)>0 and .missing==[]' inventory/workflow-graph.json
+          cp inventory/workflow-graph.json plans/
+          cp inventory/workflow-graph.mmd plans/
+      - name: Validate dashboard and conservative capability gate
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
+          nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
+          jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
+          jq -e 'length>0 and ((map(.id)|unique|length)==length) and all(.[]; (.id|test("^[a-z0-9-]+$")) and (.run|test("^[0-9]+$")) and (.artifact|length>0) and (.schema|length>0))' plans/dashboard-sources.json
+          nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
+          jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
+      - name: Validate focused linker retry pairs
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/alternative-plan.nix { scope = "focused"; focus = [ "llvm23-modern-layout--arm64-apple-ios17.0" ]; }' > plans/focused-linker.json
+          jq -e '.counts.builds==2 and .packageCount==1 and .compare.include[0].targets=="arm64-apple-ios17.0"' plans/focused-linker.json
+          python3 -m py_compile scripts/plan-historical-retries.py
+      - name: Validate deterministic retry hold against exact SDK release
+        run: |
+          nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
+          jq -e 'length==1 and .[0].active and (.[0].jobs|length)==2' plans/retry-holds.json
+          python3 -m py_compile scripts/plan-assembly-retries.py scripts/assemble-padmint-sdk.py
+      - name: Evaluate additional release SDK derivations
+        run: |
+          bash -n scripts/resolve-release-sdk.sh
+          set -euo pipefail
+          nix eval --json --file ci/release-sdk-sources.nix > plans/release-sdk-sources.json
+          jq -e 'length>0 and all(to_entries[]; (.key|test("^[a-z0-9-]+$")) and (.value.sha256|test("^[a-f0-9]{64}$")) and (.value.repo|length>0) and (.value.tag|length>0) and (.value.name|length>0) and (.value.layout|length>0))' plans/release-sdk-sources.json
+          while IFS= read -r sdk; do
+            SDK="$sdk" nix eval --impure --raw --expr '(import ./ci/release-sdk.nix { sdk = builtins.getEnv "SDK"; }).original.drvPath' > "plans/release-$sdk.drv"
+          done < <(jq -r 'keys[]' plans/release-sdk-sources.json)
+      - name: Evaluate pinned SDK preparation definitions
+        run: |
+          bash -n scripts/retarget-sdk-stubs.sh
+          bash -n scripts/resolve-minidarwin-sdk.sh
+          bash -n scripts/fetch-pinned-release.sh
+          bash -n scripts/handmade-toolchain-prepare.sh
+          bash -n scripts/handmade-modern-llvm23.sh
+          for arch in arm64 x86_64; do
+            ARCH="$arch" nix eval --impure --json --expr 'let p = import ./ci/minidarwin-sdk.nix { arch = builtins.getEnv "ARCH"; }; in { inherit (p) name sha256; original=p.original.drvPath; retargeted=p.retargeted.drvPath; }' > "plans/sdk-$arch.json"
+          done
+      - name: Validate qualification run registry
+        run: |
+          nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
+          jq -e 'length>0 and ((map(.id)|unique|length)==length) and all(.[]; (.id|test("^[a-z0-9-]+$")) and (.run|test("^[0-9]+$")) and (.purpose|length>0))' plans/qualification-runs.json
+      - name: Test capability dependency gates with synthetic inputs (not evidence)
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let p = import ./ci/capability-plan.nix; ids = map (r: r.id) (p {}).required; in { blocked = p { completedReferences = [ "handmade-c" "localized-it" ]; }; base = p { qualified = ids; fullSuiteQualified = true; }; packaging = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-it" ]; }; localized = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-fr" ]; }; }' > plans/capability-gate-tests.json
+          jq -e '.blocked.next==null and .blocked.accepted==[] and .base.next=="bazel-minimal" and .packaging.next=="handmade-uikit" and (.packaging.ready|index("localized-it")|not) and (.packaging.ignoredCompletions|index("localized-it")!=null) and (.localized.ready|index("localized-it")!=null)' plans/capability-gate-tests.json
+      - name: Verify exact shard comparison coverage independently
+        run: python3 tests/configuration/test-shard-coverage.py
+      - name: Validate automatic research sharding
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (import ./ci/assembly-plan.nix { family = "research"; scope = "all"; }).matrix.include; maxJobs = 64; }' > plans/research-shards.json
+          jq -e 'length>1 and all(.[]; .count<=64)' plans/research-shards.json
+          jq -S '[.[].matrix.include[]] | sort_by(.sdk,.target,.replica)' plans/research-shards.json > shards-flat.json
+          jq -S '.matrix.include | sort_by(.sdk,.target,.replica)' plans/assembly-research-all.json > original-flat.json
+          cmp shards-flat.json original-flat.json
+          bash -n scripts/select-official-xcode.sh
+          bash -n scripts/build-canonical-apple-reference.sh
+          bash -n scripts/hestia-linker-evidence.sh
+          bash -n scripts/handmade-current-cctools.sh
+          bash -n scripts/handmade-tinygo-classic-compare.sh
+          bash -n scripts/handmade-classic-standard-compare.sh
+      - name: Verify weighted shard balancing preserves every replica
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'let rows = builtins.concatLists (map (sdk: map (replica: { inherit sdk replica; target = "t"; }) [1 2]) ["a" "b" "c" "d"]); in import ./ci/shard-matrix.nix { inherit rows; maxJobs = 4; weights = { "a--t" = 100; "b--t" = 90; "c--t" = 20; "d--t" = 10; }; }' > plans/weighted-shards.json
+          jq -e 'length==2 and all(.[]; .count==4) and ([.[].matrix.include[]|[.sdk,.replica]]|unique|length)==8 and ([.[].matrix.include|map(.sdk)|unique|sort]|sort)==[["a","d"],["b","c"]]' plans/weighted-shards.json
+          python3 -m py_compile scripts/assembly-timing-weights.py scripts/compare-shard-timings.py
+          bash -n scripts/refresh-assembly-timings.sh
+      - name: Validate retarget sharding and explicit lane selection
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (import ./ci/assembly-plan.nix { family = "retarget"; scope = "all"; allowSharding = true; }).matrix.include; maxJobs = 8; }' > plans/retarget-shards.json
+          jq -e 'length>1 and all(.[]; .count<=8)' plans/retarget-shards.json
+          jq -S '[.[].matrix.include[]] | sort_by(.sdk,.target,.replica)' plans/retarget-shards.json > retarget-flat.json
+          jq -S '.matrix.include | sort_by(.sdk,.target,.replica)' plans/assembly-retarget-all.json > retarget-original.json
+          cmp retarget-flat.json retarget-original.json
+          nix eval --impure --json --expr 'import ./ci/assembly-plan.nix { family = "retarget"; scope = "all"; laneKeys = [ "ravynos--x86_64-apple-ios17.0-simulator" ]; }' > plans/focused-retry.json
+          jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/focused-retry.json
+          bash -n scripts/build-official-xcode-project.sh
+      - name: Require Nix-only cctools execution after verified 45-row parity
+        run: |
+          set -euo pipefail
+          bash -n scripts/handmade-current-cctools.sh
+          if git grep -n -E 'CCTOOLS_NIX|CCTOOLS_BUILD_TAPI_TOOL|RUNNER_TEMP/(port-source|current-cctools)' -- scripts .github/actions .github/workflows ':!.github/workflows/ci-validate.yml'; then
+            echo 'Unexpected runner-local cctools route'; exit 1
+          fi
+      - name: Verify consolidated manual launchers have no executable callers
+        run: |
+          set -euo pipefail
+          for alias in sharded-sdk-research.yml sharded-sdk-retarget.yml handmade-c-classic-956.yml; do
+            test ! -e ".github/workflows/$alias"
+            if git grep -n -F "$alias" -- .github/workflows .github/actions scripts ci ':!.github/workflows/ci-validate.yml'; then exit 1; fi
+          done
+      - name: Verify retired recovery aliases have no executable callers
+        run: |
+          set -euo pipefail
+          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml handmade-c-current-cctools.yml; do
+            if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
+              echo "Live reference to $alias"; exit 1
+            fi
+          done
+      - name: Lint all workflow YAML and preserve strict shell checks
+        run: bash scripts/validate-workflows.sh
+      - name: Build native Nix flake checks
+        run: nix flake check --no-write-lock-file
+      - name: Export versioned qualification profiles
+        run: nix eval --json --file ci/qualification-profiles.nix > plans/qualification-profiles.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: validated-experiment-plans-configuration
+          path: plans/
+
+  historical:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'historical'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: mkdir -p plans
       - name: Pilot LNT-format observational timing reports from real CI evidence
         if: github.ref == 'refs/heads/main'
         env:
@@ -58,44 +215,6 @@ jobs:
             echo report-export-only-upstream-package-unavailable > plans/lnt/status.txt
           fi
           cat plans/lnt/status.txt | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Check derivation selection pilot syntax
-        run: |
-          bash -n scripts/compare-derivation-inventory.sh
-          nix-instantiate --parse ci/derivation-inventory.nix >/dev/null
-      - name: Validate linker JUnit classifications and missing report handling
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import runpy
-          from pathlib import Path
-          classify=runpy.run_path("scripts/classify-linker-results.py")["classify"]
-          assert classify("identical")=="PASS"
-          assert classify("different")=="FAIL"
-          assert classify("inputs-or-tool-provenance-differ")=="UNRESOLVED"
-          PY
-          python3 scripts/classify-linker-results.py alternative plans/no-such-linker-report.tsv plans/linker-junit
-          grep -F 'errors="1"' plans/linker-junit/linker-tests.xml
-      - name: Validate expected failure classifications without real builds
-        run: |
-          python3 - <<'PY'
-          import runpy
-          classify=runpy.run_path("scripts/classify-minimal-results.py")["classify"]
-          sig="incompatible with arm64 (iOS17.0); undefined symbol: sleep; undefined symbol: write"
-          assert classify("missing-or-failed",True,[sig,sig])=="XFAIL"
-          assert classify("missing-or-failed",True,[sig,""])=="UNRESOLVED"
-          assert classify("missing-or-failed",False,[sig,sig])=="UNRESOLVED"
-          assert classify("identical",True,["",""])=="XPASS"
-          assert classify("identical",False,["",""])=="PASS"
-          assert classify("missing-or-failed",False,["HTTP 429",""])=="INFRA-FAIL"
-          assert classify("different",False,["",""])=="FAIL"
-          PY
-      - name: Check diagnostic helper syntax and identical input shortcut
-        run: |
-          set -euo pipefail
-          bash -n scripts/diagnose-payload-difference.sh
-          printf 'synthetic only\n' > plans/diagnostic-input
-          bash scripts/diagnose-payload-difference.sh plans/diagnostic-input plans/diagnostic-input plans/diagnostic-smoke
-          grep -Fx identical plans/diagnostic-smoke/status.txt
       - name: Pilot LLVM lit and FileCheck against pinned historical evidence
         if: github.ref == 'refs/heads/main'
         env:
@@ -219,11 +338,6 @@ jobs:
             if python3 scripts/check-modern-variants.py "$kind" "$path" plans/modern-variants/missing.tsv "$id" > plans/modern-variants/negative.json; then exit 1; fi
             jq -e '.missing==1' plans/modern-variants/negative.json
           done < <(jq -r '.[]|[.id,.kind,.run,.artifact,.file]|@tsv' plans/modern-variants/sources.json)
-      - name: Verify retries retain actual scope and application contract
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'let select = scope: (import ./ci/selected-case-manifest.nix { selections = [{ family = "minimal"; inherit scope; laneKeys = ["isim--x86_64-apple-ios17.0-simulator"]; }]; }).cases; in { narrow = select "handmade-c"; full = select "all"; }' > plans/scope-contract.json
-          jq -e '(.narrow|length)==2 and (.full|length)==2 and all(.narrow[]; .scope=="handmade-c" and .applicationOrder==["handmade-c"]) and (.narrow[0].id==.full[0].id) and (.narrow[0].executionSha256!=.full[0].executionSha256)' plans/scope-contract.json
       - name: Replay actual saved central inventory from its exact source revision
         if: github.ref == 'refs/heads/main'
         env:
@@ -253,68 +367,6 @@ jobs:
             python3 scripts/report-clean-qualification.py plans/resolved/plan.json plans/resolved/qualification > plans/resolved/qualification.json
             jq -e '.routes[0].strictFreshExactRows==49 and .routes[0].historicalMandatory.required==45 and .routes[0].historicalMandatory.preserved==45 and .routes[0].historicalMandatory.missing==[] and (.jobSuccessIsQualification|not)' plans/resolved/qualification.json
           fi
-      - name: Validate canonical case manifest and independent replica coverage
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --file ci/case-manifest.nix > plans/case-manifest.json
-          jq -e '.total==(.cases|length) and .total==([.counts[].jobs]|add) and ([.cases[].id]|unique|length)==.total and all(.cases[]; .definitionSha256|test("^[0-9a-f]{64}$")) and ([.cases[]|select(.scope=="isim-device")]|length)==2' plans/case-manifest.json
-          jq '{total,cohorts,counts}' plans/case-manifest.json
-      - name: Verify actual workflow graph and local references
-        run: |
-          set -euo pipefail
-          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-          NIXPKGS="$nixpkgs" nix shell --impure --expr 'let p = (builtins.getFlake (builtins.getEnv "NIXPKGS")).legacyPackages.x86_64-linux; in p.python3.withPackages (ps: [ ps.pyyaml ])' -c python3 scripts/workflow-graph.py
-          jq -e '(.workflows|length)>0 and (.edges|length)>0 and .missing==[]' inventory/workflow-graph.json
-          cp inventory/workflow-graph.json plans/
-          cp inventory/workflow-graph.mmd plans/
-      - name: Validate dashboard and conservative capability gate
-        run: |
-          set -euo pipefail
-          nix eval --json --file ci/dashboard-sources.nix sources > plans/dashboard-sources.json
-          nix eval --impure --json --expr '(import ./ci/capability-plan.nix) {}' > plans/capability-plan.json
-          jq -e '.eligible==false and .next==null and .counts.blocked==.counts.required and .counts.required>0' plans/capability-plan.json
-          jq -e 'length>0 and ((map(.id)|unique|length)==length) and all(.[]; (.id|test("^[a-z0-9-]+$")) and (.run|test("^[0-9]+$")) and (.artifact|length>0) and (.schema|length>0))' plans/dashboard-sources.json
-          nix eval --json --file application-matrix.nix rows > plans/application-coverage.json
-          jq -e 'length>0 and all(.[]; (.status|type)=="string" and (.reason|type)=="string")' plans/application-coverage.json
-      - name: Validate focused linker retry pairs
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'import ./ci/alternative-plan.nix { scope = "focused"; focus = [ "llvm23-modern-layout--arm64-apple-ios17.0" ]; }' > plans/focused-linker.json
-          jq -e '.counts.builds==2 and .packageCount==1 and .compare.include[0].targets=="arm64-apple-ios17.0"' plans/focused-linker.json
-          python3 -m py_compile scripts/plan-historical-retries.py
-      - name: Validate deterministic retry hold against exact SDK release
-        run: |
-          nix eval --json --file ci/retry-holds.nix > plans/retry-holds.json
-          jq -e 'length==1 and .[0].active and (.[0].jobs|length)==2' plans/retry-holds.json
-          python3 -m py_compile scripts/plan-assembly-retries.py scripts/assemble-padmint-sdk.py
-      - name: Evaluate additional release SDK derivations
-        run: |
-          bash -n scripts/resolve-release-sdk.sh
-          set -euo pipefail
-          nix eval --json --file ci/release-sdk-sources.nix > plans/release-sdk-sources.json
-          jq -e 'length>0 and all(to_entries[]; (.key|test("^[a-z0-9-]+$")) and (.value.sha256|test("^[a-f0-9]{64}$")) and (.value.repo|length>0) and (.value.tag|length>0) and (.value.name|length>0) and (.value.layout|length>0))' plans/release-sdk-sources.json
-          while IFS= read -r sdk; do
-            SDK="$sdk" nix eval --impure --raw --expr '(import ./ci/release-sdk.nix { sdk = builtins.getEnv "SDK"; }).original.drvPath' > "plans/release-$sdk.drv"
-          done < <(jq -r 'keys[]' plans/release-sdk-sources.json)
-      - name: Evaluate pinned SDK preparation definitions
-        run: |
-          bash -n scripts/retarget-sdk-stubs.sh
-          bash -n scripts/resolve-minidarwin-sdk.sh
-          bash -n scripts/fetch-pinned-release.sh
-          bash -n scripts/handmade-toolchain-prepare.sh
-          bash -n scripts/handmade-modern-llvm23.sh
-          for arch in arm64 x86_64; do
-            ARCH="$arch" nix eval --impure --json --expr 'let p = import ./ci/minidarwin-sdk.nix { arch = builtins.getEnv "ARCH"; }; in { inherit (p) name sha256; original=p.original.drvPath; retargeted=p.retargeted.drvPath; }' > "plans/sdk-$arch.json"
-          done
-      - name: Validate qualification run registry
-        run: |
-          nix eval --json --file ci/qualification-runs.nix > plans/qualification-runs.json
-          jq -e 'length>0 and ((map(.id)|unique|length)==length) and all(.[]; (.id|test("^[a-z0-9-]+$")) and (.run|test("^[0-9]+$")) and (.purpose|length>0))' plans/qualification-runs.json
-      - name: Test capability dependency gates with synthetic inputs (not evidence)
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'let p = import ./ci/capability-plan.nix; ids = map (r: r.id) (p {}).required; in { blocked = p { completedReferences = [ "handmade-c" "localized-it" ]; }; base = p { qualified = ids; fullSuiteQualified = true; }; packaging = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-it" ]; }; localized = p { qualified = ids; fullSuiteQualified = true; completedReferences = [ "bazel-minimal" "localized-fr" ]; }; }' > plans/capability-gate-tests.json
-          jq -e '.blocked.next==null and .blocked.accepted==[] and .base.next=="bazel-minimal" and .packaging.next=="handmade-uikit" and (.packaging.ready|index("localized-it")|not) and (.packaging.ignoredCompletions|index("localized-it")!=null) and (.localized.ready|index("localized-it")!=null)' plans/capability-gate-tests.json
       - name: Verify historical same-commit timing benchmark
         if: github.ref == 'refs/heads/main'
         env:
@@ -333,29 +385,6 @@ jobs:
           else
             echo 'Historical benchmark report unavailable; no new replay claim.'
           fi
-      - name: Verify exact shard comparison coverage independently
-        run: python3 tests/configuration/test-shard-coverage.py
-      - name: Validate automatic research sharding
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (import ./ci/assembly-plan.nix { family = "research"; scope = "all"; }).matrix.include; maxJobs = 64; }' > plans/research-shards.json
-          jq -e 'length>1 and all(.[]; .count<=64)' plans/research-shards.json
-          jq -S '[.[].matrix.include[]] | sort_by(.sdk,.target,.replica)' plans/research-shards.json > shards-flat.json
-          jq -S '.matrix.include | sort_by(.sdk,.target,.replica)' plans/assembly-research-all.json > original-flat.json
-          cmp shards-flat.json original-flat.json
-          bash -n scripts/select-official-xcode.sh
-          bash -n scripts/build-canonical-apple-reference.sh
-          bash -n scripts/hestia-linker-evidence.sh
-          bash -n scripts/handmade-current-cctools.sh
-          bash -n scripts/handmade-tinygo-classic-compare.sh
-          bash -n scripts/handmade-classic-standard-compare.sh
-      - name: Verify weighted shard balancing preserves every replica
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'let rows = builtins.concatLists (map (sdk: map (replica: { inherit sdk replica; target = "t"; }) [1 2]) ["a" "b" "c" "d"]); in import ./ci/shard-matrix.nix { inherit rows; maxJobs = 4; weights = { "a--t" = 100; "b--t" = 90; "c--t" = 20; "d--t" = 10; }; }' > plans/weighted-shards.json
-          jq -e 'length==2 and all(.[]; .count==4) and ([.[].matrix.include[]|[.sdk,.replica]]|unique|length)==8 and ([.[].matrix.include|map(.sdk)|unique|sort]|sort)==[["a","d"],["b","c"]]' plans/weighted-shards.json
-          python3 -m py_compile scripts/assembly-timing-weights.py scripts/compare-shard-timings.py
-          bash -n scripts/refresh-assembly-timings.sh
       - name: Recheck all 36 missing classic rows against the successful focused recovery
         if: github.ref == 'refs/heads/main'
         env:
@@ -374,6 +403,74 @@ jobs:
           LC_ALL=C comm -23 "$d/previous/exact.tsv" "$d/current/exact.tsv" > "$d/recheck-regressions.tsv"
           test ! -s "$d/recheck-regressions.tsv"
           printf 'Focused exact prior rows: %s; current exact rows: %s; missing: 0\n' "$(wc -l < "$d/previous/exact.tsv")" "$(wc -l < "$d/current/exact.tsv")" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Refresh historical timing inventory automatically on main
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for family in research retarget; do
+            rm -rf timing
+            bash scripts/refresh-assembly-timings.sh "$family" ""
+            mkdir -p "plans/timings/$family"
+            cp timing/run-ids.txt weights.json "plans/timings/$family/"
+            jq -e 'length>0' weights.json
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: validated-experiment-plans-historical
+          path: plans/
+
+  adapters:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'adapters'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: mkdir -p plans
+      - name: Validate linker JUnit classifications and missing report handling
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import runpy
+          from pathlib import Path
+          classify=runpy.run_path("scripts/classify-linker-results.py")["classify"]
+          assert classify("identical")=="PASS"
+          assert classify("different")=="FAIL"
+          assert classify("inputs-or-tool-provenance-differ")=="UNRESOLVED"
+          PY
+          python3 scripts/classify-linker-results.py alternative plans/no-such-linker-report.tsv plans/linker-junit
+          grep -F 'errors="1"' plans/linker-junit/linker-tests.xml
+      - name: Validate expected failure classifications without real builds
+        run: |
+          python3 - <<'PY'
+          import runpy
+          classify=runpy.run_path("scripts/classify-minimal-results.py")["classify"]
+          import json, subprocess
+          held=json.loads(subprocess.check_output(["nix","eval","--json","--file","ci/retry-holds.nix"]))[0]["expected"]
+          sig="; ".join(held["logContains"])
+          assert classify("missing-or-failed",held,[sig,sig])=="XFAIL"
+          assert classify("missing-or-failed",held,[sig,""])=="UNRESOLVED"
+          assert classify("missing-or-failed",held,[])=="UNRESOLVED"
+          assert classify("missing-or-failed",held,[sig])=="UNRESOLVED"
+          assert classify("missing-or-failed",False,[sig,sig])=="UNRESOLVED"
+          assert classify("identical",held,["",""])=="XPASS"
+          assert classify("identical",False,["",""])=="PASS"
+          assert classify("missing-or-failed",False,["HTTP 429",""])=="INFRA-FAIL"
+          assert classify("different",False,["",""])=="FAIL"
+          PY
+      - name: Check diagnostic helper syntax and identical input shortcut
+        run: |
+          set -euo pipefail
+          bash -n scripts/diagnose-payload-difference.sh
+          printf 'synthetic only\n' > plans/diagnostic-input
+          bash scripts/diagnose-payload-difference.sh plans/diagnostic-input plans/diagnostic-input plans/diagnostic-smoke
+          grep -Fx identical plans/diagnostic-smoke/status.txt
       - name: Verify single extraction of read-only SDK library trees
         run: |
           set -euo pipefail
@@ -388,30 +485,6 @@ jobs:
           cmp library-test/input/usr/lib/libSystem.tbd library-test/root/usr/lib/libSystem.tbd
           test "$(readlink library-test/root/usr/lib/libc.tbd)" = libSystem.tbd
           nix eval --json --file ci/classic-retarget-recovery.nix keys | jq -e 'length==12'
-      - name: Refresh historical timing inventory automatically on main
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for family in research retarget; do
-            rm -rf timing
-            bash scripts/refresh-assembly-timings.sh "$family" ""
-            mkdir -p "plans/timings/$family"
-            cp timing/run-ids.txt weights.json "plans/timings/$family/"
-            jq -e 'length>0' weights.json
-          done
-      - name: Validate retarget sharding and explicit lane selection
-        run: |
-          set -euo pipefail
-          nix eval --impure --json --expr 'import ./ci/shard-matrix.nix { rows = (import ./ci/assembly-plan.nix { family = "retarget"; scope = "all"; allowSharding = true; }).matrix.include; maxJobs = 8; }' > plans/retarget-shards.json
-          jq -e 'length>1 and all(.[]; .count<=8)' plans/retarget-shards.json
-          jq -S '[.[].matrix.include[]] | sort_by(.sdk,.target,.replica)' plans/retarget-shards.json > retarget-flat.json
-          jq -S '.matrix.include | sort_by(.sdk,.target,.replica)' plans/assembly-retarget-all.json > retarget-original.json
-          cmp retarget-flat.json retarget-original.json
-          nix eval --impure --json --expr 'import ./ci/assembly-plan.nix { family = "retarget"; scope = "all"; laneKeys = [ "ravynos--x86_64-apple-ios17.0-simulator" ]; }' > plans/focused-retry.json
-          jq -e '.count==2 and all(.matrix.include[]; .sdk=="ravynos" and .target=="x86_64-apple-ios17.0-simulator")' plans/focused-retry.json
-          bash -n scripts/build-official-xcode-project.sh
       - name: Check shared release and tool actions
         run: |
           bash -n scripts/fetch-pinned-release.sh
@@ -479,39 +552,39 @@ jobs:
             test -n "$attr"
             test -d "$path/bin"
           done < plans/tool-smoke.txt
-      - name: Require Nix-only cctools execution after verified 45-row parity
-        run: |
-          set -euo pipefail
-          bash -n scripts/handmade-current-cctools.sh
-          if git grep -n -E 'CCTOOLS_NIX|CCTOOLS_BUILD_TAPI_TOOL|RUNNER_TEMP/(port-source|current-cctools)' -- scripts .github/actions .github/workflows ':!.github/workflows/ci-validate.yml'; then
-            echo 'Unexpected runner-local cctools route'; exit 1
-          fi
-      - name: Verify consolidated manual launchers have no executable callers
-        run: |
-          set -euo pipefail
-          for alias in sharded-sdk-research.yml sharded-sdk-retarget.yml handmade-c-classic-956.yml; do
-            test ! -e ".github/workflows/$alias"
-            if git grep -n -F "$alias" -- .github/workflows .github/actions scripts ci ':!.github/workflows/ci-validate.yml'; then exit 1; fi
-          done
       - name: Verify common SDK preparation handoff schema
         run: |
           bash -n scripts/verify-sdk-preparation.sh
           nix eval --json --file ci/sdk-adapters.nix | jq -e 'all(.[]; (.preparation.evidenceFiles|length)>0 and (.preparation.rootPolicy|IN("none","required","optional")))'
-      - name: Verify retired recovery aliases have no executable callers
-        run: |
-          set -euo pipefail
-          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml handmade-c-current-cctools.yml; do
-            if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
-              echo "Live reference to $alias"; exit 1
-            fi
-          done
-      - name: Lint all workflow YAML and preserve strict shell checks
-        run: bash scripts/validate-workflows.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
+          name: validated-experiment-plans-adapters
+          path: plans/
+
+  validate:
+    needs: [configuration, historical, adapters]
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'all') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: validated-experiment-plans-*
+          merge-multiple: true
+          path: plans
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
           name: validated-experiment-plans
           path: plans/
+      - name: Require every validation suite to pass
+        env:
+          CONFIGURATION: ${{ needs.configuration.result }}
+          HISTORICAL: ${{ needs.historical.result }}
+          ADAPTERS: ${{ needs.adapters.result }}
+        run: |
+          test "$CONFIGURATION" = success
+          test "$HISTORICAL" = success
+          test "$ADAPTERS" = success
 
   lnt-package:
     if: inputs.lnt-pilot == true

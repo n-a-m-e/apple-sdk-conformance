@@ -13,7 +13,7 @@ def classify(state, held, logs):
         return "FAIL"
     if state == "inputs-differ":
         return "UNRESOLVED"
-    if held and all("incompatible with arm64 (iOS17.0)" in log and "undefined symbol: sleep" in log and "undefined symbol: write" in log for log in logs):
+    if held and len(logs) == held["replicaCount"] and all(all(signature in log for signature in held["logContains"]) for log in logs):
         return "XFAIL"
     if any("429 Too Many Requests" in log or "HTTP 429" in log for log in logs):
         return "INFRA-FAIL"
@@ -31,7 +31,7 @@ def main():
         for row in cases:
             app, target, sdk, state = (row[k] for k in ("app","target","sdk","status"))
             lane = sdk+"--"+target
-            held = app == "handmade-c" and any(h["active"] and h["family"]=="minimal" and h["lane"]==lane for h in holds)
+            held = next((h["expected"] for h in holds if h["active"] and h["family"]=="minimal" and h["lane"]==lane and h["expected"]["application"]==app), None)
             logs = []
             for replica in (1,2):
                 d = Path("evidence")/f"linux-minimal-{lane}-{replica}"
