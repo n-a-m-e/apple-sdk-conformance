@@ -986,7 +986,7 @@ jobs:
           for r in 1 2; do
             download_pinned_artifact 48722674122 d647552567b2745179cf8b5361090c3977c7272e name "llvm23-codegen-$r" "inputs/llvm23-codegen-$r"
           done
-      - name: Identify first common differing machine pass snapshot
+      - name: Identify first common differing machine pass snapshot including annotated blocks
         run: |
           set -euo pipefail
           mkdir -p report
