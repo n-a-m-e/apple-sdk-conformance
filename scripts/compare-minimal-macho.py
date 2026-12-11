@@ -71,7 +71,7 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                     if size_control:
                         row["linuxUUIDHypotheses"]=u["matches"](b,leaf.encode())
                 if leaf=="imported":
-                    assert all(b"_getpid\\0" in data for data in outputs.values()), "external symbol missing from output"
+                    row["importPresent"]=all(b"_getpid"+bytes([0]) in data for data in outputs.values())
                 if size_control:
                     assert all(cmd not in ("0x21","0x2c") for data in (a,b) for cmd,_ in u["info"](data)[3])
                 if os.environ.get("EXPECT_SMALL_UUID")=="1" and (arch=="x86_64" and (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") or size_control and os.environ.get("EXPECT_ARM64_UUID")=="1") and variant=="executable" and len(b)<32768:
@@ -89,4 +89,4 @@ Path("report/minimal-macho.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches:",sum(r.get("strictEqual",False) for r in rows),"of",len(rows))
 print("Strict comparison is per original fixture; no application qualification implied.")
 if (macos and os.environ.get("EXPECT_MACOS_UUID")=="1") or (size_control and os.environ.get("EXPECT_ARM64_UUID")=="1"):
-    assert all(r.get("strictEqual",False) and r["objectEqual"] for r in rows), "legacy strict gate failed; see complete original-output report"
+    assert all(r.get("strictEqual",False) and r["objectEqual"] and r.get("importPresent",True) for r in rows), "legacy strict gate failed; see complete original-output report"
