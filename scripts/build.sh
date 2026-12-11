@@ -17,6 +17,8 @@ nix eval --json --file sdks.nix "candidates.$sdk" > evidence/sdk.json
 nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
 leaf=$(jq -er .leaf evidence/app.json)
+appkind=$(jq -er .kind evidence/app.json)
+bundle=$(jq -r .bundle evidence/app.json)
 platform=ios; sdkname=iphoneos
 if [ "$target" = simulator ]; then platform=ios-simulator; sdkname=iphonesimulator; fi
 kind=$(jq -er .kind evidence/linker.json)
@@ -42,13 +44,13 @@ fi
 "$cc" --version > evidence/compiler.txt
 sha256sum "$cc" | awk '{print $1}' > evidence/compiler.sha256
 stage=source
-if [ "$app" = minimal ]; then
+if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
 else
   nix flake prefetch --json "$(jq -er .source evidence/app.json)" > evidence/source.json
   srcroot=$(jq -er .storePath evidence/source.json)
   src="$srcroot/$(jq -er .file evidence/app.json)"
-  flags=(-O0 -g0 -fstack-protector-strong)
+  flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.flags[]' evidence/app.json)
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
@@ -91,11 +93,12 @@ fi
 stage=link
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload
-if [ "$app" = handmade ]; then
-  mkdir -p payload/handmade-ios.app
-  cp "$srcroot/$(jq -er .plist evidence/app.json)" payload/handmade-ios.app/Info.plist
-  exe="payload/handmade-ios.app/$leaf"
-else exe="payload/$leaf"; fi
+if [ "$bundle" = true ]; then
+  entry=$(jq -er .bundleName evidence/app.json)
+  mkdir -p "payload/$entry"
+  cp "$srcroot/$(jq -er .plist evidence/app.json)" "payload/$entry/Info.plist"
+  exe="payload/$entry/$leaf"
+else entry="$leaf"; exe="payload/$leaf"; fi
 if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
   cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o -o "$exe")
@@ -107,14 +110,13 @@ printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 "${cmd[@]}"
 stage=package
 chmod 755 "$exe"
-if [ "$app" = handmade ]; then chmod 644 payload/handmade-ios.app/Info.plist; fi
+if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
 inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
 "$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
 ! grep -q LC_CODE_SIGNATURE evidence/macho.txt
 if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt
 else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' evidence/macho.txt; fi
-if [ "$app" = handmade ]; then entry=handmade-ios.app; else entry="$leaf"; fi
 tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf evidence/payload.tar -C payload "$entry"
 cp "$exe" evidence/executable
-(cd evidence && sha256sum main.o executable payload.tar source.sha256 case.json app.json sdk.json linker.json profile.json compiler.txt compiler.sha256 linker.sha256 linker-version.txt macho.txt run.txt commit.txt > SHA256SUMS)
+(cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 echo complete > evidence/status.txt

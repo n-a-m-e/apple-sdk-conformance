@@ -16,14 +16,14 @@ let
             else if !(builtins.elem target s.targets) then "unsupported-target"
             else if !(builtins.elem s.host l.hosts) then "unsupported-host"
             else if l.scope == "experimental" && sdk != "minidarwin" then "experimental-linker-pilot-sdk"
-            else if alignment == "aligned" && (s.host != "linux" || app != "handmade") then "alignment-not-applicable"
+            else if alignment == "aligned" && (s.host != "linux" || !a.bundle) then "alignment-not-applicable"
             else if alignment == "aligned" && scope == "smoke" && linker != "mold-compat" then "outside-smoke-alignment"
             else null;
           id = builtins.concatStringsSep "-" [ app target sdk linker alignment ];
           ref = builtins.concatStringsSep "-" [ app target "apple" l.baseline "original" ];
         in { inherit id app target sdk linker alignment reason ref; triple = targets.${target}; host = s.host;
              runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-             identity = l.identity; sdkStage = s.stage; reference = s.host == "macos"; selected = reason == null; }
+             identity = l.identity; sdkStage = s.stage; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reason == null; }
       ) [ "original" "aligned" ]
     ) (builtins.attrNames linkers)) (builtins.attrNames sdks)
   ) (builtins.attrNames targets)) (builtins.attrNames apps);
