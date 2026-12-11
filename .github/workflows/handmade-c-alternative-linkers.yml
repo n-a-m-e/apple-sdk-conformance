@@ -85,6 +85,7 @@ jobs:
       key: ${{ matrix.key }}
       tool: ${{ toJSON(matrix.tool) }}
   sweep:
+    name: linker / ${{ matrix.tool.id }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
     needs: [plan, package]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04

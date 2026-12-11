@@ -6,14 +6,16 @@ let
   catalogue = builtins.listToAttrs (map (c: { name = c.id; value = c; }) manifest.cases);
   fromPlan = selection:
     let
-      p = import ./assembly-plan.nix {
+      assembly = builtins.elem selection.family [ "research" "retarget" "minimal" ];
+      p = if assembly then import ./assembly-plan.nix {
         inherit (selection) family scope;
         laneKeys = selection.laneKeys or [];
         allowSharding = selection.family != "minimal";
-      };
+      } else import ./execution-plan.nix { inherit (selection) family scope; focus = selection.focus or []; };
       caseFor = row:
         let
-          id = selection.family + "/" + row.sdk + "/" + row.target + "/" + toString row.replica;
+          subject = if selection.family == "linker" then row.tool.id else if selection.family == "clean-link" then row.route else row.sdk;
+          id = selection.family + "/" + subject + "/" + row.target + "/" + toString row.replica;
           canonical = catalogue.${id};
           definitionSha256 = builtins.hashString "sha256" (builtins.toJSON row);
         in assert canonical.definitionSha256 == definitionSha256;
@@ -25,7 +27,7 @@ let
               inherit definitionSha256;
               inherit (selection) family scope;
               applicationOrder = p.order or [];
-            });
+            } // (if assembly then {} else { sdkFilter = p.sdkFilter or ""; focus = selection.focus or []; }));
           };
     in map caseFor p.matrix.include;
   cases = builtins.concatLists (map fromPlan selections);

@@ -15,7 +15,7 @@ def reconcile(plan, pages, holds):
     extras = []
     for page in pages:
         for j in page["jobs"]:
-            match = re.search(r"(?:^| / )(research|retarget|minimal) / ([A-Za-z0-9._-]+) / ([A-Za-z0-9._-]+) / replica ([12])$", j["name"])
+            match = re.search(r"(?:^| / )(research|retarget|minimal|linker|clean-link) / ([A-Za-z0-9._-]+) / ([A-Za-z0-9._-]+) / replica ([12])$", j["name"])
             if not match:
                 continue
             identity = "/".join(match.groups())
@@ -33,7 +33,7 @@ def reconcile(plan, pages, holds):
             j = jobs[0]
             state = j.get("conclusion") or j.get("status") or "unknown"
         cases.append(dict(case, execution=state, jobs=[j["id"] for j in jobs]))
-        if state != "success":
+        if state != "success" and case["family"] in ("research","retarget","minimal"):
             pending.add(case["cohort"])
     retry = []
     for cohort in sorted(pending):

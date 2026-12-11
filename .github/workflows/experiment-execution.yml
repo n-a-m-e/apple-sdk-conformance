@@ -2,6 +2,10 @@ name: Central conformance execution plan and inventory
 on:
   workflow_dispatch:
     inputs:
+      replay-run:
+        description: Verify a saved resolved plan at its original commit (report-only)
+        type: string
+        default: ''
       profile:
         type: choice
         options: [report, smoke, focused, full]
@@ -97,7 +101,7 @@ jobs:
           jq -e '([.automatic[].jobs]|add // 0)<=16' inventory/dispatch-plan.json
           echo "automatic=$(jq -c .automatic inventory/dispatch-plan.json)" >> "$GITHUB_OUTPUT"
           jq '{selected,added,deferred,complete,retainedExisting}' inventory/affected-dispatch.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Record selected assembly case identities for this run
+      - name: Record selected case identities for this run
         env:
           EXECUTE: ${{ inputs.execute && 'true' || 'false' }}
           EVENT: ${{ github.event_name }}
@@ -106,10 +110,45 @@ jobs:
           set -euo pipefail
           jq --arg exec "$EXECUTE" --arg event "$EVENT" --arg ref "$REF" '
             if $event=="push" and $ref=="refs/heads/main" then .automatic
-            elif $exec=="true" and .selected!=null and (.selected.family|IN("research","retarget","minimal")) then [.selected]
-            else [] end' inventory/dispatch-plan.json > inventory/assembly-selections.json
+            elif $exec=="true" and .selected!=null then [.selected]
+            else [] end' inventory/dispatch-plan.json > inventory/selections.json
           nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/assembly-selections.json); }' > inventory/selected-cases.json
           nix eval --json --file ci/retry-holds.nix > inventory/retry-holds.json
+      - name: Resolve all selected and excluded cases with explicit reasons
+        env:
+          EXECUTE: ${{ inputs.execute && 'true' || 'false' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          mode=report-only
+          if [ "$(jq length inventory/selections.json)" -gt 0 ]; then
+            if [ "$EVENT" = push ]; then mode=automatic; else mode=explicit; fi
+          fi
+          export SELECTION_MODE="$mode"
+          nix eval --impure --json --expr 'import ./ci/resolved-case-plan.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/selections.json); sourceCommit = builtins.getEnv "GITHUB_SHA"; selectionMode = builtins.getEnv "SELECTION_MODE"; }' > inventory/resolved-plan.json
+          jq '{selectedCount,excludedCount,planSha256,selectionMode}' inventory/resolved-plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Replay saved resolved plan at exact original source commit without building
+        if: inputs.replay-run != ''
+        env:
+          SOURCE_RUN: ${{ inputs.replay-run }}
+          EXECUTE: ${{ inputs.execute && 'true' || 'false' }}
+          PROFILE: ${{ inputs.profile }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$EXECUTE" = false
+          test "$PROFILE" = report
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          mkdir -p inventory/replay
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" 'select(.head_repository.full_name==$repo and .head_branch=="main" and .path==".github/workflows/experiment-execution.yml" and .status=="completed")' > inventory/replay/source.json
+          gh run download "$SOURCE_RUN" -n experiment-inventory -D "$RUNNER_TEMP/saved-plan"
+          export SAVED_PLAN="$RUNNER_TEMP/saved-plan/resolved-plan.json"
+          commit=$(jq -er .head_sha inventory/replay/source.json)
+          test "$(jq -er .sourceCommit "$SAVED_PLAN")" = "$commit"
+          git worktree add --detach "$RUNNER_TEMP/replay-source" "$commit"
+          (cd "$RUNNER_TEMP/replay-source" && nix eval --impure --json --expr 'let p = builtins.fromJSON (builtins.readFile (builtins.getEnv "SAVED_PLAN")); in import ./ci/resolved-case-plan.nix { inherit (p) selections sourceCommit selectionMode; }') > inventory/replay/resolved-plan.json
+          cmp "$SAVED_PLAN" inventory/replay/resolved-plan.json
+          echo "Exact resolved plan replay verified for $commit; no builds executed." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preflight configuration gate before any selected fresh execution
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dispatch.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report')
         run: |
@@ -173,8 +212,8 @@ jobs:
       scope: ${{ matrix.scope }}
 
   coverage:
-    needs: [plan, research, retarget, minimal, automatic-smoke]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report' && (inputs.family == 'research' || inputs.family == 'retarget' || inputs.family == 'minimal'))) }}
+    needs: [plan, research, retarget, minimal, linker, clean, automatic-smoke]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -194,6 +233,8 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > coverage/jobs.json
           python3 scripts/reconcile-case-coverage.py inventory/selected-cases.json coverage/jobs.json inventory/retry-holds.json > coverage/report.json
           jq '{counts,retry,unexpectedJobs}' coverage/report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/report-resolved-coverage.py inventory/resolved-plan.json coverage/report.json > coverage/resolved-report.json
+          jq '{selectionCounts,executionCounts,qualificationCounts}' coverage/resolved-report.json | tee -a "$GITHUB_STEP_SUMMARY"
           nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./coverage/report.json); }' > coverage/retry-matrix.json
           jq '{matrix,deferred,review,automaticExecution}' coverage/retry-matrix.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

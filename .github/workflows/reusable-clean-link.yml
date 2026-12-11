@@ -74,6 +74,7 @@ jobs:
       key: llvm23-layout
       tool: '{"kind":"patched-lld","version":"23"}'
   link:
+    name: clean-link / ${{ matrix.route }} / ${{ matrix.target }} / replica ${{ matrix.replica }}
     needs: [plan, assembly, package]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
