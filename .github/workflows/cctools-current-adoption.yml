@@ -1,6 +1,12 @@
-name: Packaged cctools 957.1 diagnostic baseline
+name: Packaged cctools classic and current diagnostic suite
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Select current 957.1, classic 956.6, or both diagnostic routes
+        type: choice
+        options: [current, classic, both]
+        default: current
   push:
     paths: [.github/workflows/cctools-current-adoption.yml]
 permissions:
@@ -8,12 +14,14 @@ permissions:
   actions: read
 jobs:
   diagnostic:
+    if: github.event_name == 'push' || inputs.scope != 'classic'
     uses: ./.github/workflows/reusable-cctools-diagnostic.yml
     with:
       source-attr: sources
       prefix: current-cctools
   verify:
     needs: diagnostic
+    if: needs.diagnostic.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -43,3 +51,35 @@ jobs:
           done
           awk -F '\t' 'NR>1 {n++; if($3=="identical") same++; if($4=="identical") modern++; if($5=="identical") classic++} END {printf "Variants: %d; reproducible: %d; native modern: %d; native classic: %d\n", n,same,modern,classic; exit !(same>0)}' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
           echo 'Historical build failed; this is a new diagnostic baseline, not historical exact-match preservation.' | tee -a "$GITHUB_STEP_SUMMARY"
+
+  classic-diagnostic:
+    if: github.event_name == 'push' || inputs.scope == 'classic' || inputs.scope == 'both'
+    uses: ./.github/workflows/reusable-cctools-diagnostic.yml
+    with:
+      source-attr: classicSources
+      prefix: classic-956
+  verify-classic:
+    needs: classic-diagnostic
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: classic-956-*
+          path: evidence
+      - name: Check complete classic diagnostic variant inventory and independent tool identity
+        run: |
+          set -euo pipefail
+          a=evidence/classic-956-1; b=evidence/classic-956-2
+          cmp "$a/linker.sha256" "$b/linker.sha256"
+          cmp "$a/source-inputs.json" "$b/source-inputs.json"
+          grep -F 956.6 "$a/linker-version.txt"
+          grep -F 956.6 "$b/linker-version.txt"
+          report=evidence/classic-956-comparison/report.tsv
+          for d in "$a" "$b"; do
+            tail -n +2 "$d/direct/report.tsv" | cut -f1,2 | LC_ALL=C sort > "$d/variants.tsv"
+          done
+          tail -n +2 "$report" | cut -f1,2 | LC_ALL=C sort > observed.tsv
+          test -s observed.tsv
+          cmp "$a/variants.tsv" "$b/variants.tsv"
+          cmp "$a/variants.tsv" observed.tsv
+          echo "Classic direct diagnostic variants: $(wc -l < observed.tsv)" | tee -a "$GITHUB_STEP_SUMMARY"

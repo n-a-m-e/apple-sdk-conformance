@@ -28,7 +28,7 @@ let
   }) ids;
   # Only bounded, explicitly audited smoke paths execute on main pushes.
   # Existing registry push triggers remain responsible for their own cohorts.
-  automaticPaths = [ "ci/sdk-adapters.nix" "scripts/run-sdk-tests.sh" "tests/fresh-sdk/" "scripts/check-unsigned-macho.sh" "tests/evidence/unsigned-macho.check" "scripts/record-compiled-object.sh" "scripts/package-canonical-app.sh" "scripts/assemble-padmint-sdk.py" ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
+  automaticPaths = [ "scripts/verify-sdk-preparation.sh" "ci/sdk-adapters.nix" "scripts/run-sdk-tests.sh" "tests/fresh-sdk/" "scripts/check-unsigned-macho.sh" "tests/evidence/unsigned-macho.check" "scripts/record-compiled-object.sh" "scripts/package-canonical-app.sh" "scripts/assemble-padmint-sdk.py" ".github/actions/resolve-handmade-profile/" ".github/actions/fetch-pinned-sdk-source/" ".github/actions/publish-sdk-evidence/" ".github/actions/plan-sdk-assembly/" "ci/execution-plan.nix" "ci/assembly-plan.nix" ];
   # Exact previous direct push contracts. Retain the same scope, including
   # the experimental device-only route; never select an entire SDK suite.
   registryTriggers = [

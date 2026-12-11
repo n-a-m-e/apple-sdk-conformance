@@ -16,7 +16,7 @@ if [ -n "$explicit" ]; then
   [[ "$explicit" =~ ^[0-9]+$ ]]
   printf '%s\n' "$explicit" > timing/run-ids.txt
 else
-  for workflow in "sharded-sdk-$family.yml" experiment-execution.yml shared-ci-smoke.yml; do
+  for workflow in sharded-sdk-assembly.yml experiment-execution.yml shared-ci-smoke.yml; do
     gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&status=success&per_page=2" | jq -r '.workflow_runs[].id'
   done | sort -un > timing/run-ids.txt
 fi

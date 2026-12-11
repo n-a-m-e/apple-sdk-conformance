@@ -467,6 +467,16 @@ jobs:
           if git grep -n -E 'CCTOOLS_NIX|CCTOOLS_BUILD_TAPI_TOOL|RUNNER_TEMP/(port-source|current-cctools)' -- scripts .github/actions .github/workflows ':!.github/workflows/ci-validate.yml'; then
             echo 'Unexpected runner-local cctools route'; exit 1
           fi
+      - name: Verify consolidated manual launchers have no executable callers
+        run: |
+          set -euo pipefail
+          for alias in sharded-sdk-research.yml sharded-sdk-retarget.yml handmade-c-classic-956.yml; do
+            if git grep -n -F "$alias" -- .github/workflows .github/actions scripts ci ':!.github/workflows/ci-validate.yml'; then exit 1; fi
+          done
+      - name: Verify common SDK preparation handoff schema
+        run: |
+          bash -n scripts/verify-sdk-preparation.sh
+          nix eval --json --file ci/sdk-adapters.nix | jq -e 'all(.[]; (.preparation.evidenceFiles|length)>0 and (.preparation.rootPolicy|IN("none","required","optional")))'
       - name: Verify retired recovery aliases have no executable callers
         run: |
           set -euo pipefail

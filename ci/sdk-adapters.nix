@@ -3,6 +3,7 @@
   research = {
     inputs = [ "MODE" "SDK" "TARGET" "PATHS" "UPSTREAM" ];
     executor = "scripts/research/run-adapter.sh";
+    preparation = { sourceMode = "component"; sourceDirectory = "source"; rootPolicy = "none"; evidenceFiles = [ "source.txt" "source-tree.txt" "inputs.sha256" "target.txt" ]; };
     sourceRoot = "source";
     evidenceRoot = "evidence";
     stageOrder = [ "originalHeaders" "assembledHeaders" "upstreamStub" "link" ];
@@ -13,6 +14,6 @@
       link = { script = "scripts/research/link-stubs.sh"; modes = [ "linker" "silk-linker" "stub-directory" "rust-fixture-linker" "bitten-sdk" "zig-sdk" "headers-and-stub" ]; };
     };
   };
-  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "SYSROOT" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; };
-  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/minimal-linux-execute.sh"; };
+  retarget = { inputs = [ "SDK" "TARGET" "SOURCE" "SYSROOT" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/handmade-retarget-execute.sh"; preparation = { sourceMode = "assembled"; sourceDirectory = "SOURCE"; rootPolicy = "required"; evidenceFiles = [ "source.json" "handmade-profile.json" "target.txt" ]; }; };
+  minimal = { inputs = [ "SDK" "TARGET" "ADAPTER" "TEST_SCOPE" "PLAN" "EVIDENCE" "PROFILE_JSON" ]; executor = "scripts/minimal-linux-execute.sh"; preparation = { sourceMode = "assembled-or-control"; sourceDirectory = "SOURCE"; rootPolicy = "optional"; evidenceFiles = [ "candidate.json" "handmade-profile.json" "target.txt" ]; }; };
 }

@@ -10,6 +10,7 @@ case "$executor" in scripts/research/run-adapter.sh|scripts/handmade-retarget-ex
 if [ "$family" = research ]; then export EVIDENCE="$PWD/evidence"; fi
 while read -r var; do test -n "${!var}"; done < <(jq -r '.inputs[]' <<< "$contract")
 test -d "$EVIDENCE"
+bash scripts/verify-sdk-preparation.sh "$family"
 if [ "$mode" = direct ]; then exec bash "$executor"; fi
 test "$mode" = lit
 export FRESH_LIT_ROOT="$RUNNER_TEMP/lit-fresh-$family"
