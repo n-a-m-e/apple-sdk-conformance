@@ -1,10 +1,8 @@
 # One pinned source, upstream Cargo.lock and ordered, previously tested patches.
 # Keep synthetic identity in a distinct derivation; never use it as official provenance.
-{ profile ? "handmade", diagnostic ? false, system ? builtins.currentSystem }:
+{ profile ? "handmade", diagnostic ? false, system ? builtins.currentSystem, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.${system}, source ? import ./fetch-source.nix (import ./sources.nix).mold }:
 let
   sourcePin = (import ./sources.nix).mold;
-  source = import ./fetch-source.nix sourcePin;
-  pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.${system};
   package = pkgs.rustPlatform.buildRustPackage {
     pname = "mold-macho-${profile}";
     version = builtins.substring 0 12 source.rev;

@@ -1,10 +1,10 @@
 # Linux-host tools only. Reuse the original upstream revisions and build entry
 # points. No SDK, reference object or application output enters these derivations.
+{ pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
 let
   definitions = (import ./sources.nix).cctools;
-  pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.x86_64-linux;
   inherit (pkgs) lib;
-  source = uri: (import ./fetch-source.nix uri).outPath;
+  source = name: (inputs.${name} or (import ./fetch-source.nix definitions.${if name == "cctools" then "classic" else name})).outPath;
   common = {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config
@@ -24,7 +24,7 @@ let
   tapi = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-libtapi";
     version = "1600.0.11.8";
-    src = source definitions.tapi;
+    src = source "tapi";
     buildPhase = ''
       runHook preBuild
       export INSTALLPREFIX="$out"
@@ -43,7 +43,7 @@ let
   dispatch = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-libdispatch";
     version = "1.3";
-    src = source definitions.dispatch;
+    src = source "dispatch";
     buildPhase = ''
       runHook preBuild
       cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out" \
@@ -59,10 +59,10 @@ let
       runHook postInstall
     '';
   });
-  makePort = version: uri: pkgs.stdenv.mkDerivation (common // {
+  makePort = version: name: pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-cctools";
     inherit version;
-    src = source uri;
+    src = source name;
     buildInputs = common.buildInputs ++ [ tapi dispatch ];
     buildPhase = ''
       runHook preBuild
@@ -81,5 +81,5 @@ let
   });
 in {
   inherit tapi dispatch;
-  classic = makePort "956.6" definitions.classic;
+  classic = makePort "956.6" "cctools";
 }

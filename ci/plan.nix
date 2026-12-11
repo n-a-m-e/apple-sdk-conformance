@@ -7,34 +7,40 @@ let
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: focused || levels.${level} <= levels.${scope};
   activeIds = defs: builtins.filter (id: focused || !(defs.${id}.focusedOnly or false)) (builtins.attrNames defs);
-  rawCases = builtins.concatMap (app: builtins.concatMap (target:
-    builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
-      map (alignment:
-        let
-          a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
-          reasons = (if !focused && ((s.focusedOnly or false) || (l.focusedOnly or false) || (cc.focusedOnly or false)) then [ "experiment-only-variant" ] else [])
-            ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
-            ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
-            ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
-            ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
-            ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
-            ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
-            ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle) then [ "alignment-not-applicable" ] else [])
-            ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
-          id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
-          ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];
-        in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
-             triple = targets.${target}; host = s.host;
-             runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-             identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
-      ) [ "original" "aligned" ]
-    ) (activeIds linkers)) (activeIds compilers)) (activeIds sdks)
-  ) (builtins.attrNames targets)) (builtins.attrNames apps);
-  requested = if focused then map (c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ]) experiment.cases else [];
-  eligible = builtins.filter (c: c.selected) rawCases;
-  requestedRows = builtins.filter (c: builtins.elem c.id requested) eligible;
+  makeCase = { app, target, sdk, compiler, linker, alignment ? "original" }:
+    assert builtins.elem alignment [ "original" "aligned" ];
+  let
+    a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
+    reasons = (if !focused && ((s.focusedOnly or false) || (l.focusedOnly or false) || (cc.focusedOnly or false)) then [ "experiment-only-variant" ] else [])
+      ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
+      ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
+      ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
+      ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
+      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
+      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
+      ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle) then [ "alignment-not-applicable" ] else [])
+      ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
+    id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
+    ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];
+  in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
+       triple = targets.${target}; host = s.host;
+       runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
+       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; };
+  key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
+  referenceFor = c: {
+    inherit (c) app target;
+    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline; alignment = "original";
+  };
+  distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
+  requestedRows = if focused then map makeCase (experiment.cases or []) else [];
+  requested = map (c: c.id) requestedRows;
   wanted = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; }) (requested ++ map (c: c.ref) requestedRows)));
-  cases = map (c: if focused && c.selected && !(builtins.elem c.id wanted) then c // { selected = false; reason = "not-requested"; reasons = [ "not-requested" ]; } else c) rawCases;
+  cases = if focused then distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows)
+    else builtins.concatMap (app: builtins.concatMap (target:
+      builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
+        map (alignment: makeCase { inherit app target sdk compiler linker alignment; }) [ "original" "aligned" ]
+      ) (activeIds linkers)) (activeIds compilers)) (activeIds sdks)
+    ) (builtins.attrNames targets)) (builtins.attrNames apps);
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
@@ -62,17 +68,20 @@ let
   shards = shard "reference" native ++ shard "candidate" candidates ++ shard "regression" regressionCases;
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
+  comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
   mandatory = if focused then wanted ++ map (id: "lit-" + id) (experiment.regressions or []) else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (id: builtins.elem id (ids eligible)) requested && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
+assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
+assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
+assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
-{ schema = 2; inherit scope cases regressionCases shards mandatory;
+{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; builds = matrix "candidate"; regressions = matrix "regression";
   counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };

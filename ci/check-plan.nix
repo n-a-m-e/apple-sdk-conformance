@@ -18,7 +18,7 @@ assert builtins.all (s: let p = plan s; in
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
   && builtins.all (c: c.selected == (c.reasons == [])) p.cases
 ) scopes;
-assert sample.counts.selected == 3 && sample.counts.regressions == 0;
+assert sample.counts.selected == 3 && sample.counts.considered == 3 && sample.counts.regressions == 0;
 assert sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ];
 assert sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; };
 assert builtins.deepSeq registryChecks true;

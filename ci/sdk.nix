@@ -1,8 +1,7 @@
-{ sdk, target }:
+{ sdk, target, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
   registry = import ../sdks.nix;
   def = (import ./registry.nix {}).sdks.${sdk};
-  pkgs = (builtins.getFlake registry.nixpkgs).legacyPackages.x86_64-linux;
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
   original = pkgs.runCommand "${def.variantOf or sdk}-${target}-original" { nativeBuildInputs = with pkgs; [ gnutar gzip xz findutils coreutils ]; } ''
