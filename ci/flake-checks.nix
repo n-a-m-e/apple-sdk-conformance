@@ -20,10 +20,12 @@ in {
       binder = tool // { skipOpportunisticBinder = true; };
       aligned = binder // { alignX86Stubs = true; };
       reserved = aligned // { modernHeaderReservation = true; };
+      smalluuid = reserved // { smallContentUuid = true; };
+      invalidUuid = builtins.tryEval (key (aligned // { smallContentUuid = true; }));
       invalid = builtins.tryEval (key (tool // { modernHeaderReservation = true; }));
     in key tool == "llvm22-layout" && key binder == "llvm22-binder"
       && key aligned == "llvm22-align2" && key reserved == "llvm22-reserve"
-      && !invalid.success
+      && key smalluuid == "llvm22-smalluuid" && !invalidUuid.success && !invalid.success
   );
   sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
   reprotest-variation-matrix = check "reprotest-variation-matrix" (let rows = (import ./reprotest-plan.nix).matrix.include; in builtins.length rows == 3 && unique (map (r: r.variation) rows));
