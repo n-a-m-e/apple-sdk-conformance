@@ -2,11 +2,14 @@
 name: Replay fresh UUID controls and x86 fixture evidence
 on:
   workflow_dispatch:
+  push:
+    paths: [.github/workflows/fresh-uuid-evidence.yml]
 permissions:
   contents: read
   actions: read
 jobs:
   inspect:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -82,4 +85,36 @@ jobs:
         if: always()
         with:
           name: fresh-uuid-readonly-diagnostics
+          path: report/
+
+  modern-regions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve exact original artifacts from completed fresh matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          run=48716363287; commit=e4a39ff4357ff0f42170c16a48039286d310b676
+          for r in 1 2; do
+            download_pinned_artifact "$run" "$commit" name "modern-native-$r" "inputs/modern-native-$r"
+            for v in 19 20 21 22 23; do
+              download_pinned_artifact "$run" "$commit" name "modern-linux-$v-$r" "inputs/modern-linux-$v-$r"
+            done
+          done
+          mkdir -p report
+      - name: Classify original fresh object and executable bytes
+        run: |
+          set -euo pipefail
+          python3 scripts/inspect-fresh-modern-regions.py | tee report/regions.txt
+          cat report/regions.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fresh-modern-byte-regions
           path: report/
