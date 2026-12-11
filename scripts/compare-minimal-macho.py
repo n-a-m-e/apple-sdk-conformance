@@ -17,6 +17,18 @@ variants=("executable","executable-no-uuid") if legacy else ("executable","execu
 rows=[]
 for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else ("arm64","x86_64")):
     assert len({(p/arch/"profile.txt").read_bytes() for pair in groups.values() for p in pair})==1
+    for mode,paths in groups.items():
+        for name in ("compiler.txt",):
+            assert (paths[0]/arch/name).read_bytes()==(paths[1]/arch/name).read_bytes(),(mode,arch,name)
+    stubs=[]
+    for p in groups["linux"]:
+        d=p/arch
+        expected={name:digest for digest,name in (line.split() for line in (d/"stub.sha256").read_text().splitlines())}
+        assert set(expected)=={"original.tbd","library/libSystem.tbd"}
+        for name,digest in expected.items():
+            assert hashlib.sha256((d/name).read_bytes()).hexdigest()==digest,(arch,name)
+        stubs.append(expected)
+    assert stubs[0]==stubs[1],(arch,"stub inputs")
     for kind in ("asm","c"):
         objs={}
         for mode,paths in groups.items():
@@ -44,6 +56,10 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                 row["linuxVersionCommands"]=u["info"](b)[3]
                 row["nativeBuildTools"]=u["info"](a)[2]
                 row["linuxBuildTools"]=u["info"](b)[2]
+                row["sha256"]={side:hashlib.sha256(data).hexdigest() for side,data in outputs.items()}
+                row["uuid"]={side:(u["info"](data)[0] or b"").hex() for side,data in outputs.items()}
+                if variant.startswith("executable") or variant.startswith("dylib-system"):
+                    assert all(bool(value)!=variant.endswith("no-uuid") for value in row["uuid"].values()),row
                 expectedType=1 if variant=="relocatable" else 6 if variant.startswith("dylib") else 2
                 row["fileTypeConformant"]=row["nativeFileType"]==row["linuxFileType"]==expectedType
                 row.update(sizes=result["sizes"],differenceBytes=result["overlapDifferences"],
@@ -55,7 +71,6 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                         row["linuxUUIDHypotheses"]=u["matches"](b,b"minimal")
                 if size_control:
                     assert all(cmd not in ("0x21","0x2c") for data in (a,b) for cmd,_ in u["info"](data)[3])
-                    row["sha256"]={side:hashlib.sha256(data).hexdigest() for side,data in outputs.items()}
                 if (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") and os.environ.get("EXPECT_SMALL_UUID")=="1" and arch=="x86_64" and variant=="executable" and len(b)<32768:
                     assert ("slash-leaf","prefix") in {tuple(x[2:]) for x in u["matches"](b,b"minimal")}, "new linker did not produce the expected content UUID"
                     if not legacy:
