@@ -1,0 +1,49 @@
+# Bounded read-only snapshot of completed native jobs; no recompilation.
+name: Replay fresh UUID controls and x86 fixture evidence
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/fresh-uuid-evidence.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify immutable artifact IDs and ZIP digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p inputs report
+          cat > report/source-pins.tsv <<'PINS'
+          48716363287	e4a39ff4357ff0f42170c16a48039286d310b676	16487578031	modern-native-1	078d31c20e3d14895f36b09db70a20fb59ea72f04f262eef36cfdd3044292226	modern-native-1
+          48716363287	e4a39ff4357ff0f42170c16a48039286d310b676	16488333916	modern-native-2	dadb4ef18afa7be216bd54880e50f7d55853e26af89bd9674230c39257f206f7	modern-native-2
+          48550211021	f88000286d5e81fb15c8dac8ee1765d3c2fec4c5	16406634469	native-tools-x86_64-apple-ios17.0-simulator-1	a8e6aecddbc9be72ba6f0801d3ba79bd5c67c95cbe34bdfcd330ff0f5b31925d	sim-native-1
+          48550211021	f88000286d5e81fb15c8dac8ee1765d3c2fec4c5	16406844353	native-tools-x86_64-apple-ios17.0-simulator-2	a35d52a5ce4eec2028bf661a05e0aae65a6453b12b0ad935d774e2dbe3e62704	sim-native-2
+          48716719552	5d557340dd4658126652b2648d9d5da043808ce3	16488227836	macho-differential-report	57dc1d7130efbc3aae0924914f8883758ab0cc6f21543dd03bc15c9463e737c5	layout-report
+          PINS
+          while IFS=$'\t' read -r run commit id name digest dest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg run "$run" --arg commit "$commit" --arg id "$id" --arg name "$name" --arg digest "sha256:$digest" '
+              (.id|tostring)==$id and .name==$name and .digest==$digest and .expired==false and
+              (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$commit and .workflow_run.head_branch=="main" and
+              .workflow_run.repository_id==.workflow_run.head_repository_id' > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/$id.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/$id.zip" -d "inputs/$dest"
+          done < report/source-pins.tsv
+      - name: Compare completed independent native controls
+        run: |
+          set -euo pipefail
+          python3 scripts/replay-fresh-uuid-controls.py | tee report/diagnostics.txt
+          cat report/diagnostics.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fresh-uuid-readonly-diagnostics
+          path: report/
