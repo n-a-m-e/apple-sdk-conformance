@@ -212,57 +212,15 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.scope == 'baseline' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: minimal-*
           path: evidence
       - name: Compare original complete bundles with separate cross-host and Apple gates
-        run: |
-          set -euo pipefail
-          mkdir report
-          summary=report/summary.md
-          printf 'Compiler profile: %s\n\n' "$(cat evidence/minimal-open-linux-1/profile.txt)" > "$summary"
-          echo '| Reference | Open Linux pair | Open Mac pair | Apple Mac pair | Open Linux vs Mac | Open vs Apple |' >> "$summary"
-          echo '|---|---|---|---|---|---|' >> "$summary"
-          valid() {
-            test -f "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS >&2)
-          }
-          pair() {
-            local left="evidence/minimal-$1-1" right="evidence/minimal-$1-2" app="$2"
-            if valid "$left/$app" && valid "$right/$app"; then
-              if cmp -s "$left/$app/reference.json" "$right/$app/reference.json" && cmp -s "$left/$app/source-hash.txt" "$right/$app/source-hash.txt" && cmp -s "$left/profile.json" "$right/profile.json" && cmp -s "$left/sdk.txt" "$right/sdk.txt" && cmp -s "$left/toolchain.txt" "$right/toolchain.txt" && cmp -s "$left/$app/payload.tar" "$right/$app/payload.tar"; then echo identical; else echo different; fi
-            else echo missing-or-failed; fi
-          }
-          status=0
-          while IFS= read -r app; do
-            linux=$(pair open-linux "$app")
-            mac=$(pair open-mac "$app")
-            apple=$(pair apple-mac "$app")
-            open=not-comparable
-            cross=not-comparable
-            l="evidence/minimal-open-linux-1"; m="evidence/minimal-open-mac-1"; a="evidence/minimal-apple-mac-1"
-            if [ "$linux" = identical ] && [ "$mac" = identical ]; then
-              if cmp -s "$l/profile.json" "$m/profile.json" && cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
-                if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then open=identical; else open=different; fi
-              else open=inputs-differ; fi
-            fi
-            if [ "$open" = identical ] && [ "$apple" = identical ] && cmp -s "$l/profile.json" "$a/profile.json" && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
-              if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then cross=identical; else cross=different; fi
-            fi
-            echo "| $app | $linux | $mac | $apple | $open | $cross |" >> "$summary"
-            for lane in open-linux open-mac apple-mac; do
-              for replica in 1 2; do
-                p="evidence/minimal-$lane-$replica/$app"
-                if valid "$p"; then
-                  printf '%s %s %s %s\n' "$app" "$lane" "$replica" "$(cat "$p/SHA256SUMS")" >> report/payload-hashes.txt
-                fi
-              done
-            done
-            if [ "$cross" != identical ]; then status=1; fi
-          done < <(jq -r '.order[]' evidence/minimal-plan/minimal-plan.json)
-          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
-          cat "$summary"
-          echo "$status" > report/strict.exit
+        run: bash scripts/compare-minimal-cross-host.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -280,6 +238,9 @@ jobs:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: minimal-apple-sdk-open-mac-*
@@ -291,33 +252,7 @@ jobs:
           pattern: minimal-open-linux-*
           path: evidence
       - name: Compare same LLVM and build profile across different SDKs
-        run: |
-          set -euo pipefail
-          mkdir report
-          printf 'app\tlinux-pair\tapple-sdk-pair\tobject\tcomplete-bundle\n' > report/isolation.tsv
-          l=evidence/minimal-open-linux-1; m=evidence/minimal-open-linux-2
-          a=evidence/minimal-apple-sdk-open-mac-1; b=evidence/minimal-apple-sdk-open-mac-2
-          valid() { test -s "$1/build.exit" && test "$(cat "$1/build.exit")" = 0 && (cd "$1" && sha256sum -c SHA256SUMS); }
-          for app in handmade-c bazel-minimal handmade-uikit; do
-            lp=missing; ap=missing; obj=not-comparable; bundle=not-comparable
-            if valid "$l/$app" && valid "$m/$app" && cmp -s "$l/sdk.txt" "$m/sdk.txt" && cmp -s "$l/toolchain.txt" "$m/toolchain.txt" && cmp -s "$l/profile.json" "$m/profile.json" && cmp -s "$l/$app/source-hash.txt" "$m/$app/source-hash.txt"; then
-              lp=different
-              if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then lp=identical; fi
-            fi
-            if valid "$a/$app" && valid "$b/$app" && cmp -s "$a/sdk.txt" "$b/sdk.txt" && cmp -s "$a/toolchain.txt" "$b/toolchain.txt" && cmp -s "$a/profile.json" "$b/profile.json" && cmp -s "$a/$app/source-hash.txt" "$b/$app/source-hash.txt"; then
-              ap=different
-              if cmp -s "$a/$app/payload.tar" "$b/$app/payload.tar"; then ap=identical; fi
-            fi
-            if [ "$lp" = identical ] && [ "$ap" = identical ] && cmp -s "$l/profile.json" "$a/profile.json" && cmp -s "$l/toolchain.txt" "$a/toolchain.txt" && cmp -s "$l/$app/reference.json" "$a/$app/reference.json" && cmp -s "$l/$app/source-hash.txt" "$a/$app/source-hash.txt"; then
-              obj=different; bundle=different
-              if cmp -s "$l/$app/main.o" "$a/$app/main.o"; then obj=identical; fi
-              if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then bundle=identical; fi
-              diff -u "$l/$app/object-headers.txt" "$a/$app/object-headers.txt" > "report/$app-object.diff" || true
-              diff -u "$l/$app/macho.txt" "$a/$app/macho.txt" > "report/$app-executable.diff" || true
-            fi
-            printf '%s\t%s\t%s\t%s\t%s\n' "$app" "$lp" "$ap" "$obj" "$bundle" >> report/isolation.tsv
-          done
-          { echo 'Apple SDK vs iSim, pinned open LLVM; no default Xcode equivalence implied.'; echo '~~~'; cat report/isolation.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/compare-minimal-sdk-isolation.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

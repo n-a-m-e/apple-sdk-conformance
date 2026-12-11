@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/evidence-common.sh"
 mkdir -p report
 printf 'tool\ttarget\tcompiler-pair\tcompiler-vs-apple\tsdk\tclassification\tvariant\treplicas\tvs-native\tvs-classic\n' > report/results.tsv
 echo '[]' > report/winners.json
 printf 'target\troute\treplicas\tvs-native-default\tsha256\n' > report/native.tsv
-same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
 while IFS= read -r row; do
   tool=$(jq -er .tool.id <<< "$row"); target=$(jq -er .target <<< "$row")
   a="evidence/sweep-$tool--$target-1"; b="evidence/sweep-$tool--$target-2"
@@ -14,7 +14,7 @@ while IFS= read -r row; do
       pair=$(same "$x/$route/payload.tar" "$y/$route/payload.tar")
       match=not-comparable; hash=-
       if [ "$pair" = identical ]; then
-        for d in "$x" "$y"; do (cd "$d/$route" && sha256sum -c SHA256SUMS); done
+        for d in "$x" "$y"; do verify_payload "$d/$route"; done
         match=$(same "$x/$route/payload.tar" "$x/default/payload.tar")
         hash=$(sha256sum "$x/$route/payload.tar" | cut -d' ' -f1)
       fi
@@ -26,10 +26,8 @@ while IFS= read -r row; do
   fi
   # Verify the native control is independently reproducible, not just one hash.
   native_ok=yes
-  for f in profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar; do
-    if [ "$(same "$x/$f" "$y/$f")" != identical ]; then native_ok=no; fi
-  done
-  for d in "$x" "$y"; do (cd "$d/default" && sha256sum -c SHA256SUMS); done
+  same_files "$x" "$y" profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar || native_ok=no
+  for d in "$x" "$y"; do verify_payload "$d/default"; done
   cp=$(same "$a/compiled.o" "$b/compiled.o")
   ca=not-comparable
   if [ "$native_ok" = yes ] && [ "$cp" = identical ]; then ca=$(same "$a/compiled.o" "$x/main.o"); fi
@@ -38,7 +36,7 @@ while IFS= read -r row; do
     p="$a/$sdk/$variant"; q="$b/$sdk/$variant"
     pair=$(same "$p/payload.tar" "$q/payload.tar"); match=not-comparable; cm=not-comparable
     if [ "$pair" = identical ]; then
-      for d in "$p" "$q"; do (cd "$d" && sha256sum -c SHA256SUMS); done
+      for d in "$p" "$q"; do verify_payload "$d"; done
       if [ "$(same "$a/$sdk/input.sha256" "$b/$sdk/input.sha256")" != identical ] || [ "$(same "$a/$sdk/main.o" "$b/$sdk/main.o")" != identical ] || [ "$(same "$a/compiler.txt" "$b/compiler.txt")" != identical ] || [ "$(same "$a/linker.txt" "$b/linker.txt")" != identical ] || [ "$(same "$a/profile.json" "$b/profile.json")" != identical ] || [ "$(same "$a/source-hash.txt" "$b/source-hash.txt")" != identical ]; then
         pair=inputs-differ
       elif [ "$native_ok" = yes ]; then

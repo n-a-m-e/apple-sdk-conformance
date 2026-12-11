@@ -354,16 +354,7 @@ jobs:
       - name: Verify SDK assembly evidence
         run: bash scripts/verify-assembly-evidence.sh evidence research '' ''
       - name: Report component stages, never full SDK qualification
-        run: |
-          set -euo pipefail
-          printf 'sdk\ttarget\tmode\treplica1\treplica2\tobjects\toriginal-link\tretargeted-link\town-retargeted-link\town-original-link\n' > report.tsv
-          readstatus() { if [ -f "$1" ]; then cat "$1"; else printf unavailable; fi; }
-          same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then printf unavailable; elif cmp -s "$1" "$2"; then printf identical; else printf different; fi; }
-          while IFS=$'\t' read -r sdk target mode; do
-            a="evidence/research-$sdk--$target-1"; b="evidence/research-$sdk--$target-2"
-            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sdk" "$target" "$mode" "$(readstatus "$a/result.txt")" "$(readstatus "$b/result.txt")" "$(same "$a/main.o" "$b/main.o")" "$(same "$a/stubs/payload.tar" "$b/stubs/payload.tar")" "$(same "$a/retargeted/payload.tar" "$b/retargeted/payload.tar")" "$(same "$a/own-retargeted/payload.tar" "$b/own-retargeted/payload.tar")" "$(same "$a/own-stubs/payload.tar" "$b/own-stubs/payload.tar")" >> report.tsv
-          done < <(jq -r '.include[] | select(.replica==1) | [.sdk,.target,.mode] | @tsv' <<< "$MATRIX")
-          { echo 'Research-only component evidence; shared object and framework inventory are not independent SDK qualification.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/compare-research-sdk.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ inputs.namespace }}research-component-comparison${{ inputs.shard != '' && inputs.shard != '-1' && format('-{0}', inputs.shard) || '' }}

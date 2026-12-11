@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # Shared strict comparison for finished and in-flight matrices. Missing replicas are not matches.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/evidence-common.sh"
 mkdir -p report
 printf 'tool\ttarget\tsdk\tclassification\tvariant\treplica1\treplica2\treproducible\tvs-native-modern\tvs-native-classic\tsha256\tqualification\n' > report/results.tsv
-same() { if [ ! -f "$1" ] || [ ! -f "$2" ]; then echo missing; elif cmp -s "$1" "$2"; then echo identical; else echo different; fi; }
 for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator}; do
   a="results/alternative-$TOOL--$target-1"; b="results/alternative-$TOOL--$target-2"
   x="native/native-tools-$target-1"; y="native/native-tools-$target-2"
   native_ok=yes
-  for f in profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar; do
-    [ "$(same "$x/$f" "$y/$f")" = identical ] || native_ok=no
-  done
-  for d in "$x" "$y"; do (cd "$d/default" && sha256sum -c SHA256SUMS); done
+  same_files "$x" "$y" profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar || native_ok=no
+  for d in "$x" "$y"; do verify_payload "$d/default"; done
   classic_ok=no
   if [ "$(same "$x/classic/payload.tar" "$y/classic/payload.tar")" = identical ]; then
-    for d in "$x" "$y"; do (cd "$d/classic" && sha256sum -c SHA256SUMS); done
+    for d in "$x" "$y"; do verify_payload "$d/classic"; done
     classic_ok=yes
   fi
   if [ ! -f "$a/report.tsv" ] || [ ! -f "$b/report.tsv" ]; then
@@ -22,16 +20,12 @@ for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simula
     continue
   fi
   tools_ok=yes
-  for f in tool.json profile.json source-hash.txt compiler.txt linker-version.txt switches.txt; do
-    [ "$(same "$a/$f" "$b/$f")" = identical ] || tools_ok=no
-  done
+  same_files "$a" "$b" tool.json profile.json source-hash.txt compiler.txt linker-version.txt switches.txt || tools_ok=no
   # Shared host-package sweeps must prove the exact same imported linker,
   # not only the same version banner. Historical local builds retain their
   # original input/provenance interpretation.
   if [ -f "$a/shared-linker-store-path.txt" ] || [ -f "$b/shared-linker-store-path.txt" ]; then
-    for f in shared-linker-store-path.txt linker.sha256; do
-      [ "$(same "$a/$f" "$b/$f")" = identical ] || tools_ok=no
-    done
+    same_files "$a" "$b" shared-linker-store-path.txt linker.sha256 || tools_ok=no
   fi
   for d in "$a" "$b"; do
     [ "$(same "$d/profile.json" "$x/profile.json")" = identical ] || tools_ok=no
@@ -45,7 +39,7 @@ for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simula
     p="$a/$sdk/$variant"; q="$b/$sdk/$variant"
     pair=not-comparable; modern=not-comparable; classic=not-comparable; hash=-; qual=diagnostic
     if [ "$sa" = linked ] && [ "$sb" = linked ]; then
-      for d in "$p" "$q"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+      for d in "$p" "$q"; do verify_payload "$d"; verify_manifest "$d" inputs.sha256; done
       pair=$(same "$p/payload.tar" "$q/payload.tar")
       if [ "$pair" = identical ]; then
         if [ "$tools_ok" != yes ] || [ "$(same "$p/inputs.sha256" "$q/inputs.sha256")" != identical ]; then

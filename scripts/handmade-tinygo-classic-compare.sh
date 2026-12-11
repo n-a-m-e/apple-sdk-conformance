@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Existing strict TinyGo comparison, extracted without changing its classification.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/evidence-common.sh"
 a="evidence/${TINYGO_PREFIX:-tinygo-classic}-$TARGET-1"; b="evidence/${TINYGO_PREFIX:-tinygo-classic}-$TARGET-2"
 for f in native-classic.tar source-inputs.json linker-version.txt profile.json tinygo/provenance.json tinygo/source-hash.txt tinygo/compiler.txt tinygo/stub-linker.txt; do cmp "$a/$f" "$b/$f"; done
 printf 'assembly\tstub-linker\tobject\tvariant\treplicas\tvs-classic\tsha256\n' > report.tsv
@@ -8,7 +9,7 @@ tail -n +2 "$a/tinygo/report.tsv" | while IFS=$'\t' read -r asm tool object vari
   x="$a/tinygo/$asm/$tool/$object/$variant"; y="$b/tinygo/$asm/$tool/$object/$variant"
   pair=missing; match=not-comparable; hash=-
   if [ -f "$x/payload.tar" ] && [ -f "$y/payload.tar" ]; then
-    for d in "$x" "$y"; do (cd "$d" && sha256sum -c SHA256SUMS && sha256sum -c inputs.sha256); done
+    for d in "$x" "$y"; do verify_payload "$d"; verify_manifest "$d" inputs.sha256; done
     pair=inputs-differ
     if cmp -s "$x/inputs.sha256" "$y/inputs.sha256"; then
       pair=different

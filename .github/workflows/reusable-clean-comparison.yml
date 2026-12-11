@@ -44,15 +44,16 @@ jobs:
           EXPECTED_CONFIG: ${{ inputs.expected-config }}
         run: |
           set -euo pipefail
+          source scripts/evidence-common.sh
           for target in $CLEAN_TARGETS; do
             for replica in 1 2; do
               d="evidence/$CLEAN_PREFIX-$target-$replica"
               if [ ! -d "$d" ]; then echo "Missing $target replica $replica"; continue; fi
-              (cd "$d" && sha256sum -c evidence.sha256)
+              verify_envelope "$d" "$SCHEMA" "$replica"
               if [ -n "$EXPECTED_CONFIG" ]; then
-                jq -e --argjson config "$EXPECTED_CONFIG" --arg schema "$SCHEMA" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" --arg target "$target" '.schema==$schema and .run==$run and .commit==$commit and .replica==$replica and .config.target==$target and .config==$config' "$d/evidence.json"
+                jq -e --argjson config "$EXPECTED_CONFIG" --arg target "$target" '.config.target==$target and .config==$config' "$d/evidence.json"
               else
-              jq -e --arg schema "$SCHEMA" --arg run "$GITHUB_RUN_ID" --arg commit "$GITHUB_SHA" --arg replica "$replica" --arg target "$target" --arg prefix "$CLEAN_PREFIX" '.schema==$schema and .run==$run and .commit==$commit and .replica==$replica and .config.target==$target and .config.prefix==$prefix' "$d/evidence.json"
+              jq -e --arg target "$target" --arg prefix "$CLEAN_PREFIX" '.config.target==$target and .config.prefix==$prefix' "$d/evidence.json"
               fi
             done
           done

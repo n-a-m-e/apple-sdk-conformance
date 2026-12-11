@@ -46,34 +46,15 @@ jobs:
     env:
       MATRIX: ${{ needs.plan.outputs.matrix }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: apple-reference-*
           path: evidence
       - name: Establish independently reproduced canonical hashes
-        run: |
-          set -euo pipefail
-          printf 'target\ttoolchain\treplicas\tcanonical-sha256\n' > report.tsv
-          status=0
-          while read -r target; do
-            a="evidence/apple-reference-$target-1"; b="evidence/apple-reference-$target-2"
-            for route in open-llvm native-xcode; do
-              state=missing-or-failed; hash=-
-              if [ -f "$a/$route/payload.tar" ] && [ -f "$b/$route/payload.tar" ]; then
-                (cd "$a/$route" && sha256sum -c SHA256SUMS)
-                (cd "$b/$route" && sha256sum -c SHA256SUMS)
-                state=inputs-differ
-                if cmp -s "$a/profile.json" "$b/profile.json" && cmp -s "$a/reference.json" "$b/reference.json" && cmp -s "$a/source-hash.txt" "$b/source-hash.txt" && cmp -s "$a/sdk.txt" "$b/sdk.txt" && cmp -s "$a/xcode.txt" "$b/xcode.txt" && cmp -s "$a/nixpkgs.txt" "$b/nixpkgs.txt" && cmp -s "$a/$route/compiler.txt" "$b/$route/compiler.txt"; then
-                  state=different
-                  if cmp -s "$a/$route/payload.tar" "$b/$route/payload.tar"; then state=identical; hash=$(sha256sum "$a/$route/payload.tar" | cut -d' ' -f1); fi
-                fi
-              fi
-              printf '%s\t%s\t%s\t%s\n' "$target" "$route" "$state" "$hash" >> report.tsv
-              if [ "$state" != identical ]; then status=1; fi
-            done
-          done < <(jq -r '.include[] | select(.replica==1) | .target' <<< "$MATRIX")
-          { echo 'Official Apple SDK reference: open LLVM and native Xcode are distinct toolchain routes.'; echo '~~~'; cat report.tsv; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+        run: bash scripts/compare-apple-canonical.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
