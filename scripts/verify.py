@@ -8,6 +8,7 @@ import re
 import runpy
 import subprocess
 import struct
+import shutil
 import tarfile
 import xml.etree.ElementTree as ET
 
@@ -33,6 +34,7 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
         "resolved plan belongs to another run attempt")
 contract = read_json(Path("tests/mandatory.json"))
 expectations = read_json(Path("tests/expectations.json"))["expectations"]
+qualification_contract = read_json(Path("tests/qualification.json"))
 selected = [c for c in plan["cases"] if c["selected"]]
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
 require(len(shards) == len(selected) + len(plan["regressionCases"]), "duplicate or missing planned cases")
@@ -116,6 +118,18 @@ for c in selected:
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "state": state, "independentEqual": byte_equal and provenance_equal,
                          "bytesEqual": byte_equal, "environmentEqual": provenance_equal, "first": a, "second": b}
 
+def diffoscope(control, candidate, output):
+    tool = shutil.which("diffoscope")
+    if tool is None:
+        return "unavailable"
+    try:
+        with output.open("w") as out:
+            result = subprocess.run([tool, "--text", "-", "--max-report-size", "100000", str(control), str(candidate)],
+                                    stdout=out, stderr=subprocess.STDOUT, timeout=90, check=False)
+        return "equal" if result.returncode == 0 else "different" if result.returncode == 1 else "diagnostic-error"
+    except (OSError, subprocess.TimeoutExpired):
+        return "diagnostic-error"
+
 report = Path("report")
 (report / "diagnostics").mkdir(parents=True, exist_ok=True)
 for c in selected:
@@ -132,8 +146,30 @@ for c in selected:
     if compared:
         row["buildMetadataEqual"] = a["buildMetadata"] == b["buildMetadata"]
         if not row["payloadEqual"]:
+            # Diagnostic only; exact comparison remains the qualification authority.
+            diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable", report / "diagnostics" / (c["id"] + ".diffoscope.txt"))
             with (report / "diagnostics" / (c["id"] + ".diff")).open("w") as out:
                 subprocess.run(["diff", "-u", str(Path(b["root"]) / "macho.txt"), str(Path(a["root"]) / "macho.txt")], stdout=out, check=False)
+
+comparisons = []
+for pair in plan.get("comparisons", []):
+    candidate, control = observed[pair["candidate"]], observed[pair["control"]]
+    a, b = candidate["first"], control["first"]
+    comparable = bool(candidate["independentEqual"] and control["independentEqual"]
+                      and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
+                      and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
+                      and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler", "alignment"))
+                      and a["manifest"]["compiler.sha256"] == b["manifest"]["compiler.sha256"]
+                      and a["manifest"]["sdk-linked.hash"] == b["manifest"]["sdk-linked.hash"])
+    result = dict(pair, comparable=comparable)
+    for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
+        result[field] = exact(a, b, key) if comparable else None
+    result["candidateMatchesApple"] = candidate["payloadEqual"]
+    result["controlMatchesApple"] = control["payloadEqual"]
+    if comparable and not result["executableEqual"]:
+        result["diagnostic"] = diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable",
+                                           report / "diagnostics" / f"control-{len(comparisons)}.txt")
+    comparisons.append(result)
 
 def regression(case, replica):
     data, outcome = safe_read(case, replica)
@@ -141,19 +177,22 @@ def regression(case, replica):
         return outcome
     root, m = data["root"], data["manifest"]
     try:
-        if not {"lit.xml", "lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.json", "linker.json"} <= m.keys():
+        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("xml", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
         require(suite == read_json(Path("tests/upstream-macho/suite.json")), "wrong suite")
         tests = {}
-        for t in ET.parse(root / "lit.xml").iter("testcase"):
-            name = t.attrib["name"].rsplit("/", 1)[-1]
-            require(name not in tests, "duplicate test")
-            tests[name] = "FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
-        require(set(tests) == set(suite["tests"]), "incomplete mandatory lit suite")
+        codes = []
+        for shard in range(1, case["numShards"] + 1):
+            codes.append(int((root / f"lit-{shard}.exit").read_text()))
+            for t in ET.parse(root / f"lit-{shard}.xml").iter("testcase"):
+                name = t.attrib["name"].rsplit("/", 1)[-1]
+                require(name not in tests, "duplicate test across shards")
+                tests[name] = "FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
+        require(set(tests) == set(case["tests"]), "incomplete selected lit suite")
         rc = int((root / "lit.exit").read_text())
-        require(rc == data["exit"], "lit exit mismatch")
+        require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-files.sha256"], "switches": m["switches.json"], "definition": m["linker.json"]}
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
@@ -166,11 +205,58 @@ for case in plan["regressionCases"]:
                         "reproduced": all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1],
                         "qualification": False})
 all_rows = list(observed.values()) + regressions
+# Expectations are exact case/test/outcome records, not blanket suppression.
+# Unknown, expired or unexpected-pass rules fail the expectation gate.
+from datetime import date
+rules = {}
+for rule in expectations:
+    require(set(rule) == {"case", "test", "expected", "issue", "expires"}, "invalid expectation fields")
+    require(rule["expected"] in ("FAIL", "SKIPPED", "ERROR", "repeated-failure"), "unsupported expectation")
+    require(isinstance(rule["issue"], str) and bool(rule["issue"]), "expectation needs issue")
+    require(date.fromisoformat(rule["expires"]) >= date.today(), "expired expectation")
+    key = (rule["case"], rule["test"])
+    require(key not in rules, "duplicate expectation")
+    rules[key] = rule
+# Validate the targets against the archived plan. Non-selected rules are dormant.
+known = {r["case"]["id"]: r for r in all_rows}
+violations = []
+for (case_id, test), rule in rules.items():
+    if case_id not in known:
+        continue
+    row = known[case_id]
+    if test is None:
+        require(case_id in observed and rule["expected"] == "repeated-failure", "invalid application expectation")
+        actual = [row["state"]] * 2
+    else:
+        require(case_id not in observed and rule["expected"] != "repeated-failure", "invalid lit expectation")
+        if test not in row["case"]["tests"]:
+            continue
+        actual = [r.get("tests", {}).get(test) for r in row["replicas"]]
+    if actual != [rule["expected"]] * 2:
+        violations.append({"case": case_id, "test": test, "expected": rule["expected"], "actual": actual})
+for row in observed.values():
+    case = row["case"]
+    complete = [r["status"] == "complete" for r in row["replicas"]]
+    source_pass = all(r["status"] == "complete" or (r["status"] == "build-failed" and r.get("stage") in ("linker", "alignment", "link", "package")) for r in row["replicas"])
+    link_pass = all(complete)
+    row["qualification"] = {"source": source_pass, "link": link_pass, "reproducible": row["independentEqual"],
+                            "appleEquivalent": row["officialEquality"], "runtime": None}
+    row["expectedFailure"] = row["state"] == "repeated-failure" and (case["id"], None) in rules
+for row in regressions:
+    tests = row["case"]["tests"]
+    row["qualification"] = bool(row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
+                                and set(tests) == set(qualification_contract["mandatoryRegressionTests"]))
+    row["unexpectedFailures"] = [{"test": t, "actual": outcome} for r in row["replicas"] for t, outcome in r.get("tests", {}).items()
+                                 if outcome != "PASS" and ((row["case"]["id"], t) not in rules or rules[(row["case"]["id"], t)]["expected"] != outcome)]
+    violations.extend({"case": row["case"]["id"], **failure} for failure in row["unexpectedFailures"])
+expectations_ok = not violations
+
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in all_rows}
 mandatory_complete = all(measured.get(id, False) for id in plan["mandatory"])
 references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
 summary = {"plan": plan, "identity": identity, "contract": contract, "observations": list(observed.values()),
-           "upstreamRegressions": regressions, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
+           "upstreamRegressions": regressions, "comparisons": comparisons, "qualificationContract": qualification_contract,
+           "expectationsSatisfied": expectations_ok, "expectationViolations": violations, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
            "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 with (report / "results.tsv").open("w") as stream:
@@ -185,5 +271,5 @@ lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; selected: {len(sel
 for id, row in observed.items():
     lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
 (report / "summary.md").write_text("\n".join(lines) + "\n")
-if not mandatory_complete or not all(measured.values()) or not references_reproduced:
-    raise SystemExit("Fresh evidence coverage or native reference gate failed; inspect the report.")
+if not mandatory_complete or not all(measured.values()) or not references_reproduced or not expectations_ok:
+    raise SystemExit("Fresh evidence, native reference or expectation gate failed; inspect the report.")

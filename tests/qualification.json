@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": "1.0",
+  "levels": {
+    "source": "Both replicas compiled the required fixture.",
+    "link": "Both replicas produced the complete verified unsigned payload.",
+    "reproducible": "Exact independent object, executable and payload equality with matching environment.",
+    "appleEquivalent": "Genuine linker identity, original SDK and complete unsigned bundle equality to Apple modern.",
+    "regression": "All versioned mandatory upstream tests pass on both replicas.",
+    "runtime": "Not implemented; no qualification claim."
+  },
+  "mandatoryRegressionTests": [
+    "arch.s",
+    "uuid.s",
+    "headerpad.s",
+    "weak-binding.s"
+  ],
+  "wholeSdkQualification": false
+}

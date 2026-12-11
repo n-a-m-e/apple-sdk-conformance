@@ -13,13 +13,14 @@ let
       || definitionChanged "compilers" c.compiler || changed c.compiler
       || changed ("sdk-" + c.sdk + "-" + c.target));
   apps = builtins.filter (c: c.selected) plan.cases;
-  hit = builtins.filter affected apps;
+  nativeHit = map (c: c.id) (builtins.filter (c: c.reference && affected c) apps);
+  hit = builtins.filter (c: affected c || builtins.elem c.ref nativeHit) apps;
   ids = map (c: c.id) hit ++ map (c: c.ref) hit;
   selected = builtins.filter (c: builtins.elem c.id ids) apps;
 in {
   schema = 1;
   fullRequired = global;
   cases = map (c: { inherit (c) app target sdk compiler linker alignment; }) selected;
-  regressions = map (c: c.linker) (builtins.filter affected plan.regressionCases);
+  regressions = map (c: { inherit (c) linker tests; shards = c.numShards; }) (builtins.filter affected plan.regressionCases);
   changedDerivations = builtins.filter changed (builtins.attrNames current.derivations);
 }
