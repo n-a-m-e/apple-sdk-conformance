@@ -1,5 +1,6 @@
 """Generate the actual local workflow/job dependency graph from GitHub Actions YAML."""
 import json
+import os
 import subprocess
 import hashlib
 from collections import defaultdict
@@ -59,23 +60,63 @@ duplicates.sort(key=lambda r: (-r["count"], r["sha256"]))
 # Track total authored implementation, not just YAML moved into scripts.
 tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 categories = defaultdict(lambda: {"files": 0, "bytes": 0, "lines": 0})
+def implementation_category(name):
+    p = Path(name)
+    return ("workflow" if name.startswith(".github/workflows/") else
+            "composite-action" if name.startswith(".github/actions/") else
+            "tests" if name.startswith("tests/") else
+            "nix" if p.suffix == ".nix" else
+            "scripts" if name.startswith("scripts/") else
+            "registry-data" if name.startswith("ci/") and p.suffix in (".json", ".tsv") else
+            None)
+
 for name in tracked:
     p = Path(name)
     if not name or not p.is_file():
         continue
-    category = ("workflow" if name.startswith(".github/workflows/") else
-                "composite-action" if name.startswith(".github/actions/") else
-                "tests" if name.startswith("tests/") else
-                "nix" if p.suffix == ".nix" else
-                "scripts" if name.startswith("scripts/") else
-                "registry-data" if name.startswith("ci/") and p.suffix in (".json", ".tsv") else
-                None)
+    category = implementation_category(name)
     if category is not None:
         data = p.read_bytes()
         c = categories[category]
         c["files"] += 1
         c["bytes"] += len(data)
         c["lines"] += len(data.splitlines())
+
+# Compare tracked implementation against the push baseline, not just YAML.
+# Full-history checkout is already available in configuration validation.
+baseline = os.environ.get("IMPLEMENTATION_BASELINE") or "HEAD^"
+delta = {"complete": False, "baseline": baseline}
+try:
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", baseline+"^{commit}"], stderr=subprocess.DEVNULL).decode().strip()
+    old = defaultdict(lambda: {"files": 0, "bytes": 0})
+    entries = subprocess.check_output(["git", "ls-tree", "-r", "-l", "-z", commit]).decode().split("\\0")
+    for entry in entries:
+        if not entry:
+            continue
+        meta, name = entry.split("\\t", 1)
+        mode, kind, oid, size = meta.split()
+        category = implementation_category(name)
+        if category and kind == "blob":
+            old[category]["files"] += 1
+            old[category]["bytes"] += int(size)
+    changes = defaultdict(lambda: {"addedLines":0,"removedLines":0})
+    diff = subprocess.check_output(["git","diff","--no-renames","--numstat","-z",commit,"HEAD"]).decode().split("\\0")
+    for entry in diff:
+        if not entry:
+            continue
+        added, removed, name = entry.split("\\t", 2)
+        category = implementation_category(name)
+        if category and added.isdigit() and removed.isdigit():
+            changes[category]["addedLines"] += int(added)
+            changes[category]["removedLines"] += int(removed)
+    rows = {k: {"files": categories[k]["files"]-old[k]["files"], "bytes":categories[k]["bytes"]-old[k]["bytes"],
+                **changes[k], "netLines":changes[k]["addedLines"]-changes[k]["removedLines"]}
+            for k in sorted(set(categories)|set(old)|set(changes))}
+    delta = {"complete":True,"baseline":commit,"categories":rows,
+             "total":{k:sum(r[k] for r in rows.values()) for k in ("files","bytes","addedLines","removedLines","netLines")}}
+except (subprocess.CalledProcessError, ValueError):
+    pass
+(out / "implementation-delta.json").write_text(json.dumps(delta,indent=2)+"\\n")
 (out / "implementation-size.json").write_text(json.dumps({
     "schemaVersion": 1, "categories": categories,
     "total": {k: sum(c[k] for c in categories.values()) for k in ("files", "bytes", "lines")},

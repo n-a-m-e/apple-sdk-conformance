@@ -71,12 +71,6 @@ jobs:
       - name: Prepare immutable SDK source and original upstream fixture
         run: bash scripts/prepare-sdk-probe.sh
       - name: Run original probe adapter
-        if: matrix.sdk != 'touchhle'
-        run: bash scripts/run-sdk-probe.sh
-      - name: Run original release-backed touchHLE probe
-        if: matrix.sdk == 'touchhle'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash scripts/run-sdk-probe.sh
       - name: Record original additional probe output
         if: matrix.family == 'additional'

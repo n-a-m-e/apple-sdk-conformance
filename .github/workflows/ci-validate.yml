@@ -49,6 +49,8 @@ jobs:
       - name: Validate canonical case manifest and independent replica coverage
         run: bash -e tests/configuration/validate-contracts.sh catalogue
       - name: Verify actual workflow graph and local references
+        env:
+          IMPLEMENTATION_BASELINE: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
@@ -58,6 +60,8 @@ jobs:
           cp inventory/workflow-graph.mmd plans/
           cp inventory/workflow-duplication.json plans/
           cp inventory/implementation-size.json plans/
+          cp inventory/implementation-delta.json plans/
+          jq '{complete,baseline,total}' plans/implementation-delta.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq '.total' plans/implementation-size.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Validate dashboard and conservative capability gate
         run: bash -e tests/configuration/validate-contracts.sh dashboard

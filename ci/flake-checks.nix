@@ -42,6 +42,10 @@ in {
     sdk = map (row: builtins.removeAttrs (strip row) ["scope"]) (builtins.filter (row: row.family == "sdk") p.matrix.include);
     additional = map strip (builtins.filter (row: row.family == "additional") p.matrix.include);
   in sdk == r.probeMatrix.include && additional == r.additionalMatrix.include && builtins.length p.compare.include == 2 && !p.qualification);
+  resource-probe-matrix = check "resource-probe-matrix" (let
+    old = (import ../tool-probes.nix).resourceMatrix.include;
+    current = (import ./probe-plan.nix {}).resourceMatrix.include;
+  in map (r: builtins.removeAttrs r ["family" "artifact"]) current == old && builtins.length current == 8);
   prepared-sdk-identity = check "prepared-sdk-identity" (let
     release = sdk: let p = import ./prepared-sdk.nix { inherit sdk; }; old = import ./release-sdk.nix { inherit sdk; }; in p.original.drvPath == old.original.drvPath && p.archive.drvPath == old.archive.drvPath && p.metadata.sha256 == old.definition.sha256;
     mini = arch: let p = import ./prepared-sdk.nix { sdk = "minidarwin"; inherit arch; }; old = import ./minidarwin-sdk.nix { inherit arch; }; in p.original.drvPath == old.original.drvPath && p.retargeted.drvPath == old.retargeted.drvPath && p.archive.drvPath == old.archive.drvPath;

@@ -92,15 +92,15 @@ case "$FAMILY:$SDK" in
     sha256sum "$module" | cut -d" " -f1 > "$EVIDENCE/result.sha256"
     ;;
   sdk:touchhle)
-    version=$(jq -er '.release' "$EVIDENCE/candidate.json")
-    name=common-3.0.sdk-linux-x86_64.tar.gz
-    gh api "repos/touchHLE/common-3.0-sdk/releases/tags/$version" > "$RUNNER_TEMP/release.json"
-    digest=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release.json")
-    url=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url' "$RUNNER_TEMP/release.json")
-    curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/$name"
-    echo "$digest  $RUNNER_TEMP/$name" | sha256sum -c -
+    # Existing qualified release pin; fixed-output Nix fetch checks the exact archive.
+    definition=$(nix eval --json --file ci/release-sdk-sources.nix touchhle)
+    version=$(jq -er .tag <<< "$definition")
+    digest=$(jq -er .sha256 <<< "$definition")
+    test "$version" = "$(jq -er .release "$EVIDENCE/candidate.json")"
+    archive=$(nix build --impure --no-link --print-out-paths --expr '(import ./ci/prepared-sdk.nix { sdk = "touchhle"; }).archive')
+    printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
     echo "$version $digest" > "$EVIDENCE/sdk-release.txt"
-    tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+    tar -xzf "$archive" -C "$RUNNER_TEMP"
     sdk="$RUNNER_TEMP/common-3.0.sdk"
     test -f "$sdk/cmake/Toolchain/common-3.0.cmake"
     # Fetch the immutable fixture and its dependency separately.

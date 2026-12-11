@@ -152,4 +152,6 @@
   { id = "central-historical-replay"; run = "48704325372"; purpose = "All four historical families passed coordinated replay using one admitted source manifest"; }
   { id = "full-aligned-relink-parity"; run = "48704525864"; purpose = "All fourteen relink executions and both comparisons passed, including exact combined report bytes from three original aligned cohorts; standalone aligned launcher retired"; }
   { id = "central-shared-zip-parity"; run = "48704952660"; purpose = "Complete central historical replay succeeded with bounded shared original ZIP bundle and independent digest checks"; }
+  { id = "native-offline-checks"; run = "48706899382"; purpose = "Native offline Nix evidence and report checks built successfully alongside all configuration suites"; }
+  { id = "complete-nix-v4-graph"; run = "48707578933"; purpose = "Complete previous/current recursive derivation graphs evaluated successfully with version-aware graph normalization"; }
 ]
