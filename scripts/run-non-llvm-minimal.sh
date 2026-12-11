@@ -44,6 +44,10 @@ case "$tool" in
       ln -s "$src/target/release/mold" "$linker"
     fi
     ;;
+  zig-native)
+    zig=$(nix build --no-link --print-out-paths "$nixpkgs#zig")
+    linker="$zig/bin/zig"
+    ;;
   *) exit 2;;
 esac
 test -x "$linker"
@@ -63,7 +67,7 @@ while IFS= read -r profile; do
     cmp "$n/profile.txt" "$l/profile.txt"
     (cd "$l" && sha256sum -c stub.sha256)
     sdk=$(sed -n '2p' "$n/profile.txt")
-    platform=macos; minimum=10.13
+    platform=$(jq -r '.platform // "macos"' <<< "$profile"); minimum=$(jq -r '.minimum // "10.13"' <<< "$profile")
     if [ "$id" = modern ]; then
       platform=ios; minimum=17.0
       if [ "$arch" = x86_64 ]; then platform=ios-simulator; fi
@@ -72,7 +76,7 @@ while IFS= read -r profile; do
     # The classic linker resolves reexported companion libraries via syslibroot.
     mkdir -p "$d/$arch"
     bash scripts/resolve-prepared-sdk.sh minidarwin "$arch" "$d/$arch/release.json"
-    key=original; if [ "$id" = modern ]; then key=retargeted; fi
+    key=$(jq -r '.sdkKey // "original"' <<< "$profile"); if [ "$id" = modern ]; then key=retargeted; fi
     root=$(jq -er ".$key" "$d/$arch/release.json.sdk.json")
     test "$(jq -er ".${key}Hash" "$d/$arch/release.json.sdk.json")" = "$(jq -er ".${key}Hash" "$l/release.json.sdk.json")"
     for kind in asm c; do
@@ -83,7 +87,16 @@ while IFS= read -r profile; do
         o="$d/$arch/$kind/$variant"; mkdir -p "$o"
         cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
         if [ "$id" = modern ]; then cmd+=(-fixup_chains); else cmd+=(-u dyld_stub_binder); fi
+        # The unsigned size control is an explicit fixture-only profile.
+        if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-no_encryption); fi
         if [ "$variant" = executable-no-uuid ]; then cmd+=(-no_uuid); fi
+        if [ "$tool" = zig-native ]; then
+          test "$arch:$platform" = arm64:ios
+          # Explicit native Mach-O linker; never fall back to LLD.
+          cmd=("$linker" cc -fno-lld -target "aarch64-ios$minimum" -nostdlib -isysroot "$root" "-Wl,-platform_version,$platform,$minimum,$sdk" -Wl,-no_adhoc_codesign -Wl,-u,dyld_stub_binder -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+          if [ "$(jq -r '.noEncryption // false' <<< "$profile")" = true ]; then cmd+=(-Wl,-no_encryption); fi
+          if [ "$variant" = executable-no-uuid ]; then cmd+=(-Wl,-no_uuid); fi
+        fi
         cmd+=(-o "$o/$leaf")
         printf '%q ' "${cmd[@]}" > "$o/command.txt"
         rc=0; "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
