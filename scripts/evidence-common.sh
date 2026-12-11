@@ -115,14 +115,14 @@ source_manifest_record() {
 }
 
 verify_source_run() {
-  local run=$1 commit=$2 allow=${3:-false} record
+  local run=$1 commit=$2 allow=${3:-false} source_json
   [[ "$run" =~ ^[0-9]+$ && ( -z "$commit" || "$commit" =~ ^[a-f0-9]{40}$ ) && ( "$allow" = false || "$allow" = true ) ]] || return 1
   if [ "${SOURCE_MANIFEST+x}" = x ]; then
-    record=$(source_manifest_record "$run") || return 1
+    source_json=$(source_manifest_record "$run") || return 1
   else
-    record=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run") || return 1
+    source_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run") || return 1
   fi
-  verify_source_record "$run" "$commit" "$allow" <<< "$record"
+  verify_source_record "$run" "$commit" "$allow" <<< "$source_json"
 }
 
 verify_pinned_run() {
