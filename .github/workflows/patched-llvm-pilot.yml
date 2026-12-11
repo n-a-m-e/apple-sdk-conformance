@@ -24,7 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [upstream, patched]
+        include:
+          - { variant: upstream, version: '18', profile: default }
+          - { variant: patched, version: '18', profile: default }
+          - { variant: patched, version: '18', profile: layout }
+          - { variant: patched, version: '22', profile: layout }
+          - { variant: patched, version: '23', profile: layout }
+      max-parallel: 2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -33,15 +39,17 @@ jobs:
       - if: matrix.variant == 'patched'
         uses: ./.github/actions/import-patched-llvm
         with:
-          tool: '{"kind":"patched-lld","version":"18"}'
-          source-run: '48675276140'
-          source-commit: '755d1f146ddfcd239e203141e64448ec419e4b4e'
+          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
+          source-run: ${{ matrix.version == '23' && '48647878558' || '48675276140' }}
+          source-commit: ${{ matrix.version == '23' && '8ede4b3061a2d8b332b4c58da3818216884ced0b' || '755d1f146ddfcd239e203141e64448ec419e4b4e' }}
       - name: Run untouched upstream LLVM Mach-O cases
         env:
           VARIANT: ${{ matrix.variant }}
-        run: bash scripts/run-upstream-macho-lit.sh "$VARIANT"
+          VERSION: ${{ matrix.version }}
+          PROFILE: ${{ matrix.profile }}
+        run: bash scripts/run-upstream-macho-lit.sh "$VARIANT" "$VERSION" "$PROFILE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: upstream-macho-${{ matrix.variant }}
+          name: upstream-macho-${{ matrix.variant }}-${{ matrix.version }}-${{ matrix.profile }}
           path: upstream-macho-results/
