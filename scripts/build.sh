@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+mkdir -p evidence
+printf '%s\n' "$CASE_JSON" > evidence/case.json
+printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
+printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
+uname -a > evidence/host.txt
+stage=setup
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi' EXIT
+sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
+triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
+nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+nix eval --json --file ci/apps.nix "$app" > evidence/app.json
+nix eval --json --file ci/linkers.nix "$linker" > evidence/linker.json
+nix eval --json --file sdks.nix "candidates.$sdk" > evidence/sdk.json
+nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
+min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
+leaf=$(jq -er .leaf evidence/app.json)
+platform=ios; sdkname=iphoneos
+if [ "$target" = simulator ]; then platform=ios-simulator; sdkname=iphonesimulator; fi
+kind=$(jq -er .kind evidence/linker.json)
+stage=sdk
+if [ "$sdk" = apple ]; then
+  nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
+  bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname" strict
+  original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"
+  xcodebuild -version > evidence/xcode.txt
+  xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
+  cc=$(xcrun --sdk "$sdkname" --find clang)
+  extra_compile=()
+else
+  export SDK_ID="$sdk" SDK_TARGET="$target"
+  expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
+  original=$(nix build --impure --no-link --print-out-paths --expr "($expr).original")
+  root=$(nix build --impure --no-link --print-out-paths --expr "($expr).linked")
+  nix hash path "$original" > evidence/sdk-original.hash
+  nix hash path "$root" > evidence/sdk-linked.hash
+  cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_22.clang-unwrapped")/bin/clang"
+  extra_compile=(-Xclang "-target-sdk-version=$ver")
+fi
+"$cc" --version > evidence/compiler.txt
+sha256sum "$cc" | awk '{print $1}' > evidence/compiler.sha256
+stage=source
+if [ "$app" = minimal ]; then
+  src="tests/minimal-$arch.s"; flags=(); extra_compile=()
+else
+  nix flake prefetch --json "$(jq -er .source evidence/app.json)" > evidence/source.json
+  srcroot=$(jq -er .storePath evidence/source.json)
+  src="$srcroot/$(jq -er .file evidence/app.json)"
+  flags=(-O0 -g0 -fstack-protector-strong)
+fi
+sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
+stage=compile
+"$cc" -target "$triple" -isysroot "$original" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
+stage=linker
+if [ "$kind" = native ]; then ld=$(xcrun --find ld)
+else
+  export LINKER_ID="$linker"
+  package=$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
+  case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
+  printf '%s\n' "$package" > evidence/linker-package.txt
+  if [ "$kind" = mold ]; then cp -a "$package/share/mold-evidence" evidence/package-evidence; fi
+fi
+{ "$ld" --version || "$ld" -v || true; } > evidence/linker-version.txt 2>&1
+sha256sum "$ld" | awk '{print $1}' > evidence/linker.sha256
+stage=alignment
+extra_link=()
+if [ "$(jq -r .alignment <<< "$CASE_JSON")" = aligned ]; then
+  ref=$(jq -er .ref <<< "$CASE_JSON")
+  for r in 1 2; do
+    d="references/result-$ref-$r"
+    test "$(cat "$d/run.txt")" = "$GITHUB_RUN_ID"
+    test "$(cat "$d/commit.txt")" = "$GITHUB_SHA"
+    (cd "$d" && sha256sum -c SHA256SUMS)
+  done
+  cmp "references/result-$ref-1/payload.tar" "references/result-$ref-2/payload.tar"
+  macho="references/result-$ref-1/macho.txt"
+  current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$macho")
+  compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$macho")
+  stub=""
+  for path in "$root/usr/lib/libSystem.tbd" "$root/usr/lib/libSystem.B.tbd" "$root/lib/libSystem.tbd"; do
+    if [ -f "$path" ]; then stub="$path"; break; fi
+  done
+  test -n "$stub"
+  mkdir -p evidence/library
+  python3 scripts/align-libsystem-version.py "$stub" evidence/library/libSystem.tbd "$current" "$compat"
+  sha256sum evidence/library/libSystem.tbd | awk '{print $1}' > evidence/aligned-stub.sha256
+  extra_link=(-L "$PWD/evidence/library")
+fi
+stage=link
+unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
+mkdir -p payload
+if [ "$app" = handmade ]; then
+  mkdir -p payload/handmade-ios.app
+  cp "$srcroot/$(jq -er .plist evidence/app.json)" payload/handmade-ios.app/Info.plist
+  exe="payload/handmade-ios.app/$leaf"
+else exe="payload/$leaf"; fi
+if [ "$kind" = native ]; then
+  nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
+  cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o -o "$exe")
+else
+  if [ "$kind" = lld ]; then source scripts/modern-layout-environment.sh; fi
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign -fixup_chains -syslibroot "$root" ${extra_link[@]+"${extra_link[@]}"} evidence/main.o -lSystem -o "$exe")
+fi
+printf '%q ' "${cmd[@]}" > evidence/link-command.txt
+"${cmd[@]}"
+stage=package
+chmod 755 "$exe"
+if [ "$app" = handmade ]; then chmod 644 payload/handmade-ios.app/Info.plist; fi
+inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
+"$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
+! grep -q LC_CODE_SIGNATURE evidence/macho.txt
+if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt
+else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' evidence/macho.txt; fi
+if [ "$app" = handmade ]; then entry=handmade-ios.app; else entry="$leaf"; fi
+tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf evidence/payload.tar -C payload "$entry"
+cp "$exe" evidence/executable
+(cd evidence && sha256sum main.o executable payload.tar source.sha256 case.json app.json sdk.json linker.json profile.json compiler.txt compiler.sha256 linker.sha256 linker-version.txt macho.txt run.txt commit.txt > SHA256SUMS)
+echo complete > evidence/status.txt

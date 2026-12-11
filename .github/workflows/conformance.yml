@@ -1,0 +1,84 @@
+name: Fresh Apple SDK conformance
+# Deliberate activation only; ci/start.json is absent during design.
+on:
+  push:
+    branches: [clean-conformance]
+    paths: [ci/start.json]
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [smoke, full, experimental]
+        default: smoke
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      references: ${{ steps.plan.outputs.references }}
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          REQUESTED_SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          scope="$REQUESTED_SCOPE"
+          if [ -z "$scope" ]; then scope=$(jq -er .scope ci/start.json); fi
+          case "$scope" in smoke|full|experimental) ;; *) exit 2;; esac
+          nix eval --impure --json --expr "(import ./ci/plan.nix) { scope = \"$scope\"; }" > plan.json
+          echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
+          echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: resolved-plan
+          path: plan.json
+  reference:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.references) }}
+    uses: ./.github/workflows/build.yml
+    with:
+      case-json: ${{ toJSON(matrix) }}
+      runner: ${{ matrix.runner }}
+      reference: true
+  candidate:
+    needs: [plan, reference]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
+    uses: ./.github/workflows/build.yml
+    with:
+      case-json: ${{ toJSON(matrix) }}
+      runner: ${{ matrix.runner }}
+      reference: false
+  report:
+    needs: [plan, reference, candidate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: resolved-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: result-*
+          path: results
+      - run: python3 scripts/verify.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: conformance-report
+          path: report/

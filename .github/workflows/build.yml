@@ -1,0 +1,43 @@
+name: Fresh build worker
+on:
+  workflow_call:
+    inputs:
+      case-json:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      reference:
+        required: true
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      CASE_JSON: ${{ inputs.case-json }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Retrieve same-run reference for optional metadata alignment only
+        if: ${{ !inputs.reference && fromJSON(inputs.case-json).alignment == 'aligned' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: result-${{ fromJSON(inputs.case-json).ref }}-*
+          path: references
+      - run: |
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: result-${{ fromJSON(inputs.case-json).id }}-${{ fromJSON(inputs.case-json).replica }}
+          path: evidence/

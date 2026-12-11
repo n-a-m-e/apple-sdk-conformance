@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "requiredReference": [
+    "two fresh independent replicas",
+    "matching source, SDK, compiler and linker identity",
+    "complete original payload equality"
+  ],
+  "qualification": [
+    "genuine linker identity",
+    "original SDK inputs",
+    "original unsigned complete app payload equality with native Apple"
+  ],
+  "diagnosticOnly": [
+    "synthetic tool identity",
+    "retargeted SDK",
+    "aligned SDK metadata"
+  ],
+  "runtime": "not-tested"
+}

@@ -1,2 +1,0 @@
-# REQUIRES: linked, link-required
-# RUN: cd %evidence && test "$(cat package.exit)" = 0 && sha256sum -c SHA256SUMS

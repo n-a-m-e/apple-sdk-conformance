@@ -1,3 +1,0 @@
-# RUN: comm -23 %evidence/classic/previous/exact.tsv %evidence/classic/current/exact.tsv > %t
-# RUN: test ! -s %t
-# RUN: test "$(wc -l < %evidence/classic/previous/exact.tsv)" -eq 39

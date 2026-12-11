@@ -1,0 +1,9 @@
+result
+result-*
+evidence/
+results/
+report/
+payload/
+references/
+plan.json
+__pycache__/
