@@ -1016,7 +1016,7 @@ jobs:
               download_pinned_artifact 48744049542 2d67983a5eb601a304d6d2f364007ca21f77f124 name "minimal-macho-$mode-$r" "inputs/minimal-macho-$mode-$r"
             done
           done
-      - name: Inspect original object and executable symbols and dyld tables
+      - name: Inspect original string and indirect symbol table order as well as dyld tables
         run: |
           set -euo pipefail
           mkdir -p report
