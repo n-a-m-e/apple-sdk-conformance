@@ -46,6 +46,22 @@ for tool in [t["id"] for t in plan["tools"]]:
                             native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
                             assert native_objects[0]==native_objects[1]
                             row.update(objectOrigin="fresh-nasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
+                    if configs.get("freshRsasm"):
+                        inputs=[p.parent for p in ds]
+                        if all((p/"fresh-inputs.sha256").is_file() for p in inputs):
+                            for i,p in enumerate(inputs):
+                                manifest={name:digest for digest,name in (line.split() for line in (p/"fresh-inputs.sha256").read_text().splitlines())}
+                                assert set(manifest)=={"main.s","fresh.o"}
+                                assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
+                                assert (p/"main.s").read_bytes()==(refroot/str(i+1)/"arm64.s").read_bytes()
+                                assert (p/"object-origin.txt").read_text().strip()=="fresh-rsasm"
+                                assert (p/"object-digest.txt").read_text().strip()==manifest["fresh.o"]
+                            assert (inputs[0]/"assembler-digest.txt").read_bytes()==(inputs[1]/"assembler-digest.txt").read_bytes()
+                            objects=[(p/"fresh.o").read_bytes() for p in inputs]
+                            assert objects[0]==objects[1]
+                            native_objects=[m["verified"](p.parent/"main.o",p.parent/"object.sha256") for p in ns]
+                            assert native_objects[0]==native_objects[1]
+                            row.update(objectOrigin="fresh-rsasm",objectEqual=objects[0]==native_objects[0],objectSha256=hashlib.sha256(objects[0]).hexdigest())
                     if configs.get("freshCproc"):
                         inputs=[p.parent for p in ds]
                         if all((p/"fresh-inputs.sha256").is_file() for p in inputs):
@@ -145,3 +161,7 @@ if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
 if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm","arm64-cproc"):
     assert len(rows)==plan["counts"]["configurations"]==({"cproc":2,"arm64-cproc":4}.get(plan["scope"],6))
     assert all(r.get("objectOrigin")==("fresh-cproc-qbe-rsasm" if plan["scope"] in ("cproc-rsasm","arm64-cproc") else "fresh-cproc-qbe-yasm") and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh C compiler experiment has not reached exact equality; inspect stage and comparison evidence"
+
+if plan["scope"]=="arm64-rsasm":
+    assert len(rows)==plan["counts"]["configurations"]==4
+    assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "independent ARM64 assembly strict equality not established; inspect original comparison evidence"

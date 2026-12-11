@@ -76,6 +76,19 @@ esac
 test -x "$linker"
 sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
 { "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
+# Shared independent assembler build for both C and assembly controls.
+build_rsasm() {
+  local objdir=$1 rsasmSrc
+  nix flake prefetch --json github:KarpelesLab/rsasm/19bdabcc946f716dfc35465e8b6d586b6d9b45e6 > "$objdir/assembler-source.json"
+  rsasmSrc="$RUNNER_TEMP/rsasm-src"
+  if [ ! -x "$rsasmSrc/target/release/rsasm" ]; then
+    mkdir -p "$rsasmSrc"
+    cp -a "$(jq -er .storePath "$objdir/assembler-source.json")/." "$rsasmSrc/"
+    chmod -R u+w "$rsasmSrc"
+    (cd "$rsasmSrc" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" -c cargo build --locked --release --no-default-features --features x86,aarch64)
+  fi
+  assembler="$rsasmSrc/target/release/rsasm"
+}
 while IFS= read -r profile; do
   id=$(jq -er .id <<< "$profile"); leaf=$(jq -er .leaf <<< "$profile")
   d="evidence/$id"; mkdir -p "$d"
@@ -128,6 +141,16 @@ while IFS= read -r profile; do
         object="$objdir/fresh.o"; origin=fresh-nasm
         "$nasm" -f macho64 "$objdir/main.asm" -o "$object"
         (cd "$objdir" && sha256sum main.asm fresh.o > fresh-inputs.sha256)
+      elif [ "$(jq -r '.freshRsasm // false' <<< "$profile")" = true ]; then
+        test "$arch:$kind" = arm64:asm
+        objdir="$d/$arch/$kind"
+        build_rsasm "$objdir"
+        cp "inputs/$id/native/arm64.s" "$objdir/main.s"
+        object="$objdir/fresh.o"; origin=fresh-rsasm
+        sha256sum "$assembler" | cut -d' ' -f1 > "$objdir/assembler-digest.txt"
+        "$assembler" -a "$(head -n1 "$n/profile.txt")" -f macho -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
+        test "$(od -An -tx1 -N4 "$object" | tr -d ' \n')" = cffaedfe
+        (cd "$objdir" && sha256sum main.s fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.freshCproc // false' <<< "$profile")" = true ]; then
         test "$kind" = c
         case "$arch" in x86_64) frontendTarget=x86_64-sysv; backendTarget=amd64_apple;; arm64) frontendTarget=aarch64; backendTarget=arm64_apple;; *) exit 2;; esac
@@ -148,15 +171,7 @@ while IFS= read -r profile; do
         fi
         assemblerKind=$(jq -r '.assembler // "yasm"' <<< "$profile")
         if [ "$assemblerKind" = rsasm ]; then
-          nix flake prefetch --json github:KarpelesLab/rsasm/19bdabcc946f716dfc35465e8b6d586b6d9b45e6 > "$objdir/assembler-source.json"
-          rsasmSrc="$RUNNER_TEMP/rsasm-src"
-          if [ ! -x "$rsasmSrc/target/release/rsasm" ]; then
-            mkdir -p "$rsasmSrc"
-            cp -a "$(jq -er .storePath "$objdir/assembler-source.json")/." "$rsasmSrc/"
-            chmod -R u+w "$rsasmSrc"
-            (cd "$rsasmSrc" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" -c cargo build --locked --release --no-default-features --features x86,aarch64)
-          fi
-          assembler="$rsasmSrc/target/release/rsasm"
+          build_rsasm "$objdir"
         else
           assembler="$(nix build --no-link --print-out-paths "$nixpkgs#yasm")/bin/yasm"
         fi
