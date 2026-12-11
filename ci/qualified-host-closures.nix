@@ -18,5 +18,20 @@
     run = "48649629603";
     commit = "9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe";
     diagnostic = "48666103085";
+    cacheRun = "48675276140";
+    cacheCommit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
+  };
+  # Host transport identity only, not native-payload qualification.
+  llvm18-layout = {
+    run = "48675276140";
+    commit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
+    cacheRun = "48675276140";
+    cacheCommit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
+  };
+  llvm22-layout = {
+    run = "48675276140";
+    commit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
+    cacheRun = "48675276140";
+    cacheCommit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
   };
 }

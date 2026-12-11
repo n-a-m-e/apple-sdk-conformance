@@ -31,7 +31,8 @@ runs:
         key=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).key')
         if [ -n "$SOURCE_RUN" ]; then
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml")'
+          pin=$(nix eval --json --file ci/qualified-host-closures.nix | jq -c --arg key "$key" '.[$key] // null')
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_COMMIT" --arg run "$SOURCE_RUN" --argjson pin "$pin" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .conclusion=="success" and (.path==".github/workflows/patched-llvm-pilot.yml" or .path==".github/workflows/handmade-c-alternative-linkers.yml" or (.path==".github/workflows/hestia-host-pilot.yml" and $pin.run==$run and $pin.commit==$sha and $pin.cacheRun==$run))'
         else
           test -z "$SOURCE_COMMIT"
         fi

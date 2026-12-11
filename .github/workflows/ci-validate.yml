@@ -108,6 +108,13 @@ jobs:
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "handmade-c-research.nix" "minimal-build-profiles.nix" "minimal-linux-matrix.nix" ]; }' | jq -e '(.automatic|map({family,scope}))==[{family:"research",scope:"zig-history"},{family:"retarget",scope:"scalino-arm"},{family:"minimal",scope:"isim-device"}] and ([.automatic[].jobs]|add)<=16'
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "minimal-linux-matrix.nix" ]; }' | jq -e '.automatic==[{family:"minimal",scope:"isim-device",jobs:2}]'
           nix eval --impure --json --expr 'import ./ci/execution-profiles.nix { changedPaths = [ "ci/qualification-runs.nix" ]; }' | jq -e '.automatic==[]'
+      - name: Verify expanded qualified host transport registry
+        run: |
+          set -euo pipefail
+          for version in 18 22; do
+            SCOPE="$version" nix eval --impure --json --expr 'import ./ci/minidarwin-linker-plan.nix { scope = builtins.getEnv "SCOPE"; reuseQualified = true; }' | jq -e '.packageCount==0 and (.matrix.include|length)==2 and all(.matrix.include[]; .sourceRun=="48675276140")'
+          done
+          nix eval --json --file ci/qualified-host-closures.nix | jq -e '.["cctools-current"].cacheRun=="48675276140" and .["cctools-current"].diagnostic=="48666103085"'
       - name: Verify expired LLVM package selects one exact rebuild and two replicas
         run: |
           set -euo pipefail

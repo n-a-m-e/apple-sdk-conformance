@@ -1,6 +1,11 @@
 name: Hestia qualified linker closure pilots
 on:
   workflow_dispatch:
+    inputs:
+      reseed:
+        description: Rebuild and reseed extension packages (otherwise verify existing transports)
+        type: boolean
+        default: false
   push:
     paths: [.github/workflows/hestia-host-pilot.yml]
 permissions:
@@ -11,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
+    if: inputs.reseed == true
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -22,7 +28,7 @@ jobs:
       tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.version) }}
   seed:
     needs: package
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.reseed == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -88,18 +94,32 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         transport: [hestia, artifact]
+        tool: [current, llvm18, llvm22, llvm23]
+    env:
+      TOOL: ${{ matrix.tool }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: ./.github/actions/import-patched-llvm
+      - id: pin
+        run: |
+          set -euo pipefail
+          case "$TOOL" in current) key=cctools-current;; *) key="$TOOL-layout";; esac
+          echo "config=$(nix eval --json --file ci/qualified-host-closures.nix "$key" | jq -c .)" >> "$GITHUB_OUTPUT"
+      - if: matrix.tool == 'current'
+        uses: ./.github/actions/import-current-cctools
         with:
-          tool: '{"kind":"patched-lld","version":"23"}'
-          source-run: '48647878558'
-          source-commit: '8ede4b3061a2d8b332b4c58da3818216884ced0b'
+          transport: ${{ matrix.transport }}
+      - if: matrix.tool != 'current'
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: ${{ format('{{"kind":"patched-lld","version":"{0}"}}', matrix.tool == 'llvm18' && '18' || matrix.tool == 'llvm22' && '22' || '23') }}
+          source-run: ${{ fromJSON(steps.pin.outputs.config).run }}
+          source-commit: ${{ fromJSON(steps.pin.outputs.config).commit }}
           transport: ${{ matrix.transport }}
       - name: Require requested verified transport and executable
         env:
@@ -107,11 +127,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$SHARED_HOST_TRANSPORT" = "$EXPECTED"
-          test -x "$SHARED_LLVM_PATH/bin/ld64.lld"
-          sha256sum "$SHARED_LLVM_PATH/bin/ld64.lld"
+          if [ "$TOOL" = current ]; then
+            sha256sum -c tool-evidence/current.linker.sha256
+          else
+            test -x "$SHARED_LLVM_PATH/bin/ld64.lld"
+            sha256sum "$SHARED_LLVM_PATH/bin/ld64.lld"
+          fi
   consume:
     needs: seed
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.reseed == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
