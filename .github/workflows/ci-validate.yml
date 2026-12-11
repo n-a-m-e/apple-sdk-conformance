@@ -436,6 +436,8 @@ jobs:
           bash -n scripts/record-compiled-object.sh
           bash -n scripts/handmade-retarget-execute.sh
           bash -n scripts/minimal-linux-execute.sh
+          bash -n scripts/run-fresh-minimal-lit.sh
+          python3 -m py_compile tests/fresh-minimal/lit.cfg.py
           for script in scripts/research/*.sh scripts/official-xcode-{prepare,fetch,environment,package}.sh; do bash -n "$script"; done
           nix eval --json --file ci/sdk-adapters.nix | jq -e '.research.stages|length==4'
           bash -n scripts/check-unsigned-macho.sh
