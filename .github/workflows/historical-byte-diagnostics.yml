@@ -1,0 +1,66 @@
+name: Shared historical byte diagnostics
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [all, native-uuid, minidarwin-byte, minidarwin-multi]
+        default: all
+  push:
+    paths: [ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'all' }}
+        run: echo "matrix=$(jq -ce --arg scope "$SCOPE" '{include:[.[]|select($scope=="all" or .id==$scope)]}|select(.include|length>0)' ci/historical-byte-diagnostics.json)" >> "$GITHUB_OUTPUT"
+  inspect:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    name: Diagnostic / ${{ matrix.id }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SPEC: ${{ toJSON(matrix) }}
+      MULTI_VERSION: ${{ matrix.env.MULTI_VERSION || '' }}
+      DIFF_VARIANT: ${{ matrix.env.DIFF_VARIANT || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exactly pinned original diagnostic inputs
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r run commit pattern dest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$commit" '.head_repository.full_name==$repo and .head_branch=="main" and .head_sha==$sha and .status=="completed"'
+            gh run download "$run" --pattern "$pattern" --dir "$dest"
+          done < <(jq -r '.inputs[]|[.run,.commit,.pattern,.path]|@tsv' <<< "$SPEC")
+      - name: Execute existing read-only diagnostic and require original artifact parity
+        run: |
+          set -euo pipefail
+          script=$(jq -er .script <<< "$SPEC")
+          case "$script" in scripts/handmade-native-uuid.py|scripts/minidarwin-byte-diff.py) ;; *) exit 2;; esac
+          if [ -z "$MULTI_VERSION" ]; then unset MULTI_VERSION; fi
+          if [ -z "$DIFF_VARIANT" ]; then unset DIFF_VARIANT; fi
+          python3 "$script"
+          gh run download "$(jq -er .baseline <<< "$SPEC")" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous-report
+          diff -r previous-report "$(jq -er .output <<< "$SPEC")"
+          echo 'Historical report bytes preserved; not fresh qualification.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.output }}/

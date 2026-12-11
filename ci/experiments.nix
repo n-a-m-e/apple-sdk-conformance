@@ -9,6 +9,7 @@
   caseManifest = import ./case-manifest.nix;
   litEvidence = import ./lit-evidence-sources.nix;
   retryCasePlan = import ./retry-case-plan.nix;
+  presets = import ./experiment-presets.nix;
   profiles = import ./execution-profiles.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;

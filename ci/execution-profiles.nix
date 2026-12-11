@@ -1,10 +1,10 @@
 # Execution policy, not qualification evidence. Existing family planners remain authoritative.
-{ profile ? "report", family ? "research", scope ? "", changedPaths ? [] }:
+{ profile ? "report", family ? "research", scope ? "", changedPaths ? [], preset ? "" }:
 let
   families = {
     research = { smoke = "zig-history"; full = "all"; dependencies = [ "handmade-c-research.nix" "scripts/research/" "scripts/handmade-research" ".github/workflows/handmade-c-research.yml" ]; };
-    retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget-execute.sh" "ci/scalino-sdk.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
-    minimal = { smoke = "isim"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" "scripts/minimal-linux-execute.sh" "scripts/run-fresh-minimal-lit.sh" "tests/fresh-minimal/" ".github/workflows/minimal-linux-sdks.yml" ]; };
+    retarget = { smoke = "scalino-arm"; full = "all"; dependencies = [ "handmade-c-retarget.nix" "scripts/handmade-retarget-execute.sh" "scripts/prepare-retarget-adapter.sh" "ci/scalino-sdk.nix" "scripts/handmade-retarget" ".github/workflows/handmade-c-retarget.yml" ]; };
+    minimal = { smoke = "isim"; full = "all"; dependencies = [ "minimal-linux-matrix.nix" "scripts/minimal-linux-execute.sh" "scripts/prepare-minimal-adapter.sh" "scripts/run-fresh-minimal-lit.sh" "tests/fresh-minimal/" ".github/workflows/minimal-linux-sdks.yml" ]; };
     linker = { smoke = "tinygo"; full = "all"; dependencies = [ "handmade-c-alternative-linkers.nix" "scripts/handmade-alternative" "ci/alternative-plan.nix" "ci/patched-llvm.nix" "minidarwin-native-linker.nix" ".github/workflows/handmade-c-alternative-linkers.yml" ]; };
     clean-link = { smoke = null; full = "both"; dependencies = [ ".github/workflows/reusable-clean-link.yml" "ci/clean-link-plan.nix" ]; };
   };
@@ -17,7 +17,9 @@ let
       if direct == [] then ids else builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
         (direct ++ (if builtins.any (id: builtins.elem id [ "research" "retarget" "minimal" ]) direct then [ "clean-link" ] else []))));
   affected = if changedPaths == [] then ids else builtins.filter (id: builtins.any (path: builtins.elem id (impacted path)) changedPaths) ids;
-  selectedScope = if profile == "smoke" then families.${family}.smoke
+  presetRow = if preset == "" then null else (import ./experiment-presets.nix).${preset};
+  effectiveFamily = if presetRow == null then family else presetRow.family;
+  selectedScope = if presetRow != null then presetRow.scope else if profile == "smoke" then families.${family}.smoke
     else if profile == "full" then families.${family}.full else scope;
   plan = id: s: if builtins.elem id [ "research" "retarget" ] then import ./assembly-plan.nix { family = id; scope = s; allowSharding = true; }
     else import ./execution-plan.nix { family = id; scope = s; };
@@ -43,8 +45,8 @@ let
   automatic = if direct != [] then map (r: { inherit (r) family scope; jobs = builtins.length (plan r.family r.scope).matrix.include; }) direct
     else map (id: { family = id; scope = families.${id}.smoke; jobs = builtins.length (plan id families.${id}.smoke).matrix.include; }) autoFamilies;
   selected = if profile == "report" then null else {
-    inherit family; scope = selectedScope;
-    jobs = builtins.length (plan family selectedScope).matrix.include;
+    family = effectiveFamily; scope = selectedScope;
+    jobs = builtins.length (plan effectiveFamily selectedScope).matrix.include;
   };
   graph = [
     { from = "registry"; to = "plan"; }
@@ -62,6 +64,7 @@ in
 assert builtins.elem profile [ "report" "smoke" "focused" "full" ];
 assert builtins.hasAttr family families;
 assert builtins.foldl' (n: r: n + r.jobs) 0 automatic <= 16;
-assert profile != "focused" || scope != "";
+assert preset == "" || profile == "focused";
+assert profile != "focused" || scope != "" || preset != "";
 assert profile != "smoke" || selectedScope != null;
 { inherit profile affected inventory selected graph automatic; qualification = false; }

@@ -14,6 +14,10 @@ on:
         type: choice
         options: [research, retarget, minimal, linker, clean-link]
         default: research
+      preset:
+        description: Optional named preset (focused profile; overrides family and scope)
+        type: string
+        default: ''
       scope:
         description: Existing scope for focused mode
         type: string
@@ -46,6 +50,7 @@ jobs:
           PROFILE: ${{ inputs.profile || 'report' }}
           FAMILY: ${{ inputs.family || 'research' }}
           SCOPE: ${{ inputs.scope }}
+          PRESET: ${{ inputs.preset }}
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
@@ -59,6 +64,7 @@ jobs:
             profile = builtins.getEnv "PROFILE";
             family = builtins.getEnv "FAMILY";
             scope = builtins.getEnv "SCOPE";
+            preset = builtins.getEnv "PRESET";
             changedPaths = builtins.fromJSON (builtins.readFile ./inventory/changed.json);
           }' > inventory/plan.json
           echo "selected=$(jq -c .selected inventory/plan.json)" >> "$GITHUB_OUTPUT"
@@ -164,34 +170,34 @@ jobs:
           path: inventory/
   research:
     needs: plan
-    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'research'
+    if: inputs.execute && inputs.profile != 'report' && fromJSON(needs.plan.outputs.selected).family == 'research'
     uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
       family: research
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   retarget:
     needs: plan
-    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'retarget'
+    if: inputs.execute && inputs.profile != 'report' && fromJSON(needs.plan.outputs.selected).family == 'retarget'
     uses: ./.github/workflows/sharded-sdk-assembly.yml
     with:
       family: retarget
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   minimal:
     needs: plan
-    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'minimal'
+    if: inputs.execute && inputs.profile != 'report' && fromJSON(needs.plan.outputs.selected).family == 'minimal'
     uses: ./.github/workflows/reusable-sdk-assembly.yml
     with:
       family: minimal
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   linker:
     needs: plan
-    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'linker'
+    if: inputs.execute && inputs.profile != 'report' && fromJSON(needs.plan.outputs.selected).family == 'linker'
     uses: ./.github/workflows/handmade-c-alternative-linkers.yml
     with:
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}
   clean:
     needs: plan
-    if: inputs.execute && inputs.profile != 'report' && inputs.family == 'clean-link'
+    if: inputs.execute && inputs.profile != 'report' && fromJSON(needs.plan.outputs.selected).family == 'clean-link'
     uses: ./.github/workflows/reusable-clean-link.yml
     with:
       scope: ${{ fromJSON(needs.plan.outputs.selected).scope }}

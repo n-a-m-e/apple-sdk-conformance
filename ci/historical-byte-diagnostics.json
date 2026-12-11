@@ -1,0 +1,65 @@
+[
+  {
+    "id": "native-uuid",
+    "script": "scripts/handmade-native-uuid.py",
+    "env": {},
+    "output": "diagnostics",
+    "artifact": "uuid-and-precise-linker-diagnostics",
+    "baseline": "48592086121",
+    "inputs": [
+      {
+        "run": "48550211021",
+        "commit": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+        "pattern": "native-tools-*",
+        "path": "native"
+      },
+      {
+        "run": "48551137300",
+        "commit": "82077cb4f2b6c02a7cf1d624ee70f57c5563cf09",
+        "pattern": "sweep-llvm*",
+        "path": "sweep"
+      }
+    ]
+  },
+  {
+    "id": "minidarwin-byte",
+    "script": "scripts/minidarwin-byte-diff.py",
+    "env": {},
+    "output": "report",
+    "artifact": "exact-byte-diff",
+    "baseline": "48604912583",
+    "inputs": [
+      {
+        "run": "48593239846",
+        "commit": "fedf101d1edc802a644612294304d83760bc9931",
+        "pattern": "minidarwin-native-experiment-*",
+        "path": "modified"
+      },
+      {
+        "run": "48591538042",
+        "commit": "d7ae7cef7c5943cda0a5693293c886365973bed2",
+        "pattern": "current-cctools-*",
+        "path": "classic"
+      }
+    ]
+  },
+  {
+    "id": "minidarwin-multi",
+    "script": "scripts/minidarwin-byte-diff.py",
+    "env": {
+      "MULTI_VERSION": "1",
+      "DIFF_VARIANT": "modern-all-layout"
+    },
+    "output": "report",
+    "artifact": "modern-multi-version-byte-diff",
+    "baseline": "48604913309",
+    "inputs": [
+      {
+        "run": "48601759455",
+        "commit": "eda31540f0534d9968a25df8ed9b5b988d8a070f",
+        "pattern": "minidarwin-native-experiment-llvm*",
+        "path": "modified"
+      }
+    ]
+  }
+]
