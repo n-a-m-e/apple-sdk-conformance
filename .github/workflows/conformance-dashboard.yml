@@ -1,8 +1,13 @@
 name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
+    inputs:
+      publish-report-archive:
+        description: Publish the report-only archive as a versioned GitHub prerelease
+        type: boolean
+        default: false
   push:
-    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, ci/upstream-test-history.nix, scripts/report-upstream-test-history.sh, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/durable-report-sources.json, scripts/archive-historical-reports.sh, scripts/normalize-comparison-observations.py, ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, ci/history-workflows.nix, ci/upstream-test-history.nix, scripts/report-upstream-test-history.sh, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -123,6 +128,19 @@ jobs:
           for id in llvm-cross-run-replay shared-llvm23-pilot sim-combined sim-alignment; do
             python3 scripts/classify-linker-results.py alternative "dashboard/raw/$id/results.tsv" "dashboard/junit/$id"
           done
+      - name: Export compatible comparison observations
+        run: python3 scripts/normalize-comparison-observations.py dashboard
+      - name: Render original JUnit reports using upstream test-reporter
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525
+        with:
+          name: Historical replica observations (not qualification)
+          path: dashboard/junit/**/linker-tests.xml
+          reporter: java-junit
+          use-actions-summary: 'true'
+          max-annotations: '0'
+          list-tests: failed
+          fail-on-error: 'false'
+          fail-on-empty: 'true'
       - name: Record qualification execution status separately from comparison evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -160,3 +178,51 @@ jobs:
         with:
           name: unified-conformance-dashboard
           path: dashboard/
+
+  prepare-report-archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Preserve allowlisted immutable historical report bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/archive-historical-reports.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: historical-report-archive
+          path: |
+            historical-reports.tar
+            historical-reports.tar.sha256
+          retention-days: 90
+          if-no-files-found: error
+  publish-report-archive:
+    needs: prepare-report-archive
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-report-archive && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: historical-report-archive
+          path: archive
+      - name: Publish exact report-only snapshot with content-addressed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd archive
+          sha256sum --strict -c historical-reports.tar.sha256
+          digest=$(sha256sum historical-reports.tar | cut -d' ' -f1)
+          tag="evidence-reports-$digest"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir existing
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'historical-reports.tar*' --dir existing
+            cmp historical-reports.tar existing/historical-reports.tar
+            cmp historical-reports.tar.sha256 existing/historical-reports.tar.sha256
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Historical conformance reports $digest" --notes "Exact allowlisted report bytes, source run and commit identities, checksums. Diagnostic evidence only, not raw build artifacts or a qualification." historical-reports.tar historical-reports.tar.sha256
+          fi

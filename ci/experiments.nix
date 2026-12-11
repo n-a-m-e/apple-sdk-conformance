@@ -23,6 +23,7 @@
   retryHolds = import ./retry-holds.nix;
   reprotest = import ./reprotest-plan.nix;
   historyWorkflows = import ./history-workflows.nix;
+  durableReportSources = builtins.fromJSON (builtins.readFile ./durable-report-sources.json);
   comparisonContracts = import ./comparison-contracts.nix;
   qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;

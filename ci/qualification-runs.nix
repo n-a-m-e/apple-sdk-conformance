@@ -127,4 +127,9 @@
   { id = "shared-payload-replay-initial"; run = "48694879399"; purpose = "Both classic target reports and six of eight application/SDK replays exact; generated baseline predates comparator change and isolation diagnostic diff header mtimes differ; failures retained"; }
   { id = "shared-payload-replay-parity"; run = "48695125872"; purpose = "All ten replay jobs passed: two classic targets and eight application/SDK cohorts; exact result tables and JUnit, diagnostic diff header timestamps ignored only where documented"; }
   { id = "shared-payload-edge-validation"; run = "48694879371"; purpose = "All validation suites passed including tampered/missing/uncovered payload rejection, run and replica identity, and shared JUnit status fixtures"; }
+  { id = "shared-source-run-verifier-parity"; run = "48695378814"; purpose = "All ten payload replay jobs passed after shared source-run verification"; }
+  { id = "shared-source-run-modern-parity"; run = "48695378856"; purpose = "All five historical modern comparison and parity pairs passed"; }
+  { id = "declared-comparison-contracts"; run = "48695951985"; purpose = "All existing ten payload report parity cases passed with declarative provenance requirements"; }
+  { id = "expanded-minimal-comparator-parity"; run = "48696129116"; purpose = "All thirteen payload replay cases passed, including object-link report parity, iSim metadata equality, and preserved historical Objective-C failure"; }
+  { id = "declared-contract-validation"; run = "48696128942"; purpose = "All configuration suites passed including named contract and extracted comparator checks"; }
 ]

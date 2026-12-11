@@ -1,0 +1,26 @@
+[
+  {
+    "id": "fresh-modern",
+    "run": "48612428056",
+    "commit": "f244381894a01c9eaea49aece13c4f56cbc57913",
+    "artifact": "clean-modern-comparison",
+    "file": "report.tsv",
+    "header": "target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"
+  },
+  {
+    "id": "fresh-classic",
+    "run": "48603779007",
+    "commit": "6b241f3b40d865dcf422cec736c98e68e1e765d5",
+    "artifact": "clean-classic-comparison",
+    "file": "report.tsv",
+    "header": "target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"
+  },
+  {
+    "id": "fresh-classic-full-parity",
+    "run": "48675708761",
+    "commit": "43cbf23b9f2b1dbf4ed2d3963657f4f92f617b7d",
+    "artifact": "clean-classic-comparison",
+    "file": "report.tsv",
+    "header": "target\tcandidate\tstage\tclassification\treplicas\tvs-classic\tvs-modern\tobject-vs-native\tstatus1\tstatus2"
+  }
+]
