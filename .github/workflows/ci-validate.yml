@@ -26,6 +26,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Check bounded upstream lit pilot configuration
+        run: |
+          bash -n scripts/run-upstream-macho-lit.sh
+          python3 -m py_compile tests/upstream-macho/lit.cfg.py
+          jq -e '(.commit|test("^[a-f0-9]{40}$")) and (.tests|length)==4' ci/upstream-macho-tests.json
       - name: Execute callable configuration-only matrix validation suite
         run: bash tests/configuration/validate-plans.sh
       - name: Verify common compiler version selector and focused relink syntax

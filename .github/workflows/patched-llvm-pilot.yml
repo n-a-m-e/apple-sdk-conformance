@@ -1,13 +1,47 @@
 name: Patched LLVM closure sharing pilot
 on:
   workflow_dispatch:
+    inputs:
+      application-pilot:
+        description: Also run the original TinyGo application experiment
+        type: boolean
+        default: false
   push:
-    paths: [.github/workflows/patched-llvm-pilot.yml]
+    paths: [.github/workflows/patched-llvm-pilot.yml, ci/upstream-macho-tests.json, scripts/run-upstream-macho-lit.sh, 'tests/upstream-macho/**']
 permissions:
   contents: read
   actions: read
 jobs:
   pilot:
+    if: inputs.application-pilot == true
     uses: ./.github/workflows/handmade-c-alternative-linkers.yml
     with:
       scope: tinygo
+
+  upstream-macho:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [upstream, patched]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - if: matrix.variant == 'patched'
+        uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"18"}'
+          source-run: '48675276140'
+          source-commit: '755d1f146ddfcd239e203141e64448ec419e4b4e'
+      - name: Run untouched upstream LLVM Mach-O cases
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: bash scripts/run-upstream-macho-lit.sh "$VARIANT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-macho-${{ matrix.variant }}
+          path: upstream-macho-results/
