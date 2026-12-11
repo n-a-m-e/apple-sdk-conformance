@@ -33,6 +33,7 @@ let
     remaining-compile = among research.remainingCompile;
     component-header-retry = among [ "malloc-resolved" "dispatch-resolved" "swift-dispatch-resolved" ];
     component-header-final-pair = among [ "malloc-resolved" "dispatch-resolved" ];
+    dispatch-header-retry = among [ "dispatch-resolved" ];
     hash-recovery = among research.hashRecovery;
     zig-retry = among [ "zig-darwin-full" ];
     source-recovery = among research.sourceRecovery;
