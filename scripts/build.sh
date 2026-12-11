@@ -5,7 +5,7 @@ mkdir -p evidence
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
 printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
-uname -a > evidence/host.txt
+{ uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi' EXIT
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
@@ -71,13 +71,16 @@ extra_link=()
 if [ "$(jq -r .alignment <<< "$CASE_JSON")" = aligned ]; then
   ref=$(jq -er .ref <<< "$CASE_JSON")
   for r in 1 2; do
-    d="references/result-$ref-$r"
-    test "$(cat "$d/run.txt")" = "$GITHUB_RUN_ID"
-    test "$(cat "$d/commit.txt")" = "$GITHUB_SHA"
-    (cd "$d" && sha256sum -c SHA256SUMS)
+    shard=$(jq -er --arg id "$ref" '.shards[] | select(.caseIds | index($id)) | .id' plan.json)
+    d="references/shard-$GITHUB_RUN_ATTEMPT-$shard-$r/result-$ref-$r"
+    test "$(cat "$d/status.txt")" = complete
+    test "$(cat "$d/worker.exit")" = 0
+    cmp "$d/identity.json" run.json
+    (cd "$d" && sha256sum --strict -c SHA256SUMS)
+    if [ "$r" = 1 ]; then first="$d"; else second="$d"; fi
   done
-  cmp "references/result-$ref-1/payload.tar" "references/result-$ref-2/payload.tar"
-  macho="references/result-$ref-1/macho.txt"
+  cmp "$first/payload.tar" "$second/payload.tar"
+  macho="$first/macho.txt"
   current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$macho")
   compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$macho")
   stub=""
@@ -118,5 +121,4 @@ if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platfor
 else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' evidence/macho.txt; fi
 tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf evidence/payload.tar -C payload "$entry"
 cp "$exe" evidence/executable
-(cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 echo complete > evidence/status.txt

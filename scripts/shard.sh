@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# One runner executes a disjoint shard; replica 1 and 2 never share products.
+set -euo pipefail
+export PLAN_SHA=$(sha256sum plan.json | cut -d' ' -f1)
+jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$PLAN_SHA"   '. == {commit:$commit,run:$run,attempt:$attempt,plan:$plan}' run.json
+case "$REPLICA" in 1|2) ;; *) exit 2;; esac
+jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
+mkdir -p shard-evidence
+failed=0
+while IFS= read -r id; do
+  export CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.selected and .id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
+  entry=scripts/build.sh
+  if [ "$(jq -r '.suite // ""' <<< "$CASE_JSON")" = upstream-macho ]; then entry=scripts/upstream-lit.sh; fi
+  # Separate scratch/evidence for every case, no prior compiled object reuse.
+  rm -rf evidence payload "$RUNNER_TEMP/macho-suite" "$RUNNER_TEMP/macho-exec"
+  mkdir evidence
+  cp run.json evidence/identity.json
+  printf '%s\n' "$CASE_JSON" > evidence/case.json
+  rc=0
+  bash "$entry" || rc=$?
+  if [ "$rc" != 0 ]; then failed=1; fi
+  printf '%s\n' "$rc" > evidence/worker.exit
+  # Include status/failure evidence and every retained file, also for failed builds.
+  (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+  mv evidence "shard-evidence/result-$id-$REPLICA"
+done < <(jq -r '.caseIds[]' shard.json)
+exit "$failed"

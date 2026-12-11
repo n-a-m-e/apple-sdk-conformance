@@ -1,89 +1,186 @@
-"""Original, same-run evidence only. No qualification from historical results."""
-import csv,filecmp,hashlib,json,os,tarfile,runpy,xml.etree.ElementTree as ET
+"""Current-attempt plan/evidence verification; no historical imports."""
+import csv
+import hashlib
+import json
+import os
 from pathlib import Path
-plan=json.loads(Path("plan.json").read_text())
-contract=json.loads(Path("tests/mandatory.json").read_text())
-expectations=json.loads(Path("tests/expectations.json").read_text())["expectations"]
-def digest(b): return hashlib.sha256(b).hexdigest()
-def load(case,replica):
-    root=Path("results")/f"result-{case['id']}-{replica}"
-    if not (root/"status.txt").is_file():
-        return None,(root/"failure-stage.txt").read_text().strip() if (root/"failure-stage.txt").is_file() else "missing"
-    assert (root/"status.txt").read_text().strip()=="complete"
-    assert (root/"run.txt").read_text().strip()==os.environ["GITHUB_RUN_ID"]
-    assert (root/"commit.txt").read_text().strip()==os.environ["GITHUB_SHA"]
-    manifest={}
-    for line in (root/"SHA256SUMS").read_text().splitlines():
-        d,n=line.split(maxsplit=1)
-        n=n.removeprefix("./")
-        assert n not in manifest and not Path(n).is_absolute() and ".." not in Path(n).parts
-        assert digest((root/n).read_bytes())==d
-        manifest[n]=d
-    assert json.loads((root/"case.json").read_text())==(case|{"replica":replica})
-    for n in ("main.o","executable","payload.tar","source.sha256","compiler.sha256","linker.sha256","sdk.json","linker.json","profile.json"): assert n in manifest
-    with tarfile.open(root/"payload.tar") as tar:
-        app=json.loads((root/"app.json").read_text())
-        leaf=app["leaf"]
-        if case["bundle"]:
-            name=app["bundleName"]
-            expected=[name,name+"/Info.plist",name+"/"+leaf]
-        else: expected=[leaf]
-        assert set(tar.getnames())==set(expected) and len(tar.getnames())==len(expected)
-        assert tar.extractfile(expected[-1]).read()==(root/"executable").read_bytes()
-    provenance={n:manifest[n] for n in ("source.sha256","compiler.sha256","linker.sha256","sdk.json","linker.json","profile.json")}
-    for n in ("sdk-build.txt","sdk-original.hash","sdk-linked.hash","aligned-stub.sha256"):
-        if (root/n).is_file(): provenance[n]=digest((root/n).read_bytes())
-    assert all(n in manifest for n in provenance)
-    metadata=runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]((root/"executable").read_bytes())
-    return {"manifest":manifest,"provenance":provenance,"root":str(root),"buildMetadata":metadata},"complete"
-selected=[c for c in plan["cases"] if c["selected"]]
-observed={}
+import re
+import runpy
+import subprocess
+import tarfile
+import xml.etree.ElementTree as ET
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def equal(a, b):
+    rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
+    require(rc in (0, 1), f"cmp failed: {rc}")
+    return rc == 0
+
+plan = read_json(Path("plan.json"))
+identity = read_json(Path("run.json"))
+require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
+                     "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
+        "resolved plan belongs to another run attempt")
+contract = read_json(Path("tests/mandatory.json"))
+expectations = read_json(Path("tests/expectations.json"))["expectations"]
+selected = [c for c in plan["cases"] if c["selected"]]
+shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
+require(len(shards) == len(selected) + len(plan["regressionCases"]), "duplicate or missing planned cases")
+metadata = runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]
+
+def read_evidence(case, replica):
+    root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
+    if not root.is_dir():
+        return None, {"status": "missing"}
+    manifest = {}
+    for line in (root / "SHA256SUMS").read_text().splitlines():
+        h, n = line.split(maxsplit=1)
+        n = n.removeprefix("./")
+        require(re.fullmatch(r"[0-9a-f]{64}", h) is not None, "invalid digest")
+        require(n not in manifest and not Path(n).is_absolute() and ".." not in Path(n).parts, "unsafe or duplicate manifest path")
+        p = root / n
+        require(p.is_file() and not p.is_symlink() and all(not parent.is_symlink() for parent in p.parents if parent != root.parent), "nonregular evidence")
+        require(digest(p) == h, f"checksum mismatch: {n}")
+        manifest[n] = h
+    require(set(manifest) == {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and p != root / "SHA256SUMS"}, "incomplete manifest")
+    require({"identity.json", "case.json", "worker.exit"} <= manifest.keys(), "missing worker identity")
+    require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
+    require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")
+    rc = int((root / "worker.exit").read_text())
+    return {"root": root, "manifest": manifest, "exit": rc}, {"status": "measured", "exit": rc}
+
+def safe_read(case, replica):
+    try:
+        return read_evidence(case, replica)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, {"status": "invalid", "detail": str(exc)}
+
+def application(case, replica):
+    data, outcome = safe_read(case, replica)
+    if not data:
+        return None, outcome
+    root, m = data["root"], data["manifest"]
+    try:
+        if data["exit"] != 0:
+            stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
+            return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+        required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
+                    "sdk.json", "linker.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt"}
+        required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-linked.hash"}
+        if case["alignment"] == "aligned":
+            required |= {"aligned-stub.sha256"}
+        require(required <= m.keys(), "incomplete successful evidence")
+        require((root / "status.txt").read_text().strip() == "complete", "missing completion")
+        with tarfile.open(root / "payload.tar") as tar:
+            app = read_json(root / "app.json")
+            leaf = app["leaf"]
+            expected = [leaf]
+            if case["bundle"]:
+                name = app["bundleName"]
+                expected = [name, name + "/Info.plist", name + "/" + leaf]
+                require(tar.getmember(name).isdir() and tar.getmember(name + "/Info.plist").isfile(), "invalid bundle members")
+            require(set(tar.getnames()) == set(expected) and len(tar.getnames()) == len(expected), "wrong payload members")
+            require(tar.getmember(expected[-1]).isfile(), "nonregular executable")
+            require(tar.extractfile(expected[-1]).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
+        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
+        return {"root": str(root), "manifest": m, "provenance": provenance,
+                "buildMetadata": metadata((root / "executable").read_bytes())}, {"status": "complete", "sha256": m["payload.tar"]}
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AssertionError) as exc:
+        return None, {"status": "invalid", "detail": str(exc)}
+
+def exact(a, b, key):
+    return a["manifest"][key] == b["manifest"][key] and equal(Path(a["root"]) / key, Path(b["root"]) / key)
+
+observed = {}
 for c in selected:
-    pairs=[load(c,r) for r in (1,2)]
-    a,b=[p[0] for p in pairs]
-    equal=bool(a and b and a["provenance"]==b["provenance"] and all(a["manifest"][k]==b["manifest"][k] and filecmp.cmp(Path(a["root"])/k,Path(b["root"])/k,shallow=False) for k in ("main.o","executable","payload.tar")))
-    observed[c["id"]]={"case":c,"replicas":[p[1] for p in pairs],"independentEqual":equal,"first":a,"second":b}
+    (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
+    byte_equal = bool(a and b and all(exact(a, b, k) for k in ("main.o", "executable", "payload.tar")))
+    provenance_equal = bool(a and b and a["provenance"] == b["provenance"])
+    state = ("incomplete" if not (a and b) else "nonreproducible" if not byte_equal else
+             "equal-bytes-different-environment" if not provenance_equal else "reproduced")
+    if ra["status"] == rb["status"] == "build-failed":
+        state = "repeated-failure" if (ra["stage"], ra["exit"]) == (rb["stage"], rb["exit"]) else "different-failures"
+    elif {ra["status"], rb["status"]} == {"complete", "build-failed"}:
+        state = "intermittent-outcome"
+    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "state": state, "independentEqual": byte_equal and provenance_equal,
+                         "bytesEqual": byte_equal, "environmentEqual": provenance_equal, "first": a, "second": b}
+
+report = Path("report")
+(report / "diagnostics").mkdir(parents=True, exist_ok=True)
 for c in selected:
-    row=observed[c["id"]]; ref=observed[c["ref"]]
-    a=row["first"]; b=ref["first"]
-    compared=row["independentEqual"] and ref["independentEqual"] and a["manifest"]["source.sha256"]==b["manifest"]["source.sha256"] and a["manifest"]["profile.json"]==b["manifest"]["profile.json"]
-    row["referenceComparable"]=compared
-    for key,field in (("main.o","objectEqual"),("executable","executableEqual"),("payload.tar","payloadEqual")):
-        row[field]=(a["manifest"][key]==b["manifest"][key] and filecmp.cmp(Path(a["root"])/key,Path(b["root"])/key,shallow=False)) if compared else None
-    row["officialEquality"]=bool(not c["reference"] and compared and row["payloadEqual"] and c["identity"]=="genuine" and c["sdkStage"]=="original" and c["alignment"]=="original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
-    row["classification"]="synthetic-identity-diagnostic" if c["identity"]=="synthetic" else "metadata-aligned-diagnostic" if c["alignment"]=="aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"]=="retargeted" else "original-input"
-    row["runtime"]="not-tested"
+    row, ref = observed[c["id"]], observed[c["ref"]]
+    a, b = row["first"], ref["first"]
+    compared = row["independentEqual"] and ref["independentEqual"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
+    row["referenceComparable"] = compared
+    for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
+        row[field] = exact(a, b, key) if compared else None
+    row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and c["identity"] == "genuine" and c["sdkStage"] == "original" and c["alignment"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
+    row["classification"] = "synthetic-identity-diagnostic" if c["identity"] == "synthetic" else "metadata-aligned-diagnostic" if c["alignment"] == "aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
+    row["runtime"] = "not-tested"
+    row["expectations"] = [e for e in expectations if e.get("case") == c["id"]]
     if compared:
-        row["buildMetadataEqual"]=a["buildMetadata"]==b["buildMetadata"]
-    row["expectations"]=[e for e in expectations if e.get("case")==c["id"]]
-regressions=[]
+        row["buildMetadataEqual"] = a["buildMetadata"] == b["buildMetadata"]
+        if not row["payloadEqual"]:
+            with (report / "diagnostics" / (c["id"] + ".diff")).open("w") as out:
+                subprocess.run(["diff", "-u", str(Path(b["root"]) / "macho.txt"), str(Path(a["root"]) / "macho.txt")], stdout=out, check=False)
+
+def regression(case, replica):
+    data, outcome = safe_read(case, replica)
+    if not data:
+        return outcome
+    root, m = data["root"], data["manifest"]
+    try:
+        if not {"lit.xml", "lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.txt"} <= m.keys():
+            return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
+        suite = read_json(root / "source.json")
+        require(suite == read_json(Path("tests/upstream-macho/suite.json")), "wrong suite")
+        tests = {}
+        for t in ET.parse(root / "lit.xml").iter("testcase"):
+            name = t.attrib["name"].rsplit("/", 1)[-1]
+            require(name not in tests, "duplicate test")
+            tests[name] = "FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
+        require(set(tests) == set(suite["tests"]), "incomplete mandatory lit suite")
+        rc = int((root / "lit.exit").read_text())
+        require(rc == data["exit"], "lit exit mismatch")
+        return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
+                "source": m["upstream-files.sha256"], "switches": m["switches.txt"]}
+    except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
+        return {"status": "invalid", "detail": str(exc)}
+
+regressions = []
 for case in plan["regressionCases"]:
-    outcomes=[]
-    for replica in (1,2):
-        root=Path("results")/f"result-{case['id']}-{replica}"
-        if not (root/"lit.xml").is_file() or not (root/"SHA256SUMS").is_file():
-            outcomes.append({"status":"missing"});continue
-        assert (root/"run.txt").read_text().strip()==os.environ["GITHUB_RUN_ID"]
-        assert (root/"commit.txt").read_text().strip()==os.environ["GITHUB_SHA"]
-        assert json.loads((root/"case.json").read_text())==case|{"replica":replica}
-        for line in (root/"SHA256SUMS").read_text().splitlines():
-            d,n=line.split(maxsplit=1)
-            assert not Path(n).is_absolute() and ".." not in Path(n).parts
-            assert digest((root/n).read_bytes())==d
-        assert json.loads((root/"source.json").read_text())==json.loads(Path("tests/upstream-macho/suite.json").read_text())
-        expected=set(json.loads((root/"source.json").read_text())["tests"])
-        tests={}
-        for t in ET.parse(root/"lit.xml").iter("testcase"):
-            name=t.attrib["name"].rsplit("/",1)[-1]
-            assert name not in tests
-            tests[name]="FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
-        outcomes.append({"status":"complete" if set(tests)==expected else "incomplete","tests":tests,"exit":int((root/"lit.exit").read_text()),"linker":(root/"linker.sha256").read_text().strip()})
-    regressions.append({"case":case,"replicas":outcomes,"reproduced":all(r["status"]=="complete" for r in outcomes) and outcomes[0]==outcomes[1],"qualification":False})
-report=Path("report");report.mkdir(exist_ok=True)
-(report/"results.json").write_text(json.dumps({"plan":plan,"contract":contract,"observations":list(observed.values()),"upstreamRegressions":regressions},indent=2)+"\n")
-with (report/"results.tsv").open("w") as stream:
-    w=csv.writer(stream,delimiter="\t");w.writerow(["case","classification","replicas","independentEqual","objectEqual","executableEqual","payloadEqual","officialEquality","runtime"])
-    for id,row in observed.items(): w.writerow([id,row["classification"],",".join(row["replicas"]),*[row[k] for k in ("independentEqual","objectEqual","executableEqual","payloadEqual","officialEquality","runtime")]])
-print("Selected cases:",len(selected),"excluded:",len(plan["cases"])-len(selected))
-print("Independent matches:",sum(r["independentEqual"] for r in observed.values()))
-assert all(observed[c["id"]]["independentEqual"] for c in selected if c["reference"]), "Mandatory fresh reference reproducibility failed"
+    outcomes = [regression(case, r) for r in (1, 2)]
+    regressions.append({"case": case, "replicas": outcomes,
+                        "reproduced": all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1],
+                        "qualification": False})
+all_rows = list(observed.values()) + regressions
+measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in all_rows}
+mandatory_complete = all(measured.get(id, False) for id in plan["mandatory"])
+references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
+summary = {"plan": plan, "identity": identity, "contract": contract, "observations": list(observed.values()),
+           "upstreamRegressions": regressions, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
+           "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
+(report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
+with (report / "results.tsv").open("w") as stream:
+    w = csv.writer(stream, delimiter="\t")
+    w.writerow(["case", "classification", "state", "replicas", "independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime"])
+    for id, row in observed.items():
+        w.writerow([id, row["classification"], row["state"], ",".join(r["status"] for r in row["replicas"]),
+                    *[row[k] for k in ("independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime")]])
+lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; selected: {len(selected)}; excluded: {len(plan['cases']) - len(selected)}",
+         f"Mandatory measured: {mandatory_complete}; all selected measured: {all(measured.values())}; references reproduced: {references_reproduced}",
+         "", "| Case | State | Complete payload equality |", "|---|---|---|"]
+for id, row in observed.items():
+    lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
+(report / "summary.md").write_text("\n".join(lines) + "\n")
+if not mandatory_complete or not all(measured.values()) or not references_reproduced:
+    raise SystemExit("Fresh evidence coverage or native reference gate failed; inspect the report.")

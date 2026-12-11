@@ -4,6 +4,7 @@ let
   linkers = import ./linkers.nix;
   apps = import ./apps.nix;
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
+  contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: levels.${level} <= levels.${scope};
   cases = builtins.concatMap (app: builtins.concatMap (target:
@@ -11,29 +12,58 @@ let
       map (alignment:
         let
           a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker};
-          reason = if !allowed a.scope || !allowed l.scope then "outside-scope"
-            else if scope == "smoke" && !(builtins.elem sdk [ "apple" "minidarwin" ]) then "outside-smoke-sdk-set"
-            else if !(builtins.elem target s.targets) then "unsupported-target"
-            else if !(builtins.elem s.host l.hosts) then "unsupported-host"
-            else if l.scope == "experimental" && sdk != "minidarwin" then "experimental-linker-pilot-sdk"
-            else if alignment == "aligned" && (s.host != "linux" || !a.bundle) then "alignment-not-applicable"
-            else if alignment == "aligned" && scope == "smoke" && linker != "mold-compat" then "outside-smoke-alignment"
-            else null;
+          reasons = (if !allowed a.scope || !allowed l.scope || !allowed s.scope then [ "outside-scope" ] else [])
+            ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
+            ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-host" ] else [])
+            ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
+            ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
+            ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle) then [ "alignment-not-applicable" ] else [])
+            ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
           id = builtins.concatStringsSep "-" [ app target sdk linker alignment ];
           ref = builtins.concatStringsSep "-" [ app target "apple" l.baseline "original" ];
-        in { inherit id app target sdk linker alignment reason ref; triple = targets.${target}; host = s.host;
+        in { inherit id app target sdk linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
+             triple = targets.${target}; host = s.host;
              runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-             identity = l.identity; sdkStage = s.stage; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reason == null; }
+             identity = l.identity; sdkStage = s.stage; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; }
       ) [ "original" "aligned" ]
     ) (builtins.attrNames linkers)) (builtins.attrNames sdks)
   ) (builtins.attrNames targets)) (builtins.attrNames apps);
   selected = builtins.filter (c: c.selected) cases;
-  replicas = cs: { include = builtins.concatMap (case: map (replica: case // { inherit replica; }) [ 1 2 ]) cs; };
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
   regressionCases = map (linker: { id = "lit-" + linker; inherit linker; runner = "ubuntu-24.04"; suite = "upstream-macho"; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope) (builtins.attrNames linkers));
+  ids = cs: map (c: c.id) cs;
+  unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
+  # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
+  # only shard coordinates; workers read full definitions from the archived plan.
+  shard = family: cs:
+    let
+      groups = builtins.groupBy (c: c.runner) cs;
+      runners = builtins.attrNames groups;
+      byRunner = runner:
+        let rows = groups.${runner}; n = builtins.length rows;
+            size = builtins.div (n + 63) 64;
+            count = builtins.div (n + size - 1) size;
+        in builtins.genList (i: {
+          id = family + "-" + runner + "-" + toString i;
+          inherit runner;
+          caseIds = ids (builtins.filter (x: x != null) (builtins.genList (j:
+            let k = i * size + j; in if k < n then builtins.elemAt rows k else null) size));
+        }) count;
+      groupsOut = builtins.concatMap byRunner runners;
+    in groupsOut;
+  shards = shard "reference" native ++ shard "candidate" candidates ++ shard "regression" regressionCases;
+  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
+    (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
+  mandatory = builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels;
-assert builtins.all (c: builtins.any (n: n.id == c.ref) native) candidates;
-assert builtins.length (replicas candidates).include <= 256;
-{ schema = 1; inherit scope cases regressionCases; references = replicas native; builds = replicas candidates; regressions = replicas regressionCases; }
+assert unique (ids cases ++ ids regressionCases);
+assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
+assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
+assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
+assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
+{ schema = 2; inherit scope cases regressionCases shards mandatory;
+  references = matrix "reference"; builds = matrix "candidate"; regressions = matrix "regression";
+  counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };
+}

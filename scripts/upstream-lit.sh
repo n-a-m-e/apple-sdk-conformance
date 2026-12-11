@@ -31,5 +31,4 @@ rc=0
 "$lit" -v -j 2 --order=lexical --xunit-xml-output evidence/lit.xml "$suite" > evidence/lit.log 2>&1 || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
 cat evidence/lit.log
-(cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 exit "$rc"

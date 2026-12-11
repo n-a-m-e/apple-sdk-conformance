@@ -33,15 +33,21 @@ jobs:
           scope="$REQUESTED_SCOPE"
           if [ -z "$scope" ]; then scope=$(jq -er .scope ci/start.json); fi
           case "$scope" in smoke|full|experimental) ;; *) exit 2;; esac
-          nix eval --impure --json --expr "(import ./ci/plan.nix) { scope = \"$scope\"; }" > plan.json
+          nix eval --json --file ci/check-plan.nix > plan-checks.json
+          nix eval --json --file ci/plan.nix --argstr scope "$scope" > plan.json
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
           echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
           echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
           echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
           echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: resolved-plan
-          path: plan.json
+          name: resolved-plan-${{ github.run_attempt }}
+          path: |
+            plan.json
+            plan-checks.json
+            run.json
+          if-no-files-found: error
   reference:
     needs: plan
     strategy:
@@ -50,7 +56,8 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.references) }}
     uses: ./.github/workflows/build.yml
     with:
-      case-json: ${{ toJSON(matrix) }}
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
       reference: true
   candidate:
@@ -62,7 +69,8 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
     uses: ./.github/workflows/build.yml
     with:
-      case-json: ${{ toJSON(matrix) }}
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
       reference: false
   regression:
@@ -74,12 +82,13 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.regressions) }}
     uses: ./.github/workflows/build.yml
     with:
-      case-json: ${{ toJSON(matrix) }}
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
       reference: false
   report:
     needs: [plan, reference, candidate, regression]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -87,14 +96,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: resolved-plan
+          name: resolved-plan-${{ github.run_attempt }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
         with:
-          pattern: result-*
+          pattern: shard-${{ github.run_attempt }}-*
           path: results
       - run: python3 scripts/verify.py
+      - if: always()
+        run: if [ -f report/summary.md ]; then cat report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: conformance-report
+          name: conformance-report-${{ github.run_attempt }}
           path: report/
