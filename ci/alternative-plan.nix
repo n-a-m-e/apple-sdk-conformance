@@ -14,10 +14,11 @@ let
     modern-multi = { select = t: t.kind == "patched-lld" && !(isBinder t) && !(isSimulator t); };
     new = { select = t: builtins.elem t.id registry.newIds; };
     tinygo = { select = t: t.id == "llvm23-modern-layout"; sdkFilter = "tinygo-macos"; };
-    binder = { select = t: isBinder t && !(isCombined t); };
+    binder = { select = t: isBinder t && !(isCombined t) && !(t.modernHeaderReservation or false); };
     simulator-padding = { select = t: isSimulator t && !(isCombined t); sdkFilter = "minidarwin"; };
     simulator-combined = { select = t: isCombined t && !(isAligned t); };
-    simulator-alignment = { select = isAligned; };
+    simulator-alignment = { select = t: isAligned t && !(t.modernHeaderReservation or false); };
+    modern-reservation = { select = t: t.modernHeaderReservation or false; };
   } // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-layout";
     value = { select = t: t.id == "llvm" + version + "-modern-layout"; };
