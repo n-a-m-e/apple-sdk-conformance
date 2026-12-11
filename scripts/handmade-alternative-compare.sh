@@ -92,5 +92,21 @@ for row in csv.DictReader(open('report/results.tsv'),delimiter='\t'):
     outside=total-sum(counts) if None not in counts else 'layout-different'
     print(tool,target,sdk,row['classification'],variant,len(a),len(b),total,outside,*[x if x is not None else 'layout-different' for x in counts],sep='\t')
 PY
+python3 - <<'PY' > report/build-tool-metadata.json
+import csv, json, runpy, tarfile
+from pathlib import Path
+decode=runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]
+def read(p):
+    with tarfile.open(p) as t: return t.extractfile("handmade-ios.app/handmade-ios").read()
+rows=[]
+for r in csv.DictReader(open("report/results.tsv"),delimiter="\t"):
+    tool,target,sdk,variant=(r[k] for k in ("tool","target","sdk","variant"))
+    row={k:r[k] for k in ("tool","target","sdk","classification","variant","reproducible")}
+    if r["reproducible"]=="identical":
+        row["candidate"]=decode(read(Path(f"results/alternative-{tool}--{target}-1/{sdk}/{variant}/payload.tar")))
+        row["nativeModern"]=decode(read(Path(f"native/native-tools-{target}-1/default/payload.tar")))
+    rows.append(row)
+print(json.dumps(rows,indent=2))
+PY
 cat report/results.tsv
 { echo '## Independent linker diagnostic relinks'; echo '~~~'; cat report/results.tsv; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
