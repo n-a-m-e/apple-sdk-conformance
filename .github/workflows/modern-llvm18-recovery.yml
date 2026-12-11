@@ -4,7 +4,7 @@ on:
     inputs:
       lane:
         type: choice
-        options: [arm64-llvm18, simulator-llvm22, simulator-layout, simulator-reserve, simulator-isim]
+        options: [arm64-llvm18, simulator-llvm22, simulator-layout, simulator-reserve, simulator-isim, simulator-scalino]
         default: arm64-llvm18
   push:
     paths: [.github/workflows/modern-llvm18-recovery.yml]
@@ -15,9 +15,9 @@ env:
   TARGET: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && 'x86_64-apple-ios17.0-simulator' || 'arm64-apple-ios17.0' }}
   LLVM_VERSION: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && '22' || '18' }}
   SIMULATOR_LAYOUT_PROBES: ${{ inputs.lane == 'simulator-layout' && '1' || '0' }}
-  SIM_REPLAY: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim') && '1' || '0' }}
-  RESERVATION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim') && '1' || '0' }}
-  CANDIDATE_SDK: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-isim') && 'isim' || 'minidarwin' }}
+  SIM_REPLAY: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino') && '1' || '0' }}
+  RESERVATION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-reserve' || inputs.lane == 'simulator-isim' || inputs.lane == 'simulator-scalino') && '1' || '0' }}
+  CANDIDATE_SDK: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-scalino') && 'scalino' || inputs.lane == 'simulator-isim' && 'isim' || 'minidarwin' }}
   SIM_RUN: '48721438227'
   SIM_COMMIT: c50754f56c96204e2009382d92775f5418e29540
   LC_ALL: C
@@ -48,7 +48,7 @@ jobs:
     needs: [native, package-align, package-reserve]
     if: ${{ !cancelled() && (needs.native.result == 'success' || needs.native.result == 'skipped') && (needs.package-align.result == 'success' || needs.package-align.result == 'skipped') && (needs.package-reserve.result == 'success' || needs.package-reserve.result == 'skipped') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +101,7 @@ jobs:
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
       - uses: ./.github/actions/import-patched-llvm
-        if: env.CANDIDATE_SDK == 'isim'
+        if: env.CANDIDATE_SDK != 'minidarwin'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
           source-run: '48724691988'
