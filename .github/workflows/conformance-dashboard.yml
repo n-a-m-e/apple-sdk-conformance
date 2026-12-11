@@ -2,6 +2,10 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
     inputs:
+      attest-report-archive:
+        description: Sign the report-only archive using GitHub artifact attestations (manual pilot)
+        type: boolean
+        default: false
       publish-report-archive:
         description: Publish the report-only archive as a versioned GitHub prerelease
         type: boolean
@@ -181,6 +185,9 @@ jobs:
 
   prepare-report-archive:
     runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+      artifact-digest: ${{ steps.archive.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -189,7 +196,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/archive-historical-reports.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - id: archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: historical-report-archive
           path: |
@@ -197,8 +205,49 @@ jobs:
             historical-reports.tar.sha256
           retention-days: 90
           if-no-files-found: error
-  publish-report-archive:
+  verify-report-transport:
     needs: prepare-report-archive
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify GitHub artifact ZIP digest and original archive checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.prepare-report-archive.outputs.artifact-id }}
+          EXPECTED: ${{ needs.prepare-report-archive.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT" > metadata.json
+          jq -e --arg digest "sha256:$EXPECTED" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" '.digest==$digest and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and .name=="historical-report-archive" and (.expired|not)' metadata.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > transport.zip
+          echo "$EXPECTED  transport.zip" | sha256sum --strict -c -
+          unzip -q transport.zip -d archive
+          (cd archive && sha256sum --strict -c historical-reports.tar.sha256)
+          echo "GitHub ZIP digest and original report archive checksum verified." >> "$GITHUB_STEP_SUMMARY"
+  attest-report-archive:
+    needs: [prepare-report-archive, verify-report-transport]
+    if: github.event_name == 'workflow_dispatch' && inputs.attest-report-archive && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: historical-report-archive
+          path: archive
+      - run: cd archive && sha256sum --strict -c historical-reports.tar.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: archive/historical-reports.tar
+      - name: Verify signed provenance through GitHub CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify archive/historical-reports.tar --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/conformance-dashboard.yml"
+  publish-report-archive:
+    needs: [prepare-report-archive, verify-report-transport]
     if: github.event_name == 'workflow_dispatch' && inputs.publish-report-archive && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:

@@ -1,0 +1,82 @@
+name: Hestia evaluate-once host dependency matrix pilot
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/hestia-dependency-matrix.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      matrix: ${{ steps.eval.outputs.matrix }}
+      any-jobs: ${{ steps.eval.outputs.any-jobs }}
+      manifest-version: ${{ steps.eval.outputs.manifest-version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: pin
+        run: echo "nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_OUTPUT"
+      - uses: Mic92/hestia@dfed9ced335d28978ba74e513939a10db1f71025
+        with:
+          version: v3.1.0
+          upstream-cache-filter: 'true'
+      - id: eval
+        uses: Mic92/hestia/matrix@dfed9ced335d28978ba74e513939a10db1f71025
+        with:
+          flake: .#packages
+          nix-eval-jobs: nix run ${{ steps.pin.outputs.nixpkgs }}#nix-eval-jobs -- --workers 2
+          attr-prefix: packages
+      - name: Record exact host matrix, including cached roots omitted by Hestia
+        env:
+          MATRIX: ${{ steps.eval.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          printf '%s\n' "$MATRIX" > evidence/matrix.json
+          nix eval --json .#packages.x86_64-linux --apply 'builtins.mapAttrs (_: v: v.drvPath)' > evidence/expected.json
+          jq -e --slurpfile expected evidence/expected.json 'all(.include[]; .system=="x86_64-linux" and (.drvPath as $drv | any($expected[0][]; .==$drv)) and .installables==(.drvPath+"^*"))' evidence/matrix.json
+          jq '{uncached:(.include|length)}' evidence/matrix.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hestia-host-derivation-matrix
+          path: evidence/
+  build:
+    needs: evaluate
+    if: needs.evaluate.outputs.any-jobs == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.evaluate.outputs.matrix) }}
+    steps:
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: Mic92/hestia@dfed9ced335d28978ba74e513939a10db1f71025
+        with:
+          version: v3.1.0
+          upstream-cache-filter: 'true'
+          wait-manifest-version: ${{ needs.evaluate.outputs.manifest-version }}
+      - name: Build by exact derivation path without repository checkout or reevaluation
+        env:
+          INSTALLABLE: ${{ matrix.installables }}
+        run: |
+          set -euo pipefail
+          [[ "$INSTALLABLE" =~ ^/nix/store/[a-z0-9]+-[a-zA-Z0-9._+-]+\.drv\^\*$ ]]
+          mkdir evidence
+          nix build --no-link --print-out-paths "$INSTALLABLE" | tee evidence/store-paths.txt
+          printf '%s\n' "$INSTALLABLE" > evidence/derivation.txt
+          while read -r path; do nix path-info --json "$path"; done < evidence/store-paths.txt > evidence/path-info.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hestia-host-dependency-${{ matrix.name }}
+          path: evidence/

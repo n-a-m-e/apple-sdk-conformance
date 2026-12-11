@@ -36,6 +36,8 @@
   outputs = { self, ... }:
     let pkgs = (builtins.getFlake (import ./sdks.nix).nixpkgs).legacyPackages.x86_64-linux;
     in {
+      # Host-only preparation, never application or SDK build outputs.
+      packages.x86_64-linux = let c = import ./ci/cctools-packages.nix; in { host-tapi = c.tapi; host-dispatch = c.dispatch; };
       checks.x86_64-linux = import ./ci/flake-checks.nix { inherit pkgs; };
       apps.x86_64-linux.plan = { type = "app"; program = "${import ./ci/plan-command.nix { inherit pkgs; }}/bin/conformance-plan"; };
     };
