@@ -7,6 +7,8 @@ let
   mini = arch: import ./minidarwin-sdk.nix { inherit arch; };
 in {
   host = cctools // {
+    llvm18-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "18"; }; }).package;
+    llvm22-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "22"; }; }).package;
     llvm23-layout = (import ./patched-llvm.nix { tool = { kind = "patched-lld"; version = "23"; }; }).package;
   };
   sdk = builtins.mapAttrs (sdk: _: (import ./release-sdk.nix { inherit sdk; }).original) release // {

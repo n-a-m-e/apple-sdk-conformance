@@ -22,5 +22,7 @@
   retryHolds = import ./retry-holds.nix;
   qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;
+  sdkCapabilityPlan = import ./sdk-capability-plan.nix;
+  upstreamMacho = import ./upstream-macho-plan.nix;
   capability = import ./capability-plan.nix;
 }

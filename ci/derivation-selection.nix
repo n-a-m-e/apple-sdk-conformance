@@ -14,6 +14,8 @@ let
     "sdk.minidarwin-x86_64-retargeted" = [{ family = "retarget"; scope = "new-releases"; }];
     "sdk.minidarwin-arm64" = [{ family = "retarget"; scope = "new-releases"; }];
     "sdk.minidarwin-x86_64" = [{ family = "retarget"; scope = "new-releases"; }];
+    "host.llvm18-layout" = [{ family = "linker"; scope = "modern-multi"; reviewOnly = true; }];
+    "host.llvm22-layout" = [{ family = "linker"; scope = "modern-multi"; reviewOnly = true; }];
     "host.llvm23-layout" = [{ family = "linker"; scope = "tinygo"; } { family = "clean-link"; scope = "modern"; }];
     "host.classic" = [{ family = "clean-link"; scope = "classic"; }];
     "host.current" = [{ family = "current-cctools"; scope = "diagnostic"; }];

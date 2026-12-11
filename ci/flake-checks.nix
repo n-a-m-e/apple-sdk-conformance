@@ -11,5 +11,7 @@ in {
   case-catalogue = check "case-catalogue" (cases.total == builtins.length cases.cases && unique (map (r: r.id) cases.cases));
   evidence-registry = check "evidence-registry" (unique (map (r: r.id) sources) && unique (map (r: r.id) runs));
   qualification-contracts = check "qualification-contracts" (profiles.contracts.full-clean-classic.requiredRows == 45 && !(profiles.qualification));
+  upstream-macho-matrix = check "upstream-macho-matrix" (builtins.length (import ./upstream-macho-plan.nix).matrix.include == 9);
+  sdk-capability-selection = check "sdk-capability-selection" (let p = import ./sdk-capability-plan.nix { family = "research"; requiredStages = [ "link" ]; }; selected = builtins.filter (r: r.selected) p.lanes; in selected != [] && builtins.all (r: r.family == "research" && builtins.elem "link" r.stages) selected);
   capability-gate = check "capability-gate" (!( (import ./capability-plan.nix {}).eligible ));
 }

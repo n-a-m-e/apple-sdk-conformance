@@ -4,7 +4,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 out=Path(sys.argv[1])
-expected=set(json.loads(Path("ci/upstream-macho-tests.json").read_text())["tests"])
+expected=set(json.loads((out/"source.json").read_text())["tests"])
 observed={}
 for shard in (1,2):
     for case in ET.parse(out/f"shard-{shard}.xml").iter("testcase"):

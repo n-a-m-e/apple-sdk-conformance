@@ -2,7 +2,7 @@ name: Unified conformance evidence dashboard
 on:
   workflow_dispatch:
   push:
-    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, .github/workflows/conformance-dashboard.yml]
+    paths: [ci/qualification-runs.nix, application-matrix.nix, ci/dashboard-sources.nix, ci/capability-plan.nix, ci/sdk-capability-plan.nix, ci/qualification-profiles.nix, scripts/report-sdk-statistics.py, .github/workflows/conformance-dashboard.yml]
 permissions:
   contents: read
   actions: read
@@ -107,6 +107,13 @@ jobs:
           nix eval --impure --json --expr '(import ./ci/capability-plan.nix) { qualified = builtins.fromJSON (builtins.readFile ./dashboard/original-modern-matches.json); }' > dashboard/capability-plan.json
           jq -r '["reference","parents","status"], (.progression[]|[.id,(.parents|join(",")),.status])|@tsv' dashboard/capability-plan.json > dashboard/capability-progression.tsv
           { echo '## Unified historical evidence coverage'; echo '~~~'; cat dashboard/coverage.tsv; echo '~~~'; echo '## Capability eligibility'; echo '~~~'; jq '{counts,status,next,scope}' dashboard/capability-plan.json; cat dashboard/capability-progression.tsv; echo '~~~'; echo '## Closest modern diagnostic executables (not fresh qualification)'; echo '~~~'; tail -n +2 dashboard/modern-diagnostics.tsv | sort -t $'\t' -k8,8n | head -n 20 || true; echo '~~~'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report unique SDK observations and qualification profiles
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/sdk-capability-plan.nix {}' > dashboard/sdk-capabilities.json
+          nix eval --impure --json --file ci/qualification-profiles.nix > dashboard/qualification-profiles.json
+          python3 scripts/report-sdk-statistics.py dashboard/raw dashboard/sdk-capabilities.json > dashboard/sdk-statistics.json
+          jq '.sources | map_values(del(.candidates))' dashboard/sdk-statistics.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Generate JUnit for verified historical linker report sources
         run: |
           set -euo pipefail
