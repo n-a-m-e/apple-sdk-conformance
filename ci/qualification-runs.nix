@@ -112,4 +112,5 @@
   { id = "handmade-reprotest-raw-transport"; run = "48691060785"; purpose = "Build path and timezone passed; umask varied only outer diagnostic archive member modes in diffoscope, not an Apple qualification"; }
   { id = "historical-workflow-timeline"; run = "48691120254"; purpose = "Unified dashboard generated bounded actual workflow execution history; not payload qualification"; }
   { id = "bounded-linker-dispatch-validation"; run = "48691252423"; purpose = "Single-version linker selection, independent replica coverage and bounded budget tests passed; actual changed-linker execution not yet verified"; }
+  { id = "matching-llvm-repaired"; run = "48691060915"; purpose = "All nine upstream Mach-O configurations passed with matching LLVM22.1.8 and 23.1.5 release pins; 48 test executions, diagnostic only"; }
 ]
