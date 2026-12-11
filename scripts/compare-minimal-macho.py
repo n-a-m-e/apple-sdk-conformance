@@ -1,5 +1,5 @@
 """Compare intact minimal Mach-O outputs and report failure/metadata regions."""
-import json,runpy,hashlib
+import json,runpy,hashlib,os
 from pathlib import Path
 from collections import Counter
 m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")))
@@ -39,6 +39,12 @@ for arch in ("arm64","x86_64"):
                     sectionsChanged=result["sectionsChanged"],strictEqual=a==b)
                 if not variant.endswith("no-uuid"):
                     row["nativeUUIDHypotheses"]=u["matches"](a,b"minimal")
+                if os.environ.get("EXPECT_SMALL_UUID")=="1" and arch=="x86_64" and variant=="executable":
+                    assert ("slash-leaf","prefix") in {tuple(x[2:]) for x in u["matches"](b,b"minimal")}, "new linker did not produce the expected content UUID"
+                    assert u["info"](a)[2]!=u["info"](b)[2], "native and Linux tool identity must remain distinct"
+                    assert not row["strictEqual"]
+                    assert set(row["regions"])=={"LC_UUID","LC_BUILD_VERSION"}
+                    row["contentUuidVerified"]=True
             rows.append(row)
             print(json.dumps(row),flush=True)
 assert len(rows)==28
