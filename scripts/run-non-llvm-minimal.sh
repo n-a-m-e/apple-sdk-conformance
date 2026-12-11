@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Diagnostic relinks: no LLVM compiler or linker execution, no object rewrites.
+set -euo pipefail
+source scripts/evidence-common.sh
+mkdir -p evidence
+nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+tool=$(jq -er .id <<< "$TOOL_JSON")
+printf '%s\n' "$TOOL_JSON" > evidence/tool.json
+case "$tool" in
+  cctools-classic)
+    download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name cctools-nix-closure tool-cache
+    download_pinned_artifact 48649629603 9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe name cctools-nix-build-evidence tool-evidence
+    expected=$(nix eval --impure --raw --file ci/cctools-packages.nix classic.outPath)
+    test "$expected" = "$(cat tool-evidence/classic.path)"
+    nix copy --no-check-sigs --from "file://$PWD/tool-cache" "$expected" "$(cat tool-evidence/tapi.path)"
+    sha256sum -c tool-evidence/classic.linker.sha256
+    linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
+    ;;
+  mold-rust|mold-macho)
+    pin=$(jq -er .source <<< "$TOOL_JSON")
+    nix flake prefetch --json "$pin" > evidence/source.json
+    src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
+    cp -a "$(jq -er .storePath evidence/source.json)/." "$src/"
+    chmod -R u+w "$src"
+    pkg=mold; if [ "$tool" = mold-macho ]; then pkg=mold-macho-cli; fi
+    (cd "$src" && nix shell "$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake" -c cargo build --locked --release -p "$pkg" --no-default-features --features macho-arm64,macho-x86_64)
+    mkdir -p "$RUNNER_TEMP/linker-bin"
+    linker="$RUNNER_TEMP/linker-bin/ld64.mold"
+    ln -s "$src/target/release/mold" "$linker"
+    ;;
+  *) exit 2;;
+esac
+test -x "$linker"
+sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
+{ "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
+while IFS= read -r profile; do
+  id=$(jq -er .id <<< "$profile"); leaf=$(jq -er .leaf <<< "$profile")
+  d="evidence/$id"; mkdir -p "$d"
+  printf '%s\n' "$profile" > "$d/profile.json"
+  for mode in native linux; do
+    run=$(jq -er ".${mode}Run" <<< "$profile")
+    commit=$(jq -er ".${mode}Commit" <<< "$profile")
+    download_pinned_artifact "$run" "$commit" name "minimal-macho-$mode-$REPLICA" "inputs/$id/$mode"
+  done
+  while IFS= read -r arch; do
+    n="inputs/$id/native/$arch"; l="inputs/$id/linux/$arch"
+    cmp "$n/profile.txt" "$l/profile.txt"
+    (cd "$l" && sha256sum -c stub.sha256)
+    sdk=$(sed -n '2p' "$n/profile.txt")
+    platform=macos; minimum=10.13
+    if [ "$id" = modern ]; then
+      platform=ios; minimum=17.0
+      if [ "$arch" = x86_64 ]; then platform=ios-simulator; fi
+    fi
+    for kind in asm c; do
+      (cd "$n/$kind" && sha256sum -c object.sha256)
+      (cd "$l/$kind" && sha256sum -c object.sha256)
+      cmp "$n/$kind/main.o" "$l/$kind/main.o"
+      for variant in executable executable-no-uuid; do
+        o="$d/$arch/$kind/$variant"; mkdir -p "$o"
+        cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" -no_adhoc_codesign -e _main -L "$PWD/$l/library" "$PWD/$l/$kind/main.o" -lSystem)
+        if [ "$id" = modern ]; then cmd+=(-fixup_chains); else cmd+=(-u dyld_stub_binder); fi
+        if [ "$variant" = executable-no-uuid ]; then cmd+=(-no_uuid); fi
+        cmd+=(-o "$o/$leaf")
+        printf '%q ' "${cmd[@]}" > "$o/command.txt"
+        rc=0; "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+        echo "$rc" > "$o/link.exit"
+        if [ "$rc" = 0 ] && [ -s "$o/$leaf" ]; then
+          (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
+        else head -n 5 "$o/link.log"; fi
+      done
+    done
+  done < <(jq -r '.archs[]' <<< "$profile")
+done < <(nix eval --json --file ci/non-llvm-minimal-plan.nix profiles | jq -c '.[]')
