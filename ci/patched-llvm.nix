@@ -23,6 +23,8 @@ let
     binder = ../handmade-modern-binder.nix;
     layout = ../minidarwin-native-linker.nix;
   };
+  base = import definitions.${family} { inherit version; };
+  diagnostic = tool.appleMetadataDiagnostic or false;
 in
 assert tool.kind == "patched-lld";
 assert !(tool.legacyMacosTables or false) || (tool.legacyMacosImports or false);
@@ -31,6 +33,12 @@ assert !(tool.smallArm64Uuid or false) || (tool.legacyMacos or false);
 assert !(tool.legacyMacos or false) || (tool.smallContentUuid or false);
 assert !(tool.smallContentUuid or false) || (tool.modernHeaderReservation or false);
 assert !(tool.modernHeaderReservation or false) || ((tool.alignX86Stubs or false) && (tool.skipOpportunisticBinder or false));
-{ key = "llvm" + version + "-" + family;
-  package = import definitions.${family} { inherit version; };
+{ key = "llvm" + version + "-" + family + (if diagnostic then "-synthetic-identity" else "");
+  package = if !diagnostic then base else base.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      file=MachO/Writer.cpp
+      if [ ! -f "$file" ]; then file=lld/MachO/Writer.cpp; fi
+      python3 ${../scripts/patch-lld-apple-metadata.py} "$file" ${../ci/apple-metadata-compatibility.json}
+    '';
+  });
 }
