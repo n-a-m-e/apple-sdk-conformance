@@ -221,6 +221,29 @@
         "result.txt"
       ],
       "optional": []
+    },
+    "aligned-relink": {
+      "required": [
+        "inputs.sha256",
+        "candidate-inputs.txt",
+        "profile.json",
+        "tools.txt",
+        "application.json",
+        "apple-payload.tar"
+      ],
+      "optional": []
+    },
+    "hash-recovery-relink": {
+      "required": [
+        "inputs.sha256",
+        "candidate-inputs.txt",
+        "sdk-source.json",
+        "profile.json",
+        "tools.txt",
+        "application.json",
+        "apple-payload.tar"
+      ],
+      "optional": []
     }
   }
 }

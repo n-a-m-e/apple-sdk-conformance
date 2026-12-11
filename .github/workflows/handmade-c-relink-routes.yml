@@ -1,0 +1,109 @@
+name: Shared Handmade C historical-input relink routes
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [pilot, all, aligned, recovery, zig, osxcross]
+        default: pilot
+  push:
+    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      compare: ${{ steps.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'pilot' }}
+        run: |
+          set -euo pipefail
+          nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
+          jq -c .matrix plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
+          jq -c .compare plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shared-relink-plan
+          path: plan.json
+  relink:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SDK: ${{ matrix.sdk }}
+      TARGET: ${{ matrix.target }}
+      ROUTE: ${{ matrix.route }}
+      SPEC: ${{ toJSON(matrix) }}
+      GH_TOKEN: ${{ github.token }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Fetch pinned route inputs
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          while IFS=$'\t' read -r run commit name dest; do
+            download_pinned_artifact "$run" "$commit" name "$name" "$dest"
+          done < <(jq -r '.inputs[]|[.run,.commit,.name,.dest]|@tsv' <<< "$SPEC")
+      - name: Execute selected original diagnostic route
+        run: bash "scripts/run-relink-$ROUTE.sh"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          path: evidence/
+          if-no-files-found: error
+  compare:
+    needs: [plan, relink]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.compare) }}
+    env:
+      ROUTE: ${{ matrix.route }}
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+      BASELINE: ${{ matrix.baseline }}
+      BASELINE_COMMIT: ${{ matrix.baselineCommit }}
+      ARTIFACT: ${{ matrix.artifact }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ${{ matrix.pattern }}
+          path: ${{ matrix.dest }}
+      - name: Preserve original route comparison and require baseline report parity where available
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          export MATRIX=$(jq -c --arg route "$ROUTE" '{include:[.include[]|select(.route==$route)]}' <<< "$MATRIX")
+          bash "scripts/compare-relink-$ROUTE.sh"
+          if [ -n "$BASELINE" ]; then
+            download_pinned_artifact "$BASELINE" "$BASELINE_COMMIT" name "$ARTIFACT" previous
+            cmp previous/report.tsv report.tsv
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          path: report.tsv

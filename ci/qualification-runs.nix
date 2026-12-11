@@ -134,4 +134,5 @@
   { id = "declared-contract-validation"; run = "48696128942"; purpose = "All configuration suites passed including named contract and extracted comparator checks"; }
   { id = "stage-plan-native-cli"; run = "48697847017"; purpose = "All configuration suites passed with native Nix plan command and stage-plan matrix checks"; }
   { id = "grouped-linker-same-commit"; run = "48697968533"; purpose = "Four separate and two grouped replica jobs, both comparison report pairs and exact original hash/byte-difference parity passed; diagnostic relinks only"; }
+  { id = "consolidated-mold-uuid"; run = "48698165453"; purpose = "Four shared historical diagnostic reports passed parity including original Mold UUID report bytes"; }
 ]
