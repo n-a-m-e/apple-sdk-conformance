@@ -24,6 +24,15 @@ mkdir -p "$FRESH_LIT_ROOT"
 lit=$(nix build --no-link --print-out-paths "$NIXPKGS#python3Packages.lit")/bin/lit
 rc=0
 "$lit" -v -j 1 --output "$EVIDENCE/fresh-lit-results.json" --xunit-xml-output "$EVIDENCE/fresh-lit-results.xml" --time-tests tests/fresh-sdk || rc=$?
+# A successful research harness may record a failed compiler probe. Keep that
+# evidence visible in job logs without changing the historical exit semantics.
+if [ "$family" = research ] && [ -f "$EVIDENCE/result.txt" ]; then
+  cat "$EVIDENCE/result.txt"
+  if [ -f "$EVIDENCE/compile.exit" ] && [ "$(cat "$EVIDENCE/compile.exit")" != 0 ] && [ -f "$EVIDENCE/compile.log" ]; then
+    echo 'Original compiler diagnostics (research probe, not SDK qualification):'
+    grep -E 'error:|fatal error:' "$EVIDENCE/compile.log" || true
+  fi
+fi
 # A separate lit invocation observes completed Handmade C stages, even if
 # a later stage or another application failed. No inter-test ordering.
 if [ "$family" = minimal ] && jq -e '.order | index("handmade-c") != null' "$PLAN" >/dev/null; then
