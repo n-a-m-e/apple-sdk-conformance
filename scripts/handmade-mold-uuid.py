@@ -23,9 +23,9 @@ def info(b):
         pos+=s
     return uid,off,tools,commands,sig
 def recovered_uuid(b,name=b'handmade-ios',salt=b''):
-    """Recovered modern unsigned non-debug domain, validated below 256 KiB."""
+    """Recovered modern unsigned non-debug domain, validated through 1081520 bytes."""
     uid,off,_,_,sig=info(b)
-    if uid is None or sig!=len(b) or sig>=262144: return None
+    if uid is None or sig!=len(b) or sig>1081520: return None
     domain=b[:off]+bytes(16)+b[off+16:sig]
     sha=lambda x:hashlib.sha256(x).digest()
     inner=sha(domain) if len(domain)<32768 else sha(b"".join(sha(domain[i:i+16384]) for i in range(0,len(domain),16384)))

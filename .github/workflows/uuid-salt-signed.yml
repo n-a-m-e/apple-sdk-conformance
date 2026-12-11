@@ -1,0 +1,31 @@
+name: Recovered UUID salt and signed-domain replay
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/uuid-salt-signed.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48763531218 fff230be2f625b256dfa18451abb740cf4f7414d name "native-large-uuid-context-$r" "inputs/context-$r"
+            download_pinned_artifact 48764473763 f4b8f9f7b5ce46d936d1dfdb1de93afddb71f3f5 name "native-large-uuid-context-$r" "inputs/flags-$r"
+          done
+          python3 scripts/inspect-uuid-salt-signed.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-salt-signed-report
+          path: report/

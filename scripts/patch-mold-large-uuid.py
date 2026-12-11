@@ -4,7 +4,7 @@ import sys
 p=Path(sys.argv[1])/"macho/passes.rs"
 s=p.read_text()
 old="        && sig_start < 32768 && sig_start == buf.len();"
-new="        && sig_start < 262144 && sig_start == buf.len();"
+new="        && sig_start <= 1081520 && sig_start == buf.len();"
 assert s.count(old)==1
 s=s.replace(old,new)
 old="            crate::util::sha256(&buf[..sig_start], &mut inner);"
