@@ -62,7 +62,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -72,3 +72,7 @@ print("Original exact matches",sum(r.get("strictEqual",False) for r in rows),"of
 if plan["scope"]=="mold-holdout":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(row.get("strictEqual",False) and (row["variant"].endswith("no-uuid") or row.get("uuidAlgorithmVerified",False)) for row in rows), "strict Mold holdout failed; see full original-output report"
+
+if plan["scope"]=="mold-imports":
+    controls=[row for row in rows if row.get("profile") in ("macos","macos-holdout")]
+    assert len(controls)==8 and all(row.get("strictEqual",False) for row in controls), "native Mold exact minimal regression controls failed"
