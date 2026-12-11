@@ -15,6 +15,14 @@ def api(path,raw=False):
     if raw: args+=["-H","Accept: application/vnd.github.raw+json"]
     return subprocess.check_output(args,text=True,stderr=subprocess.PIPE,timeout=45)
 pattern=re.compile(r"(?i)LC_UUID|compute(?:Content)?UUID|compute_uuid|writeUuid|write_uuid|uuid.{0,60}(?:hash|digest|parallel|sha256|md5|thread|reproduc)|(?:hash|digest|sha256|md5|parallel|thread).{0,60}uuid")
+# Force known linker implementation paths even when a recursive tree is truncated.
+known={
+    "apple-oss-distributions/ld64":["src/ld/OutputFile.cpp","src/ld/Options.cpp","doc/man/man1/ld-classic.1"],
+    "llvm/llvm-project":["lld/MachO/Writer.cpp","lld/MachO/Driver.cpp"],
+    "TinyCC/tinycc":["tccmacho.c"],
+    "ziglang/zig":["src/link/MachO/uuid.zig","src/link/MachO/hasher.zig"],
+}
+registry.setdefault(("vertex-language","vcc","efd83d6cd1be"),set()).add("explicit-source-control")
 def audit(key):
     owner,repo,ref=key; base=f"repos/{owner}/{repo}"
     row={"repository":f"{owner}/{repo}","ref":ref,"registries":sorted(registry[key]),"files":[],"matches":[],"errors":[]}
@@ -35,7 +43,11 @@ def audit(key):
         if leaf.startswith("readme") and "/" not in path: score+=9
         if re.search(r"(^|/)doc(s|umentation)?/",low) and ("link" in leaf or "reproduc" in leaf): score+=7
         if re.search(r"(^|/)(test|tests|vendor|third_party)/",low): score-=6
-        if score>=8: candidates.append((-score,path))
+        if ("handmade-c-alternative-linkers.nix" in registry[key] or "explicit-source-control" in registry[key]) and score>=5: candidates.append((-score,path))
+        elif score>=8: candidates.append((-score,path))
+    candidates.extend((-100,path) for path in known.get(row["repository"],[]))
+    candidates=sorted({path:min(score for score,p in candidates if p==path) for _,path in candidates}.items(),key=lambda x:(x[1],x[0]))
+    candidates=[(score,path) for path,score in candidates]
     row["candidateFiles"]=len(candidates)
     limit=18 if "handmade-c-alternative-linkers.nix" in registry[key] or "explicit-source-control" in registry[key] else 6
     for _,path in sorted(candidates)[:limit]:

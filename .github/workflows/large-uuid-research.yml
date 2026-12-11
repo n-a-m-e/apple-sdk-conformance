@@ -2,7 +2,7 @@ name: Large Mach-O UUID source and parallel digest investigation
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/large-uuid-research.yml, scripts/inspect-uuid-parallel-storage.py, scripts/audit-upstream-uuid.py]
+    paths: [.github/workflows/large-uuid-research.yml, scripts/inspect-uuid-parallel-storage.py, scripts/audit-upstream-uuid.py, scripts/run-native-large-uuid-context.sh, scripts/inspect-native-large-uuid-context.py]
 permissions:
   contents: read
   actions: read

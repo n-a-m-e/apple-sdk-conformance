@@ -27,17 +27,19 @@ for n in 462 463 464; do
   common=(-arch x86_64 -platform_version ios-simulator 17.0 "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign)
   for mode in default repeat alternate timestamp saltA saltB threads1 threads2 threads4; do
     d="$out/$mode"; mkdir -p "$d"
-    obj="$out/main.o"; extra=()
+    obj="$out/main.o"
     unset RC_UUID_SALT
     case "$mode" in
       alternate) obj="$out/alternate/renamed.o";;
       timestamp) touch -t 201001010000 "$obj";;
       saltA) export RC_UUID_SALT=uuid-control-A;;
       saltB) export RC_UUID_SALT=uuid-control-B;;
-      threads*) extra=(-threads "${mode#threads}");;
+      threads*) ;;
     esac
     rc=0
-    "$linker" "${common[@]}" "${extra[@]}" "$obj" -o "$d/fixture" > "$d/link.log" 2>&1 || rc=$?
+    cmd=("$linker" "${common[@]}")
+    case "$mode" in threads*) cmd+=(-threads "${mode#threads}");; esac
+    "${cmd[@]}" "$obj" -o "$d/fixture" > "$d/link.log" 2>&1 || rc=$?
     echo "$rc" > "$d/link.exit"
     if [ "$rc" = 0 ]; then
       (cd "$d" && shasum -a 256 fixture > SHA256SUMS)
