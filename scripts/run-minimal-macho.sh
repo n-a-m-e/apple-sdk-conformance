@@ -28,7 +28,14 @@ printf '.text\n.globl _main\n_main:\n mov w0, #0\n ret\n' > evidence/arm64.s
 printf '.text\n.globl _main\n_main:\n xor %%eax, %%eax\n ret\n' > evidence/x86_64.s
 for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
   IFS=: read -r arch platform sdk <<< "$row"
-  target="$arch-apple-ios17.0"
+  minimum=17.0
+  variants=(executable executable-no-uuid dylib dylib-no-uuid dylib-system dylib-system-no-uuid relocatable)
+  if [ "${MINIMAL_LEGACY:-0}" = 1 ]; then
+    minimum=11.0
+    if [ "$platform" = ios-simulator ]; then minimum=12.0; fi
+    variants=(executable executable-no-uuid)
+  fi
+  target="$arch-apple-ios$minimum"
   if [ "$platform" = ios-simulator ]; then target="$target-simulator"; fi
   dir="evidence/$arch"; mkdir -p "$dir"
   printf '%s\n' "$target" "$sdkversion" > "$dir/profile.txt"
@@ -62,9 +69,10 @@ for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
       "$cc" -target "$target" -O2 -g0 -ffreestanding -fno-stack-protector -c evidence/minimal.c -o "$d/main.o"
     fi
     (cd "$d" && shasum -a 256 main.o > object.sha256)
-    for variant in executable executable-no-uuid dylib dylib-no-uuid dylib-system dylib-system-no-uuid relocatable; do
+    for variant in "${variants[@]}"; do
       o="$d/$variant"; mkdir -p "$o"
-      cmd=("$linker" -arch "$arch" -platform_version "$platform" 17.0 "$sdkversion" -no_adhoc_codesign -fixup_chains "$d/main.o")
+      cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" -no_adhoc_codesign "$d/main.o")
+      if [ "${MINIMAL_LEGACY:-0}" = 0 ]; then cmd+=(-fixup_chains); fi
       case "$variant" in
         executable*) cmd+=(-syslibroot "$root" -e _main)
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
