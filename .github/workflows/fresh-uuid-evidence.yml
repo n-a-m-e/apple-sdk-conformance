@@ -2,8 +2,6 @@
 name: Replay fresh UUID controls and x86 fixture evidence
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/fresh-uuid-evidence.yml]
 permissions:
   contents: read
   actions: read
