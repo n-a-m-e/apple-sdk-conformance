@@ -352,13 +352,7 @@ jobs:
               chmod 755 "$bundle/$executable"
               llvm-objdump --macho --private-headers "$bundle/$executable" > "$OUT/macho.txt"
               llvm-objdump --macho --dylibs-used "$bundle/$executable" > "$OUT/dependencies.txt"
-              case "$target" in
-                x86_64*) grep -Ei "X86_64" "$OUT/macho.txt"; grep -Ei "IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7" "$OUT/macho.txt";;
-                arm64*) grep -Ei "ARM64" "$OUT/macho.txt"; grep -Ei "platform[[:space:]]+(IOS|2)([[:space:]]|$)" "$OUT/macho.txt";;
-                armv7*) grep -Ei "ARM" "$OUT/macho.txt"; grep -Ei "LC_VERSION_MIN_IPHONEOS|platform[[:space:]]+(IOS|2)([[:space:]]|$)" "$OUT/macho.txt";;
-              esac
-              grep -q MH_EXECUTE "$OUT/macho.txt" || grep -Eiq "[[:space:]]EXECUTE[[:space:]]" "$OUT/macho.txt"
-              if grep -q LC_CODE_SIGNATURE "$OUT/macho.txt"; then echo "Unexpected code signature"; exit 1; fi
+              bash "$GITHUB_WORKSPACE/scripts/check-unsigned-macho.sh" "$target" "$OUT/macho.txt" arch
               (cd "$bundle" && sha256sum "$executable" Info.plist) > "$OUT/files.sha256"
               bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" "$bundle" "$OUT"
             ' > "$out/build.log" 2>&1 || rc=$?

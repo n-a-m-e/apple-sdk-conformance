@@ -4,3 +4,8 @@
 # IMPORT-DAG: _write
 # HEADER: Mach header
 # HEADER: X86_64
+# RUN: bash %S/../../scripts/check-unsigned-macho.sh x86_64-apple-ios17.0-simulator %evidence/one/handmade-c/macho.txt arch
+# RUN: cp %evidence/one/handmade-c/macho.txt %t.signed
+# RUN: echo LC_CODE_SIGNATURE >> %t.signed
+# RUN: not bash %S/../../scripts/check-unsigned-macho.sh x86_64-apple-ios17.0-simulator %t.signed arch
+# RUN: not bash %S/../../scripts/check-unsigned-macho.sh arm64-apple-ios17.0 %evidence/one/handmade-c/macho.txt arch

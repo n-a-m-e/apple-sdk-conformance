@@ -40,9 +40,7 @@ package() {
   mkdir -p "$out"
   chmod 755 "$bundle/handmade-ios"
   llvm-objdump --macho --private-headers "$bundle/handmade-ios" > "$out/macho.txt"
-  grep -q MH_EXECUTE "$out/macho.txt" || grep -Eiq '[[:space:]]EXECUTE[[:space:]]' "$out/macho.txt"
-  if grep -q LC_CODE_SIGNATURE "$out/macho.txt"; then return 1; fi
-  if [[ "$TARGET" == *simulator ]]; then grep -Ei 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' "$out/macho.txt"; else grep -Ei 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' "$out/macho.txt"; fi
+  bash scripts/check-unsigned-macho.sh "$TARGET" "$out/macho.txt" platform || return 1
   bash scripts/package-canonical-app.sh "$PROFILE_JSON" "$bundle" "$out"
   diff -u reference/macho.txt "$out/macho.txt" > "$out/macho.diff" || true
   echo "Payload SHA-256 ($(basename "$out")):"
