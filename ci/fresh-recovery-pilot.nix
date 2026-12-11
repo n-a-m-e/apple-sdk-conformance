@@ -1,5 +1,5 @@
-# Repeat the narrow public-component pair after matching dispatch's availability generator.
-# malloc remains the positive control; prior recovery scopes are still callable.
+# Explicit focused recovery request. All older scopes remain manually callable.
+# malloc passed both replicas; retry only dispatch after generator permission repair.
 [
-  { family = "research"; scope = "component-header-final-pair"; }
+  { family = "research"; scope = "dispatch-header-retry"; }
 ]
