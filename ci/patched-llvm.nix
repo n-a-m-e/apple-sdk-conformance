@@ -2,12 +2,14 @@
 # set, not by target architecture or runtime headerpad option.
 { tool }:
 let
-  family = if tool.modernHeaderReservation or false then "reserve"
+  family = if tool.smallContentUuid or false then "smalluuid"
+    else if tool.modernHeaderReservation or false then "reserve"
     else if tool.alignX86Stubs or false then "align2"
     else if tool.skipOpportunisticBinder or false then "binder"
     else "layout";
   version = tool.version;
   definitions = {
+    smalluuid = ../handmade-modern-small-uuid.nix;
     reserve = ../handmade-modern-header-reservation.nix;
     align2 = ../handmade-modern-x86-stubs.nix;
     binder = ../handmade-modern-binder.nix;
@@ -15,6 +17,7 @@ let
   };
 in
 assert tool.kind == "patched-lld";
+assert !(tool.smallContentUuid or false) || (tool.modernHeaderReservation or false);
 assert !(tool.modernHeaderReservation or false) || ((tool.alignX86Stubs or false) && (tool.skipOpportunisticBinder or false));
 { key = "llvm" + version + "-" + family;
   package = import definitions.${family} { inherit version; };
