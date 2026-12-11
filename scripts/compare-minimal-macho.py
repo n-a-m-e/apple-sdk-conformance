@@ -6,6 +6,7 @@ m=runpy.run_path(str(Path(__file__).with_name("inspect-fresh-modern-regions.py")
 u=runpy.run_path(str(Path(__file__).with_name("handmade-mold-uuid.py")))
 compare,verified=m["compare"],m["verified"]
 root=Path("inputs")
+leaf="holdout" if os.environ.get("MINIMAL_HOLDOUT")=="1" else "minimal"
 groups={mode:[root/f"minimal-macho-{mode}-{r}" for r in (1,2)] for mode in ("native","linux")}
 for name in ("minimal.c","arm64.s","x86_64.s"):
     assert len({(p/name).read_bytes() for pair in groups.values() for p in pair})==1
@@ -45,7 +46,7 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                 assert exits[0]==exits[1],(arch,kind,variant,mode,exits)
                 row[mode+"Exit"]=exits[0]
                 if exits[0]==0:
-                    pair=[verified(d/"minimal",d/"SHA256SUMS") for d in dirs]
+                    pair=[verified(d/leaf,d/"SHA256SUMS") for d in dirs]
                     assert pair[0]==pair[1],(arch,kind,variant,mode)
                     outputs[mode]=pair[0]
                     row[mode+"FileType"]=struct.unpack_from("<I",pair[0],12)[0]
@@ -66,13 +67,13 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                     regions=dict(Counter(x["region"] for x in result["differences"])),
                     sectionsChanged=result["sectionsChanged"],strictEqual=a==b and row["fileTypeConformant"])
                 if not variant.endswith("no-uuid"):
-                    row["nativeUUIDHypotheses"]=u["matches"](a,b"minimal")
+                    row["nativeUUIDHypotheses"]=u["matches"](a,leaf.encode())
                     if size_control:
-                        row["linuxUUIDHypotheses"]=u["matches"](b,b"minimal")
+                        row["linuxUUIDHypotheses"]=u["matches"](b,leaf.encode())
                 if size_control:
                     assert all(cmd not in ("0x21","0x2c") for data in (a,b) for cmd,_ in u["info"](data)[3])
                 if os.environ.get("EXPECT_SMALL_UUID")=="1" and (arch=="x86_64" and (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") or size_control and os.environ.get("EXPECT_ARM64_UUID")=="1") and variant=="executable" and len(b)<32768:
-                    assert ("slash-leaf","prefix") in {tuple(x[2:]) for x in u["matches"](b,b"minimal")}, "new linker did not produce the expected content UUID"
+                    assert ("slash-leaf","prefix") in {tuple(x[2:]) for x in u["matches"](b,leaf.encode())}, "new linker did not produce the expected content UUID"
                     if not legacy:
                         assert u["info"](a)[2]!=u["info"](b)[2], "native and Linux tool identity must remain distinct"
                         assert not row["strictEqual"]
