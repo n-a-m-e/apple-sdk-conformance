@@ -11,7 +11,7 @@ let
   scope = let requested = builtins.getEnv "NON_LLVM_SCOPE"; in if requested == "" then "recovery" else requested;
   tools = if scope == "baseline" then baseline else if scope == "recovery" then recovery
     else if scope == "mold" then mold
-    else if scope == "mold-layout" then layout
+    else if builtins.elem scope [ "mold-layout" "mold-holdout" ] then layout
     else if scope == "arm64" then arm64
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -23,7 +23,10 @@ let
     { id = "arm64-legacy"; nativeRun = "48734262323"; nativeCommit = "e5af9bbde59ff12bb054fc52cfd4fbac4a911600"; linuxRun = "48735570559"; linuxCommit = "4b8360eb0e56daa2d2c55c06712c8abf7a1058d5"; archs = [ "arm64" ]; leaf = "minimal"; legacy = true; platform = "ios"; minimum = "11.0"; sdkKey = "retargeted"; }
     { id = "arm64-small"; nativeRun = "48737359431"; nativeCommit = "339d6644f63b3dd59672419231a218ec8fa771fb"; linuxRun = "48741367259"; linuxCommit = "12c8fe294e4e7e3e0895f6c75f20019b4ddf2ea8"; archs = [ "arm64" ]; leaf = "minimal"; legacy = true; platform = "ios"; minimum = "11.0"; sdkKey = "retargeted"; noEncryption = true; }
   ];
-  profiles = if scope == "arm64" then armProfiles else standardProfiles;
+  holdoutProfiles = [
+    { id = "macos-holdout"; nativeRun = "48743410447"; nativeCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; linuxRun = "48743410447"; linuxCommit = "4d9eea494dbc86ee67c6d86f28e5f3a41f7e1bea"; archs = [ "x86_64" ]; leaf = "holdout"; legacy = true; }
+  ];
+  profiles = if scope == "arm64" then armProfiles else if scope == "mold-holdout" then holdoutProfiles else standardProfiles;
   perTool = 4 * builtins.length (builtins.concatMap (p: p.archs) profiles);
 in {
   inherit tools profiles scope;
