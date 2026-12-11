@@ -8,6 +8,7 @@ permissions:
   actions: read
 jobs:
   mold-fields:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -37,4 +38,32 @@ jobs:
         if: always()
         with:
           name: mold-minimal-field-report
+          path: report/
+
+  mold-import-fields:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve original Rust Mold and Apple imported-call pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48751124378 cec522d8fbd002e3246a24c24c936c3f2e237b42 name "non-llvm-mold-legacylayout-$r" "inputs/non-llvm-mold-legacylayout-$r"
+            download_pinned_artifact 48744049542 2d67983a5eb601a304d6d2f364007ca21f77f124 name "minimal-macho-native-$r" "native/imported/$r"
+          done
+      - name: Classify original imported-call bytes and table order
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-mold-import-fields.py | tee report/mold-import-fields.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mold-import-field-report
           path: report/
