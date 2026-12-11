@@ -30,9 +30,12 @@ uname -a > evidence/host.txt
 common=(-arch x86_64 -platform_version macos 13.0 13.0 -syslibroot "$PWD/fixture/sdk" -lSystem -e _main -no_adhoc_codesign "$PWD/fixture/test.o")
 # Mirror the upstream UUID variants with explicit, identical options on each linker.
 for name in a b c d; do
-  options=()
-  case "$name" in c) options=(-final_output products/a);; d) options=(-no_uuid);; esac
-  "$linker" "${common[@]}" "${options[@]}" -o "products/$name"
+  # macOS Bash 3.2 treats empty arrays as unset under nounset.
+  case "$name" in
+    c) "$linker" "${common[@]}" -final_output products/a -o "products/$name";;
+    d) "$linker" "${common[@]}" -no_uuid -o "products/$name";;
+    *) "$linker" "${common[@]}" -o "products/$name";;
+  esac
   cp "products/$name" "evidence/$name"
 done
 (cd evidence && shasum -a 256 a b c d > SHA256SUMS)

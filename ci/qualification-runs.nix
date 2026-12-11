@@ -119,4 +119,6 @@
   { id = "historical-byte-diagnostics-initial"; run = "48693130769"; purpose = "Native UUID exact report passed; MiniDarwin JSON serialization key-order differences prevented raw-byte parity; subsequent semantic parity required"; }
   { id = "canonical-reprotest-transport"; run = "48691591622"; purpose = "All three same-run environment variation checks passed with canonical outer diagnostic transport; no Apple equivalence qualification"; }
   { id = "historical-byte-diagnostics-parity"; run = "48693450513"; purpose = "Three consolidated read-only reports matched all original report values; JSON object key ordering ignored, non-JSON bytes exact"; }
+  { id = "extracted-sdk-adapter-smoke"; run = "48692941170"; purpose = "Fresh iSim and Scalino independent pairs, comparisons and selected-case coverage passed after adapter extraction"; }
+  { id = "differential-uuid-first"; run = "48693450456"; purpose = "Both unmodified and patched LLVM22 independent linker pairs completed; both Apple jobs stopped on macOS Bash 3.2 empty array nounset before linking; no Apple comparison qualification"; }
 ]
