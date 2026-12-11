@@ -144,10 +144,11 @@ while IFS= read -r profile; do
         "$nasm" -f macho64 "$objdir/main.asm" -o "$object"
         (cd "$objdir" && sha256sum main.asm fresh.o > fresh-inputs.sha256)
       elif [ "$(jq -r '.freshRsasm // false' <<< "$profile")" = true ]; then
-        test "$arch:$kind" = arm64:asm
+        test "$kind" = asm
+        case "$arch" in arm64|x86_64) ;; *) exit 2;; esac
         objdir="$d/$arch/$kind"
         build_rsasm "$objdir"
-        cp "inputs/$id/native/arm64.s" "$objdir/main.s"
+        cp "inputs/$id/native/$arch.s" "$objdir/main.s"
         object="$objdir/fresh.o"; origin=fresh-rsasm
         sha256sum "$assembler" | cut -d' ' -f1 > "$objdir/assembler-digest.txt"
         "$assembler" -a "$(head -n1 "$n/profile.txt")" -f macho -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }

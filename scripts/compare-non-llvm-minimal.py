@@ -54,7 +54,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                 manifest={name:digest for digest,name in (line.split() for line in (p/"fresh-inputs.sha256").read_text().splitlines())}
                                 assert set(manifest)=={"main.s","fresh.o"}
                                 assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
-                                assert (p/"main.s").read_bytes()==(refroot/str(i+1)/"arm64.s").read_bytes()
+                                assert (p/"main.s").read_bytes()==(refroot/str(i+1)/f"{arch}.s").read_bytes()
                                 assert (p/"object-origin.txt").read_text().strip()=="fresh-rsasm"
                                 assert (p/"object-digest.txt").read_text().strip()==manifest["fresh.o"]
                             assert (inputs[0]/"assembler-digest.txt").read_bytes()==(inputs[1]/"assembler-digest.txt").read_bytes()
@@ -173,3 +173,7 @@ if plan["scope"] in ("cproc","cproc-simple","cproc-qbe13","cproc-rsasm","arm64-c
 if plan["scope"]=="arm64-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "independent ARM64 assembly strict equality not established; inspect original comparison evidence"
+
+if plan["scope"]=="modern-rsasm":
+    assert len(rows)==plan["counts"]["configurations"]==4
+    assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) for r in rows), "modern independent device/simulator assembly equality not established; inspect original comparison evidence"
