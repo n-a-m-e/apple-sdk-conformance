@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "repository": "n-a-m-e/apple-sdk-conformance",
+  "meaning": "Explicit frozen historical selectors, not a live run inventory. Exact artifact IDs and digests; no substitution after expiry.",
+  "runs": {
+    "48550211021": {
+      "source": {
+        "id": 48550211021,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      "selections": {
+        "pattern:native-tools-*": [
+          16406634469,
+          16406844353,
+          16407153078,
+          16407612907
+        ]
+      },
+      "artifacts": {
+        "16407612907": {
+          "id": 16407612907,
+          "name": "native-tools-arm64-apple-ios17.0-1",
+          "digest": "sha256:ee3b7f5aab953b7080532d25271ab9d5651e7aa789d808f1aad449dc22c64856",
+          "size_in_bytes": 47234,
+          "expires_at": "2027-03-10T12:52:54Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48550211021,
+            "head_sha": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+            "head_branch": "main"
+          }
+        },
+        "16407153078": {
+          "id": 16407153078,
+          "name": "native-tools-arm64-apple-ios17.0-2",
+          "digest": "sha256:78868b30d4e96569b023025fa2fd7476bf8bd95e5dd4c55336e3014337af427f",
+          "size_in_bytes": 47236,
+          "expires_at": "2027-03-10T12:52:54Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48550211021,
+            "head_sha": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+            "head_branch": "main"
+          }
+        },
+        "16406844353": {
+          "id": 16406844353,
+          "name": "native-tools-x86_64-apple-ios17.0-simulator-2",
+          "digest": "sha256:a35d52a5ce4eec2028bf661a05e0aae65a6453b12b0ad935d774e2dbe3e62704",
+          "size_in_bytes": 45287,
+          "expires_at": "2027-03-10T12:52:54Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48550211021,
+            "head_sha": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+            "head_branch": "main"
+          }
+        },
+        "16406634469": {
+          "id": 16406634469,
+          "name": "native-tools-x86_64-apple-ios17.0-simulator-1",
+          "digest": "sha256:a8e6aecddbc9be72ba6f0801d3ba79bd5c67c95cbe34bdfcd330ff0f5b31925d",
+          "size_in_bytes": 45286,
+          "expires_at": "2027-03-10T12:52:54Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48550211021,
+            "head_sha": "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",
+            "head_branch": "main"
+          }
+        }
+      }
+    },
+    "48525512643": {
+      "source": {
+        "id": 48525512643,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "cdb2df8e5411e137d76628aa6db3dcb9ceadcdaf",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      "selections": {
+        "pattern:apple-reference-arm64-*": [
+          16393509311,
+          16397905291
+        ],
+        "name:apple-reference-arm64-apple-ios17.0-1": [
+          16393509311
+        ],
+        "name:apple-reference-arm64-apple-ios17.0-2": [
+          16397905291
+        ],
+        "name:apple-canonical-hashes": [
+          16395218220
+        ]
+      },
+      "artifacts": {
+        "16397905291": {
+          "id": 16397905291,
+          "name": "apple-reference-arm64-apple-ios17.0-2",
+          "digest": "sha256:168821ca586ef21ec8ca6959713105dafa1384d3e0038409eda0997badaf47d2",
+          "size_in_bytes": 14806,
+          "expires_at": "2027-01-09T10:37:15Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48525512643,
+            "head_sha": "cdb2df8e5411e137d76628aa6db3dcb9ceadcdaf",
+            "head_branch": "main"
+          }
+        },
+        "16393509311": {
+          "id": 16393509311,
+          "name": "apple-reference-arm64-apple-ios17.0-1",
+          "digest": "sha256:b3e2846b0f81d252d258972f22732f762a0f564c4900f36ddc3b0a9a30187505",
+          "size_in_bytes": 14804,
+          "expires_at": "2027-01-09T10:31:06Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48525512643,
+            "head_sha": "cdb2df8e5411e137d76628aa6db3dcb9ceadcdaf",
+            "head_branch": "main"
+          }
+        },
+        "16395218220": {
+          "id": 16395218220,
+          "name": "apple-canonical-hashes",
+          "digest": "sha256:d8d86876396f2364f29974e2ac614aeac08626516f89ee678f52687b64fff2fb",
+          "size_in_bytes": 344,
+          "expires_at": "2027-03-10T10:29:26Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48525512643,
+            "head_sha": "cdb2df8e5411e137d76628aa6db3dcb9ceadcdaf",
+            "head_branch": "main"
+          }
+        }
+      }
+    },
+    "48506578591": {
+      "source": {
+        "id": 48506578591,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "d506073c02c0cf4f794cbd9dd0595bde2be5f7d0",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "selections": {
+        "name:minimal-apple-sdk-open-mac-1": [
+          16386281205
+        ],
+        "name:minimal-apple-sdk-open-mac-2": [
+          16387345488
+        ],
+        "name:minimal-apple-sdk-isolation": [
+          16386945307
+        ],
+        "pattern:minimal-apple-sdk-open-mac-*": [
+          16386281205,
+          16387345488
+        ]
+      },
+      "artifacts": {
+        "16386281205": {
+          "id": 16386281205,
+          "name": "minimal-apple-sdk-open-mac-1",
+          "digest": "sha256:4cbfd6dce4d3a0fbc23a5d066c7290e44e3d676f1569f75e006ebe8a3d489471",
+          "size_in_bytes": 36328,
+          "expires_at": "2026-12-24T09:03:41Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48506578591,
+            "head_sha": "d506073c02c0cf4f794cbd9dd0595bde2be5f7d0",
+            "head_branch": "main"
+          }
+        },
+        "16387345488": {
+          "id": 16387345488,
+          "name": "minimal-apple-sdk-open-mac-2",
+          "digest": "sha256:67082746d8af3e201aac0d35d1004dc022378df17a02729b2f2a3f02e0f3eddb",
+          "size_in_bytes": 36327,
+          "expires_at": "2026-12-24T09:07:43Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48506578591,
+            "head_sha": "d506073c02c0cf4f794cbd9dd0595bde2be5f7d0",
+            "head_branch": "main"
+          }
+        },
+        "16386945307": {
+          "id": 16386945307,
+          "name": "minimal-apple-sdk-isolation",
+          "digest": "sha256:17108bd51adfb17ce1fb03c73fc1cbd6a1661a623b2a86bc2b9725ebeb7d69cd",
+          "size_in_bytes": 5989,
+          "expires_at": "2027-03-10T08:38:52Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48506578591,
+            "head_sha": "d506073c02c0cf4f794cbd9dd0595bde2be5f7d0",
+            "head_branch": "main"
+          }
+        }
+      }
+    },
+    "48634157608": {
+      "source": {
+        "id": 48634157608,
+        "head_repository": {
+          "full_name": "n-a-m-e/apple-sdk-conformance"
+        },
+        "head_branch": "main",
+        "head_sha": "5c134946d7ac43690acf8a3ebf99eb11f673c9f8",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "selections": {
+        "name:recovered-padding": [
+          16451006728
+        ],
+        "name:recovered-modern-versions": [
+          16450981787
+        ],
+        "name:recovered-binder": [
+          16449693049
+        ],
+        "name:recovered-tinygo": [
+          16448878719
+        ]
+      },
+      "artifacts": {
+        "16451006728": {
+          "id": 16451006728,
+          "name": "recovered-padding",
+          "digest": "sha256:42ccf4da7e1e043794a7ea3acce88b92fdaeb93b907f4ccb68f6ca5ce621f417",
+          "size_in_bytes": 46640,
+          "expires_at": "2027-03-10T19:57:00Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48634157608,
+            "head_sha": "5c134946d7ac43690acf8a3ebf99eb11f673c9f8",
+            "head_branch": "main"
+          }
+        },
+        "16450981787": {
+          "id": 16450981787,
+          "name": "recovered-modern-versions",
+          "digest": "sha256:add01fdc5497ae79b025d1606f010a7821b005254caaeaf4952a5333637e2069",
+          "size_in_bytes": 339613,
+          "expires_at": "2027-03-10T19:57:00Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48634157608,
+            "head_sha": "5c134946d7ac43690acf8a3ebf99eb11f673c9f8",
+            "head_branch": "main"
+          }
+        },
+        "16449693049": {
+          "id": 16449693049,
+          "name": "recovered-binder",
+          "digest": "sha256:f8ea2cc886311a55a0b0c951e48246ceab8709f71827cb1558cf4957eac2d53b",
+          "size_in_bytes": 87042,
+          "expires_at": "2027-03-10T19:57:00Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48634157608,
+            "head_sha": "5c134946d7ac43690acf8a3ebf99eb11f673c9f8",
+            "head_branch": "main"
+          }
+        },
+        "16448878719": {
+          "id": 16448878719,
+          "name": "recovered-tinygo",
+          "digest": "sha256:cd79029c7cf9c3054a97d66373a2955e5c8f66f90cb0cd42ab03230bb520eb30",
+          "size_in_bytes": 3426,
+          "expires_at": "2027-03-10T19:57:00Z",
+          "expired": false,
+          "workflow_run": {
+            "id": 48634157608,
+            "head_sha": "5c134946d7ac43690acf8a3ebf99eb11f673c9f8",
+            "head_branch": "main"
+          }
+        }
+      }
+    }
+  }
+}

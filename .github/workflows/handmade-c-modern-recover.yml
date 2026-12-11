@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
   push:
-    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, .github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py]
+    paths: [ci/comparison-contracts.json, ci/comparison-contracts.nix, .github/workflows/handmade-c-modern-recover.yml, .github/workflows/reusable-artifact-compare.yml, ci/historical-linker-replays.nix, scripts/evidence-common.sh, scripts/handmade-alternative-compare.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py, ci/frozen-historical-artifacts.json]
 permissions:
   contents: read
   actions: read
@@ -32,6 +32,7 @@ jobs:
           SCOPE: ${{ inputs.scope || 'all' }}
           SNAPSHOT_RUN: ${{ inputs.snapshot-run }}
           GH_TOKEN: ${{ github.token }}
+          FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
         run: |
           set -euo pipefail
           matrix=$(nix eval --impure --json --expr '(import ./ci/historical-linker-replays.nix { scope = builtins.getEnv "SCOPE"; }).matrix')
@@ -43,7 +44,7 @@ jobs:
           jq '[.include[]|{run,commit,mode:"pattern",selector:.pattern,allowInProgress:(.parity|not)} + (if .parity then {} else {workflowPath:".github/workflows/handmade-c-alternative-linkers.yml"} end)] + [.include[]|select(.parity)|{run:.baseline,commit:.baselineCommit,mode:"name",selector:(if .cohort=="snapshot" then "recovered-modern-versions" else .artifact end)}] + [.include[]|{run:"48550211021",commit:"f88000286d5e81fb15c8dac8ee1765d3c2fec4c5",mode:"pattern",selector:"native-tools-*"}]' <<< "$matrix" > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,inventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "$SNAPSHOT_RUN" ]; then
             sha=$(jq -er --arg run "$SNAPSHOT_RUN" '.sources[]|select((.id|tostring)==$run)|.head_sha' source-manifest.json)
             matrix=$(jq --arg sha "$sha" '.include[0].commit=$sha' <<< "$matrix")
@@ -56,8 +57,27 @@ jobs:
           path: |
             source-requests.json
             source-manifest.json
-  compare:
+  native-reference:
     needs: plan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch original native ZIPs once and verify them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_MANIFEST: ${{ needs.plan.outputs.source-manifest }}
+        run: python3 scripts/historical-artifacts.py bundle-native native-zips
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shared-native-reference-zips
+          path: native-zips/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  compare:
+    needs: [plan, native-reference]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -78,13 +98,13 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.parity) }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: ${{ matrix.artifact }}
           path: current
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
       - name: Fetch verified original comparison report
         env:
           GH_TOKEN: ${{ github.token }}

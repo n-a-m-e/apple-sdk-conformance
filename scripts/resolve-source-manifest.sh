@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Resolve once per unique historical run. Stdout is only the verified manifest.
-# No cross-run cache, no credentials or artifact contents in job outputs.
+# Explicit frozen historical selections may be reused across workflows.
+# No credentials or artifact contents in job outputs.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/evidence-common.sh"
 requests=$(jq -ce '
@@ -12,10 +13,15 @@ requests=$(jq -ce '
       and (((has("mode")|not) and (has("selector")|not)) or ((.mode=="name" or .mode=="pattern") and (.selector|type)=="string" and (.selector|length)>0))
       and (.commit!="" or (.allowInProgress==true and (.workflowPath|type)=="string" and (.workflowPath|length)>0))))
 ' "$1")
+frozen=$(python3 "$(dirname "${BASH_SOURCE[0]}")/historical-artifacts.py" frozen-sources "$1")
 sources='[]'
 while IFS= read -r run; do
-  record=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
-    jq -ce '{id,head_repository:{full_name:.head_repository.full_name},head_branch,head_sha,status,conclusion,path,run_attempt}')
+  if jq -e --arg run "$run" 'has($run)' <<< "$frozen" >/dev/null; then
+    record=$(jq -ce --arg run "$run" '.[$run]' <<< "$frozen")
+  else
+    record=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+      jq -ce '{id,head_repository:{full_name:.head_repository.full_name},head_branch,head_sha,status,conclusion,path,run_attempt}')
+  fi
   # Validate every requested policy, not just the least restrictive one.
   while IFS= read -r request; do
     commit=$(jq -r .commit <<< "$request")

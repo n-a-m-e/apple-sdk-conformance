@@ -113,6 +113,27 @@ class TestHistoricalArtifacts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h.inventory("fixture/repo","7",self.manifest["sources"][0])
 
+    def test_frozen_selection_and_cache(self):
+        import datetime
+        req = self.req("name","fixture-a")
+        a = dict(self.artifacts[0], expires_at=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat())
+        entry = dict(source=self.manifest["sources"][0], selections={"name:fixture-a":[10]}, artifacts={"10":a})
+        path = self.root/"catalog.json"
+        path.write_text(json.dumps(dict(schemaVersion=1,repository="fixture/repo",runs={"7":entry})))
+        with patch.dict(os.environ,FROZEN_SOURCE_CATALOG=str(path)):
+            with patch.object(h,"inventory") as api:
+                m = h.resolve(copy.deepcopy(self.manifest),[req],api)
+                api.assert_not_called()
+            self.assertEqual(m["inventoryRunCount"],0)
+            self.assertEqual(m["frozenInventoryRunCount"],1)
+            self.assertEqual(h.frozen_sources([req]),{"7":entry})
+            self.assertEqual(h.frozen_sources([req,self.req("name","fixture-b")]),{})
+            self.assertEqual(h.frozen_sources([dict(req,allowInProgress=True)]),{})
+            a["expires_at"]="2000-01-01T00:00:00Z"
+            path.write_text(json.dumps(dict(schemaVersion=1,repository="fixture/repo",runs={"7":entry})))
+            with self.assertRaises(ValueError):
+                h.resolve(copy.deepcopy(self.manifest),[req])
+
     def test_zip_traversal_and_symlink(self):
         with zipfile.ZipFile(self.archive,"w") as z:
             z.writestr("../escape",b"bad")

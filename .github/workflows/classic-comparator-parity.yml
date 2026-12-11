@@ -52,12 +52,13 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          FROZEN_SOURCE_CATALOG: ci/frozen-historical-artifacts.json
         run: |
           set -euo pipefail
           jq '[.[].inputs[]|{run,commit,mode:"pattern",selector:.pattern}] + [.[]|select(.artifact!=null)|{run,commit,mode:"name",selector:.artifact}] + (["arm64-apple-ios17.0","x86_64-apple-ios17.0-simulator"]|map(. as $target | [{mode:"pattern",selector:("classic-all-"+$target+"-*")},{mode:"name",selector:("classic-all-comparison-"+$target)}][])|map(.+{run:"48649629603",commit:"9cff58f43b66d5f39fbd0c7ebfcb48619c0850fe"}))' ci/comparator-replays.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,inventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,frozenInventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "matrix=$(jq -ce '{include:.}' ci/comparator-replays.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -80,6 +80,52 @@ def project_artifact(a, run, row):
     return {k: a[k] for k in ("id", "name", "digest", "size_in_bytes")}
 
 
+
+def frozen_catalog():
+    path = os.environ.get("FROZEN_SOURCE_CATALOG")
+    if not path:
+        return {"runs": {}}
+    data = json.loads(Path(path).read_text())
+    require(data["schemaVersion"] == 1 and data["repository"] == os.environ["GITHUB_REPOSITORY"],
+            "Invalid frozen catalog repository or schema")
+    return data
+
+
+def frozen_sources(requests):
+    # Only reuse explicitly listed selections from completed, commit-pinned runs.
+    # A mixed live/frozen run uses live verification for every selector.
+    data = frozen_catalog()
+    result = {}
+    for run in sorted({r["run"] for r in requests}):
+        entry = data["runs"].get(run)
+        if entry is None:
+            continue
+        group = [r for r in requests if r["run"] == run]
+        row = entry["source"]
+        if not all(r["commit"] == row["head_sha"] and not r.get("allowInProgress")
+                   and not r.get("workflowPath") and
+                   (r.get("mode","") + ":" + r.get("selector","")) in entry["selections"]
+                   for r in group):
+            continue
+        require(str(row["id"]) == run and row["status"] == "completed"
+                and row["head_repository"]["full_name"] == data["repository"]
+                and row["head_branch"] == "main", "Invalid frozen source identity")
+        result[run] = entry
+    return result
+
+
+def frozen_inventory(entry, mode, selector):
+    from datetime import datetime, timezone
+    ids = entry["selections"][mode + ":" + selector]
+    require(bool(ids) and len(set(ids)) == len(ids), "Invalid frozen selection")
+    records = [entry["artifacts"][str(aid)] for aid in ids]
+    for aid, artifact in zip(ids, records):
+        require(aid == artifact["id"] and matches(mode, selector, artifact["name"]),
+                "Frozen selection identity mismatch")
+        expires = datetime.fromisoformat(artifact["expires_at"].replace("Z", "+00:00"))
+        require(expires > datetime.now(timezone.utc), "Frozen artifact expired; explicit repin required")
+    return records
+
 def resolve(manifest, requests, list_inventory=inventory):
     context(manifest)
     selected = {}
@@ -93,11 +139,17 @@ def resolve(manifest, requests, list_inventory=inventory):
         if key not in selected:
             selected[key] = None
     by_run = {}
+    frozen = frozen_sources(requests)
     for run, mode, selector in selected:
         row = source(manifest, run, "")
-        if run not in by_run:
-            by_run[run] = list_inventory(manifest["repository"], run, row)
-        found = [a for a in by_run[run] if matches(mode, selector, a["name"]) and a.get("expired") is False]
+        if run in frozen:
+            require(row == frozen[run]["source"], "Frozen source differs from planned identity")
+            candidates = frozen_inventory(frozen[run], mode, selector)
+        else:
+            if run not in by_run:
+                by_run[run] = list_inventory(manifest["repository"], run, row)
+            candidates = by_run[run]
+        found = [a for a in candidates if matches(mode, selector, a["name"]) and a.get("expired") is False]
         require(bool(found), f"No unexpired artifacts match {run} {mode} {selector}")
         require(len({a["name"] for a in found}) == len(found),
                 f"Ambiguous active artifact names: {run} {selector}")
@@ -114,7 +166,7 @@ def resolve(manifest, requests, list_inventory=inventory):
             catalog[key] = projected
         selections.append(dict(run=run, mode=mode, selector=selector, ids=[a["id"] for a in artifacts]))
     manifest.update(artifactInventoryVersion=1, inventoryRunCount=len(by_run),
-                    uniqueArtifactCount=len(catalog), artifactSelectorCount=len(requests),
+                    frozenInventoryRunCount=len(frozen), uniqueArtifactCount=len(catalog), artifactSelectorCount=len(requests),
                     uniqueSelectorCount=len(selections), artifacts=catalog, selections=selections)
     return manifest
 
@@ -149,6 +201,35 @@ def extract(archive, destination):
                     shutil.copyfileobj(src, dst)
 
 
+def verify_zip(archive, artifact):
+    with archive.open("rb") as stream:
+        digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+    require(digest == artifact["digest"], f"GitHub ZIP digest mismatch: {artifact['id']}")
+    require(archive.stat().st_size == artifact["size_in_bytes"], f"GitHub ZIP size mismatch: {artifact['id']}")
+    return digest
+
+
+def fetch_zip(manifest, artifact, archive):
+    with archive.open("wb") as out:
+        subprocess.run(["gh", "api",
+            f"repos/{manifest['repository']}/actions/artifacts/{artifact['id']}/zip"], stdout=out, check=True)
+    verify_zip(archive, artifact)
+
+
+def bundle_native(manifest, dest):
+    context(manifest)
+    run = "48550211021"
+    source(manifest, run, "f88000286d5e81fb15c8dac8ee1765d3c2fec4c5")
+    rows = [s for s in manifest["selections"] if (s["run"],s["mode"],s["selector"]) == (run,"pattern","native-tools-*")]
+    require(len(rows)==1 and len(rows[0]["ids"])==4, "Unexpected native reference set")
+    dest.mkdir(parents=True, exist_ok=False)
+    for aid in rows[0]["ids"]:
+        artifact = manifest["artifacts"][str(aid)]
+        require(artifact["run"]==run and artifact["id"]==aid and artifact["name"].startswith("native-tools-"),
+                "Invalid native reference ID")
+        fetch_zip(manifest, artifact, dest / f"{aid}.zip")
+
+
 def download(manifest, run, commit, mode, selector, dest, allow=False):
     context(manifest)
     require(manifest.get("artifactInventoryVersion") == 1, "Missing planned artifact inventory")
@@ -169,21 +250,25 @@ def download(manifest, run, commit, mode, selector, dest, allow=False):
                 and re.fullmatch(r"sha256:[a-f0-9]{64}", artifact["digest"]), "Invalid planned artifact metadata")
         names.add(artifact["name"])
         with tempfile.TemporaryDirectory() as tmp:
-            archive = Path(tmp) / "artifact.zip"
-            with archive.open("wb") as out:
-                subprocess.run(["gh", "api",
-                    f"repos/{manifest['repository']}/actions/artifacts/{aid}/zip"], stdout=out, check=True)
-            with archive.open("rb") as stream:
-                digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
-            require(digest == artifact["digest"], f"GitHub ZIP digest mismatch: {aid}")
-            require(archive.stat().st_size == artifact["size_in_bytes"], f"GitHub ZIP size mismatch: {aid}")
+            native_cache = os.environ.get("NATIVE_ZIP_CACHE")
+            if native_cache and run == "48550211021" and selector == "native-tools-*":
+                archive = Path(native_cache) / f"{aid}.zip"
+            else:
+                archive = Path(tmp) / "artifact.zip"
+                fetch_zip(manifest, artifact, archive)
+            digest = verify_zip(archive, artifact)
             target = dest / artifact["name"] if mode == "pattern" else dest
             extract(archive, target)
             print(f"Verified artifact {aid} {artifact['name']} {digest}", file=sys.stderr)
 
 
 def main():
-    if sys.argv[1] == "resolve":
+    if sys.argv[1] == "frozen-sources":
+        requests = json.loads(Path(sys.argv[2]).read_text())
+        print(json.dumps({run: entry["source"] for run, entry in frozen_sources(requests).items()}))
+    elif sys.argv[1] == "bundle-native":
+        bundle_native(json.loads(os.environ["SOURCE_MANIFEST"]), Path(sys.argv[2]))
+    elif sys.argv[1] == "resolve":
         manifest = json.load(sys.stdin)
         requests = json.loads(Path(sys.argv[2]).read_text())
         result = resolve(manifest, [r for r in requests if "mode" in r])
