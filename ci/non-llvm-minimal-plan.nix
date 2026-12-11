@@ -21,6 +21,7 @@ let
     else if scope == "mold-imports" then imports
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
+    else if scope == "nasm" then helpers
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -38,11 +39,13 @@ let
   multiProfiles = [
     { id = "macos-multi"; nativeRun = "48754160012"; nativeCommit = "8b40601037c2fac6a5d6cda99500117a5a463a18"; nativeArtifactPrefix = "native-multi"; nativeObjectInput = true; linuxRun = "48744049542"; linuxCommit = "2d67983a5eb601a304d6d2f364007ca21f77f124"; archs = [ "x86_64" ]; leaf = "multi"; legacy = true; }
   ];
+  nasmProfiles = map (p: p // { sources = [ "asm" ]; freshNasm = true; }) ((builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles);
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
+    else if scope == "nasm" then nasmProfiles
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles
     else standardProfiles;
-  perTool = 4 * builtins.length (builtins.concatMap (p: p.archs) profiles);
+  perTool = builtins.foldl' (n: p: n + 2 * builtins.length p.archs * builtins.length (p.sources or [ "asm" "c" ])) 0 profiles;
 in {
   inherit tools profiles scope;
   counts = { configurations = builtins.length tools * perTool; attempts = builtins.length tools * perTool * 2; };
