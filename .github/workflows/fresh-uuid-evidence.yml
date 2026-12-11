@@ -999,7 +999,6 @@ jobs:
           path: report/
 
   import-holdout-inspection:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1029,6 +1028,7 @@ jobs:
           path: report/
 
   llvm23-branch-rule:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
