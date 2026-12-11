@@ -1,5 +1,4 @@
-# Explicit focused recovery request. All older scopes remain manually callable.
-# malloc passed both replicas; retry only dispatch after generator permission repair.
+# Explicit bounded diagnostic relink request; no fresh SDK qualification.
 [
-  { family = "research"; scope = "dispatch-header-retry"; }
+  { family = "linker"; scope = "modern-reservation"; }
 ]
