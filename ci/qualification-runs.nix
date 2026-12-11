@@ -113,4 +113,5 @@
   { id = "historical-workflow-timeline"; run = "48691120254"; purpose = "Unified dashboard generated bounded actual workflow execution history; not payload qualification"; }
   { id = "bounded-linker-dispatch-validation"; run = "48691252423"; purpose = "Single-version linker selection, independent replica coverage and bounded budget tests passed; actual changed-linker execution not yet verified"; }
   { id = "matching-llvm-repaired"; run = "48691060915"; purpose = "All nine upstream Mach-O configurations passed with matching LLVM22.1.8 and 23.1.5 release pins; 48 test executions, diagnostic only"; }
+  { id = "consolidated-snapshot-parity"; run = "48691470288"; purpose = "All five historical comparison cohorts and byte-identical report parity passed, including the snapshot replacement"; }
 ]
