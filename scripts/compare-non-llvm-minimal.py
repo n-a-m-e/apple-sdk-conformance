@@ -33,7 +33,11 @@ for tool in [t["id"] for t in plan["tools"]]:
                     if configs.get("freshNasm"):
                         inputs=[p.parent for p in ds]
                         if all((p/"fresh-inputs.sha256").is_file() for p in inputs):
-                            objects=[m["verified"](p/"fresh.o",p/"fresh-inputs.sha256") for p in inputs]
+                            for p in inputs:
+                                manifest={name:digest for digest,name in (line.split() for line in (p/"fresh-inputs.sha256").read_text().splitlines())}
+                                assert set(manifest)=={"main.asm","fresh.o"}
+                                assert all(hashlib.sha256((p/name).read_bytes()).hexdigest()==digest for name,digest in manifest.items())
+                            objects=[(p/"fresh.o").read_bytes() for p in inputs]
                             assert objects[0]==objects[1]
                             assert (inputs[0]/"main.asm").read_bytes()==(inputs[1]/"main.asm").read_bytes()
                             assert all((p/"object-origin.txt").read_text().strip()=="fresh-nasm" for p in inputs)
