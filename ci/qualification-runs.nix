@@ -108,4 +108,8 @@
   { id = "sdk-unique-statistics"; run = "48690124804"; purpose = "Three clean-comparison cohorts mapped 39 unique observed candidates without unmatched aliases; diagnostic counts only"; }
   { id = "historical-replay-matrix-parity"; run = "48690414063"; purpose = "Four immutable historical cohorts and exact original diagnostic report parity passed"; }
   { id = "expanded-flake-checks"; run = "48690413942"; purpose = "All independent validation suites including seven native flake checks passed"; }
+  { id = "native-check-upstream-matrix"; run = "48691060832"; purpose = "Pinned nix-github-actions generated exact matrix and all eight flake checks built independently"; }
+  { id = "handmade-reprotest-raw-transport"; run = "48691060785"; purpose = "Build path and timezone passed; umask varied only outer diagnostic archive member modes in diffoscope, not an Apple qualification"; }
+  { id = "historical-workflow-timeline"; run = "48691120254"; purpose = "Unified dashboard generated bounded actual workflow execution history; not payload qualification"; }
+  { id = "bounded-linker-dispatch-validation"; run = "48691252423"; purpose = "Single-version linker selection, independent replica coverage and bounded budget tests passed; actual changed-linker execution not yet verified"; }
 ]

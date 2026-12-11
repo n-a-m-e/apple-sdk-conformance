@@ -48,6 +48,7 @@ jobs:
           echo "PROFILE_JSON=$PWD/evidence/profile.json" >> "$GITHUB_ENV"
           echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
           printf '%s\n' "$VARIATION" > evidence/variation.txt
+          printf '%s\n' canonical-diagnostic-transport-v1 > evidence/comparison-policy.txt
           printf '%s\n' "$TARGET" > evidence/target.txt
       - name: Run one controlled environment variation
         run: |
