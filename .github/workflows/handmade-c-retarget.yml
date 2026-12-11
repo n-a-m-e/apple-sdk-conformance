@@ -318,7 +318,6 @@ jobs:
             (cd "$x" && sha256sum -c SHA256SUMS)
             (cd "$y" && sha256sum -c SHA256SUMS)
             cmp "$x/payload.tar" "$y/payload.tar"
-            stages=(object original retargeted aligned)
             if [[ "$target" == *simulator ]]; then
               aa=apple/minimal-apple-sdk-open-mac-1/handmade-c
               ab=apple/minimal-apple-sdk-open-mac-2/handmade-c
@@ -337,9 +336,8 @@ jobs:
               cmp "$aa/../profile.json" "$ab/../profile.json"
               test "$(cat "$aa/../source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
             fi
-            stages+=(apple-aligned)
-            if [ "$sdk" = osxcross-open ]; then stages+=(order-dyld_stub_binder order-_mh_execute_header corrected-executable-export); fi
-            if [ "$sdk" = minidarwin ]; then stages+=(binder-force runtime-binder-declared); fi
+            mapfile -t stages < <(jq -r --arg sdk "$sdk" '(.common + (.extra[$sdk] // []))[]' ci/retarget-stages.json)
+            test "${#stages[@]}" -ge 5
             for stage in "${stages[@]}"; do
               file="$stage/payload.tar"; ref=payload.tar
               if [ "$stage" = object ]; then file=main.o; ref=main.o; fi

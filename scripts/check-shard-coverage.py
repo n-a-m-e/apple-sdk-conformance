@@ -27,11 +27,8 @@ def expected_rows(family, shard):
         if family == "research":
             expected.add((sdk,target,row["mode"]))
         else:
-            stages = ["object","original","retargeted","aligned","apple-aligned"]
-            if sdk == "osxcross-open":
-                stages += ["order-dyld_stub_binder","order-_mh_execute_header","corrected-executable-export"]
-            if sdk == "minidarwin":
-                stages += ["binder-force","runtime-binder-declared"]
+            registry = json.loads((Path(__file__).resolve().parents[1]/"ci/retarget-stages.json").read_text())
+            stages = registry["common"] + registry["extra"].get(sdk,[])
             expected.update((sdk,target,stage) for stage in stages)
     return expected
 

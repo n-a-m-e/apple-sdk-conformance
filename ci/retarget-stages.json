@@ -1,0 +1,20 @@
+{
+  "common": [
+    "object",
+    "original",
+    "retargeted",
+    "aligned",
+    "apple-aligned"
+  ],
+  "extra": {
+    "osxcross-open": [
+      "order-dyld_stub_binder",
+      "order-_mh_execute_header",
+      "corrected-executable-export"
+    ],
+    "minidarwin": [
+      "binder-force",
+      "runtime-binder-declared"
+    ]
+  }
+}
