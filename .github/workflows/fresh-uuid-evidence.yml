@@ -343,7 +343,7 @@ jobs:
           path: evidence/
   padding-sweep-compare:
     needs: native-padding-sweep
-    if: ${{ !cancelled() && (needs.native-padding-sweep.result == 'success' || needs.native-padding-sweep.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.native-padding-sweep.result == 'success' || needs.native-padding-sweep.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -374,4 +374,33 @@ jobs:
         if: always()
         with:
           name: native-padding-holdout-report
+          path: report/
+
+  uuid-domain-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reuse verified native UUID and padding fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48722674122 d647552567b2745179cf8b5361090c3977c7272e name "native-uuid-platform-$r" "inputs/native-uuid-platform-$r"
+            download_pinned_artifact 48724177640 5da55539aa597a43b31fc019c2d8aac84300c901 name "native-padding-sweep-$r" "inputs/native-padding-sweep-$r"
+          done
+      - name: Evaluate padding and encryption metadata hash domains read-only
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-uuid-domain-controls.py | tee report/uuid-domain-controls.txt
+          cat report/uuid-domain-controls.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: uuid-domain-controls-report
           path: report/
