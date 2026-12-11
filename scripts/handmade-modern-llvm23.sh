@@ -29,18 +29,26 @@ if [ "$MODE" = native ]; then
   package "$d"; diagnose "$d"
   # Vary exactly one dimension of the output path or UUID option per probe.
   printf 'probe\tstatus\n' > "$out/probes.tsv"
-  for variant in same-path repeat-path other-directory other-leaf no-uuid random-uuid headerpad-large; do
+  # Compile a second upstream-source object with only the optimization level varied.
+  "$cc" -target "$TARGET" -isysroot "$sdk" "${flags[@]}" -O2 -c "$app/main.c" -o "$out/optimized-probe.o"
+  (cd "$out" && sha256sum optimized-probe.o > optimized-probe.sha256)
+  for variant in same-path repeat-path other-directory other-leaf no-uuid random-uuid headerpad-large headerpad-small optimized-object optimized-repeat; do
     p="$out/probes/$variant"; mkdir -p "$p"
     dest="$out/probes/same-path/handmade-ios"; extra=()
+    object="$out/main.o"
     case "$variant" in
       other-directory) dest="$p/handmade-ios";;
       other-leaf) dest="$out/probes/same-path/handmade-other";;
       no-uuid) dest="$p/handmade-ios"; extra=(-Wl,-no_uuid);;
       random-uuid) dest="$p/handmade-ios"; extra=(-Wl,-random_uuid);;
       headerpad-large) dest="$p/handmade-ios"; extra=(-Wl,-headerpad,5000);;
+      headerpad-small) dest="$p/handmade-ios"; extra=(-Wl,-headerpad,100);;
+      optimized-object|optimized-repeat) dest="$p/handmade-ios"; object="$out/optimized-probe.o";;
     esac
-    if "$cc" -target "$TARGET" -isysroot "$sdk" "${unsigned[@]}" "${extra[@]}" "$out/main.o" -o "$dest" > "$p/link.log" 2>&1; then
+    if "$cc" -target "$TARGET" -isysroot "$sdk" "${unsigned[@]}" "${extra[@]}" "$object" -o "$dest" > "$p/link.log" 2>&1; then
       cp "$dest" "$p/output"
+      "$objdump" --macho --private-headers "$p/output" > "$p/macho.txt"
+      (cd "$p" && sha256sum output > output.sha256)
       printf '%s\tsuccess\n' "$variant" >> "$out/probes.tsv"
     else
       printf '%s\tfailed\n' "$variant" >> "$out/probes.tsv"
@@ -57,7 +65,10 @@ else
   bash scripts/resolve-minidarwin-sdk.sh arm64 "$out/release.json"
   root=$(jq -er .original "$out/release.json.sdk.json")
   nix hash path "$root" > "$out/original-sdk.hash"
-  cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_23.clang-unwrapped")/bin/clang"
+  version=${LLVM_VERSION:-23}
+  case "$version" in 18|19|20|21|22|23) ;; *) exit 2;; esac
+  cc="$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_${version}.clang-unwrapped")/bin/clang"
+  printf '%s\n' "$version" > "$out/llvm-version.txt"
   "$cc" --version > "$out/compiler.txt"
   "$cc" -target "$TARGET" -isysroot "$root" "${flags[@]}" "${metadata[@]}" -c "$app/main.c" -o "$out/main.o" > "$out/compile.log" 2>&1 || { cat "$out/compile.log"; exit 1; }
   (cd "$out" && sha256sum main.o > object.sha256)
@@ -77,7 +88,7 @@ else
   printf '%s\n' "$SHARED_LLVM_PATH" > "$out/shared-linker-store-path.txt"
   "$linker" --version > "$out/linker.txt"
   sha256sum "$linker" | cut -d' ' -f1 > "$out/linker.sha256"
-  export CG_COMPACT_LAST_UNWIND=8 CG_PAGE_LINKEDIT=1 CG_STUBS_FIRST=1 CG_MODERN_COMMAND_ORDER=1 CG_SOURCE_VERSION=1 CG_LOCAL_SINGLETON_ENCODINGS=1 CG_ALIGN_UNWIND_PAGE=1 CG_SORT_SYMBOL_STRINGS=1 CG_CHAINED_EMPTY_STRING=1 CG_POSTORDER_TRIE=1 CG_BIND_ONLY_OFFSET_POINTERS=1 CG_MODERN_DYLIB_TIMESTAMP=1
+  source scripts/modern-layout-environment.sh
   env | grep '^CG_' | sort > "$out/experimental-switches.txt"
   d="$out/default"; mkdir -p "$d/handmade-ios.app"
   cp "$app/handmade-ios.app/Info.plist" "$d/handmade-ios.app/"
