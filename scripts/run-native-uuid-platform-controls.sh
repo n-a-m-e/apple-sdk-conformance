@@ -24,14 +24,27 @@ if [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ]; then
   # separates large file size from a large empty header reservation.
   printf '.text\n.globl _main\n_main:\n ret\n.section __TEXT,__const\n.space 65536, 0x5a\n' > evidence/filled.s
 fi
-for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0 arm64:macosx:macos:13.0 x86_64:macosx:macos:13.0; do
+rows=(arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0 arm64:macosx:macos:13.0 x86_64:macosx:macos:13.0)
+if [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ]; then
+  test "${PADDING_SWEEP:-0}" = 0
+  test "${UUID_DOMAIN_SWEEP:-0}" = 0
+  # Distinct nonzero payload sizes around 16/32/64KiB boundaries.
+  rows=(arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0)
+  fixtures=(size0 size4096 size8192 size12288 size16384 size20480 size28672 size32768 size49152 size65536)
+  modes=(default)
+  for kind in "${fixtures[@]}"; do
+    printf '.text\n.globl _main\n_main:\n ret\n.section __TEXT,__const\n.space %s, 0x5a\n' "${kind#size}" > "evidence/$kind.s"
+  done
+fi
+for row in "${rows[@]}"; do
   IFS=: read -r arch sdk platform minimum <<< "$row"
   id="$arch-$platform"
   for kind in "${fixtures[@]}"; do
   dir="evidence/$id"; fixture=evidence/fixture.s
-  if [ "${PADDING_SWEEP:-0}" = 1 ] || [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
+  if [ "${PADDING_SWEEP:-0}" = 1 ] || [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ] || [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ]; then dir="$dir/$kind"; fi
   if [ "$kind" = aligned ]; then fixture=evidence/aligned.s; fi
   if [ "$kind" = filled ]; then fixture=evidence/filled.s; fi
+  if [[ "$kind" = size* ]]; then fixture="evidence/$kind.s"; fi
   mkdir -p "$dir"
   root=$(xcrun --sdk "$sdk" --show-sdk-path)
   version=$(xcrun --sdk "$sdk" --show-sdk-version)
@@ -45,6 +58,7 @@ for row in arm64:iphoneos:ios:17.0 arm64:iphonesimulator:ios-simulator:17.0 x86_
   if [ "${UUID_DOMAIN_SWEEP:-0}" = 1 ] && [ "$platform" = ios ]; then
     lane_modes+=(no-encryption pad10000-no-encryption)
   fi
+  if [ "${UUID_BOUNDARY_SWEEP:-0}" = 1 ] && [ "$platform" = ios ]; then lane_modes+=(no-encryption); fi
   for mode in "${lane_modes[@]}"; do
     out="$dir/$mode"; mkdir -p "$out"
     common=(-arch "$arch" -platform_version "$platform" "$minimum" "$version" -syslibroot "$root" -lSystem -e _main -no_adhoc_codesign "$dir/main.o")
