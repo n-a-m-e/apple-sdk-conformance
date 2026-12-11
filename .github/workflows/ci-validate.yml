@@ -486,7 +486,7 @@ jobs:
       - name: Verify retired recovery aliases have no executable callers
         run: |
           set -euo pipefail
-          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml; do
+          for alias in handmade-c-zig-history.yml handmade-c-scalino-arm-classic.yml handmade-c-ravynos-classic.yml cctools-zig-adoption.yml handmade-c-classic-clean.yml handmade-c-modern-clean.yml handmade-c-isim-device.yml handmade-c-current-cctools.yml; do
             if git grep -n -F "$alias" -- .github scripts ci '*.nix' ':!.github/workflows/ci-validate.yml' ":(exclude).github/workflows/$alias"; then
               echo "Live reference to $alias"; exit 1
             fi
@@ -500,7 +500,7 @@ jobs:
           path: plans/
 
   lnt-package:
-    if: inputs.lnt-pilot == true || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: inputs.lnt-pilot == true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
