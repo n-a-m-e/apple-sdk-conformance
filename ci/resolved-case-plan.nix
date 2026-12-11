@@ -10,7 +10,9 @@ let
     let
       chosen = builtins.hasAttr c.id byId;
       hold = builtins.filter (h: h.active && h.family == c.family && h.lane == c.subject + "--" + c.target) holds;
-      reason = if chosen then "selected-" + selectionMode
+      chosenSelection = if chosen then builtins.head (builtins.filter (r: r.family == c.family) selections) else {};
+      reason = if chosen && (chosenSelection.role or "") == "prerequisite" then "selected-clean-link-prerequisite"
+        else if chosen then "selected-" + selectionMode
         else if selectionMode == "report-only" then "report-only"
         else if !(builtins.elem c.family selectedFamilies) then "family-not-selected"
         else "scope-or-lane-filter";

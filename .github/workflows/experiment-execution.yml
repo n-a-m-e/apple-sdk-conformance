@@ -110,9 +110,10 @@ jobs:
           set -euo pipefail
           jq --arg exec "$EXECUTE" --arg event "$EVENT" --arg ref "$REF" '
             if $event=="push" and $ref=="refs/heads/main" then .automatic
-            elif $exec=="true" and .selected!=null then [.selected]
+            elif $exec=="true" and .selected!=null then
+              if .selected.family=="clean-link" then [.selected] + (["research","retarget","minimal"] | map({family:.,scope:"classic-clean",role:"prerequisite"})) else [.selected] end
             else [] end' inventory/dispatch-plan.json > inventory/selections.json
-          nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/assembly-selections.json); }' > inventory/selected-cases.json
+          nix eval --impure --json --expr 'import ./ci/selected-case-manifest.nix { selections = builtins.fromJSON (builtins.readFile ./inventory/selections.json); }' > inventory/selected-cases.json
           nix eval --json --file ci/retry-holds.nix > inventory/retry-holds.json
       - name: Resolve all selected and excluded cases with explicit reasons
         env:
