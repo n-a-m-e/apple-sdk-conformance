@@ -39,3 +39,5 @@ regressions into a clean PR and delete the experimental branch.
 Existing Python transformations remain until converted to unified diffs
 and checked against pinned upstream versions for behavioural equivalence.
 Do not silently substitute patches for validated build steps.
+
+Focused experiments may also select only upstream regression suites (`cases = []; regressions = [ "llvm22" ];`). Empty job matrices are skipped. Linux-only dependency caching roots the requested SDK/compiler/linker/inspection closures for GC; macOS stores are never uploaded. The LLVM22 header-reservation edit is now a standard unified diff generated against the exact matching context in upstream LLVM 22.1.0; fresh Nix package and behavioural parity remain required before calling it verified.

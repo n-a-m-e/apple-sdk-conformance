@@ -28,7 +28,7 @@ let
       original // {
         inherit patches upstreamPatches;
         variantOf = v.base;
-      } // (if family == "sdks" then { stage = "patched"; baseStage = original.stage; } else {})
+      } // (if family == "sdks" then { stage = "patched"; baseStage = original.stage; } else { hosts = [ "linux" ]; })
     ) extra;
 in
 assert experiment == null || (experiment.schema == 1 && validName experiment.name

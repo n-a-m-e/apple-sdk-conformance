@@ -1,0 +1,24 @@
+diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
+--- a/MachO/SyntheticSections.cpp
++++ b/MachO/SyntheticSections.cpp
+@@ -85,6 +85,19 @@
+ 
+ uint64_t MachHeaderSection::getSize() const {
+-  uint64_t size = target->headerSize + sizeOfCmds + config->headerPad;
++  uint64_t pad = config->headerPad;
++      if (config->outputType == MH_EXECUTE &&
++          (target->cpuType == CPU_TYPE_X86_64 ||
++           config->arch() == AK_arm64) &&
++          (config->platform() == PLATFORM_MACOS ||
++           config->platform() == PLATFORM_IOSSIMULATOR ||
++           config->platform() == PLATFORM_IOS)) {
++        pad = pad < 32 ? 32 : pad;
++        if (target->cpuType == CPU_TYPE_X86_64)
++          pad += 32;
++        if (config->platform() == PLATFORM_IOSSIMULATOR)
++          pad += 16;
++      }
++      uint64_t size = target->headerSize + sizeOfCmds + pad;
+   // If we are emitting an encryptable binary, our load commands must have a
+   // separate (non-encrypted) page to themselves.
+   if (config->emitEncryptionInfo)

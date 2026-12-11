@@ -20,6 +20,8 @@ jobs:
       builds: ${{ steps.plan.outputs.builds }}
       regressions: ${{ steps.plan.outputs.regressions }}
       has-regressions: ${{ steps.plan.outputs.has-regressions }}
+      has-references: ${{ steps.plan.outputs.has-references }}
+      has-builds: ${{ steps.plan.outputs.has-builds }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -44,6 +46,8 @@ jobs:
           echo "builds=$(jq -c .builds plan.json)" >> "$GITHUB_OUTPUT"
           echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
           echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-references=$(jq -r '.references.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-builds=$(jq -r '.builds.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan-${{ github.run_attempt }}
@@ -54,6 +58,7 @@ jobs:
           if-no-files-found: error
   reference:
     needs: plan
+    if: needs.plan.outputs.has-references == 'true'
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -66,7 +71,7 @@ jobs:
       reference: true
   candidate:
     needs: [plan, reference]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-builds == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4

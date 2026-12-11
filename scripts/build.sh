@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 022
+source scripts/dependencies.sh
 mkdir -p evidence
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
@@ -12,10 +13,10 @@ sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); 
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-nix eval --json --expr "(import ./ci/registry.nix {}).apps.$app" > evidence/app.json
-nix eval --json --expr "(import ./ci/registry.nix {}).linkers.$linker" > evidence/linker.json
-nix eval --json --expr "(import ./ci/registry.nix {}).compilers.$compiler" > evidence/compiler-definition.json
-nix eval --json --expr "(import ./ci/registry.nix {}).sdks.$sdk" > evidence/sdk.json
+nix eval --impure --json --expr "(import ./ci/registry.nix {}).apps.$app" > evidence/app.json
+nix eval --impure --json --expr "(import ./ci/registry.nix {}).linkers.$linker" > evidence/linker.json
+nix eval --impure --json --expr "(import ./ci/registry.nix {}).compilers.$compiler" > evidence/compiler-definition.json
+nix eval --impure --json --expr "(import ./ci/registry.nix {}).sdks.$sdk" > evidence/sdk.json
 nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
 leaf=$(jq -er .leaf evidence/app.json)
@@ -34,9 +35,9 @@ if [ "$sdk" = apple ]; then
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
   expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
-  original=$(nix build --impure --no-link --print-out-paths --expr "($expr).original")
-  compiled=$(nix build --impure --no-link --print-out-paths --expr "($expr).compiled")
-  root=$(nix build --impure --no-link --print-out-paths --expr "($expr).linked")
+  original=$(dependency_build "sdk-original-$sdk-$target" --impure --expr "($expr).original")
+  compiled=$(dependency_build "sdk-compiled-$sdk-$target" --impure --expr "($expr).compiled")
+  root=$(dependency_build "sdk-linked-$sdk-$target" --impure --expr "($expr).linked")
   nix hash path "$compiled" > evidence/sdk-compiled.hash
   nix hash path "$original" > evidence/sdk-original.hash
   nix hash path "$root" > evidence/sdk-linked.hash
@@ -46,7 +47,7 @@ case "$(jq -er .kind evidence/compiler-definition.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
-    cc="$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/compiler-package.nix { id = builtins.getEnv "COMPILER_ID"; }')/bin/clang"
+    cc="$(dependency_build "compiler-$compiler" --impure --expr 'import ./ci/compiler-package.nix { id = builtins.getEnv "COMPILER_ID"; }')/bin/clang"
     extra_compile=(-Xclang "-target-sdk-version=$ver");;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
@@ -68,7 +69,7 @@ stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
   export LINKER_ID="$linker"
-  package=$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
+  package=$(dependency_build "linker-$linker" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
   printf '%s\n' "$package" > evidence/linker-package.txt
   if [ "$kind" = mold ]; then cp -a "$package/share/mold-evidence" evidence/package-evidence; fi
@@ -123,7 +124,7 @@ printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=package
 chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
-inspect=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_21.llvm")
+inspect=$(dependency_build inspection-llvm "$nixpkgs#llvmPackages_21.llvm")
 "$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
 ! grep -q LC_CODE_SIGNATURE evidence/macho.txt
 if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt

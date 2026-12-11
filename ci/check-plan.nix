@@ -3,6 +3,7 @@ let
   scopes = [ "smoke" "full" "experimental" ];
   sample = import ./plan.nix { scope = "focused"; experiment = import ../experiment.example.nix; };
   active = import ./experiment.nix;
+  regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ "llvm22" ]; }; };
   ids = p: map (c: c.id) (builtins.filter (c: c.selected) p.cases) ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
@@ -17,6 +18,9 @@ assert builtins.all (s: let p = plan s; in
 ) scopes;
 assert sample.counts.selected == 2 && sample.counts.regressions == 0;
 assert sample.experiment.name == "minimal-mold";
+assert regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1;
+assert regressionOnly.references.include == [] && regressionOnly.builds.include == [];
+assert builtins.length regressionOnly.regressions.include == 2;
 { schema = 2; scopes = map (s: { scope = s; inherit (plan s) counts; }) scopes;
   focusedExample = sample.counts;
   activeExperiment = if active == null then null else (plan "focused").counts;

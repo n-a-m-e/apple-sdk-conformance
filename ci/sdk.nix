@@ -5,7 +5,7 @@ let
   pkgs = (builtins.getFlake registry.nixpkgs).legacyPackages.x86_64-linux;
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
-  original = pkgs.runCommand "${sdk}-${target}-original" { nativeBuildInputs = with pkgs; [ gnutar gzip xz findutils coreutils ]; } ''
+  original = pkgs.runCommand "${def.variantOf or sdk}-${target}-original" { nativeBuildInputs = with pkgs; [ gnutar gzip xz findutils coreutils ]; } ''
     mkdir extracted
     tar -xf ${archive} -C extracted
     if [ "${def.layout}" = find-unistd ]; then
@@ -22,7 +22,7 @@ let
     name = "${sdk}-${target}-patched";
     src = original;
     inherit patches;
-    dontConfigure = true; dontBuild = true;
+    dontConfigure = true; dontBuild = true; dontFixup = true;
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
   linked = if (def.baseStage or def.stage) == "original" then compiled else pkgs.runCommand "${sdk}-${target}-retargeted" {

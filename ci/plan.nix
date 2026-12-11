@@ -32,7 +32,7 @@ let
   requested = if focused then map (c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ]) experiment.cases else [];
   eligible = builtins.filter (c: c.selected) rawCases;
   requestedRows = builtins.filter (c: builtins.elem c.id requested) eligible;
-  wanted = requested ++ map (c: c.ref) requestedRows;
+  wanted = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; }) (requested ++ map (c: c.ref) requestedRows)));
   cases = map (c: if focused && c.selected && !(builtins.elem c.id wanted) then c // { selected = false; reason = "not-requested"; reasons = [ "not-requested" ]; } else c) rawCases;
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
@@ -64,7 +64,7 @@ let
   mandatory = if focused then wanted ++ map (id: "lit-" + id) (experiment.regressions or []) else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert !focused || (requested != [] && unique requested && builtins.all (id: builtins.elem id (ids eligible)) requested && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
+assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (id: builtins.elem id (ids eligible)) requested && builtins.all (id: builtins.elem ("lit-" + id) (ids regressionCases)) (experiment.regressions or []));
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
 assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;

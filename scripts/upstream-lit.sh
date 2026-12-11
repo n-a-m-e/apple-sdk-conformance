@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fresh run of the common pinned LLVM regression subset; no historical results.
 set -euo pipefail
+source scripts/dependencies.sh
 mkdir -p evidence "$RUNNER_TEMP/macho-suite/MachO" "$RUNNER_TEMP/macho-exec"
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
@@ -16,9 +17,9 @@ done < <(jq -r '(.tests+.support)[]' evidence/source.json)
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
 nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-package=$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
-llvm=$(nix build --no-link --print-out-paths "$nixpkgs#llvmPackages_18.llvm")
-lit=$(nix build --no-link --print-out-paths "$nixpkgs#python3Packages.lit")/bin/lit
+package=$(dependency_build "linker-$LINKER_ID" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
+llvm=$(dependency_build lit-llvm "$nixpkgs#llvmPackages_18.llvm")
+lit=$(dependency_build lit "$nixpkgs#python3Packages.lit")/bin/lit
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
