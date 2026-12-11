@@ -223,6 +223,17 @@ jobs:
           set -euo pipefail
           nix eval --impure --json --expr 'let select = scope: (import ./ci/selected-case-manifest.nix { selections = [{ family = "minimal"; inherit scope; laneKeys = ["isim--x86_64-apple-ios17.0-simulator"]; }]; }).cases; in { narrow = select "handmade-c"; full = select "all"; }' > plans/scope-contract.json
           jq -e '(.narrow|length)==2 and (.full|length)==2 and all(.narrow[]; .scope=="handmade-c" and .applicationOrder==["handmade-c"]) and (.narrow[0].id==.full[0].id) and (.narrow[0].executionSha256!=.full[0].executionSha256)' plans/scope-contract.json
+      - name: Replay actual saved central inventory from its exact source revision
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/48686468204/artifacts?per_page=100" | jq -e 'any(.artifacts[]; .name=="experiment-inventory" and (.expired|not))' >/dev/null; then
+            bash scripts/replay-resolved-plan.sh 48686468204 plans/resolved-real-replay
+          else
+            echo 'Historical resolved plan artifact unavailable; no replay claim.'
+          fi
       - name: Validate resolved selection, exclusions and exact replay
         run: |
           set -euo pipefail
@@ -234,6 +245,13 @@ jobs:
           jq '{cases:[.cases[]|select(.selection=="selected")|.+{execution:"missing",jobs:[]}],unexpectedJobs:[]}' plans/resolved/plan.json > plans/resolved/observed.json
           python3 scripts/report-resolved-coverage.py plans/resolved/plan.json plans/resolved/observed.json > plans/resolved/report.json
           jq -e '.executionCounts=={missing:10,"not-selected":408} and .qualificationCounts=={"not-assessed-by-job-coverage":418}' plans/resolved/report.json
+          mkdir -p plans/resolved/qualification
+          if [ -f plans/full-classic-replay/current/report.tsv ]; then
+            mkdir -p plans/resolved/qualification/classic
+            cp plans/full-classic-replay/current/report.tsv plans/resolved/qualification/classic/report.tsv
+            python3 scripts/report-clean-qualification.py plans/resolved/plan.json plans/resolved/qualification > plans/resolved/qualification.json
+            jq -e '.routes[0].strictFreshExactRows==49 and .routes[0].historicalMandatory.required==45 and .routes[0].historicalMandatory.preserved==45 and .routes[0].historicalMandatory.missing==[] and (.jobSuccessIsQualification|not)' plans/resolved/qualification.json
+          fi
       - name: Validate canonical case manifest and independent replica coverage
         run: |
           set -euo pipefail

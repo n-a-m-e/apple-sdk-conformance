@@ -139,17 +139,7 @@ jobs:
           set -euo pipefail
           test "$EXECUTE" = false
           test "$PROFILE" = report
-          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
-          mkdir -p inventory/replay
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" 'select(.head_repository.full_name==$repo and .head_branch=="main" and .path==".github/workflows/experiment-execution.yml" and .status=="completed")' > inventory/replay/source.json
-          gh run download "$SOURCE_RUN" -n experiment-inventory -D "$RUNNER_TEMP/saved-plan"
-          export SAVED_PLAN="$RUNNER_TEMP/saved-plan/resolved-plan.json"
-          commit=$(jq -er .head_sha inventory/replay/source.json)
-          test "$(jq -er .sourceCommit "$SAVED_PLAN")" = "$commit"
-          git worktree add --detach "$RUNNER_TEMP/replay-source" "$commit"
-          (cd "$RUNNER_TEMP/replay-source" && nix eval --impure --json --expr 'let p = builtins.fromJSON (builtins.readFile (builtins.getEnv "SAVED_PLAN")); in import ./ci/resolved-case-plan.nix { inherit (p) selections sourceCommit selectionMode; }') > inventory/replay/resolved-plan.json
-          cmp "$SAVED_PLAN" inventory/replay/resolved-plan.json
-          echo "Exact resolved plan replay verified for $commit; no builds executed." | tee -a "$GITHUB_STEP_SUMMARY"
+          bash scripts/replay-resolved-plan.sh "$SOURCE_RUN" inventory/replay
       - name: Preflight configuration gate before any selected fresh execution
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dispatch.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report')
         run: |
@@ -234,7 +224,15 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > coverage/jobs.json
           python3 scripts/reconcile-case-coverage.py inventory/selected-cases.json coverage/jobs.json inventory/retry-holds.json > coverage/report.json
           jq '{counts,retry,unexpectedJobs}' coverage/report.json | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 scripts/report-resolved-coverage.py inventory/resolved-plan.json coverage/report.json > coverage/resolved-report.json
+          mkdir -p coverage/comparisons
+          while read -r route; do
+            if ! gh run download "$GITHUB_RUN_ID" -n "clean-$route-comparison" -D "coverage/comparisons/$route"; then
+              echo "Clean $route comparison unavailable; no qualification claim."
+            fi
+          done < <(jq -r '[.cases[]|select(.selection=="selected" and .family=="clean-link")|.subject]|unique[]' inventory/resolved-plan.json)
+          python3 scripts/report-clean-qualification.py inventory/resolved-plan.json coverage/comparisons > coverage/qualification.json
+          python3 scripts/report-resolved-coverage.py inventory/resolved-plan.json coverage/report.json > coverage/resolved-jobs.json
+          jq --slurpfile qualification coverage/qualification.json '.+{comparisonQualification:$qualification[0]}' coverage/resolved-jobs.json > coverage/resolved-report.json
           jq '{selectionCounts,executionCounts,qualificationCounts}' coverage/resolved-report.json | tee -a "$GITHUB_STEP_SUMMARY"
           nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./coverage/report.json); }' > coverage/retry-matrix.json
           jq '{matrix,deferred,review,automaticExecution}' coverage/retry-matrix.json | tee -a "$GITHUB_STEP_SUMMARY"
