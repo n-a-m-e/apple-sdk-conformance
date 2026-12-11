@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-arm64layout|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -47,6 +47,10 @@ case "$tool" in
     if [ "$(jq -r '.multiHelper // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-multi-helper.py "$src"
       sha256sum scripts/patch-mold-legacy-multi-helper.py >> evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.tripleHelper // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-legacy-triple-helper.py "$src"
+      sha256sum scripts/patch-mold-legacy-triple-helper.py >> evidence/patch.sha256
     fi
     rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
     mkdir -p "$RUNNER_TEMP/linker-bin"
@@ -117,6 +121,7 @@ while IFS= read -r profile; do
             macos-holdout) printf '_main:\n mov eax,37\n ret\n';;
             imported) printf 'extern _getpid\n_main:\n jmp _getpid\n';;
             macos-multi) printf 'extern _getpid, _getuid\n_main:\n push rbp\n mov rbp,rsp\n push rbx\n sub rsp,byte 8\n call _getpid\n mov ebx,eax\n call _getuid\n add eax,ebx\n add rsp,byte 8\n pop rbx\n pop rbp\n ret\n';;
+            macos-triple) printf 'extern _getpid, _getuid, _getgid\n_main:\n push rbp\n mov rbp,rsp\n push rbx\n sub rsp,byte 8\n call _getpid\n mov ebx,eax\n call _getuid\n add ebx,eax\n call _getgid\n add eax,ebx\n add rsp,byte 8\n pop rbx\n pop rbp\n ret\n';;
             *) exit 2;;
           esac
         } > "$objdir/main.asm"

@@ -10,6 +10,7 @@ let
   imports = [ ((builtins.head layout) // { id = "mold-legacyimports"; legacyImports = true; }) ];
   helpers = [ ((builtins.head imports) // { id = "mold-legacyhelper"; legacyHelper = true; }) ];
   multi = [ ((builtins.head helpers) // { id = "mold-legacymulti"; multiHelper = true; }) ];
+  triple = [ ((builtins.head multi) // { id = "mold-legacytriple"; tripleHelper = true; }) ];
   armLayout = [ ((lookup "mold-macho") // { id = "mold-arm64layout"; smallContentUuid = true; arm64Layout = true; }) ];
   arm64 = [ ((lookup "mold-macho") // { id = "mold-smalluuid"; smallContentUuid = true; }) (lookup "qld") (lookup "zig-native") ];
   scope = let requested = builtins.getEnv "NON_LLVM_SCOPE"; in if requested == "" then "recovery" else requested;
@@ -23,6 +24,7 @@ let
     else if scope == "mold-multi" then multi
     else if scope == "nasm" then helpers
     else if builtins.elem scope [ "nasm-multi" "cproc" ] then multi
+    else if scope == "nasm-three" then triple
     else if scope == "zig-arm64" then [ (lookup "zig-native") ]
     else if scope == "all" then baseline ++ builtins.tail recovery ++ builtins.tail mold ++ layout else throw "Unknown non-LLVM scope";
   standardProfiles = [
@@ -40,11 +42,13 @@ let
   multiProfiles = [
     { id = "macos-multi"; nativeRun = "48754160012"; nativeCommit = "8b40601037c2fac6a5d6cda99500117a5a463a18"; nativeArtifactPrefix = "native-multi"; nativeObjectInput = true; linuxRun = "48744049542"; linuxCommit = "2d67983a5eb601a304d6d2f364007ca21f77f124"; archs = [ "x86_64" ]; leaf = "multi"; legacy = true; }
   ];
+  tripleProfiles = map (p: p // { id = "macos-triple"; nativeRun = "48756834548"; nativeCommit = "2ac486e3fb33f67f4d4cdd86a5fc400e10ea139f"; }) multiProfiles;
   nasmProfiles = map (p: p // { sources = [ "asm" ]; freshNasm = true; }) ((builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles);
   nasmMultiProfiles = nasmProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) multiProfiles;
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
+    else if scope == "nasm-three" then nasmMultiProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) tripleProfiles
     else if scope == "cproc" then map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "c" ]; freshCproc = true; cprocSource = "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; }) multiProfiles
     else if scope == "mold-multi" then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles ++ multiProfiles
     else if builtins.elem scope [ "mold-imports" "mold-helper" ] then (builtins.filter (p: p.legacy) standardProfiles) ++ holdoutProfiles

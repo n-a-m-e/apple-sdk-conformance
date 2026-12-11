@@ -101,7 +101,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper","mold-legacymulti"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper","mold-legacymulti","mold-legacytriple"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -137,8 +137,8 @@ if plan["scope"]=="mold-multi":
     assert len(controls)==12 and all(r.get("strictEqual",False) for r in controls), "legacy Mold regression failure"
     assert all(r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "two-import strict gate failed; inspect original-output report"
 
-if plan["scope"] in ("nasm","nasm-multi"):
-    assert len(rows)==plan["counts"]["configurations"]==(8 if plan["scope"]=="nasm-multi" else 6)
+if plan["scope"] in ("nasm","nasm-multi","nasm-three"):
+    assert len(rows)==plan["counts"]["configurations"]=={"nasm":6,"nasm-multi":8,"nasm-three":10}[plan["scope"]]
     assert all(r.get("objectOrigin")=="fresh-nasm" and r.get("strictEqual",False) and (r["variant"].endswith("no-uuid") or r.get("uuidAlgorithmVerified",False)) for r in rows), "fresh NASM plus Mold strict gate failed; inspect original-output report"
 
 if plan["scope"]=="cproc":
