@@ -120,6 +120,12 @@ esac
 test -x "$linker"
 sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
 { "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
+if [ "${HANDMADE_FRESH_MOLD:-0}" = 1 ]; then
+  for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
+    TARGET="$target" bash scripts/run-handmade-fresh-mold.sh "$linker"
+  done
+  exit
+fi
 if [ -n "${HANDMADE_METADATA_ROUTE:-}" ]; then
   bash scripts/run-handmade-metadata-route.sh "$linker"
   exit
