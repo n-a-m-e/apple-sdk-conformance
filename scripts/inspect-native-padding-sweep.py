@@ -19,11 +19,13 @@ for lane in ("arm64-ios","arm64-ios-simulator","x86_64-ios-simulator","arm64-mac
             row=layout(blobs[0])
             minimum=32 if mode in ("default","no-uuid") else int(mode[3:],16)
             predicted=predict(row,arch,platform,minimum)
+            refined=predict(row,arch,platform,minimum,floor=True)
             actual=row["firstSection"]["offset"]
-            row.update(lane=lane,fixture=kind,mode=mode,prediction=predicted,actual=actual,exact=actual==predicted)
+            row.update(lane=lane,fixture=kind,mode=mode,prediction=predicted,actual=actual,exact=actual==predicted,refinedPrediction=refined,refinedExact=actual==refined)
             rows.append(row)
-            print(lane,kind,mode,"header",row["headerBytes"],"actual",actual,"predicted",predicted,"exact",row["exact"])
+            print(lane,kind,mode,"header",row["headerBytes"],"actual",actual,"predicted",predicted,"exact",row["exact"],"refined",refined,"refined exact",row["refinedExact"])
 assert len(rows)==60
 print("Exact predictions:",sum(r["exact"] for r in rows),"of",len(rows))
+print("Refined predictions:",sum(r["refinedExact"] for r in rows),"of",len(rows))
 Path("report").mkdir(exist_ok=True)
 Path("report/padding-holdout.json").write_text(json.dumps(rows,indent=2)+"\n")
