@@ -19,7 +19,7 @@ for arch in ("arm64","x86_64"):
             pair=[verified(d/"main.o",d/"object.sha256") for d in dirs]
             assert pair[0]==pair[1],(mode,arch,kind)
             objs[mode]=pair[0]
-        for variant in ("executable","executable-no-uuid","dylib","dylib-no-uuid"):
+        for variant in ("executable","executable-no-uuid","dylib","dylib-no-uuid","dylib-system","dylib-system-no-uuid","relocatable"):
             row=dict(arch=arch,source=kind,variant=variant,objectEqual=objs["native"]==objs["linux"])
             outputs={}
             for mode,paths in groups.items():
@@ -41,7 +41,7 @@ for arch in ("arm64","x86_64"):
                     row["nativeUUIDHypotheses"]=u["matches"](a,b"minimal")
             rows.append(row)
             print(json.dumps(row),flush=True)
-assert len(rows)==16
+assert len(rows)==28
 Path("report").mkdir(exist_ok=True)
 Path("report/minimal-macho.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches:",sum(r.get("strictEqual",False) for r in rows),"of",len(rows))
