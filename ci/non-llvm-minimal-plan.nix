@@ -20,7 +20,7 @@ let
     else if builtins.elem scope [ "mold-layout" "mold-holdout" ] then layout
     else if scope == "arm64" then arm64
     else if scope == "modern-rsasm-layout" then modernLayout
-    else if builtins.elem scope [ "arm64-layout" "arm64-cproc" "arm64-cproc12" "arm64-rsasm" "modern-rsasm" ] then armLayout
+    else if builtins.elem scope [ "arm64-layout" "arm64-cproc" "arm64-cproc12" "arm64-qbego" "arm64-rsasm" "modern-rsasm" ] then armLayout
     else if scope == "mold-imports" then imports
     else if scope == "mold-helper" then helpers
     else if scope == "mold-multi" then multi
@@ -50,7 +50,7 @@ let
   profiles = if builtins.elem scope [ "arm64" "zig-arm64" "arm64-layout" ] then armProfiles else if scope == "mold-holdout" then holdoutProfiles
     else if builtins.elem scope [ "modern-rsasm" "modern-rsasm-layout" ] then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) (builtins.filter (p: p.id == "modern") standardProfiles)
     else if scope == "arm64-rsasm" then map (p: p // { sources = [ "asm" ]; freshRsasm = true; }) armProfiles
-    else if builtins.elem scope [ "arm64-cproc" "arm64-cproc12" ] then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = if scope == "arm64-cproc12" then "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2" else "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = if scope == "arm64-cproc12" then "1.2" else "1.3"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
+    else if builtins.elem scope [ "arm64-cproc" "arm64-cproc12" "arm64-qbego" ] then map (p: p // { sources = [ "c" ]; freshCproc = true; cprocSource = if scope == "arm64-cproc12" then "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2" else "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; qbeRelease = if scope == "arm64-cproc12" then "1.2" else "1.3"; qbeGo = scope == "arm64-qbego"; assembler = "rsasm"; cSource = "minimal.c"; }) armProfiles
     else if scope == "nasm" then nasmProfiles
     else if scope == "nasm-multi" then nasmMultiProfiles
     else if scope == "nasm-three" then nasmMultiProfiles ++ map (p: (builtins.removeAttrs p [ "nativeObjectInput" ]) // { sources = [ "asm" ]; freshNasm = true; }) tripleProfiles

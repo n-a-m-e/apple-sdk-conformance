@@ -171,7 +171,17 @@ while IFS= read -r profile; do
           chmod -R u+w "$cprocSrc"
           (cd "$cprocSrc" && nix shell "$nixpkgs#gcc" "$nixpkgs#gnumake" -c make cproc-qbe CC=gcc CFLAGS=-O2)
         fi
-        if [ "$(jq -r '.qbeRelease // "1.2"' <<< "$profile")" = 1.3 ]; then
+        if [ "$(jq -r '.qbeGo // false' <<< "$profile")" = true ]; then
+          nix flake prefetch --json github:ugurkorkmaz/qbe-go/8f49bfd8adcefb817e670c7c584447e4e1db088c > "$objdir/qbe-source.json"
+          goSrc="$RUNNER_TEMP/qbe-go-src"
+          qbe="$RUNNER_TEMP/qbe-go"
+          if [ ! -x "$qbe" ]; then
+            mkdir -p "$goSrc"
+            cp -a "$(jq -er .storePath "$objdir/qbe-source.json")/." "$goSrc/"
+            chmod -R u+w "$goSrc"
+            (cd "$goSrc" && GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 nix shell "$nixpkgs#go" -c go build -trimpath -buildvcs=false -o "$qbe" ./cmd/qbe-go)
+          fi
+        elif [ "$(jq -r '.qbeRelease // "1.2"' <<< "$profile")" = 1.3 ]; then
           qbe="$(nix build --impure --no-link --print-out-paths --file ci/non-llvm-qbe.nix)/bin/qbe"
         else
           qbe="$(nix build --no-link --print-out-paths "$nixpkgs#qbe")/bin/qbe"
@@ -188,6 +198,7 @@ while IFS= read -r profile; do
         "$cprocSrc/cproc-qbe" -t "$frontendTarget" -o "$objdir/main.qbe" "$objdir/main.c"
         "$qbe" -t "$backendTarget" -o "$objdir/main.s" "$objdir/main.qbe" > "$objdir/qbe.log" 2>&1 || { cat "$objdir/qbe.log"; exit 1; }
         object="$objdir/fresh.o"; origin="fresh-cproc-qbe-$assemblerKind"
+        if [ "$(jq -r '.qbeGo // false' <<< "$profile")" = true ]; then origin=fresh-cproc-qbego-rsasm; fi
         if [ "$assemblerKind" = rsasm ]; then
           "$assembler" -a "$(head -n1 "$n/profile.txt")" -f macho -o "$object" "$objdir/main.s" > "$objdir/assembler.log" 2>&1 || { cat "$objdir/assembler.log"; exit 1; }
         else
