@@ -15,6 +15,12 @@ assert version == "22";
     pattern=r"(if \(target->cpuType == CPU_TYPE_X86_64\)\s*\n\s*)pad \+= 32;"
     s,n=re.subn(pattern,lambda m:m.group(1)+"pad += (config->platform() == PLATFORM_MACOS && config->platformInfo.target.MinDeployment < VersionTuple(10, 14)) ? 16 : 32;",s)
     assert n==1, "legacy reservation anchor"
+    # Apple modern ld omits the obsolete LIB64 capability in the tested
+    # legacy macOS executable profile. Keep the upstream rule elsewhere.
+    old="config->platformInfo.target.MinDeployment >= VersionTuple(10, 5))"
+    new="config->platformInfo.target.MinDeployment >= VersionTuple(10, 14))"
+    assert s.count(old)==1, "legacy macOS CPU subtype anchor"
+    s=s.replace(old,new,1)
     p.write_text(s)
     s=w.read_text()
     old="config->platform() == PLATFORM_IOSSIMULATOR &&"
