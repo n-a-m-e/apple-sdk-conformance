@@ -121,4 +121,8 @@
   { id = "historical-byte-diagnostics-parity"; run = "48693450513"; purpose = "Three consolidated read-only reports matched all original report values; JSON object key ordering ignored, non-JSON bytes exact"; }
   { id = "extracted-sdk-adapter-smoke"; run = "48692941170"; purpose = "Fresh iSim and Scalino independent pairs, comparisons and selected-case coverage passed after adapter extraction"; }
   { id = "differential-uuid-first"; run = "48693450456"; purpose = "Both unmodified and patched LLVM22 independent linker pairs completed; both Apple jobs stopped on macOS Bash 3.2 empty array nounset before linking; no Apple comparison qualification"; }
+  { id = "shared-payload-first-validation"; run = "48694484879"; purpose = "Initial shared evidence verification and comparator migration passed all validation suites"; }
+  { id = "shared-payload-native-fresh"; run = "48694484863"; purpose = "Fresh independent Apple canonical builds and comparison passed using shared payload helper"; }
+  { id = "shared-payload-generated-fresh"; run = "48694484983"; purpose = "Fresh generated SDK build and comparison completed using shared verification"; }
+  { id = "shared-payload-replay-initial"; run = "48694879399"; purpose = "Both classic target reports and six of eight application/SDK replays exact; generated baseline predates comparator change and isolation diagnostic diff header mtimes differ; failures retained"; }
 ]

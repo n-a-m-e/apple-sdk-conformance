@@ -14,6 +14,20 @@ identity "$run" "$commit"
 gh run download "$run" --name "$(jq -er .artifact <<< "$SPEC")" --dir previous
 export GITHUB_RUN_ID="$run" GITHUB_SHA="$commit"
 id=$(jq -er .id <<< "$SPEC")
+# Report-only transport variation: unified diff header mtimes are set by
+# artifact extraction. Keep both original files, paths and every diff hunk.
+compare_diagnostic_directory() {
+  (cd previous && find . -type f | LC_ALL=C sort) > previous-files.txt
+  (cd report && find . -type f | LC_ALL=C sort) > current-files.txt
+  cmp previous-files.txt current-files.txt
+  while IFS= read -r file; do
+    case "$file" in
+      *.diff)
+        cmp <(sed -E '1,2{/^(---|\+\+\+) /s/\t.*$//;}' "previous/$file") <(sed -E '1,2{/^(---|\+\+\+) /s/\t.*$//;}' "report/$file");;
+      *) cmp "previous/$file" "report/$file";;
+    esac
+  done < previous-files.txt
+}
 case "$id" in
   minimal-sdk)
     bash scripts/verify-assembly-evidence.sh evidence linux-minimal '' ''
@@ -27,9 +41,12 @@ case "$id" in
     bash scripts/verify-assembly-evidence.sh evidence "$family" '' ''
     bash "scripts/compare-$id.sh"
     cmp previous/report.tsv report.tsv;;
-  minimal-cross-host|minimal-sdk-isolation|generated-c)
+  minimal-cross-host)
     bash "scripts/compare-$id.sh"
     diff -r previous report;;
+  minimal-sdk-isolation|generated-c)
+    bash "scripts/compare-$id.sh"
+    compare_diagnostic_directory;;
   apple-canonical)
     # The immutable original is missing simulator replica 2. Preserve its
     # failure exit and all rows, rather than converting it to a pass.
