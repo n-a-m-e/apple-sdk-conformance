@@ -13,5 +13,6 @@ in {
   component-recovery = focused // { family = "research"; scope = "remaining-compile"; };
   component-header-retry = focused // { family = "research"; scope = "component-header-retry"; };
   component-header-final-pair = focused // { family = "research"; scope = "component-header-final-pair"; };
+  dispatch-header-retry = focused // { family = "research"; scope = "dispatch-header-retry"; };
   classic = focused // { family = "clean-link"; scope = "classic"; };
 }
