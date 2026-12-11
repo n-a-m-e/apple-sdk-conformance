@@ -9,7 +9,11 @@ on:
       legacy:
         type: boolean
         default: false
-        description: Compare legacy deployment targets with ordinary version load commands
+        description: Compare legacy iOS deployment targets with ordinary version load commands
+      macos-legacy:
+        type: boolean
+        default: false
+        description: Compare minimal macOS 10.13 executables
   push:
     paths: [.github/workflows/minimal-macho.yml] # bounded minimal fixture replay
 permissions:
@@ -19,11 +23,12 @@ env:
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
-  MINIMAL_LEGACY: ${{ (github.event_name == 'push' || inputs.legacy) && '1' || '0' }}
+  MINIMAL_LEGACY: ${{ (inputs.legacy || github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
+  MINIMAL_MACOS_LEGACY: ${{ (github.event_name == 'push' || inputs.macos-legacy) && '1' || '0' }}
   EXPECT_SMALL_UUID: ${{ (github.event_name == 'push' || inputs.legacy || inputs.small-uuid) && '1' || '0' }}
 jobs:
   native:
-    if: github.event_name == 'push' || inputs.legacy || !inputs.small-uuid
+    if: github.event_name == 'push' || inputs.legacy || inputs.macos-legacy || !inputs.small-uuid
     runs-on: macos-26
     timeout-minutes: 25
     strategy:
@@ -45,7 +50,7 @@ jobs:
           path: evidence/
   linux:
     needs: native
-    if: ${{ !cancelled() && (needs.native.result == 'success' || (needs.native.result == 'skipped' && inputs.small-uuid && !inputs.legacy)) }}
+    if: ${{ !cancelled() && (needs.native.result == 'success' || (needs.native.result == 'skipped' && inputs.small-uuid && !inputs.legacy && !inputs.macos-legacy)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
