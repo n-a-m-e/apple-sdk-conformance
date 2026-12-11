@@ -177,6 +177,10 @@ jobs:
           compare() {
             local label=$1 baseline=$2 actual=$3 expected=$4
             test "$(wc -l < "$baseline")" = "$expected"
+            rc=0
+            python3 scripts/check-mandatory-variants.py "$label" "$baseline" "$actual" qualification || rc=$?
+            test "$rc" -le 1
+            test -f "qualification/$label.mandatory.json"
             comm -23 "$baseline" "$actual" > "qualification/$label.regressions.tsv"
             printf '%s\t%s\t%s\n' "$label" "$expected" "$(wc -l < "qualification/$label.regressions.tsv")" >> qualification/coverage.tsv
           }

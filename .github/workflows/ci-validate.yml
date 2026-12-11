@@ -204,6 +204,42 @@ jobs:
           jq -e '(.matrix.include|length)==1 and .matrix.include[0].count==2 and (.matrix.include[0].laneKeys|fromjson)==["zig-darwin-014--arm64-apple-ios17.0"] and (.automaticExecution|not)' plans/coverage/retry-matrix.json
           jq '.retry[0].reviewOnly=true' plans/coverage/missing-report.json > plans/coverage/review-fixture.json
           nix eval --impure --json --expr 'import ./ci/retry-case-plan.nix { report = builtins.fromJSON (builtins.readFile ./plans/coverage/review-fixture.json); }' | jq -e '.matrix.include==[] and (.review|length)==1'
+      - name: Replay mandatory qualification contracts against pinned historical reports
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p plans/mandatory
+          for pair in '48657472696 cctools-nix-regression-evidence host' '48673582663 clean-classic-adoption-report focused' '48603779007 clean-classic-comparison full'; do
+            read -r run artifact dest <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_branch=="main" and .status=="completed"' >/dev/null
+            if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -e --arg name "$artifact" 'any(.[] .artifacts[]; .name==$name and (.expired|not))' >/dev/null; then
+              echo "$dest unavailable; no new replay claim" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            gh run download "$run" -n "$artifact" -D "plans/mandatory/$dest"
+          done
+          d=plans/mandatory
+          if [ -d "$d/host" ]; then
+            for label in standard-arm64-apple-ios17.0 standard-x86_64-apple-ios17.0-simulator tinygo-arm64-apple-ios17.0 tinygo-x86_64-apple-ios17.0-simulator recovery; do
+              python3 scripts/check-mandatory-variants.py "$label" "$d/host/historical-$label.tsv" "$d/host/packaged-$label.tsv" "$d/coverage"
+            done
+            jq -s -e '([.[].cases|length]|add)==126 and all(.[]; .missing==0)' "$d"/coverage/*.mandatory.json
+          fi
+          if [ -d "$d/focused" ]; then
+            python3 scripts/check-mandatory-variants.py focused-clean-classic "$d/focused/previous/exact.tsv" "$d/focused/current/exact.tsv" "$d/coverage"
+            tail -n +2 "$d/focused/current/exact.tsv" > "$d/negative.tsv"
+            # Remove a known mandatory row, even when new extra rows exist.
+            awk 'NR==FNR {drop=$0; next} $0!=drop' <(head -n1 "$d/focused/previous/exact.tsv") "$d/focused/current/exact.tsv" > "$d/negative.tsv"
+            if python3 scripts/check-mandatory-variants.py focused-clean-classic "$d/focused/previous/exact.tsv" "$d/negative.tsv" "$d/negative"; then exit 1; fi
+            jq -e '.missing==1' "$d/negative/focused-clean-classic.mandatory.json"
+          fi
+          if [ -d "$d/full" ]; then
+            awk -F '\t' '$4=="fresh-candidate-object" && $5=="identical" && $6=="identical"' "$d/full/report.tsv" | LC_ALL=C sort -u > "$d/full/exact.tsv"
+            python3 scripts/check-mandatory-variants.py full-clean-classic "$d/full/exact.tsv" "$d/full/exact.tsv" "$d/catalogue"
+            echo '45 full mandatory rows enumerated from baseline only; no fresh parity claim.'
+          fi
       - name: Verify retries retain actual scope and application contract
         run: |
           set -euo pipefail

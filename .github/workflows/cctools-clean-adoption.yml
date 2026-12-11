@@ -27,6 +27,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Verify exact completed source run for report replay
         if: "!inputs.fresh && !inputs.focused && github.event_name != 'push'"
         env:
@@ -142,6 +145,9 @@ jobs:
 
           print(Path("regression-detail.tsv").read_text())
           PY
+          group=full-clean-classic
+          if [ "$FOCUSED" = true ]; then group=focused-clean-classic; fi
+          python3 scripts/check-mandatory-variants.py "$group" previous/exact.tsv current/exact.tsv mandatory-variants
           test ! -s regressions.tsv
           echo "Gate: exact-row parity only; nonmatching and missing SDK lanes remain unqualified." | tee -a "$GITHUB_STEP_SUMMARY"
           echo "All $(wc -l < previous/exact.tsv) previous exact fresh rows retained" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -156,6 +162,7 @@ jobs:
             previous/exact.tsv
             current/exact.tsv
             regressions.tsv
+            mandatory-variants/
             regression-detail.tsv
             retarget-observed/
             source-coverage/

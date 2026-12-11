@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "description": "Mandatory exact-row regression contracts; classic equality only, not modern qualification",
+  "groups": {
+    "full-clean-classic": {
+      "count": 45,
+      "baselineRun": "48603779007",
+      "classification": "fresh-candidate-object"
+    },
+    "focused-clean-classic": {
+      "count": 39,
+      "baselineRun": "48603779007",
+      "classification": "fresh-candidate-object"
+    },
+    "standard-arm64-apple-ios17.0": {
+      "count": 38,
+      "baselineRun": "48599494122"
+    },
+    "standard-x86_64-apple-ios17.0-simulator": {
+      "count": 62,
+      "baselineRun": "48599494122"
+    },
+    "tinygo-arm64-apple-ios17.0": {
+      "count": 8,
+      "baselineRun": "48600811865"
+    },
+    "tinygo-x86_64-apple-ios17.0-simulator": {
+      "count": 8,
+      "baselineRun": "48600811865"
+    },
+    "recovery": {
+      "count": 10,
+      "baselineRuns": [
+        "48614899740",
+        "48620597505"
+      ]
+    }
+  }
+}
