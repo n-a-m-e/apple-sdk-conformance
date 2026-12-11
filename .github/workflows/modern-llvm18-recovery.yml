@@ -1,19 +1,34 @@
-name: Fresh LLVM18 chained-fixup recovery
+name: Focused fresh MiniDarwin modern comparison
 on:
   workflow_dispatch:
+    inputs:
+      lane:
+        type: choice
+        options: [arm64-llvm18, simulator-llvm22]
+        default: arm64-llvm18
+  push:
+    paths: [.github/workflows/modern-llvm18-recovery.yml]
 permissions:
   contents: read
   actions: read
 env:
-  TARGET: arm64-apple-ios17.0
-  LLVM_VERSION: '18'
+  TARGET: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-llvm22') && 'x86_64-apple-ios17.0-simulator' || 'arm64-apple-ios17.0' }}
+  LLVM_VERSION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-llvm22') && '22' || '18' }}
   LC_ALL: C
   TZ: UTC
   ZERO_AR_DATE: '1'
   SOURCE_RUN: '48716363287'
   SOURCE_COMMIT: e4a39ff4357ff0f42170c16a48039286d310b676
 jobs:
+  native:
+    if: github.event_name == 'push' || inputs.lane == 'simulator-llvm22'
+    uses: ./.github/workflows/reusable-native-reference.yml
+    with:
+      target: x86_64-apple-ios17.0-simulator
+      artifact-prefix: modern-native
   linux:
+    needs: native
+    if: ${{ !cancelled() && (needs.native.result == 'success' || needs.native.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -28,15 +43,23 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: env.LLVM_VERSION == '22'
+        with:
+          name: modern-native-${{ matrix.replica }}
+          path: native
       - name: Verify original source and successful host package job
         env:
-          TOOL_JSON: '{"kind":"patched-lld","version":"18","skipOpportunisticBinder":true}'
+          TOOL_JSON: '{"kind":"patched-lld","version":"${{ env.LLVM_VERSION }}","skipOpportunisticBinder":true}'
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149751824424" | jq -e '.run_id==48716363287 and .name=="package (18) / package" and .conclusion=="success"'
-          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-${{ matrix.replica }}" native
-          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name patched-llvm-llvm18-binder package
+          case "$LLVM_VERSION" in 18) job=149751824424;; 22) job=149756947757;; *) exit 2;; esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" | jq -e --arg v "$LLVM_VERSION" '.run_id==48716363287 and .name==("package ("+$v+") / package") and .conclusion=="success"'
+          if [ "$LLVM_VERSION" = 18 ]; then
+            download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-${{ matrix.replica }}" native
+          fi
+          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "patched-llvm-llvm$LLVM_VERSION-binder" package
           test "$(cat package/evidence/run.txt)" = "$SOURCE_RUN"
           test "$(cat package/evidence/commit.txt)" = "$SOURCE_COMMIT"
           path=$(nix eval --impure --raw --expr '(import ./ci/patched-llvm.nix { tool = builtins.fromJSON (builtins.getEnv "TOOL_JSON"); }).package.outPath')
@@ -48,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: modern-linux-18-${{ matrix.replica }}
+          name: modern-linux-${{ env.LLVM_VERSION }}-${{ matrix.replica }}
           path: evidence/
   exact:
     needs: linux
@@ -60,9 +83,15 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: modern-linux-18-*
+          pattern: modern-linux-${{ env.LLVM_VERSION }}-*
+          path: builds
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: env.LLVM_VERSION == '22'
+        with:
+          pattern: modern-native-*
           path: builds
       - name: Retrieve both original native replicas
+        if: env.LLVM_VERSION == '18'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,5 +105,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: fresh-modern-comparison-llvm18
+          name: fresh-modern-comparison-llvm${{ env.LLVM_VERSION }}
           path: report/
