@@ -1055,7 +1055,7 @@ jobs:
               download_pinned_artifact 48716363287 e4a39ff4357ff0f42170c16a48039286d310b676 name "$side-$r" "inputs/$side-$r"
             done
           done
-      - name: Test branch inversion rule and retain stack protection
+      - name: Test numeric branch inversion rule from pinned TableGen and retain stack protection
         run: bash scripts/probe-llvm23-branch-rule.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
