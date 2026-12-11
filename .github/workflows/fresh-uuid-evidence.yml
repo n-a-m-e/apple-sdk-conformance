@@ -187,6 +187,7 @@ jobs:
       - name: Test original compiler options without removing security checks
         env:
           GH_TOKEN: ${{ github.token }}
+          TRACE_CODEGEN: '1'
         run: bash scripts/probe-llvm23-codegen.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -209,3 +210,50 @@ jobs:
           cmp "$a/results.tsv" "$b/results.tsv"
           for f in "$a"/*/main.o; do cmp "$f" "$b/${f#"$a/"}"; done
           cat "$a/results.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  native-platform-uuid:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Link native architecture and platform controls
+        run: bash scripts/run-native-uuid-platform-controls.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-uuid-platform-${{ matrix.replica }}
+          path: evidence/
+  platform-uuid-compare:
+    needs: native-platform-uuid
+    if: ${{ !cancelled() && needs.native-platform-uuid.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-uuid-platform-*
+          path: inputs
+      - name: Compare intact native outputs and existing UUID hypotheses
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/inspect-native-uuid-platform-controls.py | tee report/platform-uuid.txt
+          cat report/platform-uuid.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-platform-uuid-report
+          path: report/
