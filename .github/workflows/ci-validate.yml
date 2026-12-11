@@ -1,6 +1,11 @@
 name: CI configuration validation
 on:
   workflow_dispatch:
+    inputs:
+      require-historical-lit:
+        description: Fail rather than report unavailable if pinned historical evidence expired
+        type: boolean
+        default: false
   push:
     paths: ['**.nix', flake.lock, '.github/workflows/**', '.github/actions/**', 'scripts/**', 'tests/**']
   pull_request:
@@ -171,6 +176,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUIRE_HISTORICAL_LIT: ${{ inputs.require-historical-lit && 'true' || 'false' }}
         run: bash scripts/lit-evidence-pilot.sh
       - name: Reconcile measured smoke against exact planned case identities
         if: github.ref == 'refs/heads/main'

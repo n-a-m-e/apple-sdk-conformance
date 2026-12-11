@@ -7,6 +7,8 @@
   sdkPreparation = import ./minidarwin-sdk.nix;
   execution = import ./execution-plan.nix;
   caseManifest = import ./case-manifest.nix;
+  litEvidence = import ./lit-evidence-sources.nix;
+  retryCasePlan = import ./retry-case-plan.nix;
   profiles = import ./execution-profiles.nix;
   assembly = import ./assembly-plan.nix;
   linker = import ./alternative-plan.nix;
