@@ -34,4 +34,20 @@
     cacheRun = "48675276140";
     cacheCommit = "755d1f146ddfcd239e203141e64448ec419e4b4e";
   };
+  # Successful host packaging jobs in otherwise intentionally failing strict
+  # comparison runs. These pins qualify transport only, not application parity.
+  llvm22-binder = {
+    run = "48716363287";
+    commit = "e4a39ff4357ff0f42170c16a48039286d310b676";
+    packageJob = "149756947757";
+    packageJobName = "package (22) / package";
+    workflow = ".github/workflows/handmade-c-modern-llvm23.yml";
+  };
+  llvm22-align2 = {
+    run = "48722153985";
+    commit = "ac75b0665db80d24ebaaca03786f82e6283dc704";
+    packageJob = "149770913480";
+    packageJobName = "package-align / package";
+    workflow = ".github/workflows/modern-llvm18-recovery.yml";
+  };
 }
