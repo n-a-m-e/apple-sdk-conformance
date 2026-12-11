@@ -126,7 +126,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                     if uid is not None and len(b)<32768:
                                         row["smallUuidFormula"]=any(x[2:]==("slash-leaf","prefix") for x in u["matches"](b,leaf.encode()))
                                         row["uuidVersion"]=uid[6]>>4
-                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper","mold-legacymulti","mold-legacytriple"):
+                                        if tool in ("mold-smalluuid","mold-legacylayout","mold-legacyimports","mold-arm64layout","mold-legacyhelper","mold-legacymulti","mold-legacytriple","mold-modernsimlayout"):
                                             row["uuidAlgorithmVerified"]=row["smallUuidFormula"] and row["uuidVersion"]==3
                     rows.append(row);print(json.dumps(row),flush=True)
 Path("report").mkdir(exist_ok=True)
@@ -177,3 +177,19 @@ if plan["scope"]=="arm64-rsasm":
 if plan["scope"]=="modern-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) for r in rows), "modern independent device/simulator assembly equality not established; inspect original comparison evidence"
+
+if plan["scope"]=="modern-rsasm-layout":
+    assert len(rows)==plan["counts"]["configurations"]==4
+    for row in rows:
+        assert row.get("objectOrigin")=="fresh-rsasm" and row.get("status")=="compared",row
+        assert row["sizes"][0]==row["sizes"][1] and not row["sectionsChanged"],row
+        assert row["buildTools"]==[(54321,"0.0.1")],row
+        assert row["byteDifferences"] is not None,row
+        regions={d["region"] for d in row["byteDifferences"]}
+        assert regions <= {"LC_UUID","LC_BUILD_VERSION"},row
+        assert sum(d["region"]=="LC_BUILD_VERSION" for d in row["byteDifferences"])==6,row
+        if row["variant"].endswith("no-uuid"):
+            assert row["differenceBytes"]==6,row
+        elif row["arch"]=="x86_64":
+            assert row.get("uuidAlgorithmVerified"),row
+    print("Modern layout diagnostic passed; original Apple strict equality remains unqualified.")
