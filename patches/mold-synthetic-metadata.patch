@@ -1,0 +1,14 @@
+diff --git a/macho/chunks/mod.rs b/macho/chunks/mod.rs
+--- a/macho/chunks/mod.rs
++++ b/macho/chunks/mod.rs
+@@ -602,8 +602,8 @@
+     // (clang/swift/ld); this linker identifies itself with sold's
+     // number, 54321, so "otool -l | grep 'tool 54321'" spots our
+     // output.
+-    buf.extend_from_slice(&54321u32.to_le_bytes());
+-    buf.extend_from_slice(&1u32.to_le_bytes());
++    buf.extend_from_slice(&3u32.to_le_bytes());
++    buf.extend_from_slice(&80609536u32.to_le_bytes());
+     buf
+ }
+ 

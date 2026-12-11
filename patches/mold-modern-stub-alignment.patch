@@ -1,0 +1,14 @@
+diff --git a/macho/chunks/stubs.rs b/macho/chunks/stubs.rs
+--- a/macho/chunks/stubs.rs
++++ b/macho/chunks/stubs.rs
+@@ -61,6 +61,10 @@
+     if ctx.args.text_exec {
+         ctx.stubs.hdr.segname = b"__TEXT_EXEC";
+     }
++    // x86_64 six-byte stubs need only two-byte alignment with chained fixups.
++    if E::CPUTYPE == CPU_TYPE_X86_64 && !ctx.args.lazy_binding {
++        ctx.stubs.hdr.p2align = 1;
++    }
+     ctx.stubs.hdr.reserved2 = E::STUB_SIZE as u32;
+     ctx.stubs.hdr.size = ctx.stubs.symbols.len() as u64 * E::STUB_SIZE;
+ }

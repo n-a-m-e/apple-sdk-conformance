@@ -2,27 +2,26 @@
 # Keep synthetic identity in a distinct derivation; never use it as official provenance.
 { profile ? "handmade", system ? builtins.currentSystem }:
 let
-  registry = import ../handmade-c-alternative-linkers.nix;
-  tool = builtins.head (builtins.filter (t: t.id == "mold-macho") registry.tools);
-  pin = builtins.match "github:([^/]+)/([^/]+)/([0-9a-f]+)" tool.source;
+  sourcePin = (import ./sources.nix).mold;
+  pin = builtins.match "github:([^/]+)/([^/]+)/([0-9a-f]+)" sourcePin;
   source = builtins.fetchTree { type = "github"; owner = builtins.elemAt pin 0; repo = builtins.elemAt pin 1; rev = builtins.elemAt pin 2; };
   pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.${system};
   diagnostic = profile == "synthetic";
   patches = [
-    "patch-mold-content-uuid.py"
-    "patch-mold-arm64-small-layout.py"
-    "patch-mold-modern-simulator-layout.py"
+    ../patches/mold-content-uuid.patch
+    ../patches/mold-arm64-small-layout.patch
+    ../patches/mold-modern-simulator-layout.patch
   ] ++ (if profile == "uuid" then [] else [
-    "patch-mold-modern-stub-alignment.py"
-    "patch-mold-modern-single-unwind.py"
-  ]) ++ (if diagnostic then [ "patch-apple-metadata-compat.py" ] else []);
-  ordinary = builtins.filter (p: p != "patch-apple-metadata-compat.py") patches;
+    ../patches/mold-modern-stub-alignment.patch
+    ../patches/mold-modern-single-unwind.patch
+  ]) ++ (if diagnostic then [ ../patches/mold-synthetic-metadata.patch ] else []);
   package = pkgs.rustPlatform.buildRustPackage {
     pname = "mold-macho-${profile}";
     version = builtins.substring 0 12 source.rev;
     src = source.outPath;
     cargoLock.lockFile = source.outPath + "/Cargo.lock";
-    nativeBuildInputs = [ pkgs.python3 pkgs.pkg-config pkgs.cmake ];
+    inherit patches;
+    nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
     cargoBuildFlags = [ "-p" "mold-macho-cli" ];
     buildNoDefaultFeatures = true;
     buildFeatures = [ "macho-arm64" "macho-x86_64" ];
@@ -30,9 +29,9 @@ let
     doCheck = false;
     postPatch = ''
       mkdir -p package-evidence
-      ${builtins.concatStringsSep "\n" (map (name: "python3 " + toString (builtins.path { path = ../scripts + "/${name}"; inherit name; }) + " .") ordinary)}
       ${pkgs.lib.optionalString diagnostic ''
-        python3 ${../scripts/patch-apple-metadata-compat.py} . mold-completeuuid package-evidence ${../ci/apple-metadata-compatibility.json}
+        cp ${./apple-metadata-compatibility.json} package-evidence/metadata-profile.json
+        sha256sum macho/chunks/mod.rs > package-evidence/patched-writer.sha256
       ''}
     '';
     installPhase = ''
@@ -48,4 +47,4 @@ let
   };
 in
 assert builtins.elem profile [ "uuid" "handmade" "synthetic" ];
-{ inherit package patches profile diagnostic; sourcePin = tool.source; sourceHash = source.narHash; }
+{ inherit package patches profile diagnostic; inherit sourcePin; sourceHash = source.narHash; }

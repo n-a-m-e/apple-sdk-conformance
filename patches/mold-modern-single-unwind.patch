@@ -1,0 +1,35 @@
+diff --git a/macho/chunks/unwind_info.rs b/macho/chunks/unwind_info.rs
+--- a/macho/chunks/unwind_info.rs
++++ b/macho/chunks/unwind_info.rs
+@@ -264,7 +264,12 @@
+     let num_lsda = records.iter().filter(|r| r.lsda().is_some()).count();
+     let personality_off = 28;
+     let page1_off = personality_off + personalities.len() * 4;
+-    let lsda_off = page1_off + (pages.len() + 1) * 12;
++    // Narrow experimental domain: one compressed record, no personalities or LSDA.
++    // Native modern tables reserve a third index-sized slot and a trailing word.
++    let modern_single = !ctx.args.lazy_binding && pages.len() == 1
++        && records.len() == 1 && personalities.is_empty() && num_lsda == 0;
++    let index_padding = if modern_single { 12 } else { 0 };
++    let lsda_off = page1_off + (pages.len() + 1) * 12 + index_padding;
+     let page2_off = lsda_off + num_lsda * 8;
+ 
+     let mut buf = Vec::new();
+@@ -300,13 +305,16 @@
+     }
+ 
+     // The terminating first-level entry.
+-    push32(&mut page1, (end + 1).wrapping_sub(base) as u32);
++    let sentinel = if modern_single { end } else { end + 1 };
++    push32(&mut page1, sentinel.wrapping_sub(base) as u32);
+     push32(&mut page1, 0);
+     push32(&mut page1, (lsda_off + lsda.len()) as u32);
+ 
+     buf.extend_from_slice(&page1);
++    buf.resize(buf.len() + index_padding, 0);
+     buf.extend_from_slice(&lsda);
+     buf.extend_from_slice(&page2);
++    if modern_single { buf.resize(buf.len() + 4, 0); }
+     buf
+ }
+ 

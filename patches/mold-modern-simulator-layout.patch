@@ -1,0 +1,22 @@
+diff --git a/macho/chunks/mod.rs b/macho/chunks/mod.rs
+--- a/macho/chunks/mod.rs
++++ b/macho/chunks/mod.rs
+@@ -1015,6 +1015,18 @@
+     {
+         return pad + 16;
+     }
++    if E::CPUTYPE == CPU_TYPE_X86_64
++        && ctx.args.platform == PLATFORM_IOSSIMULATOR
++        && ctx.args.platform_minos >= 0x00110000
++        && ctx.args.output_type == MH_EXECUTE
++        && ctx.args.fixup_chains
++        && !ctx.args.adhoc_codesign
++        && !ctx.args.without_dyld()
++        && !ctx.args.headerpad_max_install_names
++        && ctx.dylibs.len() == 1
++    {
++        return pad + 32 + simulator;
++    }
+     pad + 32 + 8 * ctx.dylibs.len() as u64 + simulator
+ }
+ 
