@@ -26,7 +26,9 @@ shasum -a 256 "$linker" > evidence/linker.sha256
 printf 'int main(void) { return 0; }\n' > evidence/minimal.c
 printf '.text\n.globl _main\n_main:\n mov w0, #0\n ret\n' > evidence/arm64.s
 printf '.text\n.globl _main\n_main:\n xor %%eax, %%eax\n ret\n' > evidence/x86_64.s
-for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
+rows=(arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator)
+if [ "${MINIMAL_MACOS_LEGACY:-0}" = 1 ]; then rows=(x86_64:macos:macosx); fi
+for row in "${rows[@]}"; do
   IFS=: read -r arch platform sdk <<< "$row"
   minimum=17.0
   variants=(executable executable-no-uuid dylib dylib-no-uuid dylib-system dylib-system-no-uuid relocatable)
@@ -35,9 +37,15 @@ for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
     if [ "$platform" = ios-simulator ]; then minimum=12.0; fi
     variants=(executable executable-no-uuid)
   fi
+  if [ "$platform" = macos ]; then minimum=10.13; variants=(executable executable-no-uuid); fi
   target="$arch-apple-ios$minimum"
+  if [ "$platform" = macos ]; then target="$arch-apple-macos$minimum"; fi
   if [ "$platform" = ios-simulator ]; then target="$target-simulator"; fi
   dir="evidence/$arch"; mkdir -p "$dir"
+  if [ "$platform" = macos ]; then
+    if [ "$MODE" = native ]; then sdkversion=$(xcrun --sdk "$sdk" --show-sdk-version); else sdkversion=$(sed -n '2p' "native/$arch/profile.txt"); fi
+    [[ "$sdkversion" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+  fi
   printf '%s\n' "$target" "$sdkversion" > "$dir/profile.txt"
   if [ "$MODE" = native ]; then
     root=$(xcrun --sdk "$sdk" --show-sdk-path)
@@ -46,7 +54,7 @@ for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
     xcrun --sdk "$sdk" --show-sdk-build-version > "$dir/sdk-build.txt"
   else
     bash scripts/resolve-prepared-sdk.sh minidarwin "$arch" "$dir/release.json"
-    root=$(jq -er .retargeted "$dir/release.json.sdk.json")
+    if [ "$platform" = macos ]; then root=$(jq -er .original "$dir/release.json.sdk.json"); else root=$(jq -er .retargeted "$dir/release.json.sdk.json"); fi
     # Own public stub; align only the library's declared versions as an
     # explicit experimental input. Never copy a reference object or UUID.
     stub="$root/usr/lib/libSystem.tbd"
@@ -72,7 +80,7 @@ for row in arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator; do
     for variant in "${variants[@]}"; do
       o="$d/$variant"; mkdir -p "$o"
       cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdkversion" -no_adhoc_codesign "$d/main.o")
-      if [ "${MINIMAL_LEGACY:-0}" = 0 ]; then cmd+=(-fixup_chains); fi
+      if [ "${MINIMAL_LEGACY:-0}" = 0 ] && [ "${MINIMAL_MACOS_LEGACY:-0}" = 0 ]; then cmd+=(-fixup_chains); fi
       case "$variant" in
         executable*) cmd+=(-syslibroot "$root" -e _main)
           if [ "$MODE" = linux ]; then cmd+=(-L "$dir/library"); fi
