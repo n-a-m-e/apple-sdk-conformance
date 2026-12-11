@@ -10,6 +10,12 @@ def compare(group, baseline, actual, output):
     contract = registry["groups"][group]
     old = baseline.read_text().splitlines()
     new = actual.read_text().splitlines()
+    # Exact catalogue is checked in, independently of artifact retention.
+    catalogue = json.loads((Path(__file__).resolve().parents[1]/"tests/qualification/required-rows.json").read_text())
+    pinned = next(x for x in catalogue if x["group"] == group)
+    if pinned["contract"] != contract or set(old) != set(pinned["requiredRows"]):
+        raise ValueError(f"{group}: source baseline differs from immutable mandatory catalogue")
+
     if len(old) != contract["count"] or len(set(old)) != len(old) or not all(old):
         raise ValueError(f"{group}: incomplete/duplicate mandatory baseline: {len(old)} expected {contract['count']}")
     if len(set(new)) != len(new):
