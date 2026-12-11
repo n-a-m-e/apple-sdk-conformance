@@ -42,6 +42,11 @@ if [ "${UUID_LINKEDIT_SWEEP:-0}" = 1 ]; then
   test "${UUID_BOUNDARY_SWEEP:-0}" = 0
   rows=(arm64:iphonesimulator:ios-simulator:17.0 x86_64:iphonesimulator:ios-simulator:17.0)
   fixtures=(symbols0 symbols100 symbols500 symbols900 symbols1300 symbols1800 symbols2500)
+  if [ "${UUID_FINE_BOUNDARY:-0}" = 1 ]; then
+    rows=(x86_64:iphonesimulator:ios-simulator:17.0)
+    fixtures=()
+    for ((n=445;n<=475;n++)); do fixtures+=("symbols$n"); done
+  fi
   modes=(default)
   for kind in "${fixtures[@]}"; do
     python3 - "${kind#symbols}" > "evidence/$kind.s" <<'PY'
