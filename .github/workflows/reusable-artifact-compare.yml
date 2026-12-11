@@ -35,31 +35,20 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify historical source run identity
+      - name: Download planned historical artifacts by ID and verify original ZIP digest
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_MANIFEST: ${{ inputs.source-manifest }}
           SOURCE_RUN: ${{ inputs.run-id }}
           SOURCE_COMMIT: ${{ inputs.source-commit }}
           ALLOW_IN_PROGRESS: ${{ inputs.allow-in-progress }}
+          PATTERN: ${{ inputs.pattern }}
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
           test -n "$SOURCE_MANIFEST"
-          verify_source_run "$SOURCE_RUN" "$SOURCE_COMMIT" "$ALLOW_IN_PROGRESS"
-          verify_pinned_run 48550211021 f88000286d5e81fb15c8dac8ee1765d3c2fec4c5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.run-id }}
-          pattern: ${{ inputs.pattern }}
-          path: results
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48550211021
-          pattern: native-tools-*
-          path: native
+          download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" pattern "$PATTERN" results "$ALLOW_IN_PROGRESS"
+          download_pinned_artifact 48550211021 f88000286d5e81fb15c8dac8ee1765d3c2fec4c5 pattern 'native-tools-*' native
       - name: Compare original artifacts and report every attempted lane
         env:
           TOOLS: ${{ inputs.tools }}

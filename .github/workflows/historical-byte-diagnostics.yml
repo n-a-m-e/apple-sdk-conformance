@@ -7,7 +7,7 @@ on:
         options: [all, native-uuid, minidarwin-byte, minidarwin-multi, mold-uuid]
         default: all
   push:
-    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py, scripts/handmade-mold-uuid.py, scripts/resolve-source-manifest.sh]
+    paths: [scripts/evidence-common.sh, ci/historical-byte-diagnostics.json, .github/workflows/historical-byte-diagnostics.yml, scripts/handmade-native-uuid.py, scripts/minidarwin-byte-diff.py, scripts/handmade-mold-uuid.py, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py]
 permissions:
   contents: read
   actions: read
@@ -28,10 +28,10 @@ jobs:
         run: |
           set -euo pipefail
           jq -ce --arg scope "$SCOPE" '{include:[.[]|select($scope=="all" or .id==$scope)]}|select(.include|length>0)' ci/historical-byte-diagnostics.json > matrix.json
-          jq '[.include[].inputs[]|{run,commit}] + [.include[]|{run:.baseline,commit:.baselineCommit}]' matrix.json > source-requests.json
+          jq '[.include[].inputs[]|{run,commit,mode:"pattern",selector:.pattern}] + [.include[]|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}]' matrix.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "matrix=$(jq -c . matrix.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

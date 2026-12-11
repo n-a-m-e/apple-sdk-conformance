@@ -9,6 +9,7 @@ requests=$(jq -ce '
       and (.commit|type)=="string" and (.commit|test("^([a-f0-9]{40})?$"))
       and ((has("allowInProgress")|not) or (.allowInProgress|type)=="boolean")
       and ((has("workflowPath")|not) or ((.workflowPath|type)=="string" and (.workflowPath|length)>0))
+      and (((has("mode")|not) and (has("selector")|not)) or ((.mode=="name" or .mode=="pattern") and (.selector|type)=="string" and (.selector|length)>0))
       and (.commit!="" or (.allowInProgress==true and (.workflowPath|type)=="string" and (.workflowPath|length)>0))))
 ' "$1")
 sources='[]'
@@ -30,4 +31,4 @@ done < <(jq -r 'map(.run)|unique[]' <<< "$requests")
 jq -cn --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --argjson requests "$requests" --argjson sources "$sources" '
   {schemaVersion:1,repository:$repo,consumerRun:$run,consumerCommit:$sha,consumerAttempt:$attempt,
    requestCount:($requests|length),uniqueRunCount:($sources|length),sources:$sources}
-'
+' | python3 "$(dirname "${BASH_SOURCE[0]}")/historical-artifacts.py" resolve "$1"

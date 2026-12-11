@@ -134,9 +134,13 @@ verify_pinned_run() {
 download_pinned_artifact() {
   local run=$1 commit=$2 mode=$3 selector=$4 dest=$5
   case "$mode" in name|pattern) ;; *) return 1;; esac
-  test -n "$selector" && test -n "$dest" &&
-    verify_pinned_run "$run" "$commit" &&
+  local allow=${6:-false}
+  test -n "$selector" && test -n "$dest" && verify_pinned_run "$run" "$commit" "$allow" || return 1
+  if [ "${SOURCE_MANIFEST+x}" = x ]; then
+    python3 "$(dirname "${BASH_SOURCE[0]}")/historical-artifacts.py" download "$run" "$commit" "$mode" "$selector" "$dest" "$allow"
+  else
     gh run download "$run" --repo "$GITHUB_REPOSITORY" "--$mode" "$selector" --dir "$dest"
+  fi
 }
 
 # Python callers use the same GNU-backed verifier; sourcing does not dispatch.

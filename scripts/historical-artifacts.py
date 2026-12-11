@@ -1,0 +1,206 @@
+"""Resolve historical artifact selectors centrally and download exact verified ZIPs.
+
+Only metadata is shared; application and SDK bytes remain in their original
+artifact storage until a worker needs them. No fallback to discovery on workers.
+"""
+import fnmatch
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def safe_name(name):
+    return isinstance(name, str) and bool(re.fullmatch(r"[A-Za-z0-9_.+-]+", name)) and name not in (".", "..")
+
+
+def valid_selector(mode, selector):
+    if mode == "name":
+        return safe_name(selector)
+    return mode == "pattern" and isinstance(selector, str) and bool(re.fullmatch(r"[A-Za-z0-9_.+*?-]+", selector))
+
+
+def matches(mode, selector, name):
+    return name == selector if mode == "name" else fnmatch.fnmatchcase(name, selector)
+
+
+def context(manifest):
+    require(manifest.get("schemaVersion") == 1
+            and manifest.get("repository") == os.environ["GITHUB_REPOSITORY"]
+            and manifest.get("consumerRun") == os.environ["GITHUB_RUN_ID"]
+            and manifest.get("consumerCommit") == os.environ["GITHUB_SHA"],
+            "Source manifest is not for this workflow run and commit")
+
+
+def source(manifest, run, commit):
+    rows = [r for r in manifest["sources"] if str(r["id"]) == run]
+    require(len(rows) == 1, f"Unverified or ambiguous source run {run}")
+    row = rows[0]
+    require(row["head_repository"]["full_name"] == manifest["repository"]
+            and row["head_branch"] == "main" and re.fullmatch(r"[a-f0-9]{40}", row["head_sha"])
+            and (not commit or row["head_sha"] == commit), f"Source identity mismatch: {run}")
+    return row
+
+
+def inventory(repo, run, row):
+    raw = subprocess.check_output(["gh", "api", "--paginate", "--slurp",
+        f"repos/{repo}/actions/runs/{run}/artifacts?per_page=100"])
+    pages = json.loads(raw)
+    require(isinstance(pages, list) and pages, f"Missing inventory for {run}")
+    artifacts = [a for page in pages for a in page["artifacts"]]
+    require(all(page["total_count"] == len(artifacts) for page in pages),
+            f"Incomplete or changing inventory for {run}; rerun planning")
+    require(len({a["id"] for a in artifacts}) == len(artifacts), f"Duplicate artifact ID for {run}")
+    return artifacts
+
+
+def project_artifact(a, run, row):
+    require(type(a["id"]) is int and a["id"] > 0 and safe_name(a["name"]),
+            "Unsafe artifact identity")
+    require(a.get("expired") is False and re.fullmatch(r"sha256:[a-f0-9]{64}", a.get("digest") or ""),
+            f"Expired artifact or missing native SHA-256 digest: {a['name']}")
+    require(type(a["size_in_bytes"]) is int and a["size_in_bytes"] > 0, "Invalid artifact size")
+    # The run-scoped API establishes membership. Check redundant identity when present.
+    w = a.get("workflow_run")
+    if w is not None:
+        require(str(w["id"]) == run and w["head_sha"] == row["head_sha"]
+                and w["head_branch"] == row["head_branch"], "Artifact source identity mismatch")
+    return {k: a[k] for k in ("id", "name", "digest", "size_in_bytes")}
+
+
+def resolve(manifest, requests, list_inventory=inventory):
+    context(manifest)
+    selected = {}
+    for req in requests:
+        run, commit, mode, selector = (req[k] for k in ("run", "commit", "mode", "selector"))
+        require(valid_selector(mode, selector), f"Unsupported artifact selector: {selector}")
+        row = source(manifest, run, commit)
+        require(row["status"] == "completed" or req.get("allowInProgress") is True,
+                "Source not completed")
+        key = (run, mode, selector)
+        if key not in selected:
+            selected[key] = None
+    by_run = {}
+    for run, mode, selector in selected:
+        row = source(manifest, run, "")
+        if run not in by_run:
+            by_run[run] = list_inventory(manifest["repository"], run, row)
+        found = [a for a in by_run[run] if matches(mode, selector, a["name"]) and a.get("expired") is False]
+        require(bool(found), f"No unexpired artifacts match {run} {mode} {selector}")
+        require(len({a["name"] for a in found}) == len(found),
+                f"Ambiguous active artifact names: {run} {selector}")
+        require(mode != "name" or len(found) == 1, "Exact name must resolve to one artifact")
+        selected[run, mode, selector] = sorted((project_artifact(a, run, row) for a in found), key=lambda a: a["name"])
+    # Store each artifact once even when several selectors overlap.
+    catalog = {}
+    selections = []
+    for (run, mode, selector), artifacts in selected.items():
+        for artifact in artifacts:
+            key = str(artifact["id"])
+            projected = dict(artifact, run=run)
+            require(key not in catalog or catalog[key] == projected, "Conflicting artifact ID")
+            catalog[key] = projected
+        selections.append(dict(run=run, mode=mode, selector=selector, ids=[a["id"] for a in artifacts]))
+    manifest.update(artifactInventoryVersion=1, inventoryRunCount=len(by_run),
+                    uniqueArtifactCount=len(catalog), artifactSelectorCount=len(requests),
+                    uniqueSelectorCount=len(selections), artifacts=catalog, selections=selections)
+    return manifest
+
+
+def extract(archive, destination):
+    # GitHub uploads strip original mode bits; do not create links or special files.
+    with zipfile.ZipFile(archive) as z:
+        entries = []
+        seen = set()
+        root = destination.absolute()
+        for info in z.infolist():
+            name = info.filename
+            path = PurePosixPath(name)
+            mode = stat.S_IFMT(info.external_attr >> 16)
+            require(name and not path.is_absolute() and "\\" not in name
+                    and not any(part in ("", ".", "..") for part in name.rstrip("/").split("/"))
+                    and mode in (0, stat.S_IFREG, stat.S_IFDIR),
+                    f"Unsafe ZIP entry: {name}")
+            target = root.joinpath(*path.parts)
+            require(target not in seen, f"Duplicate ZIP entry: {name}")
+            seen.add(target)
+            require(target.resolve().is_relative_to(root.resolve())
+                    and not any(p.is_symlink() for p in (target, *target.parents)),
+                    f"Unsafe destination: {target}")
+            entries.append((info, target))
+        for info, target in entries:
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, target.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+
+
+def download(manifest, run, commit, mode, selector, dest, allow=False):
+    context(manifest)
+    require(manifest.get("artifactInventoryVersion") == 1, "Missing planned artifact inventory")
+    require(valid_selector(mode, selector), "Invalid selector")
+    row = source(manifest, run, commit)
+    require(bool(commit) and (row["status"] == "completed" or allow), "Invalid source completion policy")
+    selections = [s for s in manifest["selections"] if (s["run"], s["mode"], s["selector"]) == (run, mode, selector)]
+    require(len(selections) == 1, f"Artifact selector absent or ambiguous in plan: {run} {selector}")
+    ids = selections[0]["ids"]
+    require(bool(ids) and len(set(ids)) == len(ids) and (mode != "name" or len(ids) == 1),
+            "Invalid planned artifact IDs")
+    names = set()
+    for aid in ids:
+        artifact = manifest["artifacts"][str(aid)]
+        require(type(aid) is int and aid > 0 and artifact["id"] == aid and artifact["run"] == run
+                and safe_name(artifact["name"]) and matches(mode, selector, artifact["name"])
+                and artifact["name"] not in names
+                and re.fullmatch(r"sha256:[a-f0-9]{64}", artifact["digest"]), "Invalid planned artifact metadata")
+        names.add(artifact["name"])
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "artifact.zip"
+            with archive.open("wb") as out:
+                subprocess.run(["gh", "api",
+                    f"repos/{manifest['repository']}/actions/artifacts/{aid}/zip"], stdout=out, check=True)
+            with archive.open("rb") as stream:
+                digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+            require(digest == artifact["digest"], f"GitHub ZIP digest mismatch: {aid}")
+            require(archive.stat().st_size == artifact["size_in_bytes"], f"GitHub ZIP size mismatch: {aid}")
+            target = dest / artifact["name"] if mode == "pattern" else dest
+            extract(archive, target)
+            print(f"Verified artifact {aid} {artifact['name']} {digest}", file=sys.stderr)
+
+
+def main():
+    if sys.argv[1] == "resolve":
+        manifest = json.load(sys.stdin)
+        requests = json.loads(Path(sys.argv[2]).read_text())
+        result = resolve(manifest, [r for r in requests if "mode" in r])
+        encoded = json.dumps(result, separators=(",", ":"))
+        # GitHub job outputs are bounded and Linux env strings have a lower limit.
+        require(len(encoded.encode()) <= 100_000, "Artifact manifest exceeds bounded job output; shard planning")
+        print(encoded)
+    elif sys.argv[1] == "download":
+        run, commit, mode, selector, dest, allow = sys.argv[2:]
+        require(allow in ("true", "false"), "Invalid completion policy")
+        download(json.loads(os.environ["SOURCE_MANIFEST"]), run, commit, mode, selector, Path(dest), allow == "true")
+    else:
+        raise ValueError("Unknown artifact operation")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+        sys.exit(f"Historical artifact verification failed: {exc}")

@@ -7,7 +7,7 @@ on:
         options: [pilot, all, aligned, recovery, zig, osxcross]
         default: pilot
   push:
-    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh]
+    paths: [.github/workflows/handmade-c-relink-routes.yml, ci/relink-routes.nix, scripts/prepare-relink-tools.sh, scripts/run-relink-*.sh, scripts/compare-relink-*.sh, scripts/resolve-source-manifest.sh, scripts/historical-artifacts.py]
 permissions:
   contents: read
   actions: read
@@ -30,10 +30,10 @@ jobs:
         run: |
           set -euo pipefail
           nix eval --impure --json --expr 'import ./ci/relink-routes.nix { scope = builtins.getEnv "SCOPE"; }' > plan.json
-          jq '[.matrix.include[].inputs[]|{run,commit}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit}]' plan.json > source-requests.json
+          jq '[.matrix.include[].inputs[]|{run,commit,mode:"name",selector:.name}] + [.compare.include[]|select(.baseline!="")|{run:.baseline,commit:.baselineCommit,mode:"name",selector:.artifact}]' plan.json > source-requests.json
           bash scripts/resolve-source-manifest.sh source-requests.json > source-manifest.json
           echo "source-manifest=$(jq -c . source-manifest.json)" >> "$GITHUB_OUTPUT"
-          jq '{requestCount,uniqueRunCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{requestCount,uniqueRunCount,inventoryRunCount,artifactSelectorCount,uniqueSelectorCount,uniqueArtifactCount,deduplicatedSourceRequests:(.requestCount-.uniqueRunCount)}' source-manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
           jq -c .matrix plan.json | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
           jq -c .compare plan.json | sed 's/^/compare=/' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -384,6 +384,7 @@ jobs:
         run: |
           bash tests/configuration/test-evidence-common.sh
           bash tests/configuration/test-source-manifest.sh
+          python3 tests/configuration/test-historical-artifacts.py
       - name: Validate shared JUnit status serialization
         run: python3 tests/configuration/test-replica-junit.py
       - name: Validate linker JUnit classifications and missing report handling
