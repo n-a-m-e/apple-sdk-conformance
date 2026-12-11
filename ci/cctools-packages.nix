@@ -1,11 +1,10 @@
 # Linux-host tools only. Reuse the original upstream revisions and build entry
 # points. No SDK, reference object or application output enters these derivations.
 let
-  definitions = import ../handmade-c-current-cctools.nix;
+  definitions = (import ./sources.nix).cctools;
   pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.x86_64-linux;
   inherit (pkgs) lib;
-  source = uri: let parts = lib.splitString "/" (lib.removePrefix "github:" uri); in
-    (builtins.fetchTree { type = "github"; owner = builtins.elemAt parts 0; repo = builtins.elemAt parts 1; rev = builtins.elemAt parts 2; }).outPath;
+  source = uri: (import ./fetch-source.nix uri).outPath;
   common = {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config
@@ -25,7 +24,7 @@ let
   tapi = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-libtapi";
     version = "1600.0.11.8";
-    src = source definitions.sources.tapi;
+    src = source definitions.tapi;
     buildPhase = ''
       runHook preBuild
       export INSTALLPREFIX="$out"
@@ -44,7 +43,7 @@ let
   dispatch = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-libdispatch";
     version = "1.3";
-    src = source definitions.sources.dispatch;
+    src = source definitions.dispatch;
     buildPhase = ''
       runHook preBuild
       cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out" \
@@ -82,6 +81,6 @@ let
   });
 in {
   inherit tapi dispatch;
-  classic = makePort "956.6" definitions.classicSources.cctools;
-  current = makePort "957.1" definitions.sources.cctools;
+  classic = makePort "956.6" definitions.classic;
+  current = makePort "957.1" definitions.current;
 }

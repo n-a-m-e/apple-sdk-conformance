@@ -25,3 +25,5 @@ Compiler choice is a separate matrix dimension (`ci/compilers.nix`), initially A
 ## Disposable experiments
 
 See [declarative experiment interface](docs/experiments.md). `default.nix` exposes the common registry, planner and package functions. `experiment.example.nix` is inert; focused experiments inherit the baseline on `experiment/**` branches. Standard Nix patch variants are diagnostic-only. No activation file is included.
+
+Linker source modifications are ordinary unified diffs in `patches/`, applied by Nix. `ci/lld-package.nix` maps exact pinned release versions to four shared patch sets; `ci/mold-package.nix` selects ordered Mold patches. No vendored upstream trees.

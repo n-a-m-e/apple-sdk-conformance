@@ -11,8 +11,7 @@ Variants inherit an existing Linux SDK, Nix compiler or linker definition.
 Only named variants can add patches; do not alter shared base definitions to
 test a hypothesis. Place local unified diffs beneath patches/ or specify
 HTTPS upstream patches with SRI SHA256 hashes. The registry records local
-patch content hashes and uses Nix's native patch phase before existing
-postPatch transformations. SDK variants retain the original SDK hash and
+patch content hashes and uses Nix's native patch phase after base package patches. SDK variants retain the original SDK hash and
 separately record the patched compilation and linked SDK hashes. Experimental
 patch variants are diagnostic, never official qualification. Native Xcode
 is not patched or exported. No vendor source or binary is committed.
@@ -36,10 +35,10 @@ triggers the common workflow. The stable branch still uses the existing
 activation path. Record conclusions in an issue; extract only useful
 regressions into a clean PR and delete the experimental branch.
 
-Existing Python transformations remain until converted to unified diffs
-and checked against pinned upstream versions for behavioural equivalence.
-Do not silently substitute patches for validated build steps.
+Linker source transformations use standard unified patches. SDK target and reference-dependent stub preparation still use shared transformations because their input contents and values vary by SDK/attempt.
 
-Focused experiments may also select only upstream regression suites (`cases = []; regressions = [ "llvm22" ];`). Empty job matrices are skipped. Linux-only dependency caching roots the requested SDK/compiler/linker/inspection closures for GC; macOS stores are never uploaded. The LLVM22 header-reservation edit is now a standard unified diff generated against the exact matching context in upstream LLVM 22.1.0; fresh Nix package and behavioural parity remain required before calling it verified.
+Focused experiments may also select only upstream regression suites (`cases = []; regressions = [ "llvm22" ];`). Empty job matrices are skipped. Linux-only dependency caching roots the requested SDK/compiler/linker/inspection closures for GC; macOS stores are never uploaded. The LLVM22 header-reservation edit is included in the LLVM22 patch against the actual pinned release 22.1.8.
 
 All six Mold transformations now use ordered standard unified diffs against the pinned Mold revision (including synthetic identity, which remains diagnostic-only). Source-context and transformation equivalence were checked in memory; actual Nix patchPhase/build parity remains untested. The synthetic profile retains its declared metadata configuration and patched writer digest in package evidence.
+
+The six pinned LLVM releases use four patch files: 18, 19/20, 21/23 and 22. Shared pairs have identical hunk bodies after ignoring line offsets; each release's source replacements were checked in memory before consolidation. LLVM22 also includes the existing stub-alignment and header-reservation modifications. The old override chain and Python source-edit script were removed. A common pinned Git fetch helper is shared by Mold and cctools. No source checkout, Nix build, patchPhase execution or Actions run was performed in this migration; these are structural/source-context checks only.

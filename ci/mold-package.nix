@@ -3,8 +3,7 @@
 { profile ? "handmade", system ? builtins.currentSystem }:
 let
   sourcePin = (import ./sources.nix).mold;
-  pin = builtins.match "github:([^/]+)/([^/]+)/([0-9a-f]+)" sourcePin;
-  source = builtins.fetchTree { type = "github"; owner = builtins.elemAt pin 0; repo = builtins.elemAt pin 1; rev = builtins.elemAt pin 2; };
+  source = import ./fetch-source.nix sourcePin;
   pkgs = (builtins.getFlake (import ../sdks.nix).nixpkgs).legacyPackages.${system};
   diagnostic = profile == "synthetic";
   patches = [
