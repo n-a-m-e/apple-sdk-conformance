@@ -4,6 +4,8 @@ let
   base = pkgs."llvmPackages_${version}".lld;
   releases = { "18" = "18.1.8"; "19" = "19.1.7"; "20" = "20.1.8"; "21" = "21.1.8"; "22" = "22.1.8"; "23" = "23.1.5"; };
   patches = {
+    "20" = [ ../patches/llvm20-layout.patch ];
+    "23" = [ ../patches/llvm23-layout.patch ];
     "18" = [ ../patches/llvm18-layout.patch ];
     "19" = [ ../patches/llvm19-layout.patch ];
     "21" = [ ../patches/llvm21-layout.patch ];
