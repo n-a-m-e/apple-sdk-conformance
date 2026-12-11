@@ -1,0 +1,67 @@
+name: Native build tool identification and upstream metadata audit
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/native-build-tool-options.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_AUDIT_KIND: build-tool
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 scripts/audit-upstream-uuid.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-build-tool-audit
+          path: report/
+  native:
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPLICA: ${{ matrix.replica }}
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/run-native-build-tool-options.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-build-tool-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: native
+    if: ${{ !cancelled() && needs.native.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-build-tool-*
+          path: inputs
+      - run: python3 scripts/inspect-native-build-tool-options.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-build-tool-report
+          path: report/

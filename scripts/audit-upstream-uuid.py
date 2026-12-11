@@ -1,7 +1,7 @@
 """Bounded source/documentation audit of every GitHub pin in the SDK/linker registries.
 Record gaps explicitly. Fetch only public source metadata and selected text; no SDK binaries.
 """
-import concurrent.futures,json,re,subprocess
+import concurrent.futures,json,re,subprocess,os
 from pathlib import Path
 registry={}
 for name in ("sdks.nix","handmade-c-alternative-linkers.nix","handmade-c-toolchains.nix"):
@@ -15,6 +15,9 @@ def api(path,raw=False):
     if raw: args+=["-H","Accept: application/vnd.github.raw+json"]
     return subprocess.check_output(args,text=True,stderr=subprocess.PIPE,timeout=45)
 pattern=re.compile(r"(?i)LC_UUID|compute(?:Content)?UUID|compute_uuid|writeUuid|write_uuid|uuid.{0,60}(?:hash|digest|parallel|sha256|md5|thread|reproduc)|(?:hash|digest|sha256|md5|parallel|thread).{0,60}uuid")
+metadata=os.environ.get("UPSTREAM_AUDIT_KIND")=="build-tool"
+if metadata:
+    pattern=re.compile(r"(?i)LC_BUILD_VERSION|build_tool_version|TOOL_LD(?:D)?\b|\bntools\b|LD_FORCE_LEGACY_VERSION_LOAD_CMDS|(?:no|omit|strip|remove|force)[_-](?:build[_-])?(?:tool|linker|version)[_-]?(?:version|load_command|metadata|id)?|(?:set|add)[_-]build[_-]tool")
 # Force known linker implementation paths even when a recursive tree is truncated.
 known={
     "apple-oss-distributions/ld64":["src/ld/OutputFile.cpp","src/ld/Options.cpp","doc/man/man1/ld-classic.1"],
@@ -23,6 +26,13 @@ known={
     "ziglang/zig":["src/link/MachO/uuid.zig","src/link/MachO/hasher.zig"],
 }
 registry.setdefault(("vertex-language","vcc","efd83d6cd1be"),set()).add("explicit-source-control")
+if metadata:
+    known.update({
+        "apple-oss-distributions/ld64":["src/ld/Options.cpp","src/ld/Options.h","src/ld/HeaderAndLoadCommands.hpp","src/ld/Resolver.cpp","doc/man/man1/ld-classic.1"],
+        "llvm/llvm-project":["lld/MachO/Writer.cpp","lld/MachO/Driver.cpp","lld/MachO/Options.td"],
+        "rui314/mold-macho":["macho/cmdline.rs","macho/passes.rs","macho/relocatable.rs","macho/macho_consts.rs"],
+        "ziglang/zig":["src/link/MachO.zig","src/link/MachO/LoadCommand.zig"],
+    })
 def audit(key):
     owner,repo,ref=key; base=f"repos/{owner}/{repo}"
     row={"repository":f"{owner}/{repo}","ref":ref,"registries":sorted(registry[key]),"files":[],"matches":[],"errors":[]}
@@ -38,6 +48,7 @@ def audit(key):
         if not re.search(r"\.(rs|zig|cpp|cc|c|h|go|md|rst|txt|nix|1)$",low): continue
         score=0
         if re.search(r"uuid|build[_-]?id",leaf): score+=12
+        if metadata and re.search(r"load.?command|header|cmdline|options|build.?version|macho",leaf): score+=9
         if re.search(r"macho|mach-o|mach_o|ld64|ld-prime",low): score+=5
         if re.search(r"writer|outputfile|passes|linker|link\.zig",leaf): score+=5
         if leaf.startswith("readme") and "/" not in path: score+=9
@@ -65,7 +76,7 @@ def audit(key):
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
     rows=list(pool.map(audit,sorted(registry)))
 Path("report").mkdir(exist_ok=True)
-Path("report/upstream-uuid-audit.json").write_text(json.dumps(rows,indent=2)+"\n")
+Path("report/upstream-build-tool-audit.json" if metadata else "report/upstream-uuid-audit.json").write_text(json.dumps(rows,indent=2)+"\n")
 for row in rows:
     print(json.dumps({k:row[k] for k in ("repository","ref","files","errors")} | {"matches":len(row["matches"]),"truncated":row.get("truncated")}),flush=True)
     for hit in row["matches"][:4]: print(" ",hit["path"],hit["line"],hit["text"])
