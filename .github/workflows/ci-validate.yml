@@ -2,6 +2,10 @@ name: CI configuration validation
 on:
   workflow_dispatch:
     inputs:
+      lnt-pilot:
+        description: Build the pinned local LNT package and validate reports
+        type: boolean
+        default: false
       require-historical-lit:
         description: Fail rather than report unavailable if pinned historical evidence expired
         type: boolean
@@ -465,3 +469,30 @@ jobs:
         with:
           name: validated-experiment-plans
           path: plans/
+
+  lnt-package:
+    if: inputs.lnt-pilot == true || (github.event_name == 'push' && github.ref == 'refs/heads/main' && (contains(github.event.head_commit.added, 'ci/lnt.nix') || contains(github.event.head_commit.modified, 'ci/lnt.nix')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Build immutable local LNT CLI and check actual historical reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p lnt-pilot
+          nix build --impure --file ci/lnt.nix --no-link --print-out-paths | tee lnt-pilot/package.txt
+          lnt="$(cat lnt-pilot/package.txt)/bin/lnt"
+          "$lnt" --version
+          gh run download 48675368479 -n weighted-unweighted-shard-timings -D lnt-pilot/source
+          python3 scripts/export-lnt-timings.py lnt-pilot/source/report.json lnt-pilot/reports
+          for report in lnt-pilot/reports/*.json; do "$lnt" checkformat "$report"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: local-lnt-package-pilot
+          path: lnt-pilot/
