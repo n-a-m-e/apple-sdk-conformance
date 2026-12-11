@@ -8,7 +8,7 @@ for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simula
   a="results/alternative-$TOOL--$target-1"; b="results/alternative-$TOOL--$target-2"
   x="native/native-tools-$target-1"; y="native/native-tools-$target-2"
   native_ok=yes
-  same_files "$x" "$y" profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar || native_ok=no
+  same_contract native-linker-reference "$x" "$y" || native_ok=no
   for d in "$x" "$y"; do verify_payload "$d/default"; done
   classic_ok=no
   if [ "$(same "$x/classic/payload.tar" "$y/classic/payload.tar")" = identical ]; then
@@ -20,12 +20,12 @@ for target in ${COMPARE_TARGETS:-arm64-apple-ios17.0 x86_64-apple-ios17.0-simula
     continue
   fi
   tools_ok=yes
-  same_files "$a" "$b" tool.json profile.json source-hash.txt compiler.txt linker-version.txt switches.txt || tools_ok=no
+  same_contract alternative-tool "$a" "$b" || tools_ok=no
   # Shared host-package sweeps must prove the exact same imported linker,
   # not only the same version banner. Historical local builds retain their
   # original input/provenance interpretation.
   if [ -f "$a/shared-linker-store-path.txt" ] || [ -f "$b/shared-linker-store-path.txt" ]; then
-    same_files "$a" "$b" shared-linker-store-path.txt linker.sha256 || tools_ok=no
+    same_contract shared-linker "$a" "$b" || tools_ok=no
   fi
   for d in "$a" "$b"; do
     [ "$(same "$d/profile.json" "$x/profile.json")" = identical ] || tools_ok=no

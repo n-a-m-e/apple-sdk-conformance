@@ -6,22 +6,19 @@ printf 'sdk\ttarget\tstage\treplicas\tvs-generated\tvs-apple-sdk-open-llvm\n' > 
 while IFS=$'\t' read -r sdk target; do
   a="evidence/retarget-$sdk--$target-1"; b="evidence/retarget-$sdk--$target-2"
   x="reference/generated-c-$target-1"; y="reference/generated-c-$target-2"
-  verify_payload "$x"
-  verify_payload "$y"
+  verify_payload_pair "$x" "$y"
   cmp "$x/payload.tar" "$y/payload.tar"
   if [[ "$target" == *simulator ]]; then
     aa=apple/minimal-apple-sdk-open-mac-1/handmade-c
     ab=apple/minimal-apple-sdk-open-mac-2/handmade-c
-    verify_payload "$aa"
-    verify_payload "$ab"
+    verify_payload_pair "$aa" "$ab"
     cmp "$aa/payload.tar" "$ab/payload.tar"
     cmp "$aa/source-hash.txt" "$ab/source-hash.txt"
     test "$(cat "$aa/source-hash.txt")" = "$(jq -er .hash "$x/reference-source.json")"
   else
     aa=apple-device/apple-reference-$target-1/open-llvm
     ab=apple-device/apple-reference-$target-2/open-llvm
-    verify_payload "$aa"
-    verify_payload "$ab"
+    verify_payload_pair "$aa" "$ab"
     cmp "$aa/payload.tar" "$ab/payload.tar"
     cmp "$aa/../source-hash.txt" "$ab/../source-hash.txt"
     cmp "$aa/../profile.json" "$ab/../profile.json"
@@ -37,7 +34,7 @@ while IFS=$'\t' read -r sdk target; do
     apple_cross=not-comparable
     if [ "$pair" = identical ]; then
       for d in "$a" "$b"; do if [ "$stage" != object ]; then verify_payload "$d/$stage"; fi; done
-      if same_files "$a" "$b" "application.json" "source.json" "original-sdk-hash.txt" "tools.txt" "handmade-profile.json"; then
+      if same_contract retarget-inputs "$a" "$b"; then
         case "$stage" in
           retargeted) input=retargeted-input-hash.txt;;
           aligned|apple-aligned) input="$stage-input-hash.txt";;

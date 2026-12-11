@@ -21,9 +21,7 @@ for target in os.environ.get("CLEAN_TARGETS","arm64-apple-ios17.0 x86_64-apple-i
     a=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-1"
     b=Path("evidence")/f"{os.environ.get('CLEAN_PREFIX','clean-classic')}-{target}-2"
     aa,bb=rows(a),rows(b)
-    refs=all(equal(a/f,b/f) for f in (f"native-{first}.tar","native-modern.tar","native.o","profile.json","source-hash.txt","source-inputs.json","linker-version.txt"))
-    for optional in ("native-provenance.sha256","linker.sha256","switches.txt"):
-        if (a/optional).exists() or (b/optional).exists(): refs=refs and equal(a/optional,b/optional)
+    refs=subprocess.run(["bash", str(Path(__file__).with_name("evidence-common.sh")), "same_contract", "clean-reference", str(a), str(b), first]).returncode == 0
     if not aa and not bb:
         lines.append("\t".join([target,"all","missing","blocked","missing","not-comparable","not-comparable","-","missing","missing"]))
     for key in sorted(aa.keys()|bb.keys()):

@@ -26,7 +26,7 @@ while IFS= read -r row; do
   fi
   # Verify the native control is independently reproducible, not just one hash.
   native_ok=yes
-  same_files "$x" "$y" profile.json source-hash.txt xcode.txt sdk.txt compiler.txt linker.txt main.o default/payload.tar || native_ok=no
+  same_contract native-linker-reference "$x" "$y" || native_ok=no
   for d in "$x" "$y"; do verify_payload "$d/default"; done
   cp=$(same "$a/compiled.o" "$b/compiled.o")
   ca=not-comparable

@@ -14,7 +14,7 @@ while IFS=$'\t' read -r sdk target id scope; do
     if verified_build "$y"; then p2=$(awk '{print $1}' "$y/SHA256SUMS"); fi
     if [ "$p1" != - ] && [ "$p2" != - ]; then
       state=inputs-differ
-      if same_optional_files "$a" "$b" candidate.json target.txt tools.txt compiler.txt sdk-hash.txt sdk-source.json release.txt zig-package.txt objc4-source.json && same_files "$x" "$y" "reference.json" "source-hash.txt"; then
+      if same_contract minimal-sdk-lane "$a" "$b" && same_contract application-source "$x" "$y"; then
         state=different
         if cmp -s "$x/payload.tar" "$y/payload.tar"; then state=identical; fi
       fi
@@ -30,7 +30,7 @@ while IFS=$'\t' read -r app target sdk1 sdk2 state1 state2; do
   if [ "$state1" = identical ] && [ "$state2" = identical ]; then
     a="evidence/linux-minimal-$sdk1--$target-1/$app"
     b="evidence/linux-minimal-$sdk2--$target-1/$app"
-    if same_files "$a" "$b" "reference.json" "source-hash.txt"; then
+    if same_contract application-source "$a" "$b"; then
       payload=different; executable=different
       if cmp -s "$a/payload.tar" "$b/payload.tar"; then payload=identical; fi
       if cmp -s <(head -n 1 "$a/files.sha256") <(head -n 1 "$b/files.sha256"); then executable=identical; fi

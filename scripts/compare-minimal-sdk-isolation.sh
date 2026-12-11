@@ -8,15 +8,15 @@ l=evidence/minimal-open-linux-1; m=evidence/minimal-open-linux-2
 a=evidence/minimal-apple-sdk-open-mac-1; b=evidence/minimal-apple-sdk-open-mac-2
 for app in handmade-c bazel-minimal handmade-uikit; do
   lp=missing; ap=missing; obj=not-comparable; bundle=not-comparable
-  if verified_build "$l/$app" && verified_build "$m/$app" && same_files "$l" "$m" "sdk.txt" "toolchain.txt" "profile.json" "$app/source-hash.txt"; then
+  if verified_build "$l/$app" && verified_build "$m/$app" && same_contract minimal-isolation-replica "$l" "$m" "$app"; then
     lp=different
     if cmp -s "$l/$app/payload.tar" "$m/$app/payload.tar"; then lp=identical; fi
   fi
-  if verified_build "$a/$app" && verified_build "$b/$app" && same_files "$a" "$b" "sdk.txt" "toolchain.txt" "profile.json" "$app/source-hash.txt"; then
+  if verified_build "$a/$app" && verified_build "$b/$app" && same_contract minimal-isolation-replica "$a" "$b" "$app"; then
     ap=different
     if cmp -s "$a/$app/payload.tar" "$b/$app/payload.tar"; then ap=identical; fi
   fi
-  if [ "$lp" = identical ] && [ "$ap" = identical ] && same_files "$l" "$a" "profile.json" "toolchain.txt" "$app/reference.json" "$app/source-hash.txt"; then
+  if [ "$lp" = identical ] && [ "$ap" = identical ] && same_contract minimal-isolation-cross "$l" "$a" "$app"; then
     obj=different; bundle=different
     if cmp -s "$l/$app/main.o" "$a/$app/main.o"; then obj=identical; fi
     if cmp -s "$l/$app/payload.tar" "$a/$app/payload.tar"; then bundle=identical; fi

@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "contracts": {
+    "apple-canonical-route": {
+      "required": [
+        "profile.json",
+        "reference.json",
+        "source-hash.txt",
+        "sdk.txt",
+        "xcode.txt",
+        "nixpkgs.txt",
+        "@parameter@/compiler.txt"
+      ],
+      "optional": []
+    },
+    "minimal-sdk-lane": {
+      "required": [],
+      "optional": [
+        "candidate.json",
+        "target.txt",
+        "tools.txt",
+        "compiler.txt",
+        "sdk-hash.txt",
+        "sdk-source.json",
+        "release.txt",
+        "zig-package.txt",
+        "objc4-source.json"
+      ]
+    },
+    "application-source": {
+      "required": [
+        "reference.json",
+        "source-hash.txt"
+      ],
+      "optional": []
+    },
+    "minimal-cross-host-replica": {
+      "required": [
+        "@parameter@/reference.json",
+        "@parameter@/source-hash.txt",
+        "profile.json",
+        "sdk.txt",
+        "toolchain.txt",
+        "@parameter@/payload.tar"
+      ],
+      "optional": []
+    },
+    "minimal-cross-host-open": {
+      "required": [
+        "profile.json",
+        "sdk.txt",
+        "toolchain.txt",
+        "@parameter@/source-hash.txt"
+      ],
+      "optional": []
+    },
+    "minimal-cross-host-apple": {
+      "required": [
+        "profile.json",
+        "@parameter@/source-hash.txt"
+      ],
+      "optional": []
+    },
+    "minimal-isolation-replica": {
+      "required": [
+        "sdk.txt",
+        "toolchain.txt",
+        "profile.json",
+        "@parameter@/source-hash.txt"
+      ],
+      "optional": []
+    },
+    "minimal-isolation-cross": {
+      "required": [
+        "profile.json",
+        "toolchain.txt",
+        "@parameter@/reference.json",
+        "@parameter@/source-hash.txt"
+      ],
+      "optional": []
+    },
+    "generated-aligned": {
+      "required": [
+        "apple-aligned/stub.sha256",
+        "repaired-sdk-hash.txt",
+        "reference-source.json",
+        "tools.txt",
+        "handmade-profile.json"
+      ],
+      "optional": []
+    },
+    "generated-original": {
+      "required": [
+        "oss-source-archives.sha256",
+        "repaired-sdk-hash.txt",
+        "tools.txt",
+        "reference-source.json"
+      ],
+      "optional": []
+    },
+    "retarget-inputs": {
+      "required": [
+        "application.json",
+        "source.json",
+        "original-sdk-hash.txt",
+        "tools.txt",
+        "handmade-profile.json"
+      ],
+      "optional": []
+    },
+    "native-linker-reference": {
+      "required": [
+        "profile.json",
+        "source-hash.txt",
+        "xcode.txt",
+        "sdk.txt",
+        "compiler.txt",
+        "linker.txt",
+        "main.o",
+        "default/payload.tar"
+      ],
+      "optional": []
+    },
+    "alternative-tool": {
+      "required": [
+        "tool.json",
+        "profile.json",
+        "source-hash.txt",
+        "compiler.txt",
+        "linker-version.txt",
+        "switches.txt"
+      ],
+      "optional": []
+    },
+    "shared-linker": {
+      "required": [
+        "shared-linker-store-path.txt",
+        "linker.sha256"
+      ],
+      "optional": []
+    },
+    "classic-candidate": {
+      "required": [
+        "inputs.sha256",
+        "provenance.json",
+        "sysroot.hash"
+      ],
+      "optional": []
+    },
+    "classic-reference": {
+      "required": [
+        "source-inputs.json",
+        "profile.json",
+        "linker-version.txt",
+        "linker.sha256",
+        "native-modern.tar",
+        "native-classic.tar"
+      ],
+      "optional": []
+    },
+    "tinygo-reference": {
+      "required": [
+        "native-classic.tar",
+        "source-inputs.json",
+        "linker-version.txt",
+        "profile.json",
+        "tinygo/provenance.json",
+        "tinygo/source-hash.txt",
+        "tinygo/compiler.txt",
+        "tinygo/stub-linker.txt"
+      ],
+      "optional": []
+    },
+    "clean-reference": {
+      "required": [
+        "native-@parameter@.tar",
+        "native-modern.tar",
+        "native.o",
+        "profile.json",
+        "source-hash.txt",
+        "source-inputs.json",
+        "linker-version.txt"
+      ],
+      "optional": [
+        "native-provenance.sha256",
+        "linker.sha256",
+        "switches.txt"
+      ]
+    },
+    "object-link-reference": {
+      "required": [
+        "tools.txt",
+        "compiler.txt",
+        "sdk-source.json",
+        "sysroot-hash.txt"
+      ],
+      "optional": []
+    },
+    "isim-metadata": {
+      "required": [
+        "tools.txt",
+        "sdk-hash.txt",
+        "source.json",
+        "main.o",
+        "payload.tar",
+        "result.txt",
+        "version-controls.tsv"
+      ],
+      "optional": []
+    },
+    "objc-alignment": {
+      "required": [
+        "tools.txt",
+        "sdk-hash.txt",
+        "library-versions.tsv",
+        "source.json",
+        "reference.json",
+        "stubs.sha256",
+        "main.o",
+        "payload.tar",
+        "result.txt"
+      ],
+      "optional": []
+    }
+  }
+}

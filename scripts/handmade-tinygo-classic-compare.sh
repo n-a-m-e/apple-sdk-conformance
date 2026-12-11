@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/evidence-common.sh"
 a="evidence/${TINYGO_PREFIX:-tinygo-classic}-$TARGET-1"; b="evidence/${TINYGO_PREFIX:-tinygo-classic}-$TARGET-2"
-for f in native-classic.tar source-inputs.json linker-version.txt profile.json tinygo/provenance.json tinygo/source-hash.txt tinygo/compiler.txt tinygo/stub-linker.txt; do cmp "$a/$f" "$b/$f"; done
+same_contract tinygo-reference "$a" "$b"
 printf 'assembly\tstub-linker\tobject\tvariant\treplicas\tvs-classic\tsha256\n' > report.tsv
 tail -n +2 "$a/tinygo/report.tsv" | while IFS=$'\t' read -r asm tool object variant state; do
   x="$a/tinygo/$asm/$tool/$object/$variant"; y="$b/tinygo/$asm/$tool/$object/$variant"

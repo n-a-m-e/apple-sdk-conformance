@@ -11,7 +11,7 @@ if [ -f "$a/direct/report.tsv" ] && [ -f "$b/direct/report.tsv" ]; then
     if [ "$pair" = identical ]; then
       classification=$(jq -er .classification "$p/provenance.json")
       for d in "$p" "$q"; do verify_payload "$d"; verify_manifest "$d" inputs.sha256; done
-      if same_files "$p" "$q" "inputs.sha256" "provenance.json" "sysroot.hash" && same_files "$a" "$b" "source-inputs.json" "profile.json" "linker-version.txt" "linker.sha256" "native-modern.tar" "native-classic.tar"; then
+      if same_contract classic-candidate "$p" "$q" && same_contract classic-reference "$a" "$b"; then
         modern=$(same "$p/payload.tar" "$a/native-modern.tar"); classic=$(same "$p/payload.tar" "$a/native-classic.tar")
       else pair=inputs-differ; fi
     fi

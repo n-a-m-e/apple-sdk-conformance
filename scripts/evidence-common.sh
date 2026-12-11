@@ -64,6 +64,32 @@ verify_envelope() {
     ' "$root/evidence.json" >/dev/null
 }
 
+# The JSON is the portable representation of the Nix-validated contract registry.
+same_contract() {
+  local kind id=$1 a=$2 b=$3 parameter=${4:-} contract f
+  local registry="$(dirname "${BASH_SOURCE[0]}")/../ci/comparison-contracts.json"
+  contract=$(jq -ce --arg id "$id" '.contracts[$id] | select(. != null)' "$registry") || return 1
+  if [[ "$parameter" != "" && ! "$parameter" =~ ^[a-zA-Z0-9_-]+$ ]]; then return 1; fi
+  local required optional
+  required=$(jq -er '.required | join("\n")' <<< "$contract") || return 1
+  optional=$(jq -er '.optional | join("\n")' <<< "$contract") || return 1
+  for kind in required optional; do
+    local list
+    if [ "$kind" = required ]; then list=$required; else list=$optional; fi
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      if [[ "$f" == *'@parameter@'* && -z "$parameter" ]]; then return 1; fi
+      f=${f//@parameter@/$parameter}
+      if [ "$kind" = required ]; then same_files "$a" "$b" "$f" || return 1
+      else same_optional_files "$a" "$b" "$f" || return 1; fi
+    done <<< "$list"
+  done
+}
+
+verify_payload_pair() {
+  verify_payload "$1" && verify_payload "$2"
+}
+
 # GitHub run identity is separate from artifact/payload checks. The empty
 # commit option is retained only for the legacy explicit snapshot interface.
 verify_source_run() {
@@ -86,7 +112,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   command=$1
   shift
   case "$command" in
-    verify_manifest|verify_payload) "$command" "$@";;
+    verify_manifest|verify_payload|same_contract) "$command" "$@";;
     *) exit 2;;
   esac
 fi

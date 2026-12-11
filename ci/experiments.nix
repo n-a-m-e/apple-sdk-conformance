@@ -23,6 +23,7 @@
   retryHolds = import ./retry-holds.nix;
   reprotest = import ./reprotest-plan.nix;
   historyWorkflows = import ./history-workflows.nix;
+  comparisonContracts = import ./comparison-contracts.nix;
   qualificationProfiles = import ./qualification-profiles.nix;
   qualificationRuns = import ./qualification-runs.nix;
   sdkCapabilityPlan = import ./sdk-capability-plan.nix;

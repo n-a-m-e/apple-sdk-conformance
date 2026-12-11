@@ -9,7 +9,7 @@ state=missing-or-failed
 if [ -f "$a/apple-aligned/payload.tar" ] && [ -f "$b/apple-aligned/payload.tar" ]; then
   for d in "$a/apple-aligned" "$b/apple-aligned" "$x" "$y"; do verify_payload "$d"; done
   state=inputs-differ
-  if same_files "$a" "$b" "apple-aligned/stub.sha256" "repaired-sdk-hash.txt" "reference-source.json" "tools.txt" "handmade-profile.json" && cmp -s "$x/source-hash.txt" "$y/source-hash.txt" && [ "$(cat "$x/source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ] && cmp -s "$x/payload.tar" "$y/payload.tar"; then
+  if same_contract generated-aligned "$a" "$b" && cmp -s "$x/source-hash.txt" "$y/source-hash.txt" && [ "$(cat "$x/source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ] && cmp -s "$x/payload.tar" "$y/payload.tar"; then
     state=different
     if cmp -s "$a/apple-aligned/payload.tar" "$b/apple-aligned/payload.tar" && cmp -s "$a/apple-aligned/payload.tar" "$x/payload.tar"; then state=identical; fi
   fi
@@ -21,7 +21,7 @@ state=missing-or-failed
 if [ -f "$a/apple-aligned/payload.tar" ] && [ -f "$b/apple-aligned/payload.tar" ]; then
   for d in "$a/apple-aligned" "$b/apple-aligned" "$x" "$y"; do verify_payload "$d"; done
   state=inputs-differ
-  if same_files "$a" "$b" "apple-aligned/stub.sha256" "repaired-sdk-hash.txt" "reference-source.json" "tools.txt" "handmade-profile.json" && cmp -s "$x/../source-hash.txt" "$y/../source-hash.txt" && [ "$(cat "$x/../source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ] && cmp -s "$x/../profile.json" "$a/handmade-profile.json" && cmp -s "$x/payload.tar" "$y/payload.tar"; then
+  if same_contract generated-aligned "$a" "$b" && cmp -s "$x/../source-hash.txt" "$y/../source-hash.txt" && [ "$(cat "$x/../source-hash.txt")" = "$(jq -er .hash "$a/reference-source.json")" ] && cmp -s "$x/../profile.json" "$a/handmade-profile.json" && cmp -s "$x/payload.tar" "$y/payload.tar"; then
     state=different
     if cmp -s "$a/apple-aligned/payload.tar" "$b/apple-aligned/payload.tar" && cmp -s "$a/apple-aligned/payload.tar" "$x/payload.tar"; then state=identical; fi
   fi
@@ -39,7 +39,7 @@ for target in arm64-apple-ios17.0 x86_64-apple-ios17.0-simulator; do
     verify_payload "$a"
     verify_payload "$b"
     bundle=inputs-differ
-    if same_files "$a" "$b" "oss-source-archives.sha256" "repaired-sdk-hash.txt" "tools.txt" "reference-source.json"; then
+    if same_contract generated-original "$a" "$b"; then
       bundle=different
       if cmp -s "$a/payload.tar" "$b/payload.tar"; then bundle=identical; fi
     fi

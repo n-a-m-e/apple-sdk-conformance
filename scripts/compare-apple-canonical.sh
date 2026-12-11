@@ -9,10 +9,9 @@ while read -r target; do
   for route in open-llvm native-xcode; do
     state=missing-or-failed; hash=-
     if [ -f "$a/$route/payload.tar" ] && [ -f "$b/$route/payload.tar" ]; then
-      verify_payload "$a/$route"
-      verify_payload "$b/$route"
+      verify_payload_pair "$a/$route" "$b/$route"
       state=inputs-differ
-      if same_files "$a" "$b" "profile.json" "reference.json" "source-hash.txt" "sdk.txt" "xcode.txt" "nixpkgs.txt" "$route/compiler.txt"; then
+      if same_contract apple-canonical-route "$a" "$b" "$route"; then
         state=different
         if cmp -s "$a/$route/payload.tar" "$b/$route/payload.tar"; then state=identical; hash=$(sha256sum "$a/$route/payload.tar" | cut -d' ' -f1); fi
       fi
