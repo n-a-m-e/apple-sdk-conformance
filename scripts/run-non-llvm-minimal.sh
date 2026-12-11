@@ -95,7 +95,8 @@ case "$tool" in
       python3 scripts/patch-mold-modern-single-unwind.py "$src"
       sha256sum scripts/patch-mold-modern-single-unwind.py >> evidence/patch.sha256
     fi
-    rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#gcc" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
+    rustenv=("$nixpkgs#rustc" "$nixpkgs#cargo" "$nixpkgs#pkg-config" "$nixpkgs#cmake")
+    if [ "$(uname -s)" = Linux ]; then rustenv+=("$nixpkgs#gcc"); fi
     mkdir -p "$RUNNER_TEMP/linker-bin"
     if [ "$tool" = qld ]; then
       (cd "$src" && nix shell "${rustenv[@]}" -c cargo build --locked --release --bin qld)
@@ -119,6 +120,10 @@ esac
 test -x "$linker"
 sha256sum "$(readlink -f "$linker")" > evidence/linker.sha256
 { "$linker" --version || "$linker" -v || true; } > evidence/linker-version.txt 2>&1
+if [ -n "${HANDMADE_METADATA_ROUTE:-}" ]; then
+  bash scripts/run-handmade-metadata-route.sh "$linker"
+  exit
+fi
 if [ "${UUID_HANDMADE_RELINK:-0}" = 1 ]; then
   bash scripts/run-handmade-mold-content-uuid.sh "$linker"
   exit

@@ -1,0 +1,77 @@
+name: Handmade C shared linker and classic legacy metadata controls
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/handmade-metadata-routes.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  relink:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [shared-mold, classic]
+        replica: [1, 2]
+        include:
+          - route: shared-mold
+            runner: macos-26
+          - route: classic
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPLICA: ${{ matrix.replica }}
+      HANDMADE_METADATA_ROUTE: ${{ matrix.route }}
+      NON_LLVM_SCOPE: modern-rsasm-complete-uuid
+      UUID_HANDMADE_STUB_ALIGN: '1'
+      UUID_HANDMADE_UNWIND: '1'
+      LC_ALL: C
+      TZ: UTC
+      ZERO_AR_DATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: |
+          set -euo pipefail
+          if [ "$HANDMADE_METADATA_ROUTE" = classic ]; then
+            export NON_LLVM_SCOPE=recovery
+          fi
+          export TOOL_JSON=$(nix eval --impure --json --file ci/non-llvm-minimal-plan.nix tools | jq -c '.[0]')
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$nixpkgs#coreutils" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/run-non-llvm-minimal.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: metadata-${{ matrix.route }}-${{ matrix.replica }}
+          path: evidence/
+  compare:
+    needs: relink
+    if: ${{ !cancelled() && needs.relink.result == 'success' }}
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: metadata-*
+          path: inputs
+      - run: |
+          set -euo pipefail
+          source scripts/evidence-common.sh
+          for r in 1 2; do
+            download_pinned_artifact 48787926167 fdc4d7567f3d9b2e53fd8ad0405afe09fb0bf232 name "handmade-mold-$r" "reference/mold-$r"
+            download_pinned_artifact 48789470822 294958120709b5599082534d74e1d122ca1723aa name "native-build-tool-$r" "reference/native-$r"
+          done
+          python3 scripts/compare-handmade-metadata-routes.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: metadata-route-report
+          path: report/
