@@ -4,7 +4,7 @@ on:
     inputs:
       lane:
         type: choice
-        options: [arm64-llvm18, simulator-llvm22, simulator-layout]
+        options: [arm64-llvm18, simulator-llvm22, simulator-layout, simulator-reserve]
         default: arm64-llvm18
   push:
     paths: [.github/workflows/modern-llvm18-recovery.yml]
@@ -14,7 +14,9 @@ permissions:
 env:
   TARGET: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && 'x86_64-apple-ios17.0-simulator' || 'arm64-apple-ios17.0' }}
   LLVM_VERSION: ${{ (github.event_name == 'push' || inputs.lane != 'arm64-llvm18') && '22' || '18' }}
-  SIMULATOR_LAYOUT_PROBES: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout') && '1' || '0' }}
+  SIMULATOR_LAYOUT_PROBES: ${{ inputs.lane == 'simulator-layout' && '1' || '0' }}
+  SIM_REPLAY: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-layout' || inputs.lane == 'simulator-reserve') && '1' || '0' }}
+  RESERVATION: ${{ (github.event_name == 'push' || inputs.lane == 'simulator-reserve') && '1' || '0' }}
   SIM_RUN: '48721438227'
   SIM_COMMIT: c50754f56c96204e2009382d92775f5418e29540
   LC_ALL: C
@@ -30,14 +32,20 @@ jobs:
       target: x86_64-apple-ios17.0-simulator
       artifact-prefix: modern-native
   package-align:
-    if: github.event_name == 'push' || inputs.lane == 'simulator-layout'
+    if: inputs.lane == 'simulator-layout'
     uses: ./.github/workflows/reusable-patched-llvm.yml
     with:
       key: llvm22-align2
       tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true}'
+  package-reserve:
+    if: github.event_name == 'push' || inputs.lane == 'simulator-reserve'
+    uses: ./.github/workflows/reusable-patched-llvm.yml
+    with:
+      key: llvm22-reserve
+      tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
   linux:
-    needs: [native, package-align]
-    if: ${{ !cancelled() && (needs.native.result == 'success' || needs.native.result == 'skipped') && (needs.package-align.result == 'success' || needs.package-align.result == 'skipped') }}
+    needs: [native, package-align, package-reserve]
+    if: ${{ !cancelled() && (needs.native.result == 'success' || needs.native.result == 'skipped') && (needs.package-align.result == 'success' || needs.package-align.result == 'skipped') && (needs.package-reserve.result == 'success' || needs.package-reserve.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -53,12 +61,12 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: env.LLVM_VERSION == '22' && env.SIMULATOR_LAYOUT_PROBES == '0'
+        if: env.LLVM_VERSION == '22' && env.SIM_REPLAY == '0'
         with:
           name: modern-native-${{ matrix.replica }}
           path: native
       - name: Verify original source and successful host package job
-        if: env.SIMULATOR_LAYOUT_PROBES == '0'
+        if: env.SIM_REPLAY == '0'
         env:
           TOOL_JSON: '{"kind":"patched-lld","version":"${{ env.LLVM_VERSION }}","skipOpportunisticBinder":true}'
         run: |
@@ -78,7 +86,7 @@ jobs:
           sha256sum -c package/evidence/linker.sha256
           echo "SHARED_LLVM_PATH=$path" >> "$GITHUB_ENV"
       - name: Retrieve original independent simulator reference
-        if: env.SIMULATOR_LAYOUT_PROBES == '1'
+        if: env.SIM_REPLAY == '1'
         run: |
           set -euo pipefail
           source scripts/evidence-common.sh
@@ -87,6 +95,10 @@ jobs:
         if: env.SIMULATOR_LAYOUT_PROBES == '1'
         with:
           tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true}'
+      - uses: ./.github/actions/import-patched-llvm
+        if: env.RESERVATION == '1'
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
       - run: bash scripts/handmade-modern-llvm23.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -106,7 +118,7 @@ jobs:
           pattern: modern-linux-${{ env.LLVM_VERSION }}-*
           path: builds
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: env.LLVM_VERSION == '22' && env.SIMULATOR_LAYOUT_PROBES == '0'
+        if: env.LLVM_VERSION == '22' && env.SIM_REPLAY == '0'
         with:
           pattern: modern-native-*
           path: builds
@@ -121,7 +133,7 @@ jobs:
             download_pinned_artifact "$SOURCE_RUN" "$SOURCE_COMMIT" name "modern-native-$r" "builds/modern-native-$r"
           done
       - name: Retrieve previously verified simulator replicas
-        if: env.SIMULATOR_LAYOUT_PROBES == '1'
+        if: env.SIM_REPLAY == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -137,3 +149,24 @@ jobs:
         with:
           name: fresh-modern-comparison-llvm${{ env.LLVM_VERSION }}
           path: report/
+
+  reserve-regression:
+    needs: package-reserve
+    if: ${{ !cancelled() && needs.package-reserve.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: ./.github/actions/import-patched-llvm
+        with:
+          tool: '{"kind":"patched-lld","version":"22","skipOpportunisticBinder":true,"alignX86Stubs":true,"modernHeaderReservation":true}'
+      - name: Run original matching upstream Mach-O regressions
+        run: bash scripts/run-upstream-macho-lit.sh patched 22 layout matching
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-macho-reservation
+          path: upstream-macho-results/
