@@ -124,7 +124,7 @@ for tool in [t["id"] for t in plan["tools"]]:
                                         sectionsChanged=result["sectionsChanged"],strictEqual=native[0]==b,buildTools=tools,
                                         byteDifferences=result["differences"] if len(result["differences"])<=128 else None,
                                         hashes=dict(native=hashlib.sha256(native[0]).hexdigest(),candidate=hashlib.sha256(b).hexdigest()))
-                                    if uid is not None and tool in ("mold-arm64uuid","mold-modernuuid","mold-signeduuid"):
+                                    if uid is not None and tool in ("mold-arm64uuid","mold-modernuuid","mold-signeduuid","mold-kinduuid"):
                                         row["uuidAlgorithmVerified"]=u["recovered_uuid"](b,leaf.encode())==uid
                                         row["nativeUuidAlgorithmVerified"]=u["recovered_uuid"](native[0],leaf.encode())==u["info"](native[0])[0]
                                     if uid is not None and len(b)<32768:
@@ -182,7 +182,7 @@ if plan["scope"]=="modern-rsasm":
     assert len(rows)==plan["counts"]["configurations"]==4
     assert all(r.get("objectOrigin")=="fresh-rsasm" and r.get("strictEqual",False) for r in rows), "modern independent device/simulator assembly equality not established; inspect original comparison evidence"
 
-if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-signed-uuid"):
+if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid"):
     assert len(rows)==plan["counts"]["configurations"]==4
     for row in rows:
         assert row.get("objectOrigin")=="fresh-rsasm" and row.get("status")=="compared",row
@@ -194,11 +194,11 @@ if plan["scope"] in ("modern-rsasm-layout","modern-rsasm-uuid","modern-rsasm-sig
         assert sum(d["region"]=="LC_BUILD_VERSION" for d in row["byteDifferences"])==6,row
         if row["variant"].endswith("no-uuid"):
             assert row["differenceBytes"]==6,row
-        elif row["arch"]=="x86_64" or plan["scope"] in ("modern-rsasm-uuid","modern-rsasm-signed-uuid"):
+        elif row["arch"]=="x86_64" or plan["scope"] in ("modern-rsasm-uuid","modern-rsasm-signed-uuid","modern-rsasm-kind-uuid"):
             assert row.get("uuidAlgorithmVerified"),row
     print("Modern layout diagnostic passed; original Apple strict equality remains unqualified.")
 
-if plan["scope"]=="modern-rsasm-signed-uuid":
+if plan["scope"] in ("modern-rsasm-signed-uuid","modern-rsasm-kind-uuid"):
     def validate_signature(b,sig):
         blob=b[sig:]
         magic,length,count=struct.unpack_from(">III",blob)
@@ -222,7 +222,8 @@ if plan["scope"]=="modern-rsasm-signed-uuid":
         return directories
     extra=[]
     for arch in ("arm64","x86_64"):
-        bases=[root/f"{artifact_prefix}-mold-signeduuid-{r}"/"modern"/arch/"asm" for r in (1,2)]
+        candidate_tool=plan["tools"][0]["id"]
+        bases=[root/f"{artifact_prefix}-{candidate_tool}-{r}"/"modern"/arch/"asm" for r in (1,2)]
         blobs={}
         for mode in ("executable","unsigned-salt","signed","signed-salt"):
             ds=[p/mode for p in bases]
@@ -247,3 +248,24 @@ if plan["scope"]=="modern-rsasm-signed-uuid":
     assert len(extra)==8
     Path("report/uuid-signed-salt.json").write_text(json.dumps(extra,indent=2)+"\n")
     print("All eight independent signed/salted/default candidate configurations verified; no strict signed Apple parity claim.")
+
+if plan["scope"]=="modern-rsasm-kind-uuid":
+    extra=[]
+    for arch in ("arm64","x86_64"):
+        bases=[root/f"{artifact_prefix}-mold-kinduuid-{r}"/"modern"/arch/"asm" for r in (1,2)]
+        for image,ftype,leaf in (("dylib",6,b"libuuid-fixture.dylib"),("bundle",8,b"minimal")):
+            for mode in ("unsigned","signed"):
+                ds=[p/f"{image}-{mode}" for p in bases]
+                assert all((p/"link.exit").read_text().strip()=="0" for p in ds)
+                values=[m["verified"](p/"minimal",p/"SHA256SUMS") for p in ds]
+                assert values[0]==values[1]
+                b=values[0];uid,off,tools,commands,sig=u["info"](b)
+                assert struct.unpack_from("<I",b,12)[0]==ftype and tools==[(54321,"0.0.1")]
+                signed=mode=="signed"
+                assert (sig<len(b))==signed
+                assert u["recovered_uuid"](b,leaf,allow_signed=signed)==uid
+                row={"arch":arch,"kind":image,"mode":mode,"bytes":len(b),"uuidVerified":True,"signatureDirectories":validate_signature(b,sig) if signed else []}
+                extra.append(row);print(json.dumps(row),flush=True)
+    assert len(extra)==8
+    Path("report/uuid-output-kinds.json").write_text(json.dumps(extra,indent=2)+"\n")
+    print("All eight independent non-debug dylib/bundle candidate configurations verified.")

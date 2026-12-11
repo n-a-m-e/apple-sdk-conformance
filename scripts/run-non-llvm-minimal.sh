@@ -17,7 +17,7 @@ case "$tool" in
     sha256sum -c tool-evidence/$family.linker.sha256
     linker=$(find -L "$expected/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
     ;;
-  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|qld)
+  mold-rust|mold-macho|mold-smalluuid|mold-legacylayout|mold-legacyimports|mold-legacyhelper|mold-legacymulti|mold-legacytriple|mold-arm64layout|mold-modernsimlayout|mold-arm64uuid|mold-modernuuid|mold-signeduuid|mold-kinduuid|qld)
     pin=$(jq -er .source <<< "$TOOL_JSON")
     nix flake prefetch --json "$pin" > evidence/source.json
     src="$RUNNER_TEMP/mold-src"; mkdir -p "$src"
@@ -35,6 +35,10 @@ case "$tool" in
     if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-signed-uuid.py "$src"
       sha256sum scripts/patch-mold-signed-uuid.py >> evidence/patch.sha256
+    fi
+    if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+      python3 scripts/patch-mold-kind-uuid.py "$src"
+      sha256sum scripts/patch-mold-kind-uuid.py >> evidence/patch.sha256
     fi
     if [ "$(jq -r '.legacyLayout // false' <<< "$TOOL_JSON")" = true ]; then
       python3 scripts/patch-mold-legacy-layout.py "$src"
@@ -247,6 +251,25 @@ while IFS= read -r profile; do
           (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
         else head -n 5 "$o/link.log"; fi
       done
+      if [ "$(jq -r '.kindContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
+        test "$id:$kind" = modern:asm
+        for image in dylib bundle; do
+          for mode in unsigned signed; do
+            o="$d/$arch/$kind/$image-$mode"; mkdir -p "$o"
+            signing=-no_adhoc_codesign
+            if [ "$mode" = signed ]; then signing=-adhoc_codesign; fi
+            cmd=("$linker" -arch "$arch" -platform_version "$platform" "$minimum" "$sdk" "$signing" -syslibroot "$root" -L "$PWD/$l/library" "$PWD/$object" -lSystem -fixup_chains)
+            if [ "$image" = dylib ]; then cmd+=(-dylib -install_name /usr/lib/libuuid-fixture.dylib); else cmd+=(-bundle); fi
+            cmd+=(-o "$o/$leaf")
+            printf '%q ' "${cmd[@]}" > "$o/command.txt"
+            rc=0; RC_UUID_SALT= "${cmd[@]}" > "$o/link.log" 2>&1 || rc=$?
+            echo "$rc" > "$o/link.exit"
+            if [ "$rc" = 0 ] && [ -s "$o/$leaf" ]; then
+              (cd "$o" && sha256sum "$leaf" > SHA256SUMS)
+            else cat "$o/link.log"; fi
+          done
+        done
+      fi
       if [ "$(jq -r '.signedContentUuid // false' <<< "$TOOL_JSON")" = true ]; then
         test "$id:$kind" = modern:asm
         for mode in unsigned-salt signed signed-salt; do
