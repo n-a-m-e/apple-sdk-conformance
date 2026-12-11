@@ -30,6 +30,10 @@ in {
     { id = "release-sdk-adoption-minimal"; run = "48653851814"; artifact = "minimal-linux-comparison"; schema = "minimal-comparison"; }
     { id = "release-sdk-adoption-ravynos"; run = "48653851814"; artifact = "retarget-comparison"; schema = "retarget-comparison"; }
     { id = "llvm-cross-run-replay"; run = "48653651934"; artifact = "handmade-alternative-linkers-matrix"; schema = "relink-diagnostic"; }
+    { id = "mold-uuid-qualified"; run = "48786260042"; artifact = "non-llvm-minimal-report"; schema = "mold-uuid-controls"; }
+    { id = "mold-genuine-handmade"; run = "48787926167"; artifact = "handmade-mold-uuid-report"; schema = "mold-executable"; }
+    { id = "mold-synthetic-handmade"; run = "48878118585"; artifact = "synthetic-identity-diagnostic-report"; schema = "mold-synthetic-executable"; }
+    { id = "mold-shared-and-classic"; run = "48873900608"; artifact = "metadata-route-report"; schema = "metadata-route-executable"; }
   ];
   inherit (classic) nativeRun openRun;
 }

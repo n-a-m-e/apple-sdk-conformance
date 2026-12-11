@@ -30,7 +30,7 @@ let
     doCheck = false;
     postPatch = ''
       mkdir -p package-evidence
-      ${builtins.concatStringsSep "\n" (map (name: "python3 " + toString (../scripts + "/${name}") + " .") ordinary)}
+      ${builtins.concatStringsSep "\n" (map (name: "python3 " + toString (builtins.path { path = ../scripts + "/${name}"; inherit name; }) + " .") ordinary)}
       ${pkgs.lib.optionalString diagnostic ''
         python3 ${../scripts/patch-apple-metadata-compat.py} . mold-completeuuid package-evidence ${../ci/apple-metadata-compatibility.json}
       ''}

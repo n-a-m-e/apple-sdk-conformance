@@ -2,7 +2,7 @@ name: Consolidated Mold package original-output migration gate
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/mold-package-migration.yml]
+    paths: [.github/workflows/mold-package-migration.yml, ci/mold-package.nix, ci/mold-migration-plan.nix, scripts/resolve-mold-package.sh]
 permissions:
   contents: read
   actions: read
