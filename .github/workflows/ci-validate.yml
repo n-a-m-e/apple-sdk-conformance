@@ -75,6 +75,31 @@ jobs:
           nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { existing = [{ family = "research"; scope = "zig-history"; jobs = 8; }]; recommendation = { complete = true; recommended = [{ family = "retarget"; scope = "ravynos-recovery"; } { family = "minimal"; scope = "isim-device"; reviewOnly = true; }]; }; }' > plans/affected-dispatch.json
           jq -e '(.selected|length)==2 and (.added|length)==1 and .selected[1].scope=="ravynos-recovery" and .selected[1].jobs==2 and .deferred[0].reason=="review-or-non-assembly" and .retainedExisting' plans/affected-dispatch.json
           nix eval --impure --json --expr 'import ./ci/merge-affected-selection.nix { existing = [{ family = "research"; scope = "zig-history"; jobs = 8; }]; recommendation = { complete = false; recommended = [{ family = "retarget"; scope = "ravynos-recovery"; }]; }; }' | jq -e '(.selected|length)==1 and .added==[] and .retainedExisting'
+      - name: Validate research adapter dispatch and ordering
+        run: |
+          set -euo pipefail
+          test "$(MODE=bitten-sdk bash scripts/research/run-adapter.sh --plan)" = "$(printf '%s\n' scripts/research/probe-headers.sh scripts/research/assemble-bitten.sh scripts/research/link-stubs.sh)"
+          test "$(MODE=zig-sdk bash scripts/research/run-adapter.sh --plan)" = "$(printf '%s\n' scripts/research/assemble-and-probe-headers.sh scripts/research/link-stubs.sh)"
+      - name: Pilot LNT-format observational timing reports from real CI evidence
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p plans/lnt
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48675368479" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha=="301529abcfae62aee77169d2eab534698cb3828e" and .conclusion=="success"' >/dev/null
+          gh run download 48675368479 -n weighted-unweighted-shard-timings -D plans/lnt/source
+          python3 scripts/export-lnt-timings.py plans/lnt/source/report.json plans/lnt/reports
+          cp tests/performance/sdk-ci-timing.yaml plans/lnt/
+          jq -s -e 'length==2 and all(.[]; .format_version=="2" and (.tests|length)==2)' plans/lnt/reports/*.json
+          nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+          if nix eval --raw "$nixpkgs#python3Packages.llvm-lnt.name" >/dev/null 2>&1; then
+            for report in plans/lnt/reports/*.json; do nix shell "$nixpkgs#python3Packages.llvm-lnt" -c lnt checkformat "$report"; done
+            echo upstream-format-checked > plans/lnt/status.txt
+          else
+            echo report-export-only-upstream-package-unavailable > plans/lnt/status.txt
+          fi
+          cat plans/lnt/status.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check derivation selection pilot syntax
         run: |
           bash -n scripts/compare-derivation-inventory.sh

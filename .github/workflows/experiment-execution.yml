@@ -164,7 +164,7 @@ jobs:
 
   coverage:
     needs: [plan, research, retarget, minimal, automatic-smoke]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.automatic != '[]' || (inputs.execute && inputs.profile != 'report' && (inputs.family == 'research' || inputs.family == 'retarget' || inputs.family == 'minimal'))) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.automatic != '[]') || (inputs.execute && inputs.profile != 'report' && (inputs.family == 'research' || inputs.family == 'retarget' || inputs.family == 'minimal'))) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

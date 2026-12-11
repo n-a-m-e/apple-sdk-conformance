@@ -4,6 +4,7 @@
     inputs = [ "MODE" "SDK" "TARGET" "PATHS" "UPSTREAM" ];
     sourceRoot = "source";
     evidenceRoot = "evidence";
+    stageOrder = [ "originalHeaders" "assembledHeaders" "upstreamStub" "link" ];
     stages = {
       originalHeaders = { script = "scripts/research/probe-headers.sh"; modes = [ "headers" "bitten-sdk" "headers-and-stub" ]; };
       assembledHeaders = { script = "scripts/research/assemble-and-probe-headers.sh"; modes = [ "zig-headers" "zig-sdk" "padmint-headers" "darling-headers" "declaration-control" "oss-assembly" "darling-libc-overlay" "librecompat-overlay" "darling-platform" "oss-component" ]; };

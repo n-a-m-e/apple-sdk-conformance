@@ -185,18 +185,9 @@ jobs:
           nixpkgs: ${{ env.NIXPKGS }}
           tools: '["llvm:clang","llvm:lld","llvm:llvm","coreutils","gnutar","python3"]'
           evidence: evidence/tools.txt
-      - name: Probe original candidate headers without a fallback SDK
-        if: matrix.mode == 'headers' || matrix.mode == 'bitten-sdk' || matrix.mode == 'headers-and-stub'
-        run: bash -e scripts/research/probe-headers.sh
-      - name: Repair candidate header assembly using only its own inputs
-        if: matrix.mode == 'zig-headers' || matrix.mode == 'zig-sdk' || matrix.mode == 'padmint-headers' || matrix.mode == 'darling-headers' || matrix.mode == 'declaration-control' || matrix.mode == 'oss-assembly' || matrix.mode == 'darling-libc-overlay' || matrix.mode == 'librecompat-overlay' || matrix.mode == 'darling-platform' || matrix.mode == 'oss-component'
-        run: bash -e scripts/research/assemble-and-probe-headers.sh
-      - name: Assemble bitten SDK linker stub using its upstream Linux recipe
-        if: matrix.mode == 'bitten-sdk'
-        run: bash -e scripts/research/assemble-bitten.sh
-      - name: Link identical upstream reference object with candidate's own stubs
-        if: matrix.mode == 'linker' || matrix.mode == 'silk-linker' || matrix.mode == 'stub-directory' || matrix.mode == 'rust-fixture-linker' || matrix.mode == 'bitten-sdk' || matrix.mode == 'zig-sdk' || matrix.mode == 'headers-and-stub'
-        run: bash -e scripts/research/link-stubs.sh
+      - name: Run applicable SDK adapter stages from the declarative contract
+        if: matrix.target != 'none'
+        run: bash scripts/research/run-adapter.sh
       - name: Probe SDK component header syntax independently of Handmade C
         if: matrix.mode == 'header-syntax'
         run: |
