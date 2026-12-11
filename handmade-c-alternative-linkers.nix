@@ -36,6 +36,13 @@ let
     id = "llvm" + t.version + "-sim-binder-pad50-align2";
     alignX86Stubs = true;
   }) simulatorCombined;
+  # Diagnostic only: upstream headerpad regression is retained; no automatic rollout.
+  reservation = map (t: t // {
+    id = "llvm22-modern-reservation";
+    skipOpportunisticBinder = true;
+    alignX86Stubs = true;
+    modernHeaderReservation = true;
+  }) (builtins.filter (t: t.version == "22") modern);
   tools = [
     (upstream "mold-rust" "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825" "cargo")
     (upstream "mold-macho" "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98" "cargo")
@@ -52,7 +59,7 @@ let
     (upstream "apple-zld" "github:michaeleisel/zld/519197a3bf4dbe47ea5a3bbce609df166f6f976d" "xcode-required")
     (upstream "llvm23" current "lld")
     (upstream "cctools-port" "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5" "cctools")
-  ] ++ modern ++ new ++ binder ++ simulatorPadding ++ simulatorCombined ++ simulatorAligned;
+  ] ++ modern ++ new ++ binder ++ simulatorPadding ++ simulatorCombined ++ simulatorAligned ++ reservation;
 in {
   inherit tools research;
   newIds = map (t: t.id) new;
