@@ -30,7 +30,7 @@ rows=(arm64:ios:iphoneos x86_64:ios-simulator:iphonesimulator)
 if [ "${MINIMAL_MACOS_LEGACY:-0}" = 1 ]; then rows=(x86_64:macos:macosx); fi
 if [ "${MINIMAL_LEGACY_BINDER:-0}" = 1 ]; then
   test "$MODE" = linux && test "${MINIMAL_LEGACY:-0}" = 1
-  rows=(arm64:ios:iphoneos)
+  if [ "${MINIMAL_MACOS_LEGACY:-0}" = 1 ]; then rows=(x86_64:macos:macosx); else rows=(arm64:ios:iphoneos); fi
 fi
 for row in "${rows[@]}"; do
   IFS=: read -r arch platform sdk <<< "$row"
