@@ -71,7 +71,7 @@ for arch in (("x86_64",) if macos else ("arm64",) if binder or size_control else
                         row["linuxUUIDHypotheses"]=u["matches"](b,b"minimal")
                 if size_control:
                     assert all(cmd not in ("0x21","0x2c") for data in (a,b) for cmd,_ in u["info"](data)[3])
-                if (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") and os.environ.get("EXPECT_SMALL_UUID")=="1" and arch=="x86_64" and variant=="executable" and len(b)<32768:
+                if os.environ.get("EXPECT_SMALL_UUID")=="1" and (arch=="x86_64" and (not macos or os.environ.get("EXPECT_MACOS_UUID")=="1") or size_control and os.environ.get("EXPECT_ARM64_UUID")=="1") and variant=="executable" and len(b)<32768:
                     assert ("slash-leaf","prefix") in {tuple(x[2:]) for x in u["matches"](b,b"minimal")}, "new linker did not produce the expected content UUID"
                     if not legacy:
                         assert u["info"](a)[2]!=u["info"](b)[2], "native and Linux tool identity must remain distinct"
@@ -85,5 +85,5 @@ Path("report").mkdir(exist_ok=True)
 Path("report/minimal-macho.json").write_text(json.dumps(rows,indent=2)+"\n")
 print("Original exact matches:",sum(r.get("strictEqual",False) for r in rows),"of",len(rows))
 print("Strict comparison is per original fixture; no application qualification implied.")
-if macos and os.environ.get("EXPECT_MACOS_UUID")=="1":
-    assert all(r.get("strictEqual",False) and r["objectEqual"] for r in rows), "legacy macOS strict gate failed; see complete original-output report"
+if (macos and os.environ.get("EXPECT_MACOS_UUID")=="1") or (size_control and os.environ.get("EXPECT_ARM64_UUID")=="1"):
+    assert all(r.get("strictEqual",False) and r["objectEqual"] for r in rows), "legacy strict gate failed; see complete original-output report"
