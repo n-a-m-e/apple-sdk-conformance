@@ -37,6 +37,8 @@ case "$configuration" in
     # the monorepo LLVM source) so standalone CMake uses external lit and does
     # not require the uninstalled llvm_gtest build target.
     llvm_dev=$(dependency_package lld-site-llvm-dev lld-site-llvm-dev)
+    tblgen=$(dependency_package lld-site-tblgen lld-site-tblgen)
+    test -x "$tblgen/bin/llvm-tblgen"
     build="$suite/build"
     nix develop --impure --expr '(import ./ci/packages.nix {}).lld-site-shell' -c \
       cmake -G Ninja -S "$src/lld" -B "$build" \
@@ -44,7 +46,7 @@ case "$configuration" in
         -DLLVM_MAIN_SRC_DIR="$llvm_dev" \
         -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF \
         -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
-        -DLLVM_TABLEGEN_EXE="$llvm/bin/llvm-tblgen" \
+        -DLLVM_TABLEGEN_EXE="$tblgen/bin/llvm-tblgen" \
         -DCMAKE_BUILD_TYPE=Release > evidence/cmake-site.log 2>&1
     test -f "$build/test/lit.site.cfg.py"
     cp "$build/test/lit.site.cfg.py" evidence/lit.site.cfg.py

@@ -51,4 +51,5 @@ in
     packages = commonTools ++ [ pkgs.python3 pkgs.cmake pkgs.ninja ];
   };
   lld-site-llvm-dev = pkgs.llvmPackages_22.llvm.dev;
+  lld-site-tblgen = pkgs.llvmPackages_22.tblgen;
 } else {})
