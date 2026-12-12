@@ -4,12 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
-import runpy
 import subprocess
-import struct
 import shutil
 import tarfile
+import tempfile
 
 from evidence import read_json, digest, require, safe_read as read_worker_evidence
 from junit_report import write_junit
@@ -30,7 +28,6 @@ qualification_contract = read_json(Path("tests/qualification.json"))
 selected = [c for c in plan["cases"] if c["selected"]]
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
 require(len(shards) == len(selected) + len(plan["regressionCases"]), "duplicate or missing planned cases")
-metadata = runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]
 
 def safe_read(case, replica):
     root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
@@ -79,10 +76,18 @@ def application(case, replica):
             require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
             require(tar.getmember(executable).isfile(), "nonregular executable")
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
+        # Inspect the actual retained executable independently with upstream LLVM,
+        # rather than trusting the worker's text or implementing a Mach-O parser.
+        with tempfile.TemporaryDirectory() as temp:
+            headers = Path(temp) / "macho.txt"
+            with headers.open("w") as stream:
+                subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executable")],
+                               stdout=stream, check=True, timeout=30)
+            subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
+                           check=True, timeout=30)
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
-        return {"root": str(root), "manifest": m, "provenance": provenance,
-                "buildMetadata": metadata((root / "executable").read_bytes())}, {"status": "complete", "sha256": m["payload.tar"]}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AssertionError, struct.error) as exc:
+        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": m["payload.tar"]}
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
 def exact(a, b, key):
@@ -124,10 +129,8 @@ for c in selected:
     row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "synthetic-identity-diagnostic" if c["identity"] == "synthetic" else "metadata-aligned-diagnostic" if c["alignment"] == "aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
     row["runtime"] = "not-tested"
     row["expectations"] = [e for e in expectations if e.get("case") == c["id"]]
-    if compared:
-        row["buildMetadataEqual"] = a["buildMetadata"] == b["buildMetadata"]
-        if not row["payloadEqual"]:
-            diagnostic_pair("native-reference", b, a)
+    if compared and not row["payloadEqual"]:
+        diagnostic_pair("native-reference", b, a)
 
 comparisons = []
 for pair in plan.get("comparisons", []):

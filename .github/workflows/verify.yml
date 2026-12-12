@@ -19,7 +19,12 @@ jobs:
         with:
           pattern: shard-${{ github.run_attempt }}-*
           path: results
-      - run: python3 scripts/verify.py
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Independently verify using pinned LLVM inspection and FileCheck
+        run: |
+          set -euo pipefail
+          pin=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$pin#llvmPackages_21.llvm" "$pin#python3" -c python3 scripts/verify.py
       - if: always()
         run: if [ -f report/summary.md ]; then cat report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
