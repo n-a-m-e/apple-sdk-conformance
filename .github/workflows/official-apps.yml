@@ -1,0 +1,114 @@
+name: Independent official Xcode applications
+on:
+  workflow_call:
+    inputs:
+      references:
+        type: string
+        default: '["padmint"]'
+  workflow_dispatch:
+    inputs:
+      references:
+        description: JSON array of approved reference IDs
+        type: string
+        default: '["padmint"]'
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      references: ${{ steps.select.outputs.references }}
+      javaKmp: ${{ steps.select.outputs.javaKmp }}
+      javaPeople: ${{ steps.select.outputs.javaPeople }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: select
+        env:
+          SELECTION: ${{ inputs.references }}
+        run: |
+          set -euo pipefail
+          refs=$(jq -ce --argjson selected "$SELECTION" 'keys as $allowed | $selected | select(type=="array" and length>0 and length==(unique|length)) | select(all(.[]; . as $r | $allowed|index($r)!=null))' ci/official-sources.json)
+          echo "references=$refs" >> "$GITHUB_OUTPUT"
+          echo "javaKmp=$(nix eval --raw --file ci/official-policy.nix toolchain.zuluKmp)" >> "$GITHUB_OUTPUT"
+          echo "javaPeople=$(nix eval --raw --file ci/official-policy.nix toolchain.zuluPeople)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    runs-on: ${{ matrix.reference == 'day-showcase' && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: ${{ fromJSON(needs.plan.outputs.references) }}
+        replica: [1, 2]
+    env:
+      REFERENCE: ${{ matrix.reference }}
+      REPLICA: ${{ matrix.replica }}
+      PROFILE: controlled
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - run: bash scripts/official-xcode-prepare.sh
+      - run: bash scripts/official-xcode-fetch.sh
+      - run: bash scripts/official-xcode-environment.sh
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        if: matrix.reference == 'kmp-app-template' || matrix.reference == 'people-in-space'
+        with:
+          distribution: zulu
+          java-version: ${{ matrix.reference == 'people-in-space' && needs.plan.outputs.javaPeople || needs.plan.outputs.javaKmp }}
+      - name: Invoke original upstream build route
+        run: |
+          case "$REFERENCE" in
+            padmint) route=padmint;;
+            kmp-app-template) route=compose;;
+            people-in-space) route=people;;
+            day-showcase) route=day;;
+            isim|omarchy-apple-dev) route=native;;
+            *) exit 2;;
+          esac
+          bash scripts/official-xcode-adapters.sh "$route"
+      - if: always() && env.SOURCE_DIR != ''
+        run: bash scripts/official-xcode-adapters.sh dependencies
+      - if: always() && matrix.reference == 'people-in-space' && env.SOURCE_DIR != ''
+        run: bash scripts/official-xcode-adapters.sh intermediates
+      - if: always() && env.SOURCE_DIR != ''
+        run: bash scripts/official-xcode-adapters.sh link-diagnostics
+      - id: package
+        run: bash scripts/official-xcode-package.sh
+      - if: always() && env.EVIDENCE != ''
+        env:
+          PACKAGE_OUTCOME: ${{ steps.package.outcome }}
+        run: |
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg ref "$REFERENCE" --arg replica "$REPLICA" '{commit:$commit,run:$run,attempt:$attempt,reference:$ref,replica:$replica}' > "$EVIDENCE/identity.json"
+          if [ "$PACKAGE_OUTCOME" = success ]; then echo 0; else echo 1; fi > "$EVIDENCE/build.exit"
+          echo "GIT_CONFIG_GLOBAL=$HOME/.gitconfig" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && env.EVIDENCE != ''
+        with:
+          name: official-${{ github.run_attempt }}-${{ matrix.reference }}-${{ matrix.replica }}
+          path: ${{ env.EVIDENCE }}/
+          if-no-files-found: error
+  compare:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: ${{ fromJSON(needs.plan.outputs.references) }}
+    env:
+      REFERENCE: ${{ matrix.reference }}
+      PROFILE: controlled
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: official-${{ github.run_attempt }}-${{ matrix.reference }}-*
+          path: evidence
+      - run: bash scripts/compare-official-xcode.sh
