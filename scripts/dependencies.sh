@@ -14,7 +14,7 @@ dependency_build() {
 # Common pinned dependency and registry evaluation for both application and lit workers.
 registry_json() {
   local family="$1" id="$2"
-  nix eval --impure --json --expr "(import ./ci/registry.nix {}).$family.$id"
+  nix eval --no-update-lock-file --json "path:$PWD#lib.registry.$family.$id"
 }
 pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }
 

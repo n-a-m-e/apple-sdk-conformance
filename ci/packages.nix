@@ -70,6 +70,7 @@ in
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
 } // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // {
+  inherit (pkgs) nix-eval-jobs;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
   # Inherit the actual Nixpkgs LLD build dependencies for upstream CMake.
   # This is a configuration-only development shell, not a second linker build.

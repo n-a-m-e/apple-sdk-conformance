@@ -28,20 +28,18 @@ let
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   llvm = v: {
     kind = "lld"; version = v; hosts = [ "linux" ]; baseline = "apple-modern";
-    scope = if v == "22" then "full" else "experimental";
-    requiredSdkCapabilities = if v == "22" then [] else [ "llvm-version-sweep" ];
     patches = llvmPatches v; runtime = llvmRuntime;
   };
   upstream = v: (llvm v) // {
-    patches = []; runtime = {}; focusedOnly = true; requiredSdkCapabilities = [];
+    patches = []; runtime = {};
   };
   pristine = v: (upstream v) // { buildOptions.packagingPatches = false; };
   named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
 in {
-  apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; scope = "smoke"; };
-  apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; scope = "full"; };
-  mold = { patches = moldPatches; kind = "mold"; profile = "handmade"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "smoke"; };
-  mold-upstream = { kind = "mold"; profile = "upstream"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "experimental"; patches = []; runtime = {}; focusedOnly = true; };
-  cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; scope = "full"; };
+  apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; };
+  apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; };
+  mold = { patches = moldPatches; kind = "mold"; profile = "handmade"; hosts = [ "linux" ]; baseline = "apple-modern"; };
+  mold-upstream = { kind = "mold"; profile = "upstream"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {}; };
+  cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; };
 } // named patchedVersions "" llvm // named patchedVersions "-upstream" upstream // named versions "-pristine" pristine
-  // { llvm17 = (upstream "17") // { focusedOnly = false; }; }
+  // { llvm17 = upstream "17"; }

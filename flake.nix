@@ -18,6 +18,7 @@
         (builtins.attrNames sources.flakeInputs);
     in assert pinsMatch; {
       lib.plan = import ./ci/plan.nix;
+      lib.registry = import ./ci/registry.nix {};
       packages = eachSystem (system: import ./ci/packages.nix { inherit system inputs; });
       # Populated only in a resolved-plan runner. No measured application outputs.
       dependencyJobs.x86_64-linux = if builtins.pathExists ./plan.json then

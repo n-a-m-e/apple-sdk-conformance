@@ -50,7 +50,7 @@ let
       in
       assert (original.host or "linux") == "linux" && (original.kind or "") != "native" && (original.kind or "") != "xcrun" && (original.kind or "") != "installed";
       assert changed != resolve family original null;
-      changed // { variantOf = v.base; focusedOnly = true; } // (if family == "sdks" then {} else { hosts = [ "linux" ]; })
+      changed // { variantOf = v.base; } // (if family == "sdks" then {} else { hosts = [ "linux" ]; })
     ) extra;
 in
 assert experiment == null || (experiment.schema == 1 && validName experiment.name

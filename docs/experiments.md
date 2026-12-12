@@ -9,3 +9,5 @@ No execution until explicitly authorised. Use upstream diffoscope and C-Reduce o
 Select larger upstream native applications with `officialApps = [ "padmint" ];` in a focused experiment. The shared workers build two replicas. These native-only cases do not assert Linux equivalence.
 
 To compare candidate and control variants, select both as cases. Their verified hashes and retained original files are sufficient; no extra comparison declaration is needed. Results report independent equality and Apple equality without a qualification taxonomy.
+
+Explicit SDK/linker combinations need no capability label or preapproval. Select the combination and let the compiler/linker establish whether it works. Scope names select scenario catalogs only.

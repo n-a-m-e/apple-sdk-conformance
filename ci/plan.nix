@@ -8,17 +8,12 @@ let
   makeCase = { app, target, sdk, compiler, linker }:
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
-    reasons = (if !focused && ((s.focusedOnly or false) || (l.focusedOnly or false) || (cc.focusedOnly or false)) then [ "experiment-only-variant" ] else [])
-      ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
-      ++ (if !(builtins.elem target (a.targets or (builtins.attrNames targets))) then [ "unsupported-fixture-target" ] else [])
+    reasons = (if !(builtins.elem target (a.targets or (builtins.attrNames targets))) then [ "unsupported-fixture-target" ] else [])
       ++ (if !(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ])) then [ "unsupported-fixture-host" ] else [])
       ++ (if !(builtins.elem linker (a.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-fixture-linker" ] else [])
       ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
       ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
-      ++ (if !(builtins.elem (l.variantOf or linker) (s.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-sdk-linker-route" ] else [])
-      ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
-      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
-      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else []);
+      ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else []);
     id = builtins.concatStringsSep "-" [ app target sdk compiler linker ];
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
   in if reasons != [] then throw ("Invalid case " + id + ": " + builtins.concatStringsSep ", " reasons) else

@@ -1,15 +1,14 @@
-# Alternate compilers are focused-only: adding one never expands routine scopes.
+# Experiment catalogs select compiler versions explicitly.
 let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
 in {
-  apple-clang = { kind = "xcrun"; hosts = [ "macos" ]; scope = "smoke"; baseline = "apple-clang"; };
+  apple-clang = { kind = "xcrun"; hosts = [ "macos" ]; baseline = "apple-clang"; };
 } // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
   value = {
-    kind = "nix"; hosts = [ "linux" ]; scope = "smoke"; baseline = "apple-clang";
+    kind = "nix"; hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = sources.llvmNixpkgs version;
     package = "llvmPackages_" + version + ".clang-unwrapped";
-    focusedOnly = version != "22";
   };
 }) versions)

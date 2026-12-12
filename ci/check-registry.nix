@@ -6,8 +6,6 @@ let
   permanent = import ./registry.nix { experiment = null; };
   sources = import ./sources.nix;
   lock = sources.lock;
-  full = import ./plan.nix { scope = "experimental"; experiment = null; };
-  measured = full.cases ++ full.regressionCases;
   unique = xs: builtins.attrNames (builtins.listToAttrs (map (n: { name = n; value = true; }) xs));
   walk = prefix: dir: builtins.concatMap (name:
     let kind = (builtins.readDir dir).${name};
@@ -31,15 +29,9 @@ let
     else [ (builtins.elemAt m 0) + "@" + (builtins.elemAt m 1) ]
   ) (builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path)))) (workflowFiles ++ actionFiles));
   lockedActions = unique (map (n: n + "@" + lock.actions.${n}) (builtins.attrNames lock.actions));
-  unusedDefinitions = builtins.concatMap (family:
-    let field = if family == "apps" then "app" else if family == "sdks" then "sdk" else if family == "compilers" then "compiler" else "linker";
-    in map (n: family + "/" + n) (builtins.filter (n: !(permanent.${family}.${n}.focusedOnly or false)
-      && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
-  ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = import ./lit-suite.nix;
   compilerSuites = import ./compiler-suites.nix;
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  officialCatalog = import ./official-references.nix;
   upstream = permanent.linkers.llvm22-upstream;
   pristine = permanent.linkers.llvm22-pristine;
 in
@@ -64,6 +56,6 @@ assert patchFiles == declared;
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
 { inherit narLock; workflowCount = builtins.length workflowNames; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
-  lockedActions = builtins.length actionPins; inherit unusedDefinitions;
+  lockedActions = builtins.length actionPins;
   activeExperiment = if active == null then null else active.name;
 }

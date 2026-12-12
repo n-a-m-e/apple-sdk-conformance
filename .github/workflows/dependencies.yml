@@ -21,9 +21,6 @@ jobs:
         with:
           name: resolved-plan-${{ github.run_attempt }}
       - run: bash scripts/check-run.sh
-      - id: policy
-        run: |
-          echo "nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_OUTPUT"
       - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           version: v3.1.0
@@ -38,7 +35,7 @@ jobs:
         uses: Mic92/hestia/matrix@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
-          nix-eval-jobs: nix run ${{ steps.policy.outputs.nixpkgs }}#nix-eval-jobs -- --workers 4
+          nix-eval-jobs: nix run --no-update-lock-file path:${{ github.workspace }}#nix-eval-jobs -- --workers 4
   matrix-build:
     needs: prepare
     if: needs.prepare.outputs.any-jobs == 'true'

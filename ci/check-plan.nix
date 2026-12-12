@@ -131,6 +131,13 @@ let
           (plan "experimental").regressionCases;
       expected = true;
     };
+    testUntriedSdkLinkerCombinationAllowed = {
+      expr = let p = import ./plan.nix { scope = "focused"; experiment = {
+        schema = 1; name = "untried"; hypothesis = "Measure a new SDK/linker combination";
+        cases = [{ app = "handmade"; target = "simulator"; sdk = "tinygo-macos"; compiler = "llvm22-clang"; linker = "llvm23"; }];
+      }; }; in builtins.length p.cases == 2 && builtins.elem "sdk-tinygo-macos-simulator" p.dependencies;
+      expected = true;
+    };
     testInvalidExplicitScenarioRejected = {
       expr = rejects (import ./plan.nix {
         scope = "focused";
