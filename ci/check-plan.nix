@@ -32,6 +32,7 @@ assert builtins.elem "lit-llvm22-upstream-matching" (ids (plan "full"));
 assert builtins.elem "lit-llvm23-matching" (ids (plan "experimental"));
 assert builtins.length (builtins.filter (c: c.selected && c.sdk == "tinygo-macos" && c.alignment == "aligned") (plan "full").cases) == 0;
 assert builtins.all (sdk: builtins.elem ("handmade-simulator-" + sdk + "-llvm22-clang-cctools-original") (ids (plan "full"))) [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ];
+assert builtins.all (c: !c.selected || c.app == "minimal" || c.app == "handmade" || (c.reference && c.target == "simulator" && c.linker == "apple-modern")) (plan "experimental").cases;
 { schema = 2; scopes = map (s: { scope = s; inherit (plan s) counts; }) scopes;
   inherit registryChecks;
   focusedExample = sample.counts;

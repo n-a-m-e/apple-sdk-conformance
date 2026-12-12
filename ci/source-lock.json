@@ -65,6 +65,16 @@
       "repo": "NixOS/nixpkgs",
       "rev": "205fd4226592cc83fd4c0885a3e4c9c400efabb5",
       "tree": "914931b17da02877a482e45e3310d767bc2c2433"
+    },
+    "bazel": {
+      "repo": "bazelbuild/rules_apple",
+      "rev": "22c1f07e15300a04d593d6d17ee9f2791c172dd9",
+      "tree": "dc4663ef6d84fb2a861c777bbd5f20e69719cc62"
+    },
+    "uikit": {
+      "repo": "tommylau-exe/handmade-ios",
+      "rev": "7b086608f9aa0e2e953c7da7c341267e24fc662c",
+      "tree": "e0f966e89a6cbeaaf0057ba4bb20d90464522b0c"
     }
   },
   "llvm": {

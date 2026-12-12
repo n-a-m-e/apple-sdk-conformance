@@ -14,6 +14,9 @@ let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = (if !focused && ((s.focusedOnly or false) || (l.focusedOnly or false) || (cc.focusedOnly or false)) then [ "experiment-only-variant" ] else [])
       ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
+      ++ (if !(builtins.elem target (a.targets or (builtins.attrNames targets))) then [ "unsupported-fixture-target" ] else [])
+      ++ (if !(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ])) then [ "unsupported-fixture-host" ] else [])
+      ++ (if !(builtins.elem linker (a.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-fixture-linker" ] else [])
       ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
       ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
       ++ (if !(builtins.elem (l.variantOf or linker) (s.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-sdk-linker-route" ] else [])
@@ -27,7 +30,7 @@ let
   in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; reference = s.host == "macos"; selected = reasons == []; };
+       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; selected = reasons == []; };
   key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
   referenceFor = c: {
     inherit (c) app target;

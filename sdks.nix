@@ -11,7 +11,7 @@ let
 in {
   nixpkgs = sources.nixpkgs;
   candidates = {
-    apple = { kind = "installed"; scope = "smoke"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" ]; host = "macos"; targets = [ "device" "simulator" ]; stage = "original"; };
+    apple = { kind = "installed"; scope = "smoke"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" "objc" "foundation" "uikit" ]; host = "macos"; targets = [ "device" "simulator" ]; stage = "original"; };
     minidarwin = {
       kind = "release"; scope = "smoke"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" "llvm-version-sweep" ]; host = "linux"; targets = [ "device" "simulator" ]; stage = "retargeted";
       assembly = { kind = "archive"; root = "find-unistd"; };

@@ -42,7 +42,9 @@
       "handmade-device-tinygo-macos-llvm22-clang-cctools-original",
       "handmade-simulator-tinygo-macos-llvm22-clang-cctools-original",
       "lit-llvm22-matching",
-      "lit-llvm22-upstream-matching"
+      "lit-llvm22-upstream-matching",
+      "bazel-minimal-simulator-apple-apple-clang-apple-modern-original",
+      "handmade-uikit-simulator-apple-apple-clang-apple-modern-original"
     ],
     "experimental": [
       "lit-llvm18",
@@ -52,7 +54,12 @@
       "lit-llvm23",
       "lit-llvm23-matching",
       "lit-llvm23-upstream-matching",
-      "lit-llvm17"
+      "lit-llvm17",
+      "raw-resource-simulator-apple-apple-clang-apple-modern-original",
+      "localized-fr-simulator-apple-apple-clang-apple-modern-original",
+      "localized-it-simulator-apple-apple-clang-apple-modern-original",
+      "settings-root-simulator-apple-apple-clang-apple-modern-original",
+      "settings-localized-simulator-apple-apple-clang-apple-modern-original"
     ]
   },
   "requiredMeasurement": "Every selected case must retain two current-attempt outcomes; a failed candidate is a measurement, not qualification. Missing/invalid outcomes fail completeness."

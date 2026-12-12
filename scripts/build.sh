@@ -109,13 +109,16 @@ mkdir -p payload
 if [ "$bundle" = true ]; then
   entry=$(jq -er .bundleName evidence/app.json)
   mkdir -p "payload/$entry"
-  cp "$srcroot/$(jq -er .plist evidence/app.json)" "payload/$entry/Info.plist"
+  python3 scripts/prepare-bundle.py evidence/app.json "$srcroot" "payload/$entry" evidence/bundle-inputs.json
   exe="payload/$entry/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
 source scripts/linker-environment.sh
 if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
-  cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o -o "$exe")
+  frameworks=()
+  framework=$(jq -r '.framework // ""' evidence/app.json)
+  if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
+  cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o ${frameworks[@]+"${frameworks[@]}"} -o "$exe")
 else
   fixups=()
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi

@@ -10,7 +10,7 @@ in {
   definitions = r;
   inputs = builtins.mapAttrs (_: v: { inherit (v) rev narHash; }) (builtins.removeAttrs inputs [ "self" ]);
   shared = map digest [ ./plan.nix ./registry.nix ./package-overrides.nix ./patches.nix
-    ../scripts/build.sh ../scripts/shard.sh ../scripts/verify.py ../scripts/upstream-lit.sh
+    ../scripts/build.sh ../scripts/prepare-bundle.py ../scripts/shard.sh ../scripts/verify.py ../scripts/upstream-lit.sh
     ../scripts/linker-environment.sh ../scripts/dependencies.sh ../scripts/select-official-xcode.sh
     ../scripts/retarget-sdk-stubs.sh ../scripts/align-libsystem-version.py
     ../minimal-build-profiles.nix ../xcode-policy.nix ../tests/mandatory.json

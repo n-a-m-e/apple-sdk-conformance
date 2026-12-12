@@ -81,20 +81,35 @@ def application(case, replica):
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
         if case["alignment"] == "aligned":
             required |= {"aligned-stub.sha256"}
+        if case["bundle"]:
+            required.add("bundle-inputs.json")
         require(required <= m.keys(), "incomplete successful evidence")
+        require(read_json(root / "app.json") == case["appDefinition"], "wrong application definition")
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         require((root / "status.txt").read_text().strip() == "complete", "missing completion")
         with tarfile.open(root / "payload.tar") as tar:
             app = read_json(root / "app.json")
             leaf = app["leaf"]
-            expected = [leaf]
+            executable = leaf
+            expected = {leaf}
             if case["bundle"]:
                 name = app["bundleName"]
-                expected = [name, name + "/Info.plist", name + "/" + leaf]
-                require(tar.getmember(name).isdir() and tar.getmember(name + "/Info.plist").isfile(), "invalid bundle members")
-            require(set(tar.getnames()) == set(expected) and len(tar.getnames()) == len(expected), "wrong payload members")
-            require(tar.getmember(expected[-1]).isfile(), "nonregular executable")
-            require(tar.extractfile(expected[-1]).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
+                executable = name + "/" + leaf
+                expected = {name, executable}
+                inputs = read_json(root / "bundle-inputs.json")
+                require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])}, "wrong bundle input names")
+                for relative, checksum in inputs.items():
+                    member = name + "/" + relative
+                    require(tar.getmember(member).isfile(), "invalid bundle input")
+                    require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum, "bundle input checksum mismatch")
+                    expected.add(member)
+                    for parent in Path(member).parents:
+                        if str(parent) != ".":
+                            require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
+                            expected.add(str(parent))
+            require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
+            require(tar.getmember(executable).isfile(), "nonregular executable")
+            require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
         return {"root": str(root), "manifest": m, "provenance": provenance,
                 "buildMetadata": metadata((root / "executable").read_bytes())}, {"status": "complete", "sha256": m["payload.tar"]}
