@@ -117,7 +117,9 @@ if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
   cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o -o "$exe")
 else
-  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign -fixup_chains -syslibroot "$root" ${extra_link[@]+"${extra_link[@]}"} evidence/main.o -lSystem -o "$exe")
+  fixups=()
+  if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign ${fixups[@]+"${fixups[@]}"} -syslibroot "$root" ${extra_link[@]+"${extra_link[@]}"} evidence/main.o -lSystem -o "$exe")
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 "${cmd[@]}"

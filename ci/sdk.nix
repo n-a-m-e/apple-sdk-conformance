@@ -4,7 +4,7 @@ let
   def = (import ./registry.nix {}).sdks.${sdk};
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
-  original = import ./sdk-assembly.nix {
+  original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target; definition = def; } else import ./sdk-assembly.nix {
     inherit pkgs;
     name = "${def.variantOf or sdk}-${target}-original";
     assembly = def.assembly;
@@ -18,12 +18,6 @@ let
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
   compiled = if patches == [] then original else import ./package-overrides.nix { inherit pkgs; definition = def; base = patchBase; };
-  linked = if (def.baseStage or def.stage) == "original" then compiled else pkgs.runCommand "${sdk}-${target}-retargeted" {
-    nativeBuildInputs = with pkgs; [ bash gnused findutils coreutils ];
-  } ''
-    cp -a ${compiled} "$out"
-    chmod -R u+w "$out"
-    bash ${../scripts/retarget-sdk-stubs.sh} "$out/usr/lib"
-  '';
+  linked = if (def.baseStage or def.stage) == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
 { inherit original compiled linked; }

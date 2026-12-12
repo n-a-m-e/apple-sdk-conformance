@@ -35,6 +35,21 @@
       "repo": "llvm/llvm-project",
       "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff",
       "tree": "157e69d5386f911eaba3ed8b03abccadb65cdf38"
+    },
+    "scalino": {
+      "repo": "lolgab/scalino",
+      "rev": "a39c81b21c42ac3a8e14d50f835b989db36a90e2",
+      "tree": "2d7ae89d34f99f2db820afd8c5bab7afb3a6eea2"
+    },
+    "puredarwin": {
+      "repo": "PureDarwin/PureDarwin",
+      "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3",
+      "tree": "4badabf239451d0864f070d9926bab848b5515dc"
+    },
+    "tinygo": {
+      "repo": "tinygo-org/macos-minimal-sdk",
+      "rev": "f692f37e1f8a665cabcf876fd069ec219b158586",
+      "tree": "c17720b6a258b4ac7b391474ffae5e26d8e19a51"
     }
   },
   "llvm": {

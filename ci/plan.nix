@@ -16,10 +16,11 @@ let
       ++ (if !allowed a.scope || !allowed l.scope || !allowed s.scope || !allowed cc.scope then [ "outside-scope" ] else [])
       ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
       ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
+      ++ (if !(builtins.elem (l.variantOf or linker) (s.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-sdk-linker-route" ] else [])
       ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
       ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
       ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
-      ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle) then [ "alignment-not-applicable" ] else [])
+      ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle || !(s.alignmentSupported or true)) then [ "alignment-not-applicable" ] else [])
       ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
     id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];

@@ -1,4 +1,14 @@
-let sources = import ./ci/sources.nix; in {
+let
+  sources = import ./ci/sources.nix;
+  pin = id: let p = sources.lock.git.${id}; in "github:${p.repo}/${p.rev}";
+  control = assembly: {
+    kind = "assembled"; scope = "full"; host = "linux"; stage = "retargeted";
+    targets = [ "device" "simulator" ];
+    capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" ];
+    allowedLinkers = [ "cctools" "llvm22" ];
+    inherit assembly;
+  };
+in {
   nixpkgs = sources.nixpkgs;
   candidates = {
     apple = { kind = "installed"; scope = "smoke"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" ]; host = "macos"; targets = [ "device" "simulator" ]; stage = "original"; };
@@ -14,5 +24,10 @@ let sources = import ./ci/sources.nix; in {
       kind = "release"; scope = "full"; capabilities = [ "entry-point" "system-calls" "stack-protector" "bundle" ]; host = "linux"; targets = [ "simulator" ]; stage = "retargeted";
       assembly = { kind = "archive"; root = "find-unistd"; };
     } // sources.sdkReleases.ravynos;
+    # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
+    scalino = control { kind = "scalino"; source = pin "scalino"; };
+    puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
+    zig-darwin-full = control { kind = "zig-darwin"; };
+    tinygo-macos = (control { kind = "tinygo"; source = pin "tinygo"; }) // { alignmentSupported = false; };
   };
 }

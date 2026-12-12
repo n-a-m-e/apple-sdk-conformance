@@ -32,7 +32,15 @@
       "handmade-simulator-apple-apple-clang-apple-classic-original",
       "handmade-simulator-isim-llvm22-clang-llvm22-original",
       "handmade-simulator-ravynos-llvm22-clang-cctools-original",
-      "lit-llvm22"
+      "lit-llvm22",
+      "handmade-device-scalino-llvm22-clang-cctools-original",
+      "handmade-simulator-scalino-llvm22-clang-cctools-original",
+      "handmade-device-puredarwin-llvm22-clang-cctools-original",
+      "handmade-simulator-puredarwin-llvm22-clang-cctools-original",
+      "handmade-device-zig-darwin-full-llvm22-clang-cctools-original",
+      "handmade-simulator-zig-darwin-full-llvm22-clang-cctools-original",
+      "handmade-device-tinygo-macos-llvm22-clang-cctools-original",
+      "handmade-simulator-tinygo-macos-llvm22-clang-cctools-original"
     ],
     "experimental": [
       "lit-llvm18",
