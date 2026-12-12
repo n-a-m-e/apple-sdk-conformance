@@ -134,6 +134,6 @@ inspect=$(dependency_build inspection-llvm "$nixpkgs#llvmPackages_21.llvm")
 ! grep -q LC_CODE_SIGNATURE evidence/macho.txt
 if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt
 else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' evidence/macho.txt; fi
-tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf evidence/payload.tar -C payload "$entry"
+bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
 cp "$exe" evidence/executable
 echo complete > evidence/status.txt

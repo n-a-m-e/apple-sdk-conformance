@@ -19,12 +19,10 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def read_evidence(root, case, replica, identity):
-    if not root.exists() and not root.is_symlink():
-        return None, {"status": "missing"}
+def verify_manifest(root, filename="SHA256SUMS"):
     require(root.is_dir() and not root.is_symlink(), "nonregular evidence directory")
     require(not any(parent.is_symlink() for parent in root.parents), "symlink evidence parent")
-    manifest_file = root / "SHA256SUMS"
+    manifest_file = root / filename
     require(manifest_file.is_file() and not manifest_file.is_symlink(), "missing or nonregular manifest")
     manifest = {}
     for line in manifest_file.read_text().splitlines():
@@ -34,7 +32,7 @@ def read_evidence(root, case, replica, identity):
         n = n.removeprefix("./")
         relative = Path(n)
         require(n not in manifest and not relative.is_absolute() and ".." not in relative.parts
-                and n == relative.as_posix() and n != "SHA256SUMS", "unsafe or duplicate manifest path")
+                and n == relative.as_posix() and n != filename, "unsafe or duplicate manifest path")
         p = root / relative
         require(p.is_file() and not p.is_symlink() and not any(parent.is_symlink() for parent in p.parents),
                 "nonregular evidence")
@@ -44,6 +42,13 @@ def read_evidence(root, case, replica, identity):
     require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in entries), "nonregular evidence tree")
     require(set(manifest) == {str(p.relative_to(root)) for p in entries if p.is_file() and p != manifest_file},
             "incomplete manifest")
+    return manifest
+
+
+def read_evidence(root, case, replica, identity):
+    if not root.exists() and not root.is_symlink():
+        return None, {"status": "missing"}
+    manifest = verify_manifest(root)
     require({"identity.json", "case.json", "worker.exit"} <= manifest.keys(), "missing worker identity")
     require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
     require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")

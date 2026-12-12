@@ -13,7 +13,7 @@ chmod 755 handmade-ios.app/handmade-ios
 chmod 644 handmade-ios.app/Info.plist
 llvm-objdump --macho --private-headers handmade-ios.app/handmade-ios > macho.txt
 bash "$GITHUB_WORKSPACE/scripts/check-unsigned-macho.sh" "$TARGET" macho.txt arch
-bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$PROFILE_JSON" handmade-ios.app .
+bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" handmade-ios.app payload.tar
 # Keep the original input modes and bytes visible, but use fixed outer
 # diagnostic transport metadata so only the original object/payload bytes
 # are compared. The inner application archive is never altered.

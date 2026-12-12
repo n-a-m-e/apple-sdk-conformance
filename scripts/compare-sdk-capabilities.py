@@ -1,10 +1,9 @@
 """Compare numeric ABI facts only after two same-attempt observations agree."""
-import hashlib
 import json
 import os
 from pathlib import Path
 
-from evidence import digest, require
+from evidence import digest, require, verify_manifest
 
 plan = json.loads(Path("capability-plan.json").read_text())["include"]
 identity = {k: os.environ[v] for k, v in (("commit","GITHUB_SHA"), ("run","GITHUB_RUN_ID"), ("attempt","GITHUB_RUN_ATTEMPT"))}
@@ -16,16 +15,8 @@ for case in plan:
     sdk, target, replica = (case[k] for k in ("sdk","target","replica"))
     root = Path("results") / f"capabilities-{identity['attempt']}-{sdk}-{target}-{replica}"
     try:
-        files = {}
-        for line in (root / "SHA256SUMS").read_text().splitlines():
-            sha, name = line.split("  ", 1)
-            name = name.removeprefix("./")
-            require("/" not in name and name not in ("", ".", "..", "SHA256SUMS") and name not in files, "unsafe manifest")
-            file = root / name
-            require(file.is_file() and not file.is_symlink() and digest(file) == sha, "invalid artifact digest")
-            files[name] = sha
+        files = verify_manifest(root)
         require("outcomes.json" in files and "compiler-environment.txt" in files, "missing evidence")
-        require(set(files) == {p.name for p in root.iterdir() if p.name != "SHA256SUMS"}, "unlisted evidence")
         result = json.loads((root / "outcomes.json").read_text())
         require(result["identity"] == identity | {k: case[k] for k in ("sdk","target","replica","stage","triple")}, "wrong evidence identity")
         require(result["policyHash"] == policy, "wrong capability policy")

@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# Canonical archive only; caller retains architecture, signature and provenance checks.
+# One canonical archive format for every measured payload.
+# Preserve all inner bytes, modes, names and symlinks.
 set -euo pipefail
-profile=$1 bundle=$2 out=$3 mode=${4:-checksum}
-case "$mode" in checksum|archive-only) ;; *) exit 2;; esac
-test -d "$bundle"
-test -f "$bundle/Info.plist"
-tarflags=()
-while IFS= read -r f; do tarflags+=("$f"); done < <(jq -r '.tarFlags[]' "$profile")
-test "${#tarflags[@]}" -gt 0
-tar "${tarflags[@]}" -cf "$out/payload.tar" -C "$(dirname "$bundle")" "$(basename "$bundle")"
-if [ "$mode" = checksum ]; then
-  (cd "$out" && sha256sum payload.tar > SHA256SUMS)
-fi
+entry=$1 output=$2
+test -e "$entry"
+tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  -cf "$output" -C "$(dirname "$entry")" "$(basename "$entry")"

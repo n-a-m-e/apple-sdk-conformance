@@ -24,15 +24,7 @@ if [ "$REFERENCE" = people-in-space ]; then
   xcrun otool -l "$APP_PATH/$executable" > "$EVIDENCE/intermediates/final-load-commands.txt"
   xcrun otool -Iv "$APP_PATH/$executable" > "$EVIDENCE/intermediates/final-indirect-symbols.txt"
 fi
-# Only archive ordering, uid/gid and timestamps are canonicalised.
-# All app files, paths, modes, symlinks and Mach-O bytes are retained.
-gnu=$(nix build --no-link --print-out-paths "$NIXPKGS#gnutar")
-"$gnu/bin/tar" --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  -cf "$EVIDENCE/payload.tar" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
-"$gnu/bin/tar" --numeric-owner -tvf "$EVIDENCE/payload.tar" > "$EVIDENCE/payload-list.txt"
-cd "$EVIDENCE"
-shasum -a 256 payload.tar > SHA256SUMS
-for ipa in PadMint-ios-unsigned.ipa Day-Showcase-ios-unsigned.ipa; do
-  if [ -f "$ipa" ]; then shasum -a 256 "$ipa" >> SHA256SUMS; fi
-done
-cat SHA256SUMS
+# The same GNU tar policy as the small fixtures and reprotest.
+gnutar=$(nix build --no-link --print-out-paths "$NIXPKGS#gnutar")
+PATH="$gnutar/bin:$PATH" bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$APP_PATH" "$EVIDENCE/payload.tar"
+"$gnutar/bin/tar" --numeric-owner -tvf "$EVIDENCE/payload.tar" > "$EVIDENCE/payload-list.txt"

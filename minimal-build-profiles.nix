@@ -25,6 +25,5 @@ rec {
       lld = "llvmPackages_22.lld";
       llvm = "llvmPackages_22.llvm";
     };
-    tarFlags = [ "--format=gnu" "--sort=name" "--mtime=@0" "--owner=0" "--group=0" "--numeric-owner" ];
   };
 }

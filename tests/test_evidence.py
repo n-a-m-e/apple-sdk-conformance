@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read
+from evidence import digest, safe_read, verify_manifest
 
 
 class EvidenceTests(unittest.TestCase):
@@ -32,6 +32,9 @@ class EvidenceTests(unittest.TestCase):
         data, outcome = self.read()
         self.assertIsNone(data)
         self.assertEqual(outcome["status"], "invalid")
+
+    def test_shared_manifest(self):
+        self.assertIn("object", verify_manifest(self.root))
 
     def test_valid(self):
         data, outcome = self.read()
