@@ -210,8 +210,13 @@ def regression(case, replica):
         tests = {}
         codes = []
         for shard in range(1, case["numShards"] + 1):
-            codes.append(int((root / f"lit-{shard}.exit").read_text()))
-            for t in read_json(root / f"lit-{shard}.json")["tests"]:
+            code = int((root / f"lit-{shard}.exit").read_text())
+            shard_tests = read_json(root / f"lit-{shard}.json")["tests"]
+            require(shard_tests and code in (0, 1), "incomplete or failed lit invocation")
+            require(code == int(any(t["code"] in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT"} for t in shard_tests)),
+                    "native lit result/exit disagreement")
+            codes.append(code)
+            for t in shard_tests:
                 require(t["name"].startswith(prefix), "unexpected upstream suite name")
                 name = t["name"].removeprefix(prefix)
                 require(name not in tests, "duplicate test across shards")

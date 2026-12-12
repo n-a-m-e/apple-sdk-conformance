@@ -22,12 +22,8 @@
       # Populated only in a resolved-plan runner. No measured application outputs.
       dependencyJobs.x86_64-linux = if builtins.pathExists ./plan.json then
         let
-          roots = import ./ci/dependency-roots.nix {
-            plan = builtins.fromJSON (builtins.readFile ./plan.json);
-            pkgs = nixpkgs.legacyPackages.x86_64-linux;
-            inherit inputs;
-          };
-          derivations = builtins.concatLists (builtins.attrValues roots);
+          plan = builtins.fromJSON (builtins.readFile ./plan.json);
+          derivations = map (name: self.packages.x86_64-linux.${name}) plan.dependencies;
         in builtins.listToAttrs (map (d: {
           name = builtins.substring 0 32 (builtins.unsafeDiscardStringContext (builtins.baseNameOf d.drvPath)) + "-" + d.outputName;
           value = d;
@@ -35,7 +31,7 @@
       else {};
       checks = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {
-          structure = pkgs.writeText "conformance-structure.json" (builtins.toJSON (import ./ci/check-plan.nix));
+          structure = pkgs.writeText "conformance-structure.json" (builtins.toJSON (import ./ci/check-plan.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; inherit inputs; }));
         });
       devShells = eachSystem (system: let pkgs = nixpkgs.legacyPackages.${system}; in {
         default = pkgs.mkShell { packages = [ self.packages.${system}.worker-tools ]; };

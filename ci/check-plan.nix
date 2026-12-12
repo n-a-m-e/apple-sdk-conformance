@@ -1,3 +1,4 @@
+{ pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
 let
   plan = scope: import ./plan.nix { inherit scope; };
   scopes = [ "smoke" "full" "experimental" ];
@@ -9,7 +10,8 @@ let
   ids = p: map (c: c.id) p.cases ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
-  lib = (builtins.getFlake (import ./sources.nix).nixpkgs).lib;
+  inherit (pkgs) lib;
+  packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs; };
   # Nixpkgs' native test runner evaluates named tests and returns differences.
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   testCases = {
@@ -77,7 +79,7 @@ let
         && builtins.elem row.id p.mandatory
         && builtins.elem "compiler-suite-tools" p.dependencies
         && builtins.elem row.toolchain p.dependencies
-        && builtins.hasAttr row.toolchain (import ./packages.nix { system = "x86_64-linux"; })
+        && builtins.hasAttr row.toolchain packages
         && builtins.elem "sdk-minidarwin-device-linked" p.dependencies;
       expected = true;
     };
@@ -126,16 +128,8 @@ let
       expected = true;
     };
     testNativePackageNamesCoverPlans = {
-      expr = let
-        packages = import ./packages.nix { system = "x86_64-linux"; };
-        covers = p:
-          builtins.all (c: builtins.hasAttr c.compiler packages && builtins.hasAttr c.linker packages
-            && builtins.all (stage: builtins.hasAttr ("sdk-" + c.sdk + "-" + c.target + "-" + stage) packages)
-              [ "original" "compiled" "linked" ])
-            (builtins.filter (c: c.host == "linux") p.cases)
-          && builtins.all (c: builtins.hasAttr c.linker packages && builtins.hasAttr ("lit-llvm-" + c.source.inspectVersion) packages)
-            p.regressionCases;
-      in builtins.all (scope: covers (plan scope)) scopes;
+      expr = builtins.all (p: builtins.all (name: builtins.hasAttr name packages) p.dependencies)
+        (map plan scopes ++ [ sample regressionOnly ]);
       expected = true;
     };
     testUnknownPatchRejected = {

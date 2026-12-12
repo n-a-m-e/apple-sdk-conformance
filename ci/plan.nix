@@ -116,11 +116,12 @@ let
     ++ shard "candidate-aligned" (builtins.filter (c: c.alignment == "aligned") candidates)
     ++ shard "regression" regressionCases;
   dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
-    ((builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
+    ((builtins.concatMap (c: [ c.compiler c.linker ] ++ map (stage: "sdk-" + c.sdk + "-" + c.target + "-" + stage) [ "original" "compiled" "linked" ]) candidates)
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
-      ++ map (c: "lit-tools-" + c.source.inspectVersion) regressionCases
-      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" c.toolchain ]) compilerCases)));
+      ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
+      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" c.toolchain ]) compilerCases
+      ++ (if builtins.any (c: c.configuration == "upstream") linkerRegressions then [ "lld-site-llvm-dev" "lld-site-tblgen" ] else []))));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];

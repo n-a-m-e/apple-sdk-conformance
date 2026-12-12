@@ -4,7 +4,7 @@ let
   a = definition.assembly;
   triple = if target == "device" then "arm64-apple-ios17.0" else "x86_64-apple-ios17.0-simulator";
   tinygo = a.kind == "tinygo";
-  source = if tinygo then (import ./fetch-source.nix a.source).outPath else null;
+  source = if tinygo then (builtins.fetchTree a.source).outPath else null;
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
 in pkgs.runCommand "${sdk}-${target}-retargeted" {

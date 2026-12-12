@@ -5,6 +5,7 @@ source scripts/dependencies.sh
 mkdir -p evidence
 suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
 export UPSTREAM_LIT_EXEC=$(mktemp -d "$RUNNER_TEMP/macho-exec.XXXXXX")
+trap 'chmod -R u+w "$suite"; rm -rf "$suite" "$UPSTREAM_LIT_EXEC"' EXIT
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
 printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
@@ -60,7 +61,10 @@ case "$configuration" in
     test_root="$build/test/MachO"
     ;;
   standalone)
-    ln -s "$src/lld/test/MachO" "$suite/MachO"
+    # Native lit resolves input paths with realpath on Linux. Copy the upstream
+    # subtree into disposable scratch so explicit paths use this site, not the
+    # upstream source tree site. No copied source is committed or uploaded.
+    cp -a "$src/lld/test/MachO" "$suite/MachO"
     cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
     test_root="$suite/MachO"
     ;;
