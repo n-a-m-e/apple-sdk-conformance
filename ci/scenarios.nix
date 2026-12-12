@@ -4,6 +4,8 @@ let
   basic = [ "minimal" "handmade" ];
   both = [ "device" "simulator" ];
   sim = [ "simulator" ];
+  versions = builtins.attrNames (import ./sources.nix).llvmReleases;
+  otherVersions = builtins.filter (v: v != "22") versions;
   native = apps: targets: linkers: {
     inherit apps targets linkers; sdks = [ "apple" ]; compiler = "apple-clang";
   };
@@ -17,7 +19,7 @@ in {
   ];
   full = [
     (native basic both [ "apple-classic" ])
-    (linux [ "minidarwin" ] both [ "llvm22" "cctools" ])
+    (linux [ "minidarwin" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
     (linux [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ] both [ "llvm22" "cctools" ])
     (native [ "bazel-minimal" "handmade-uikit" ] sim [ "apple-modern" ])
@@ -25,5 +27,9 @@ in {
   experimental = [
     (linux [ "minidarwin" ] both [ "llvm17" "llvm18" "llvm19" "llvm20" "llvm21" "llvm23" ])
     (native [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ] sim [ "apple-modern" ])
-  ];
+    # Hold the SDK and linker constant to isolate compiler differences.
+  ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compiler = "llvm" + v + "-clang"; }) otherVersions
+    # Hold the SDK and compiler constant for pristine and packaged controls.
+    ++ [ (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
+         (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: v != "17") otherVersions))) ];
 }

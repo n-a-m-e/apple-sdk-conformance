@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
 
 def read_json(path):
@@ -62,3 +63,25 @@ def safe_read(root, case, replica, identity):
         return read_evidence(root, case, replica, identity)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
+
+
+def equal(a, b):
+    rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
+    require(rc in (0, 1), f"cmp failed: {rc}")
+    return rc == 0
+
+
+def product_matches(a, b, products):
+    """Report exact original bytes independently of other products and input identities."""
+    return {key: (a["manifest"][key] == b["manifest"][key]
+                  and equal(Path(a["root"]) / key, Path(b["root"]) / key))
+            if a and b and key in a["manifest"] and key in b["manifest"] else None
+            for key in products}
+
+
+def all_matches(values):
+    """False if any measured comparison differs; null if evidence is incomplete."""
+    values = list(values)
+    if False in values:
+        return False
+    return True if values and all(value is True for value in values) else None

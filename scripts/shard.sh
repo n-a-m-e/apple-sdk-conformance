@@ -30,7 +30,8 @@ while IFS= read -r id; do
   cp run.json evidence/identity.json
   printf '%s\n' "$CASE_JSON" > evidence/case.json
   rc=0
-  bash "$entry" || rc=$?
+  # Retain diagnostics for failed preparations and builds, not just their exit code.
+  bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
   if [ "$rc" != 0 ]; then failed=1; fi
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.

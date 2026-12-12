@@ -8,12 +8,8 @@ import subprocess
 import tarfile
 import tempfile
 
-from evidence import read_json, digest, require, safe_read as read_worker_evidence
-
-def equal(a, b):
-    rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
-    require(rc in (0, 1), f"cmp failed: {rc}")
-    return rc == 0
+from evidence import (read_json, digest, require, equal, product_matches, all_matches,
+                      safe_read as read_worker_evidence)
 
 def inspect_unsigned(executable, triple):
     # Independently inspect original bytes using the same native assertion file.
@@ -118,31 +114,35 @@ def official_application(case, root, m):
     return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": {k: m[k] for k in products}}
 
 
-def exact(a, b, key):
-    return a["manifest"][key] == b["manifest"][key] and equal(Path(a["root"]) / key, Path(b["root"]) / key)
-
 observed = {}
 for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
-    products = a.get("products", ["main.o", "executable", "payload.tar"]) if a else []
-    byte_matches = {k: exact(a, b, k) for k in products} if a and b and products == b.get("products", ["main.o", "executable", "payload.tar"]) else None
-    provenance_equal = bool(a and b and a["provenance"] == b["provenance"])
+    products = (a or b or {}).get("products", ["main.o", "executable", "payload.tar"])
+    byte_matches = product_matches(a, b, products)
+    provenance_equal = a["provenance"] == b["provenance"] if a and b else None
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "independentMatches": byte_matches,
                          "inputsEqual": provenance_equal,
-                         "reproducible": bool(byte_matches and all(byte_matches.values()) and provenance_equal),
+                         "reproducible": all_matches(byte_matches.values()),
                          "first": a, "second": b}
 
 report = Path("report")
 report.mkdir(exist_ok=True)
 for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
-    a, b = row["first"], ref["first"]
     if c["reference"]:
         continue
-    compared = row["reproducible"] and ref["reproducible"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
-    row["referenceComparable"] = compared
-    for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
-        row[field] = exact(a, b, key) if compared else None
+    fields = {"main.o": "objectEqual", "executable": "executableEqual", "payload.tar": "payloadEqual"}
+    pairs = []
+    for i, a in enumerate((row["first"], row["second"]), 1):
+        for j, b in enumerate((ref["first"], ref["second"]), 1):
+            pairs.append({"candidateReplica": i, "appleReplica": j,
+                          "inputsComparable": all(a["manifest"][k] == b["manifest"][k]
+                                                  for k in ("source.sha256", "profile.json")) if a and b else None,
+                          "matches": product_matches(a, b, fields)})
+    row["referenceMatches"] = pairs
+    row["referenceComparable"] = all_matches(p["inputsComparable"] for p in pairs)
+    for key, field in fields.items():
+        row[field] = all_matches(p["matches"][key] for p in pairs)
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.json", "upstream-source.json", "upstream-source.nar", "tools.sha256"} <= m.keys(),

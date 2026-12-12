@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches
 
 
 class EvidenceTests(unittest.TestCase):
@@ -90,6 +90,30 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "worker.exit").write_text("-1")
         self.manifest()
         self.invalid()
+
+
+    def test_independent_product_equality(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root, object_bytes in ((self.root, b"first"), (other, b"second")):
+            (root / "object").write_bytes(object_bytes)
+            (root / "executable").write_bytes(b"identical executable")
+        def artifact(root):
+            return {"root": root, "manifest": {p: digest(root / p) for p in ("object", "executable")}}
+        a, b = artifact(self.root), artifact(other)
+        self.assertEqual(product_matches(a, b, ("object", "executable")),
+                         {"object": False, "executable": True})
+        self.assertEqual(product_matches(a, None, ("object", "executable")),
+                         {"object": None, "executable": None})
+        # A claimed matching digest is not sufficient: cmp still checks bytes.
+        b["manifest"]["object"] = a["manifest"]["object"]
+        self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_comparison_summary_preserves_unknowns(self):
+        self.assertIs(all_matches([True, True]), True)
+        self.assertIs(all_matches([True, False, None]), False)
+        self.assertIsNone(all_matches([True, None]))
+        self.assertIsNone(all_matches([]))
 
 
 if __name__ == "__main__":

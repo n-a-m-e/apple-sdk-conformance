@@ -40,7 +40,7 @@ jobs:
       runner: ${{ matrix.runner }}
   candidate:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-candidates == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-candidates == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -53,7 +53,7 @@ jobs:
       runner: ${{ matrix.runner }}
   regression:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-regressions == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-regressions == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 2

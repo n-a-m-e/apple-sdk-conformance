@@ -148,6 +148,19 @@ let
       });
       expected = true;
     };
+    testRoutineCompilerAndLinkerControls = {
+      expr = let
+        rows = (plan "experimental").cases;
+        versions = builtins.attrNames (import ./sources.nix).llvmReleases;
+        has = compiler: linker: app: target: builtins.any (c:
+          c.sdk == "minidarwin" && c.compiler == compiler && c.linker == linker && c.app == app && c.target == target) rows;
+        both = compiler: linker: builtins.all (app: builtins.all (target: has compiler linker app target) [ "device" "simulator" ]) [ "minimal" "handmade" ];
+      in builtins.all (v: both ("llvm" + v + "-clang") "llvm22-upstream"
+        && both "llvm22-clang" ("llvm" + v + "-pristine")
+        && both "llvm22-clang" (if v == "17" then "llvm17" else "llvm" + v + "-upstream")) versions
+        && both "llvm22-clang" "mold-upstream";
+      expected = true;
+    };
     testNativePackageNamesCoverPlans = {
       expr = builtins.all (p: builtins.all (name: builtins.hasAttr name packages) p.dependencies)
         (map plan scopes ++ [ sample regressionOnly ]);
