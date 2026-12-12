@@ -10,7 +10,8 @@ let
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};
   pinned = sources.sdkReleases.isim;
-  archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
+  fetchAsset = file: pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${file.name}"; inherit (file) sha256; };
+  archive = fetchAsset asset;
   arch = if target == "device" then "arm64" else "x86_64";
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
@@ -20,7 +21,15 @@ let
   tinygoSource = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
   original =
     if def.kind == "release" then
-      if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
+      if a.kind == "verified-minidarwin" then
+        assert a.source == sources.uri a.sourceKey;
+        pkgs.runCommand name { nativeBuildInputs = [ pkgs.python3 ]; } ''
+          python3 ${inputs.${a.sourceKey}.outPath}/scripts/mdrootfs.py verify \
+            --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
+            --artifact ${archive} --extract-to "$out"
+          test -f "$out/usr/include/unistd.h"
+        ''
+      else if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
         && target == "simulator" && asset == pinned.assets.simulator
         && a == { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; }
       then tree "sdk" isimDistribution

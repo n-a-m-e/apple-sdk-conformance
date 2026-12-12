@@ -4,6 +4,16 @@ let
   zig = version: headers: control {
     kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
   };
+  mini = sources.sdkReleases.minidarwin;
+  miniReleases = builtins.listToAttrs (map (version: {
+    name = if version == "21" then "minidarwin" else "minidarwin-" + version;
+    value = {
+      inherit (mini) repo;
+      kind = "release"; host = "linux"; stage = "retargeted";
+      targets = [ "device" "simulator" ];
+      assembly = { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; source = pin ("minidarwin" + version); };
+    } // mini.versions.${version};
+  }) (builtins.attrNames mini.versions));
   open = sources.sdkReleases.osxcross-open;
   openReleases = builtins.listToAttrs (builtins.concatMap (version:
     map (variant: {
@@ -29,10 +39,6 @@ in {
   nixpkgs = sources.nixpkgs;
   candidates = {
     apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; stage = "original"; };
-    minidarwin = {
-      kind = "release"; host = "linux"; targets = [ "device" "simulator" ]; stage = "retargeted";
-      assembly = { kind = "archive"; root = "find-unistd"; };
-    } // sources.sdkReleases.minidarwin;
     isim = {
       kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "original";
       assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; };
@@ -71,5 +77,5 @@ in {
       assembly = { kind = "source-tree"; sourceKey = "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
-  } // openReleases;
+  } // miniReleases // openReleases;
 }

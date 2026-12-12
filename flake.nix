@@ -10,6 +10,9 @@
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
+    minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };
+    minidarwin20 = { url = "github:microlift/minidarwin/e6c82ff4e4c2ecf53cd2d1592f1cad70d8f0c1c9"; flake = false; };
+    minidarwin21 = { url = "github:microlift/minidarwin/53f1e23cd4ab3a49d926e3dd9a06f7e66b4385af"; flake = false; };
     bitten = { url = "github:GhouI/bitten/62fe4bcfb8221e8ff9bb89931573b4ccd724fe3e"; flake = false; };
     tinygo = { url = "github:tinygo-org/macos-minimal-sdk/f692f37e1f8a665cabcf876fd069ec219b158586"; flake = false; };
     lit17 = { url = "github:llvm/llvm-project/6009708b4367171ccdbf4b5905cb6a803753fe18"; flake = false; };

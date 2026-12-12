@@ -29,6 +29,7 @@ let
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
   ]; });
   sampleRegistry = import ./registry.nix { experiment = example; };
+  miniSdks = resolve "focused" { name = "minidarwin-releases"; hypothesis = "SDK release selection"; scenarios = [ "minidarwin-releases" ]; };
   openSdks = resolve "focused" { name = "osxcross-releases"; hypothesis = "SDK release selection"; scenarios = [ "osxcross-releases" ]; };
   zigSdks = resolve "focused" { name = "zig-sdks"; hypothesis = "SDK version selection"; scenarios = [ "zig-sdks" ]; };
   zigCompilers = resolve "focused" { name = "zig-compilers"; hypothesis = "Compiler version selection"; scenarios = [ "zig-compilers" ]; };
@@ -36,6 +37,7 @@ in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
 assert sample.counts.applications == 3;
+assert builtins.length (builtins.filter (c: !c.reference) miniSdks.cases) == 24;
 assert builtins.length (builtins.filter (c: !c.reference) openSdks.cases) == 74;
 assert builtins.length (builtins.filter (c: !c.reference) zigSdks.cases) == 32;
 assert builtins.length (builtins.filter (c: !c.reference) zigCompilers.cases) == 32;

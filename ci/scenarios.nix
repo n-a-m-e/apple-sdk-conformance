@@ -64,6 +64,10 @@ in {
     ];
     regressions = []; compilerSuites = [];
   };
+  minidarwin-releases = {
+    applications = [ (linux [ "minidarwin-18" "minidarwin-20" "minidarwin" ] both [ "llvm22-upstream" "cctools" ]) ];
+    regressions = []; compilerSuites = [];
+  };
   osxcross-releases = {
     applications = let sdks = (import ../sdks.nix).candidates; in map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])

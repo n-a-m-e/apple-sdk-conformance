@@ -36,15 +36,93 @@
   "sdk": {
     "minidarwin": {
       "repo": "microlift/minidarwin",
-      "tag": "v21.0.0",
-      "assets": {
-        "device": {
-          "name": "minidarwin-sdk-aarch64-r21.tar.gz",
-          "sha256": "a01922e617075558f5f0f609e6a4fba68a334fd8eef442256cbe8c3c80d6d30f"
+      "versions": {
+        "18": {
+          "tag": "v18.0.0",
+          "assets": {
+            "device": {
+              "name": "minidarwin-sdk-aarch64-r18.tar.gz",
+              "sha256": "a304d976f89f5e9f48dcb5ee2eb32667cba5343b43bae116c278076eab1d34d4",
+              "spec": {
+                "name": "minidarwin-sdk-aarch64-r18.spec.yaml",
+                "sha256": "075087a5b9c9a78c521da4de65a301e22b778d959377e78655b9ad05b17d1ef0"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-aarch64-r18.manifest.yaml",
+                "sha256": "23bdac95b1cfa1b16d21bcb8dcf6471d410e2a317c05de590cb562c64ea8f8c2"
+              }
+            },
+            "simulator": {
+              "name": "minidarwin-sdk-x86_64-r18.tar.gz",
+              "sha256": "5aabdf2adc8e6001f5d75094ce3d3282f8ece174149b2cf59e8cea9c11a3fe11",
+              "spec": {
+                "name": "minidarwin-sdk-x86_64-r18.spec.yaml",
+                "sha256": "67b56fa440fa93d5f71509b8c7adcaf4d9e58e51d146761eca784c6ee9737c9a"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-x86_64-r18.manifest.yaml",
+                "sha256": "486de4791d538b8a7eb92cef97d36e626427258bf32561330b56d2d95f656fd7"
+              }
+            }
+          }
         },
-        "simulator": {
-          "name": "minidarwin-sdk-x86_64-r21.tar.gz",
-          "sha256": "0e43735673b3dfaecea82bda1627d9bff89ba6c00f930620760b3ac081331745"
+        "20": {
+          "tag": "v20.0.0",
+          "assets": {
+            "device": {
+              "name": "minidarwin-sdk-aarch64-r20.tar.gz",
+              "sha256": "70bf743e6145814eb0dc90d86b953ed4569316695d87ea46820294388c4bbcbb",
+              "spec": {
+                "name": "minidarwin-sdk-aarch64-r20.spec.yaml",
+                "sha256": "0f104e3562401d7ab220eef9b11a5e26b3960abe1c4dba949cf036ac0a193ed6"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-aarch64-r20.manifest.yaml",
+                "sha256": "56332b5f865b1d98bfcc16519c8a84bc883eb2e5a939d68e11371efdd31d45c6"
+              }
+            },
+            "simulator": {
+              "name": "minidarwin-sdk-x86_64-r20.tar.gz",
+              "sha256": "31a5f2e95ae452cd0f75da0df25f9a7be616411b3adb4f80b88affc96124a76d",
+              "spec": {
+                "name": "minidarwin-sdk-x86_64-r20.spec.yaml",
+                "sha256": "05abf216f91a2f4c13c29388869fcfea295e971d4e5b5b45d85cc9fecb9f3f11"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-x86_64-r20.manifest.yaml",
+                "sha256": "f568e004a4a001f9f8026dab464bb60046ae13408563aa559429459b6af9db34"
+              }
+            }
+          }
+        },
+        "21": {
+          "tag": "v21.0.0",
+          "assets": {
+            "device": {
+              "name": "minidarwin-sdk-aarch64-r21.tar.gz",
+              "sha256": "a01922e617075558f5f0f609e6a4fba68a334fd8eef442256cbe8c3c80d6d30f",
+              "spec": {
+                "name": "minidarwin-sdk-aarch64-r21.spec.yaml",
+                "sha256": "3089bfa3898367b6b8f32af4fd10b1996e5badad88a66e56e51972be4cf329fa"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-aarch64-r21.manifest.yaml",
+                "sha256": "55734cdd31447930258802c231175c435e37a477230accc22b8753771b6b7f14"
+              }
+            },
+            "simulator": {
+              "name": "minidarwin-sdk-x86_64-r21.tar.gz",
+              "sha256": "0e43735673b3dfaecea82bda1627d9bff89ba6c00f930620760b3ac081331745",
+              "spec": {
+                "name": "minidarwin-sdk-x86_64-r21.spec.yaml",
+                "sha256": "3dae496174e898fe8860814fbf82d1d6365a60d59e45f99758598976a0be5c77"
+              },
+              "manifest": {
+                "name": "minidarwin-sdk-x86_64-r21.manifest.yaml",
+                "sha256": "c651f08a5a5795e97f4887228b8355b7a955ee9c9b97a4c89879043fc496b258"
+              }
+            }
+          }
         }
       }
     },
