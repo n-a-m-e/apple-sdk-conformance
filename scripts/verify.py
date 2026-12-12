@@ -89,85 +89,54 @@ def application(case, replica):
         failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
                    "stage": stage, "exit": data["exit"]}
     try:
-        if case["appDefinition"]["kind"] == "xcode-project":
-            if failure and (stage != "package" or "executable" not in m):
-                return None, failure
-            return project_application(case, root, m, failure)
-        products = completed_products(stage) if failure else case["products"]
+        project = case["appDefinition"]["kind"] == "xcode-project"
+        products = case["products"]
+        if failure:
+            products = ("executable",) if project and stage == "package" and "executable" in m else (
+                () if project else completed_products(stage))
         if not products:
             return None, failure
-        return small_application(case, root, m, products, failure)
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
-            AttributeError, IndexError, subprocess.SubprocessError) as exc:
+        source = source_identity(root, m, case["appDefinition"])
+        inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
+                  {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
+                  | ({"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}))
+        require(inputs | {"host.txt"} <= m.keys(), "missing application inputs")
+        valid, errors = {}, {}
+        for product in products:
+            try:
+                require(product in m, "missing completed product")
+                if product == "main.o":
+                    inspect_unsigned(root / product, case["triple"], "object")
+                elif product == "executable":
+                    if not project:
+                        link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
+                        require(link_inputs <= m.keys(), "missing link inputs")
+                        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+                        inputs |= link_inputs
+                    inspect_unsigned(root / product, case["triple"])
+                elif product == "payload.tar":
+                    require("executable" in valid, "payload has no validated executable")
+                    if case["bundle"] and not project:
+                        require("bundle-inputs.json" in m, "missing bundle inputs")
+                        inputs.add("bundle-inputs.json")
+                    validate_payload(case, root)
+                else:
+                    raise ValueError("unknown declared application product")
+                valid[product] = m[product]
+            except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
+                    AttributeError, IndexError, subprocess.SubprocessError) as exc:
+                errors[product] = str(exc)
+        provenance = {n: m[n] for n in inputs}
+        if source is not None:
+            provenance["source"] = source
+        outcome = failure or {"status": "complete", "exit": 0}
+        if errors:
+            outcome = outcome | {"status": "invalid", "productErrors": errors}
+        outcome["sha256"] = valid
+        manifest = {k: v for k, v in m.items() if k not in case["products"]} | valid
+        return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return None, {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
-
-
-def small_application(case, root, m, products, failure):
-    compile_inputs = {"source.sha256", "compiler.sha256", "compiler.txt", "host.txt", "compile-command.txt"}
-    compile_inputs |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
-    require(compile_inputs <= m.keys(), "missing compile inputs")
-    source = source_identity(root, m, case["appDefinition"])
-    inputs = compile_inputs - {"host.txt"}
-    valid, errors = {}, {}
-    for product in products:
-        try:
-            require(product in m, "missing completed product")
-            if product == "main.o":
-                inspect_unsigned(root / product, case["triple"], "object")
-            elif product == "executable":
-                link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
-                require(link_inputs <= m.keys(), "missing link inputs")
-                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
-                inputs |= link_inputs
-                inspect_unsigned(root / product, case["triple"])
-            elif product == "payload.tar":
-                require("executable" in valid, "payload has no validated executable")
-                if case["bundle"]:
-                    require("bundle-inputs.json" in m, "missing bundle inputs")
-                    inputs.add("bundle-inputs.json")
-                validate_payload(case, root)
-            else:
-                raise ValueError("unknown declared small application product")
-            valid[product] = m[product]
-        except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AttributeError,
-                IndexError, subprocess.SubprocessError) as exc:
-            errors[product] = str(exc)
-    provenance = {n: m[n] for n in inputs}
-    if source is not None:
-        provenance["source"] = source
-    outcome = failure or {"status": "complete", "exit": 0}
-    if errors:
-        outcome = outcome | {"status": "invalid", "productErrors": errors}
-    outcome["sha256"] = valid
-    # Keep observed inputs but never expose a failed or unverified product.
-    manifest = {k: v for k, v in m.items() if k not in case["products"]} | valid
-    return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
-
-
-def project_application(case, root, m, failure=None):
-    required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable"}
-    require(required <= m.keys(), "incomplete native application evidence")
-    require("build-command.txt" in m, "missing project command")
-    source = source_identity(root, m, case["appDefinition"])
-    inspect_unsigned(root / "executable", case["triple"])
-    provenance = {"source": source, **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
-    # A successful upstream build can leave a valid executable even if the
-    # subsequent package or its independent verification fails.
-    valid = {"executable": m["executable"]}
-    if failure is not None:
-        failure["sha256"] = valid
-        return {"root": str(root), "manifest": {k: v for k, v in m.items() if k not in case["products"]} | valid,
-                "provenance": provenance}, failure
-    try:
-        validate_payload(case, root)
-        require(set(case["products"]) <= m.keys(), "missing declared original product")
-        valid.update({k: m[k] for k in case["products"]})
-        outcome = {"status": "complete", "exit": 0, "sha256": valid}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
-            AttributeError, IndexError, subprocess.SubprocessError) as exc:
-        outcome = {"status": "invalid", "detail": str(exc), "sha256": valid}
-    return {"root": str(root), "manifest": {k: v for k, v in m.items() if k not in case["products"]} | valid,
-            "provenance": provenance}, outcome
 
 
 def validate_payload(case, root):
