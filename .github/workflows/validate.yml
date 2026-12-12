@@ -23,7 +23,7 @@ jobs:
           nix shell --no-update-lock-file .#zizmor -c zizmor --offline --no-exit-codes --format=json . > "$RUNNER_TEMP/zizmor.json"
           cat "$RUNNER_TEMP/zizmor.json"
           jq -e 'type == "array" and all(.[]; .ident != "unpinned-uses")' "$RUNNER_TEMP/zizmor.json"
-          find scripts -name '*.sh' -type f -exec bash -n {} \;
+          find scripts -name '*.sh' -type f -exec bash -c 'for script; do bash -n "$script" || exit; done' bash {} +
           python3 -m compileall -q scripts tests
           PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_*.py'
           nix build --no-link --no-update-lock-file .#checks.x86_64-linux.structure

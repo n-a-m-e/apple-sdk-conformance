@@ -45,6 +45,16 @@ jobs:
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
           nix-eval-jobs: bash ${{ runner.temp }}/evaluate-dependencies
+      - name: Check complete native dependency inventory
+        run: |
+          set -euo pipefail
+          jq -es --slurpfile plan plan.json '
+            (map(.attr) | sort) == ($plan[0].dependencies | map("x86_64-linux." + .) | sort)
+            and all(.[]; .system == "x86_64-linux" and (.error == null)
+              and (.drvPath | strings | test("^/nix/store/[a-z0-9]{32}-[^[:space:]]+\\.drv$"))
+              and (.outputs | type == "object" and length > 0
+                and all(.[]; type == "string" and test("^/nix/store/[a-z0-9]{32}-[^[:space:]]+$"))))
+          ' "$RUNNER_TEMP/dependency-evaluation/jobs.jsonl"
       - name: Retain Hestia's native manifest version
         env:
           MANIFEST_VERSION: ${{ steps.matrix.outputs.manifest-version }}

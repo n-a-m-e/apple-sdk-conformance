@@ -20,7 +20,7 @@ dependency_package() {
   local records="$RUNNER_TEMP/dependency-evaluation/jobs.jsonl" row drv expected actual
   if [ "$(uname -s)" = Linux ] && [ -f "$records" ]; then
     row=$(jq -ces --arg package "$package" '
-      map(select(.attrPath == ["x86_64-linux", $package])) |
+      map(select(.attr == ("x86_64-linux." + $package))) |
       if length == 1 then .[0] else error("missing or duplicate evaluated dependency") end
     ' "$records") || return
     drv=$(jq -er .drvPath <<< "$row") || return

@@ -20,7 +20,8 @@ let
       matrices = [ p.references p.candidates p.regressions ];
       replicas = builtins.concatMap (m: m.include) matrices;
     in
-    builtins.all (name: builtins.hasAttr name packages) p.dependencies
+    builtins.deepSeq p true
+    && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
@@ -29,18 +30,22 @@ let
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
   ]; });
   sampleRegistry = import ./registry.nix { experiment = example; };
-  miniSdks = resolve "focused" { name = "minidarwin-releases"; hypothesis = "SDK release selection"; scenarios = [ "minidarwin-releases" ]; };
-  openSdks = resolve "focused" { name = "osxcross-releases"; hypothesis = "SDK release selection"; scenarios = [ "osxcross-releases" ]; };
-  zigSdks = resolve "focused" { name = "zig-sdks"; hypothesis = "SDK version selection"; scenarios = [ "zig-sdks" ]; };
-  zigCompilers = resolve "focused" { name = "zig-compilers"; hypothesis = "Compiler version selection"; scenarios = [ "zig-compilers" ]; };
+  # Reuse the exact focused plans already checked above.
+  focusedPlan = scenario: (builtins.head (builtins.filter
+    (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
+      && e.plan.experiment.name == scenario) plans)).plan;
+  candidateCount = scenario: builtins.length (builtins.filter (c: !c.reference) (focusedPlan scenario).cases);
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
 assert sample.counts.applications == 3;
-assert builtins.length (builtins.filter (c: !c.reference) miniSdks.cases) == 24;
-assert builtins.length (builtins.filter (c: !c.reference) openSdks.cases) == 74;
-assert builtins.length (builtins.filter (c: !c.reference) zigSdks.cases) == 32;
-assert builtins.length (builtins.filter (c: !c.reference) zigCompilers.cases) == 32;
+assert candidateCount "minidarwin-releases" == 24;
+assert candidateCount "osxcross-releases" == 74;
+assert candidateCount "zig-sdks" == 32;
+assert candidateCount "zig-compilers" == 32;
+assert candidateCount "open-darwin-sdks" == 20;
+assert (focusedPlan "macho-discovery").counts.regressions == 20;
+assert (focusedPlan "macho-partitioned").counts.regressions == 8;
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
