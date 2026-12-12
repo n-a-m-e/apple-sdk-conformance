@@ -142,6 +142,6 @@ if jq -e '.litPartition != null' <<< "$CASE_JSON" >/dev/null; then
 fi
 stage=test
 rc=0
-"${lit[@]}" -v -j 2 --order=lexical "${partition[@]}" --output evidence/lit.json "${tests[@]}" || rc=$?
+"${lit[@]}" -v -j 2 --order=lexical --time-tests "${partition[@]}" --output evidence/lit.json "${tests[@]}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
 exit "$rc"

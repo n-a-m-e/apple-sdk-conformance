@@ -83,3 +83,33 @@ Focused `scenarios = [ "osxcross-releases" ];` compares all 23 published archive
 Focused `scenarios = [ "minidarwin-releases" ];` compares all three published MiniDarwin SDK releases (18, 20 and 21; release 19 has no SDK archives). Select minimal assembly and Handmade C, device and Intel simulator, packaged LLVM 22 and cctools (24 planned Linux cases, 48 independent candidate executions). Each original SDK is extracted by its own revision-pinned upstream mdrootfs.py verify command, using separately fixed SHA-256 digests for archive, spec and manifest. The generic unpacking path is no longer used for MiniDarwin. Retargeting occurs only after verification; its modified tree is not claimed to match the original manifest. The existing minidarwin identifier still selects release 21. Nix dependency build logs retain the native verifier output; no new evidence parser or release verifier is maintained. All new release inputs and their build outcomes remain execution-unqualified.
 
 Focused `scenarios = [ "llvm-mc-regressions" "llvm-codegen-regressions" ];` pilots original LLVM 22 compiler regression tests independently of SDK and linker comparisons. The first discovers the complete upstream llvm/test/MC/MachO directory, including nested architecture tests. The second selects five original AArch64 and one X86 Darwin CodeGen tests. Three cases, six fresh Linux worker executions, no Apple reference for these upstream compiler assertions. The existing native lit worker configures the unmodified upstream LLVM CMake site with the packaged llvm-config settings and native Nix package build inputs, then links the installed LLVM tools into its fresh test execution directory. No LLVM build target is invoked. Retain actual tool NARs, llvm-config settings, CMake cache and original lit discovery/JSON. Missing tools or configuration failures do not establish compiler regression failures. This configure-only route and any additional site feature differences remain execution-unqualified. The companion focused `clang-regressions` scenario enables Clang through the native LLVM monorepo CMake configuration (not a separate standalone test configuration) and executes five original CodeGen, CodeGenObjC and Driver tests across three cases, two replicas each. Retain the compiler package NAR alongside LLVM tools, the Clang version, resource directory and original generated site. No full compiler build or proprietary SDK is requested. The original Driver tests may use upstream test inputs. This configure-only pilot remains unqualified.
+
+### Explicit focused matrices
+
+Use the same application group format as routine scenarios. For example:
+
+```nix
+applications = [{
+  apps = [ "handmade" ];
+  targets = [ "device" "simulator" ];
+  sdks = [ "minidarwin" "isim" ];
+  compilers = [ "llvm21-clang" "llvm22-clang" ];
+  linkers = [ "llvm22-upstream" ];
+}];
+```
+
+Each dimension is explicit and nonempty. Use compiler for a single compiler or compilers for a list, never both. Named scenarios, application groups and exact cases combine through the same native Nix expansion and deduplication, with the existing structural exclusion and Apple-reference logic. This example requests eight Linux combinations, excludes two unsupported iSim device combinations, and retains six candidates plus two Apple references. No automatic all-registry product or new workflow is required.
+
+### Native timing and environmental variation
+
+The existing lit workers use upstream --time-tests, retaining summaries in worker.log and original elapsed values in lit.json. The native timings are observations of individual runner execution, not comparable performance benchmarks unless environments are controlled. For build-only LLVM application suites the lit timing describes the build-only report step, not the Ninja compilation duration; use original Ninja logs for compilation timing.
+
+Reprotest is already packaged by Ubuntu 24.04 (https://packages.ubuntu.com/noble/reprotest), and its upstream CLI supports arbitrary build commands and retained artifacts (https://manpages.ubuntu.com/manpages/noble/man1/reprotest.1.html). No usable recipe was established in the pinned Nixpkgs. Do not silently install unpinned APT/PyPI dependencies into a measurement worker. For an explicitly separate on-demand investigation on a Linux host with reprotest installed, record its package version and environment, prepare an isolated upstream fixture directory and a reviewed fresh-build command using the exact locked public SDK/compiler/linker paths from original evidence, then invoke the upstream runner directly, e.g. from that fixture directory:
+
+```sh
+reprotest --variations=-all,+build_path,+timezone,+umask \\
+  --store-dir=/absolute/path/to/new-results \\
+  'REVIEWED_FRESH_BUILD_COMMAND' 'main.o executable' -- null
+```
+
+Replace the placeholder with real commands (not a cached Nix application derivation or a replay of measured outputs); make sure both named products are generated in the fixture copy. Retain the original command, selected variations, reprotest output and all original products. No privilege-changing variations are requested in this example. This optional investigation is not a locked conformance measurement, and no reprotest execution or package installation has been performed. It complements, not replaces, independent hosted runner comparisons.

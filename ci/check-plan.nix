@@ -30,6 +30,18 @@ let
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
   ]; });
   sampleRegistry = import ./registry.nix { experiment = example; };
+  matrixExample = {
+    name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
+    applications = [{
+      apps = [ "handmade" ]; targets = [ "device" "simulator" ];
+      sdks = [ "minidarwin" "isim" ]; compilers = [ "llvm21-clang" "llvm22-clang" ];
+      linkers = [ "llvm22-upstream" ];
+    }];
+    # An overlapping exact case must not be measured twice.
+    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin";
+      compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
+  };
+  matrixPlan = resolve "focused" matrixExample;
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
@@ -39,6 +51,11 @@ in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
 assert sample.counts.applications == 3;
+assert validate { experiment = matrixExample; plan = matrixPlan; };
+assert matrixPlan.counts.applications == 8;
+assert matrixPlan.counts.excluded == 2;
+assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;
+assert builtins.all (c: c.reasons == [ "unsupported-target" ]) matrixPlan.excluded;
 assert candidateCount "minidarwin-releases" == 24;
 assert candidateCount "osxcross-releases" == 74;
 assert candidateCount "zig-sdks" == 32;

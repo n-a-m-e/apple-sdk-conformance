@@ -136,7 +136,7 @@ stage=report
 mapfile -t dirs < <(jq -er '.directories[]' "$cfg")
 python3 "$lit/llvm/utils/lit/lit.py" --show-tests "${dirs[@]/#/$build/}" > evidence/discovered.txt
 rc=0
-python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "${dirs[@]/#/$build/}" || rc=$?
+python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --time-tests --output evidence/lit.json "${dirs[@]/#/$build/}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
 if [ "$build_rc" != 0 ]; then stage=build; exit "$build_rc"; fi
 exit "$rc"

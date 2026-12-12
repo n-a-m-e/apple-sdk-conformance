@@ -32,14 +32,22 @@ let
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
-  expand = s: lib.mapCartesianProduct (case: case // { inherit (s) compiler; }) {
-    app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
-  };
+  expand = s:
+    let dimensions = {
+      app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
+      compiler = s.compilers or [ s.compiler ];
+    }; in
+    assert (s ? compiler) != (s ? compilers);
+    assert builtins.all (k: builtins.elem k [ "apps" "targets" "sdks" "linkers" "compiler" "compilers" ]) (builtins.attrNames s);
+    assert builtins.all (xs: builtins.isList xs && xs != [] && unique xs
+      && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
+    lib.mapCartesianProduct (c: c) dimensions;
   selected = if focused then experiment.scenarios or []
     else builtins.filter (level: levels.${level} <= levels.${scope}) [ "smoke" "full" "experimental" ];
   select = key: builtins.concatMap (level: scenarios.${level}.${key}) selected;
-  routine = builtins.concatMap expand (select "applications");
-  requestedRows = map makeCase (lib.unique (routine ++ (if focused then experiment.cases or [] else [])));
+  applicationGroups = select "applications" ++ (if focused then experiment.applications or [] else []);
+  requestedRows = map makeCase (lib.unique (builtins.concatMap expand applicationGroups
+    ++ (if focused then experiment.cases or [] else [])));
   requested = map (c: c.id) requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.

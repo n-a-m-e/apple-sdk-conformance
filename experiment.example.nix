@@ -6,6 +6,12 @@
     { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
     { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; }
   ];
+  # Alternatively select explicit dimensions using the same routine scenario format:
+  # applications = [{
+  #   apps = [ "minimal" ]; targets = [ "device" ]; sdks = [ "minidarwin" ];
+  #   compilers = [ "llvm21-clang" "llvm22-clang" ];
+  #   linkers = [ "llvm22-upstream" "llvm22-unwind" ];
+  # }];
   # Ordinary Nix attribute merging; no separate variant schema.
   components = base: {
     linkers.llvm22-unwind = base.linkers.llvm22-upstream // {
