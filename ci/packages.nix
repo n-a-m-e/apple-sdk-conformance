@@ -89,7 +89,7 @@ in
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
 } // sourcePackages // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // lldSitePackages // {
-  inherit (pkgs) nix-eval-jobs;
+  inherit (pkgs) nix-eval-jobs actionlint zizmor;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })

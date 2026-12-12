@@ -1,4 +1,4 @@
-{ scope ? "smoke", experiment ? import ./experiment.nix }:
+{ lib, scope ? "smoke", experiment ? import ./experiment.nix }:
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
@@ -27,9 +27,9 @@ let
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
-  expand = s: builtins.concatMap (app: builtins.concatMap (target:
-    builtins.concatMap (sdk: map (linker: { inherit app target sdk linker; inherit (s) compiler; }) s.linkers) s.sdks
-  ) s.targets) s.apps;
+  expand = s: lib.mapCartesianProduct (case: case // { inherit (s) compiler; }) {
+    app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
+  };
   routine = builtins.concatMap (level: if allowed level then builtins.concatMap expand scenarios.${level} else []) [ "smoke" "full" "experimental" ];
   requestedRows = map makeCase (if focused then experiment.cases or [] else routine);
   requested = map (c: c.id) requestedRows;
@@ -92,31 +92,23 @@ let
   }) compilerRequests;
   regressionCases = linkerRegressions ++ classicCases ++ compilerCases;
   ids = cs: map (c: c.id) cs;
-  unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
+  unique = xs: builtins.length xs == builtins.length (lib.unique xs);
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
   # only shard coordinates; workers read full definitions from the archived plan.
-  shard = family: cs:
-    let
-      groups = builtins.groupBy (c: c.runner) cs;
-      runners = builtins.attrNames groups;
-      byRunner = runner:
-        let rows = groups.${runner}; n = builtins.length rows;
-            size = builtins.div (n + 63) 64;
-            count = builtins.div (n + size - 1) size;
-        in builtins.genList (i: {
-          id = family + "-" + runner + "-" + toString i;
-          inherit runner;
-          caseIds = ids (builtins.filter (x: x != null) (builtins.genList (j:
-            let k = i * size + j; in if k < n then builtins.elemAt rows k else null) size));
-        }) count;
-      groupsOut = builtins.concatMap byRunner runners;
-    in groupsOut;
+  shard = family: cs: lib.concatLists (lib.mapAttrsToList (runner: rows:
+    let n = builtins.length rows;
+        size = builtins.div (n + 63) 64;
+    in builtins.genList (i: {
+      id = family + "-" + runner + "-" + toString i;
+      inherit runner;
+      caseIds = ids (lib.sublist (i * size) size rows);
+    }) (builtins.div (n + size - 1) size)
+  ) (builtins.groupBy (c: c.runner) cs));
   shards = shard "reference" (builtins.filter (c: !(c.official or false)) native)
     ++ map (c: { id = "reference-" + c.id; inherit (c) runner java; caseIds = [ c.id ]; }) officialCases
     ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
-  dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
-    ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
+  dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: "source-" + c.litSourceKey) compilerCases
@@ -126,7 +118,7 @@ let
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" c.toolchain ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions)));
+        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions);
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; java = s.java or ""; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in

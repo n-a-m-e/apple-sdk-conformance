@@ -17,7 +17,7 @@
       pinsMatch = builtins.all (n: inputs.${n}.rev == sources.lock.git.${n}.rev)
         (builtins.attrNames sources.flakeInputs);
     in assert pinsMatch; {
-      lib.plan = import ./ci/plan.nix;
+      lib.plan = args: import ./ci/plan.nix (args // { inherit (nixpkgs) lib; });
       lib.registry = import ./ci/registry.nix {};
       packages = eachSystem (system: import ./ci/packages.nix { inherit system inputs; });
       # Populated only in a resolved-plan runner. No measured application outputs.

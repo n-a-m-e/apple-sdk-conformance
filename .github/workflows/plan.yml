@@ -51,7 +51,7 @@ jobs:
             experiment/*) test "$scope" = focused; test -f experiment.nix;;
             *) test "$scope" != focused; test ! -f experiment.nix;;
           esac
-          nix eval --json --file ci/plan.nix --argstr scope "$scope" > plan.json
+          nix eval --json --no-update-lock-file "path:$PWD#lib.plan" --apply "plan: plan { scope = \"$scope\"; }" > plan.json
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
           echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
           echo "candidates=$(jq -c .candidates plan.json)" >> "$GITHUB_OUTPUT"

@@ -4,7 +4,7 @@ let
   active = import ./experiment.nix;
   scopes = [ "smoke" "full" "experimental" ];
   example = import ../experiment.example.nix;
-  resolve = scope: experiment: import ./plan.nix { inherit scope experiment; };
+  resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
   plans = map (scope: { experiment = null; plan = resolve scope null; }) scopes
     ++ [{ experiment = example; plan = resolve "focused" example; }]
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
