@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity, equality_groups)
+                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity, equality_groups, outcome_matches)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Independently inspect original bytes using the same native assertion file.
@@ -135,7 +135,7 @@ def application(case, replica):
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "host.txt"}}
         if source is not None:
             provenance["source"] = source
-        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
+        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "exit": 0, "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
@@ -172,7 +172,7 @@ def official_application(case, root, m):
                 "wrong upstream Git commit")
     products = case["products"]
     require(set(products) <= m.keys(), "missing declared original product")
-    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": {k: m[k] for k in products}}
+    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "exit": 0, "sha256": {k: m[k] for k in products}}
 
 
 observed = {}
@@ -182,7 +182,7 @@ for c in applications:
     byte_matches = product_matches(a, b, products)
     provenance_equal = (a["provenance"] == b["provenance"]
                         if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
-    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "independentMatches": byte_matches,
+    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "outcomeMatches": outcome_matches(ra, rb), "independentMatches": byte_matches,
                          "inputsEqual": provenance_equal,
                          "hostEqual": (a["manifest"].get("host.txt") == b["manifest"].get("host.txt")
                                        if a and b and "host.txt" in a["manifest"] and "host.txt" in b["manifest"] else None),
@@ -323,6 +323,7 @@ for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
     reproduced = all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1]
     regressions.append({"case": case, "replicas": outcomes,
+                        "outcomeMatches": outcome_matches(*outcomes),
                         "reproduced": reproduced})
 
 def suite_products(row, replica):

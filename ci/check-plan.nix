@@ -7,6 +7,10 @@ let
   resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
   plans = map (scope: { experiment = null; plan = resolve scope null; }) scopes
     ++ [{ experiment = example; plan = resolve "focused" example; }]
+    ++ map (scenario: let e = {
+      name = scenario; hypothesis = "Structural check of focused selection";
+      scenarios = [ scenario ];
+    }; in { experiment = e; plan = resolve "focused" e; }) [ "zig" "zig-fixtures" "optimisation" ]
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
   validate = entry:
     let

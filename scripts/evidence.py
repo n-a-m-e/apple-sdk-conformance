@@ -79,6 +79,24 @@ def product_matches(a, b, products):
             for key in products}
 
 
+def outcome_matches(a, b):
+    """Compare observed outcomes, not inferred stability or qualification."""
+    measured = {"complete", "build-failed"}
+    known = a["status"] in measured and b["status"] in measured
+    result = {
+        "statusEqual": a["status"] == b["status"] if known else None,
+        "exitEqual": a["exit"] == b["exit"] if known and "exit" in a and "exit" in b else None,
+        "stageEqual": a["stage"] == b["stage"] if known and "stage" in a and "stage" in b else None,
+    }
+    if "tests" in a or "tests" in b:
+        first, second = a.get("tests", {}), b.get("tests", {})
+        result["testsEqual"] = {
+            t: first[t] == second[t] if t in first and t in second else None
+            for t in sorted(first.keys() | second.keys())
+        }
+    return result
+
+
 def equality_groups(entries):
     """Group validated original products by digest, confirming each with cmp."""
     groups = {}

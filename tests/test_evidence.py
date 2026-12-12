@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, check_component_records, source_identity, equality_groups
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, check_component_records, source_identity, equality_groups, outcome_matches
 
 
 class EvidenceTests(unittest.TestCase):
@@ -108,6 +108,20 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_replica_outcomes_preserve_unknowns(self):
+        passed = {"status": "complete", "exit": 0}
+        failed = {"status": "build-failed", "exit": 1, "stage": "compile"}
+        self.assertEqual(outcome_matches(passed, failed),
+                         {"statusEqual": False, "exitEqual": False, "stageEqual": None})
+        self.assertEqual(outcome_matches(failed, failed),
+                         {"statusEqual": True, "exitEqual": True, "stageEqual": True})
+        self.assertEqual(outcome_matches(passed, {"status": "missing"}),
+                         {"statusEqual": None, "exitEqual": None, "stageEqual": None})
+        first = passed | {"tests": {"a": "PASS", "b": "FAIL"}}
+        second = passed | {"tests": {"a": "FAIL", "c": "PASS"}}
+        self.assertEqual(outcome_matches(first, second)["testsEqual"],
+                         {"a": False, "b": None, "c": None})
 
     def test_cross_implementation_groups(self):
         other = self.root.parent / "other"
