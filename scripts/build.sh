@@ -3,7 +3,6 @@ set -euo pipefail
 umask 022
 source scripts/dependencies.sh
 mkdir -p evidence
-printf '%s\n' "$CASE_JSON" > evidence/case.json
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
 zig_cache=""
@@ -17,18 +16,13 @@ fi' EXIT
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON");
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
-jq -e .appDefinition <<< "$CASE_JSON" > evidence/app.json
-jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
-jq -e .compilerDefinition <<< "$CASE_JSON" > evidence/compiler-definition.json
-jq -e .sdkDefinition <<< "$CASE_JSON" > evidence/sdk.json
-jq -e .profile <<< "$CASE_JSON" > evidence/profile.json
-min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
-leaf=$(jq -er .leaf evidence/app.json)
-appkind=$(jq -er .kind evidence/app.json)
-bundle=$(jq -r .bundle evidence/app.json)
+min=$(jq -er .profile.deploymentVersion evidence/case.json); ver=$(jq -er .profile.sdkVersion evidence/case.json)
+leaf=$(jq -er .appDefinition.leaf evidence/case.json)
+appkind=$(jq -er .appDefinition.kind evidence/case.json)
+bundle=$(jq -r .appDefinition.bundle evidence/case.json)
 platform=ios; sdkname=iphoneos
 if [[ "$target" == simulator* ]]; then platform=ios-simulator; sdkname=iphonesimulator; fi
-kind=$(jq -er .kind evidence/linker.json)
+kind=$(jq -er .linkerDefinition.kind evidence/case.json)
 stage=sdk
 if [ "$sdk" = apple ]; then
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
@@ -43,7 +37,7 @@ else
 fi
 stage=compiler
 driver=()
-case "$(jq -er .kind evidence/compiler-definition.json)" in
+case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
@@ -53,7 +47,7 @@ case "$(jq -er .kind evidence/compiler-definition.json)" in
       zig_cache=$(mktemp -d "$RUNNER_TEMP/zig-compile.XXXXXX")
       export ZIG_GLOBAL_CACHE_DIR="$zig_cache/global" ZIG_LOCAL_CACHE_DIR="$zig_cache/local"
     fi
-    mapfile -t extra_compile < <(jq -r '.metadataFlags[]' evidence/profile.json);;
+    mapfile -t extra_compile < <(jq -r '.profile.metadataFlags[]' evidence/case.json);;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
 "$cc" "${driver[@]}" --version > evidence/compiler.txt
@@ -63,9 +57,9 @@ stage=source
 if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
 else
-  srcroot=$(dependency_source "$(jq -er .sourceKey evidence/app.json)" "$(jq -er .source evidence/app.json)" evidence/source.json)
-  src="$srcroot/$(jq -er .file evidence/app.json)"
-  flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.flags[]' evidence/app.json)
+  srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" "$(jq -er .appDefinition.source evidence/case.json)" evidence/source.json)
+  src="$srcroot/$(jq -er .appDefinition.file evidence/case.json)"
+  flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.appDefinition.flags[]' evidence/case.json)
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
@@ -86,9 +80,9 @@ stage=link
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload
 if [ "$bundle" = true ]; then
-  entry=$(jq -er .bundleName evidence/app.json)
+  entry=$(jq -er .appDefinition.bundleName evidence/case.json)
   mkdir -p "payload/$entry"
-  python3 scripts/prepare-bundle.py evidence/app.json "$srcroot" "payload/$entry" evidence/bundle-inputs.json
+  python3 scripts/prepare-bundle.py evidence/case.json "$srcroot" "payload/$entry" evidence/bundle-inputs.json
   exe="payload/$entry/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
 source scripts/linker-environment.sh

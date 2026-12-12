@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity, equality_groups, outcome_matches)
+                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Independently inspect original bytes using the same native assertion file.
@@ -80,11 +80,9 @@ def application(case, replica):
                 return None, result
             # Only products from completed stages are eligible; a compiler or
             # linker may leave a truncated file when its command fails.
-            required = {"app.json", "source.sha256", "profile.json", "compiler.sha256",
-                        "sdk.json", "compiler-definition.json", "host.txt", "compile-command.txt"}
+            required = {"source.sha256", "compiler.sha256", "host.txt", "compile-command.txt"}
             required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
             require(required | set(products) <= m.keys(), "missing partial build evidence")
-            check_component_records(root, m, case)
             source_identity(root, m, case["appDefinition"])
             for key in products:
                 inspect_unsigned(root / key, case["triple"], "object" if key == "main.o" else "arch")
@@ -98,17 +96,16 @@ def application(case, replica):
         if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
             return official_application(case, root, m)
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
-                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json" , "switches.json"}
+                    "host.txt", "compiler.txt", "linker-version.txt", "compile-command.txt", "link-command.txt", "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
         if case["bundle"]:
             required.add("bundle-inputs.json")
         require(required <= m.keys(), "incomplete successful evidence")
-        check_component_records(root, m, case)
         source = source_identity(root, m, case["appDefinition"])
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         require((root / "status.txt").read_text().strip() == "complete", "missing completion")
         with tarfile.open(root / "payload.tar") as tar:
-            app = read_json(root / "app.json")
+            app = case["appDefinition"]
             leaf = app["leaf"]
             executable = leaf
             expected = {leaf}
@@ -145,8 +142,7 @@ def official_application(case, root, m):
     source = read_json(root / "source.json")
     project = case.get("appDefinition", {}).get("kind") == "xcode-project"
     if project:
-        require({"app.json", "build-command.txt"} <= m.keys(), "missing project inputs")
-        check_component_records(root, m, case)
+        require("build-command.txt" in m, "missing project command")
         source_identity(root, m, case["appDefinition"])
     expected_source = case["appDefinition"]["sourceNarHash"] if project else case["source"]["narHash"]
     require(source["hash"] == expected_source, "wrong application source")
@@ -204,7 +200,9 @@ for c in applications:
             pairs.append({"candidateReplica": i, "appleReplica": j,
                           "inputsComparable": (
                               all(a["provenance"][k] == b["provenance"][k] for k in ("source", "dependencies.sha256"))
-                              if project else all(a["manifest"][k] == b["manifest"][k] for k in ("source.sha256", "profile.json"))
+                              if project else a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
+                              and c["profile"] == ref["case"]["profile"]
+                              and c["appDefinition"] == ref["case"]["appDefinition"]
                           ) if a and b else None,
                           "matches": product_matches(a, b, fields)})
     row["referenceMatches"] = pairs

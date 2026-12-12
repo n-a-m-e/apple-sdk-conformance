@@ -6,37 +6,31 @@ source scripts/dependencies.sh
 evidence="$PWD/evidence"
 workspace="$PWD"
 cfg="$evidence/case.json"
-jq -e .appDefinition "$cfg" > "$evidence/app.json"
-jq -e .sdkDefinition "$cfg" > "$evidence/sdk.json"
-jq -e .compilerDefinition "$cfg" > "$evidence/compiler-definition.json"
-jq -e .linkerDefinition "$cfg" > "$evidence/linker.json"
-jq -e .profile "$cfg" > "$evidence/profile.json"
-app="$evidence/app.json"
-src=$(dependency_source "$(jq -er .sourceKey "$app")" "$(jq -er .source "$app")" "$evidence/source.json")
-test "$(jq -er .hash "$evidence/source.json")" = "$(jq -er .sourceNarHash "$app")"
+src=$(dependency_source "$(jq -er .appDefinition.sourceKey "$cfg")" "$(jq -er .appDefinition.source "$cfg")" "$evidence/source.json")
+test "$(jq -er .hash "$evidence/source.json")" = "$(jq -er .appDefinition.sourceNarHash "$cfg")"
 work=$(mktemp -d "$RUNNER_TEMP/project.XXXXXX")
 stage=source
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$evidence/failure-stage.txt"; fi; rm -rf "$work"' EXIT
-cp -a "$src/$(jq -er .directory "$app")/." "$work/"
+cp -a "$src/$(jq -er .appDefinition.directory "$cfg")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; } > "$evidence/host.txt"
-mapfile -t locks < <(jq -r '.lockfiles // [] | .[]' "$app")
+mapfile -t locks < <(jq -r '.appDefinition.lockfiles // [] | .[]' "$cfg")
 : > "$evidence/dependencies.sha256"
 if [ "${#locks[@]}" -gt 0 ]; then
   sha256sum "${locks[@]}" > "$evidence/dependencies.sha256"
 fi
 if [ -f Podfile.lock ]; then cmp Podfile.lock Pods/Manifest.lock; fi
-project=$(jq -er .container "$app")
+project=$(jq -er .appDefinition.container "$cfg")
 case "$project" in
   *.xcworkspace) container=(-workspace "$project");;
   *.xcodeproj) container=(-project "$project");;
   *) exit 2;;
 esac
-leaf=$(jq -er .leaf "$app")
-swift=$(jq -r '.swift // false' "$app")
-scheme=$(jq -er .scheme "$app")
-configuration=$(jq -er .configuration "$app")
+leaf=$(jq -er .appDefinition.leaf "$cfg")
+swift=$(jq -r '.appDefinition.swift // false' "$cfg")
+scheme=$(jq -er .appDefinition.scheme "$cfg")
+configuration=$(jq -er .appDefinition.configuration "$cfg")
 # Nix resolves dependency packages from the repository, not the copied project.
 cd "$workspace"
 stage=toolchain
@@ -89,7 +83,7 @@ stage=build
 stage=package
 test -f "$product/Info.plist"
 leaf=$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$product/Info.plist")
-test "$leaf" = "$(jq -er .leaf "$app")"
+test "$leaf" = "$(jq -er .appDefinition.leaf "$cfg")"
 test -f "$product/$leaf"
 test ! -e "$product/_CodeSignature" && test ! -e "$product/embedded.mobileprovision"
 cp "$product/$leaf" "$evidence/executable"

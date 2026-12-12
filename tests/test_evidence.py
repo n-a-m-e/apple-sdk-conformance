@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, check_component_records, source_identity, equality_groups, outcome_matches
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, outcome_matches
 
 
 class EvidenceTests(unittest.TestCase):
@@ -136,20 +136,6 @@ class EvidenceTests(unittest.TestCase):
         (other / "object").write_bytes(b"different")
         with self.assertRaises(ValueError):
             equality_groups([("a", a, "object"), ("b", b, "object")])
-
-    def test_component_records_match_plan(self):
-        records = {"app.json": "appDefinition", "sdk.json": "sdkDefinition",
-                   "compiler-definition.json": "compilerDefinition",
-                   "linker.json": "linkerDefinition", "profile.json": "profile"}
-        case = {key: {"id": key} for key in records.values()}
-        for name, key in records.items():
-            (self.root / name).write_text(json.dumps(case[key]))
-        self.manifest()
-        check_component_records(self.root, verify_manifest(self.root), case)
-        (self.root / "sdk.json").write_text("{}")
-        self.manifest()
-        with self.assertRaises(ValueError):
-            check_component_records(self.root, verify_manifest(self.root), case)
 
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="

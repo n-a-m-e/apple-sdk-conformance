@@ -7,7 +7,7 @@ import shutil
 import sys
 
 definition, source, bundle, manifest = map(pathlib.Path, sys.argv[1:])
-app = json.loads(definition.read_text())
+app = json.loads(definition.read_text())["appDefinition"]
 leaf = app["leaf"]
 
 def safe_path(root, name):

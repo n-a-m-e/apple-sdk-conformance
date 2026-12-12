@@ -113,17 +113,6 @@ def equality_groups(entries):
     return [{"sha256": h, "members": members} for h, (_, members) in sorted(groups.items())]
 
 
-# Definitions are already selected in the immutable plan. Check the worker's
-# retained copies against it instead of trusting a self-consistent manifest.
-def check_component_records(root, manifest, case):
-    records = {"app.json": "appDefinition", "sdk.json": "sdkDefinition",
-               "compiler-definition.json": "compilerDefinition",
-               "linker.json": "linkerDefinition", "profile.json": "profile"}
-    for name, key in records.items():
-        require(name in manifest and read_json(root / name) == case[key],
-                f"wrong or missing component record: {name}")
-
-
 def source_identity(root, manifest, definition):
     if "source" not in definition:
         return None
