@@ -21,6 +21,7 @@ jobs:
           nix shell "$pin#actionlint" -c actionlint -shellcheck=''
           find scripts -name '*.sh' -type f -exec bash -n {} \;
           python3 -m compileall -q scripts tests
+          PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_*.py'
           if test -f flake.lock; then
             nix flake check --no-build --no-update-lock-file
           else

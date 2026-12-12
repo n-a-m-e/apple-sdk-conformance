@@ -1,0 +1,59 @@
+"""Read current-run evidence without executing any artifact content."""
+import hashlib
+import json
+from pathlib import Path
+import re
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def read_evidence(root, case, replica, identity):
+    if not root.exists() and not root.is_symlink():
+        return None, {"status": "missing"}
+    require(root.is_dir() and not root.is_symlink(), "nonregular evidence directory")
+    require(not any(parent.is_symlink() for parent in root.parents), "symlink evidence parent")
+    manifest_file = root / "SHA256SUMS"
+    require(manifest_file.is_file() and not manifest_file.is_symlink(), "missing or nonregular manifest")
+    manifest = {}
+    for line in manifest_file.read_text().splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
+        require(match is not None, "invalid manifest record")
+        h, n = match.groups()
+        n = n.removeprefix("./")
+        relative = Path(n)
+        require(n not in manifest and not relative.is_absolute() and ".." not in relative.parts
+                and n == relative.as_posix() and n != "SHA256SUMS", "unsafe or duplicate manifest path")
+        p = root / relative
+        require(p.is_file() and not p.is_symlink() and not any(parent.is_symlink() for parent in p.parents),
+                "nonregular evidence")
+        require(digest(p) == h, f"checksum mismatch: {n}")
+        manifest[n] = h
+    entries = list(root.rglob("*"))
+    require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in entries), "nonregular evidence tree")
+    require(set(manifest) == {str(p.relative_to(root)) for p in entries if p.is_file() and p != manifest_file},
+            "incomplete manifest")
+    require({"identity.json", "case.json", "worker.exit"} <= manifest.keys(), "missing worker identity")
+    require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
+    require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")
+    rc = int((root / "worker.exit").read_text())
+    require(0 <= rc <= 255, "invalid worker exit")
+    return {"root": root, "manifest": manifest, "exit": rc}, {"status": "measured", "exit": rc}
+
+
+def safe_read(root, case, replica, identity):
+    try:
+        return read_evidence(root, case, replica, identity)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return None, {"status": "invalid", "detail": str(exc)}

@@ -12,15 +12,8 @@ import shutil
 import tarfile
 import xml.etree.ElementTree as ET
 
-def read_json(path):
-    return json.loads(path.read_text())
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
+from evidence import read_json, digest, require, safe_read as read_worker_evidence
+from junit_report import write_junit
 
 def equal(a, b):
     rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
@@ -40,32 +33,9 @@ shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
 require(len(shards) == len(selected) + len(plan["regressionCases"]), "duplicate or missing planned cases")
 metadata = runpy.run_path("scripts/macho-build-metadata.py")["build_metadata"]
 
-def read_evidence(case, replica):
-    root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
-    if not root.is_dir():
-        return None, {"status": "missing"}
-    manifest = {}
-    for line in (root / "SHA256SUMS").read_text().splitlines():
-        h, n = line.split(maxsplit=1)
-        n = n.removeprefix("./")
-        require(re.fullmatch(r"[0-9a-f]{64}", h) is not None, "invalid digest")
-        require(n not in manifest and not Path(n).is_absolute() and ".." not in Path(n).parts, "unsafe or duplicate manifest path")
-        p = root / n
-        require(p.is_file() and not p.is_symlink() and all(not parent.is_symlink() for parent in p.parents if parent != root.parent), "nonregular evidence")
-        require(digest(p) == h, f"checksum mismatch: {n}")
-        manifest[n] = h
-    require(set(manifest) == {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and p != root / "SHA256SUMS"}, "incomplete manifest")
-    require({"identity.json", "case.json", "worker.exit"} <= manifest.keys(), "missing worker identity")
-    require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
-    require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")
-    rc = int((root / "worker.exit").read_text())
-    return {"root": root, "manifest": manifest, "exit": rc}, {"status": "measured", "exit": rc}
-
 def safe_read(case, replica):
-    try:
-        return read_evidence(case, replica)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        return None, {"status": "invalid", "detail": str(exc)}
+    root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
+    return read_worker_evidence(root, case, replica, identity)
 
 def application(case, replica):
     data, outcome = safe_read(case, replica)
@@ -296,5 +266,6 @@ lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; selected: {len(sel
 for id, row in observed.items():
     lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
 (report / "summary.md").write_text("\n".join(lines) + "\n")
+write_junit(report / "junit.xml", observed, regressions, rules, violations)
 if not mandatory_complete or not all(measured.values()) or not references_reproduced or not expectations_ok:
     raise SystemExit("Fresh evidence, native reference or expectation gate failed; inspect the report.")
