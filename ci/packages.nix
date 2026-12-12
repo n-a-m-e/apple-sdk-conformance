@@ -62,7 +62,7 @@ in
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
-  inherit (pkgs) nix-eval-jobs actionlint zizmor;
+  inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;

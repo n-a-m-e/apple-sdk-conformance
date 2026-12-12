@@ -6,7 +6,8 @@ mkdir -p evidence
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
-trap 'rc=$?; if [ "$rc" != 0 ]; then
+zig_cache=""
+trap 'rc=$?; if [ -n "$zig_cache" ]; then rm -rf "$zig_cache"; fi; if [ "$rc" != 0 ]; then
   case "$stage" in
     compile) rm -f evidence/main.o ;;
     package) rm -f evidence/payload.tar ;;
@@ -41,15 +42,22 @@ else
   nix hash path "$root" > evidence/sdk.nar
 fi
 stage=compiler
+driver=()
 case "$(jq -er .kind evidence/compiler-definition.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
-    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/clang"
+    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/$(jq -r '.executable // "clang"' evidence/compiler-definition.json)"
+    mapfile -t driver < <(jq -r '.arguments // [] | .[]' evidence/compiler-definition.json)
+    if [ "$(basename "$cc")" = zig ]; then
+      zig_cache=$(mktemp -d "$RUNNER_TEMP/zig-compile.XXXXXX")
+      export ZIG_GLOBAL_CACHE_DIR="$zig_cache/global" ZIG_LOCAL_CACHE_DIR="$zig_cache/local"
+    fi
     mapfile -t extra_compile < <(jq -r '.metadataFlags[]' evidence/profile.json);;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
-"$cc" --version > evidence/compiler.txt
+"$cc" "${driver[@]}" --version > evidence/compiler.txt
+if [ "$(basename "$cc")" = zig ]; then "$cc" version >> evidence/compiler.txt; fi
 sha256sum "$cc" | awk '{print $1}' > evidence/compiler.sha256
 stage=source
 if [ "$appkind" = asm ]; then
@@ -61,7 +69,7 @@ else
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
-compile=("$cc" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
+compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
 printf '%q ' "${compile[@]}" > evidence/compile-command.txt
 "${compile[@]}"
 stage=linker

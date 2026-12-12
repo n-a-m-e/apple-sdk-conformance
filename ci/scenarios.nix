@@ -49,6 +49,13 @@ let
          (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: v != "17") otherVersions))) ];
   };
 in {
+  # Focused only: establish native Zig CC driver compatibility before routine selection.
+  zig = {
+    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" ]; inherit compiler;
+    }) [ "zig16-cc" "zig17-cc" ];
+    regressions = []; compilerSuites = [];
+  };
   smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
   full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
   experimental = {
