@@ -91,7 +91,7 @@ let
 in
 {
   worker-tools = environment "conformance-worker-tools" commonTools;
-  verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
+  verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm pkgs.file ]);
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;

@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import plistlib
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -12,11 +13,16 @@ from evidence import (read_json, digest, require, equal, product_matches, all_ma
                       safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches)
 
 def inspect_unsigned(executable, triple, mode="arch"):
-    # Independently inspect original bytes using the same native assertion file.
+    # Native llvm-lipo checks the complete architecture inventory, not just
+    # the first matching slice of a universal binary.
+    if mode in ("arch", "object"):
+        archs = subprocess.check_output(["llvm-lipo", "-archs", str(executable)],
+                                        text=True, timeout=30).split()
+        require(archs == [triple.split("-", 1)[0]], "wrong Mach-O architecture inventory")
     with tempfile.TemporaryDirectory() as temp:
         headers = Path(temp) / "macho.txt"
         with headers.open("w") as stream:
-            subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(executable)],
+            subprocess.run(["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)],
                            stdout=stream, check=True, timeout=30)
         subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), mode],
                        check=True, timeout=30)
@@ -38,8 +44,14 @@ def inspect_bundle_members(tar, main):
                 binary = Path(temp) / "member"
                 with binary.open("wb") as dest:
                     dest.write(prefix)
-                    import shutil
                     shutil.copyfileobj(stream, dest)
+                # Java class files share the big-endian fat Mach-O magic.
+                # Use libmagic's existing identification rather than a local
+                # binary format parser; other unreadable Mach-O candidates fail.
+                if prefix == bytes.fromhex("cafebabe"):
+                    kind = subprocess.check_output(["file", "-b", str(binary)], text=True, timeout=30)
+                    if kind.startswith("compiled Java class data"):
+                        continue
                 headers = subprocess.check_output(
                     ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(binary)],
                     text=True, timeout=30)
