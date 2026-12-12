@@ -57,7 +57,7 @@ let
   suite = import ./lit-suite.nix;
   regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  classicRequests = builtins.filter (r: r.linker == "cctools") regressionRequests;
+  classicRequests = builtins.filter (r: (r.linker or "") == "cctools") regressionRequests;
   classicCases = map (r:
     assert builtins.attrNames r == [ "linker" ];
     { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
@@ -95,7 +95,24 @@ let
     } // lib.optionalAttrs (partitions > 1) {
       litPartition = { group = baseId; index = i + 1; count = partitions; };
     }) partitions
-  ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
+  ) (builtins.filter (r: r ? linker && r.linker != "cctools") regressionRequests);
+  # Compiler/assembler regression tests need no Apple SDK or selected linker.
+  # Start with the packaged LLVM 22 control and original upstream site.
+  llvmRegressions = map (r:
+    let version = r.llvm; inherit (r) directory;
+        tests = r.tests or null;
+    in assert focused && version == "22";
+    assert builtins.all (k: builtins.elem k [ "llvm" "directory" "tests" ]) (builtins.attrNames r);
+    assert builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ];
+    assert tests == null || (tests != [] && unique tests && builtins.all (t:
+      builtins.match "[A-Za-z0-9_+.-]+[.]ll" t != null) tests);
+    {
+      id = "lit-llvm" + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
+      suite = "upstream-llvm"; runner = "ubuntu-24.04";
+      inherit directory tests; discover = tests == null;
+      source = suite.matching.${version} // { inspectVersion = version; };
+    }
+  ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
@@ -113,7 +130,7 @@ let
     sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern";
     runtime = {}; linkerDefinition = linkers.apple-modern;
   }) compilerCases);
-  regressionCases = linkerRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
+  regressionCases = linkerRegressions ++ llvmRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.unique xs);
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
@@ -135,20 +152,24 @@ let
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: "source-" + c.litSourceKey) compilerCases
-      ++ map (c: c.linker) (builtins.filter (c: !(c.reference or false)) regressionCases)
+      ++ map (c: c.linker) (builtins.filter (c: c ? linker && !(c.reference or false)) regressionCases)
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions);
+        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions
+      ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
+        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("llvm-site-shell-" + v) ]) llvmRegressions);
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios) selected;
 assert unique requested;
-assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
+assert builtins.all (r: (r ? linker) != (r ? llvm)) regressionRequests;
+assert unique (map (r: if r ? llvm then "llvm:" + r.llvm + ":" + r.directory
+  else r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
 assert !focused || (requested != [] || regressionCases != []);
 assert unique (ids cases ++ ids regressionCases);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fresh run of the common pinned LLVM regression subset; no historical results.
+# Fresh original LLVM/LLD lit tests; no historical results or new toolchain build.
 set -euo pipefail
 source scripts/dependencies.sh
 mkdir -p evidence
@@ -9,10 +9,60 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-s
 # Fetch the immutable upstream tree and retain only its actual source identity.
 src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$(jq -er .source.uri evidence/case.json)" evidence/source.json)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
-export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
-package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
 inspect=$(jq -er .source.inspectVersion evidence/case.json)
 llvm=$(dependency_package "lit-llvm-$inspect" "lit-llvm-$inspect")
+llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect" dev)
+tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect")
+test -x "$tblgen/bin/llvm-tblgen"
+build="$suite/build"
+if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
+  project=llvm
+  directory=$(jq -er .directory <<< "$CASE_JSON")
+  llvm_config="$llvm_dev/bin/llvm-config"
+  test -x "$llvm_config"
+  release=$(jq -er .source.release evidence/case.json)
+  test "$("$llvm_config" --version)" = "${release#llvmorg-}"
+  targets=$("$llvm_config" --targets-built)
+  assertions=$("$llvm_config" --assertion-mode)
+  build_mode=$("$llvm_config" --build-mode)
+  host=$("$llvm_config" --host-target)
+  shared=$("$llvm_config" --shared-mode)
+  [[ "$assertions" = ON || "$assertions" = OFF ]]
+  [[ "$shared" = shared || "$shared" = static ]]
+  { printf 'version=%s\ntargets=%s\nassertions=%s\nbuild=%s\nhost=%s\nshared=%s\n' \
+      "${release#llvmorg-}" "$targets" "$assertions" "$build_mode" "$host" "$shared"; } > evidence/llvm-config.txt
+  for path in "$llvm" "$llvm_dev" "$tblgen"; do
+    printf '%s %s\n' "$path" "$(nix hash path "$path")"
+  done > evidence/llvm-tools.nar
+  # Generate the original LLVM test site with its actual target/assertion inputs.
+  # Do not invoke a build target: only installed package tools execute tests.
+  stage=configure
+  dylib=OFF; if [ "$shared" = shared ]; then dylib=ON; fi
+  nix develop --no-update-lock-file "path:$PWD#llvm-site-shell-$inspect" -c \
+    cmake -G Ninja -S "$src/llvm" -B "$build" \
+      -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+      -DLLVM_ENABLE_ASSERTIONS="$assertions" -DLLVM_TARGETS_TO_BUILD="${targets// /;}" \
+      -DLLVM_HOST_TRIPLE="$host" -DLLVM_DEFAULT_TARGET_TRIPLE="$host" \
+      -DLLVM_LINK_LLVM_DYLIB="$dylib" -DLLVM_ENABLE_RTTI=ON -DLLVM_ENABLE_FFI=ON \
+      -DLLVM_TABLEGEN="$tblgen/bin/llvm-tblgen" \
+      -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
+      -DCMAKE_BUILD_TYPE="$build_mode" > evidence/cmake-site.log 2>&1
+  stage=inventory
+  mkdir -p "$build/bin"
+  for tool in "$llvm"/bin/*; do ln -s "$tool" "$build/bin/"; done
+  ln -sf "$llvm_config" "$build/bin/llvm-config"
+  ln -sf "$tblgen/bin/llvm-tblgen" "$build/bin/llvm-tblgen"
+  for tool in llvm-mc llc llvm-objdump llvm-readobj FileCheck not count split-file; do
+    test -x "$build/bin/$tool"
+  done
+  cp "$build/CMakeCache.txt" evidence/CMakeCache.txt
+  cp "$build/test/lit.site.cfg.py" evidence/lit.site.cfg.py
+  export PATH="$build/bin:$PATH"
+else
+  project=lld
+  directory=MachO
+export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
+package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
@@ -24,10 +74,6 @@ fi
 source scripts/linker-environment.sh
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
-llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect" dev)
-tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect")
-test -x "$tblgen/bin/llvm-tblgen"
-build="$suite/build"
 stage=configure
 nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
   cmake -G Ninja -S "$src/lld" -B "$build" \
@@ -53,13 +99,15 @@ for tool in ld.lld lld-link ld64.lld wasm-ld; do
   ln -s "$package/bin/$tool" "$build/bin/$tool"
 done
 test "$(readlink -f "$build/bin/ld64.lld")" = "$(readlink -f "$package/bin/ld64.lld")"
-test_root="$build/test/MachO"
+fi
+test_root="$build/test/$directory"
+mkdir -p "$test_root"
 tests=()
 if jq -e .discover <<< "$CASE_JSON" >/dev/null; then
   tests=("$test_root")
 else
   while IFS= read -r file; do
-    test -f "$src/lld/test/MachO/$file"
+    test -f "$src/$project/test/$directory/$file"
     tests+=("$test_root/$file")
   done < <(jq -er '.tests[]' <<< "$CASE_JSON")
 fi

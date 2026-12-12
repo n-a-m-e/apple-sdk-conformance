@@ -276,14 +276,25 @@ def regression(case, replica):
             return {"status": "build-failed", "stage": stage, "exit": data["exit"],
                     "source": source, "litSource": lit_source,
                     "inputs": {n: m[n] for n in sorted(required)}}
-        if not {"source.json", "linker.sha256", "switches.json"} <= m.keys():
+        llvm_suite = case["suite"] == "upstream-llvm"
+        required = ({"source.json", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
+                    if llvm_suite else {"source.json", "linker.sha256", "switches.json"})
+        if not required <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
-        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+        if not llvm_suite:
+            require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         source = source_identity(root, m, {"source": case["source"]["uri"]})
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
             require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
-        prefix = "test-suite :: " if compiler_suite else "lld :: MachO/"
+        if llvm_suite:
+            config = (root / "llvm-config.txt").read_text().splitlines()
+            require("version=" + case["source"]["release"].removeprefix("llvmorg-") in config,
+                    "wrong packaged LLVM version")
+            build = {"tools": m["llvm-tools.nar"], "llvmConfig": m["llvm-config.txt"],
+                     "cmakeCache": m["CMakeCache.txt"]}
+        prefix = ("test-suite :: " if compiler_suite else
+                  "LLVM :: " + case["directory"] + "/" if llvm_suite else "lld :: MachO/")
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
             require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
@@ -354,8 +365,9 @@ def regression(case, replica):
         rc = int((root / "lit.exit").read_text())
         require(0 <= rc <= 255, "invalid native lit exit status")
         require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
-        return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
-                "source": source, "switches": m["switches.json"], **build}
+        linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"], "switches": m["switches.json"]}
+        return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests,
+                "exit": rc, "source": source, **linker_inputs, **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 

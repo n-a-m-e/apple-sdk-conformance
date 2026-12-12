@@ -97,6 +97,12 @@ in
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
+  # Configure upstream LLVM's own test site, using native package build inputs.
+  # The worker executes the already packaged tools, not a new LLVM build.
+  llvm-site-shell-22 = pkgs.mkShell {
+    inputsFrom = [ (llvmFor "22").llvm ];
+    packages = commonTools ++ [ pkgs.cmake pkgs.ninja ];
+  };
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;

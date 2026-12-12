@@ -14,7 +14,7 @@ while IFS= read -r id; do
   export CASE_JSON
   if [ "$family" = regression ]; then
     case "$(jq -er .suite <<< "$CASE_JSON")" in
-      upstream-macho) entry=scripts/upstream-lit.sh;;
+      upstream-macho|upstream-llvm) entry=scripts/upstream-lit.sh;;
       compiler-suite) entry=scripts/compiler-suite.sh;;
       classic-ld64) entry=scripts/ld64-regressions.sh;;
       *) exit 2;;

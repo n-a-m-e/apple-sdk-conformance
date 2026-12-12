@@ -143,6 +143,20 @@ in {
       [ "llvm22" "llvm22-upstream" ];
     compilerSuites = [];
   };
+  llvm-mc-regressions = {
+    applications = []; compilerSuites = [];
+    regressions = [{ llvm = "22"; directory = "MC/MachO"; }];
+  };
+  llvm-codegen-regressions = {
+    applications = []; compilerSuites = [];
+    regressions = [
+      { llvm = "22"; directory = "CodeGen/AArch64"; tests = [
+        "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
+        "arm64-tls-darwin.ll" "darwinpcs-tail.ll"
+      ]; }
+      { llvm = "22"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
+    ];
+  };
   macho-cross-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; discover = true; })
