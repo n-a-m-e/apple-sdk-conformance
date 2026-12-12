@@ -1,6 +1,6 @@
 # SDK preparation: use upstream source assembly or a pinned release, then
 # apply the explicitly selected local changes through native derivations.
-{ sdk, target, def, inputs ? {}, isimDistribution ? null, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
+{ sdk, target, def, inputs, isimDistribution, pkgs }:
 let
   sources = import ./sources.nix;
   a = def.assembly;
@@ -16,8 +16,7 @@ let
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
-  scalinoInput = if a.source == sources.uri "scalino"
-    then inputs.scalino else builtins.getFlake a.source;
+  scalinoInput = assert a.source == sources.uri "scalino"; inputs.scalino;
   tinygoSource = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
   original =
     if def.kind == "release" then

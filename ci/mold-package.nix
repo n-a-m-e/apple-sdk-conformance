@@ -1,5 +1,5 @@
 # One pinned source, upstream Cargo.lock and ordered, previously tested patches.
-{ system ? builtins.currentSystem, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.${system}, source ? builtins.fetchTree (import ./sources.nix).mold }:
+{ pkgs, source }:
 pkgs.rustPlatform.buildRustPackage {
     pname = "mold-macho";
     version = builtins.substring 0 12 source.rev;

@@ -1,8 +1,8 @@
 # One native package set for flake outputs, workers and dependency matrices.
 { system ? builtins.currentSystem
-, inputs ? {}
+, inputs
 , registry ? import ./registry.nix {}
-, pkgs ? (inputs.nixpkgs or (builtins.getFlake (import ./sources.nix).nixpkgs)).legacyPackages.${system}
+, pkgs ? inputs.nixpkgs.legacyPackages.${system}
 }:
 let
   inherit (pkgs.lib) filterAttrs;
@@ -44,16 +44,15 @@ let
   )));
   # Select native packages directly; retain only actual custom build recipes.
   packageSet = uri: if uri == sources.nixpkgs then pkgs
-    else (if uri == sources.llvmNixpkgs "17"
-      then inputs.nixpkgs17 or (builtins.getFlake uri)
-      else builtins.getFlake uri).legacyPackages.${system};
+    else if uri == sources.llvmNixpkgs "17" then inputs.nixpkgs17.legacyPackages.${system}
+    else throw "Compiler package sets must be declared in the root flake";
   compilerPackages = builtins.mapAttrs (_: definition:
     let selected = packageSet definition.nixpkgs;
         base = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package) selected;
     in import ./package-overrides.nix { pkgs = selected; inherit definition base; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
   mold = import ./mold-package.nix {
-    inherit pkgs system;
+    inherit pkgs;
     source = inputs.mold;
   };
   classic = (import ./cctools-packages.nix { inherit pkgs inputs; }).classic;

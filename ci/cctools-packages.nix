@@ -1,6 +1,6 @@
 # Linux-host tools only. Reuse the original upstream revisions and build entry
 # points. No SDK, reference object or application output enters these derivations.
-{ pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
+{ pkgs, inputs }:
 let
   source = name: inputs.${name}.outPath;
   common = {

@@ -94,14 +94,23 @@ def application(case, replica):
         if failure:
             products = ("executable",) if project and stage == "package" and "executable" in m else (
                 () if project else completed_products(stage))
-        if not products:
+        if not products and failure["status"] != "build-failed":
             return None, failure
+        # Even a rejected compile or project build must establish its inputs.
         source = source_identity(root, m, case["appDefinition"])
         inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | ({"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}))
         require(inputs | {"host.txt"} <= m.keys(), "missing application inputs")
         valid, errors = {}, {}
+        if not project and stage == "link" and data["exit"]:
+            try:
+                link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
+                require(link_inputs <= m.keys(), "missing failed link inputs")
+                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+                inputs |= link_inputs
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                errors["link-inputs"] = str(exc)
         for product in products:
             try:
                 require(product in m, "missing completed product")
@@ -244,9 +253,24 @@ def regression(case, replica):
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
         stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else None
-        if data["exit"] and stage in {"setup", "configure"}:
-            return {"status": "unavailable" if stage == "setup" else "build-failed",
-                    "stage": stage, "exit": data["exit"]}
+        if data["exit"] and stage == "setup":
+            return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
+        # LLD's generated test-site configuration is infrastructure, not a
+        # linker regression outcome. An actual application CMake rejection is
+        # a build observation only with the selected inputs established.
+        if data["exit"] and stage == "configure":
+            if case["suite"] != "compiler-suite":
+                return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
+            sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
+            required = {"source.json", "lit-source.json", "linker.sha256", "switches.json",
+                        sdk_identity, "tools.sha256", "toolchain.cmake", "configure.log"}
+            require(required <= m.keys(), "missing rejected CMake configuration inputs")
+            source = source_identity(root, m, {"source": case["source"]["uri"]})
+            lit_source = source_identity(root, m, {"source": case["lit"]}, "lit-source.json")
+            require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+            return {"status": "build-failed", "stage": stage, "exit": data["exit"],
+                    "source": source, "litSource": lit_source,
+                    "inputs": {n: m[n] for n in sorted(required)}}
         if not {"source.json", "linker.sha256", "switches.json"} <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
@@ -283,9 +307,12 @@ def regression(case, replica):
                      "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "litSource": lit_source, "toolchain": m["toolchain.cmake"]}
-            if build_rc == 0:
-                for path in sorted(expected_files - retained):
-                    build["productErrors"][path] = "missing successful executable"
+            # A successful Ninja edge must have an original retained product,
+            # even when other independent targets failed.
+            successful_files = expected_files if build_rc == 0 else (
+                expected_files & {"executables/" + p for p in completed})
+            for path in sorted(successful_files - retained):
+                build["productErrors"][path] = "missing successful executable"
             for path in sorted(retained):
                 try:
                     inspect_unsigned(root / path, case["triple"])
@@ -370,15 +397,16 @@ for row in suite_rows.values():
         ]
 # Native regression and reference outcomes are observations, independent of
 # the completeness of the experiment.
-regressions_ok = all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0
-                     for row in regressions for o in row["replicas"]) and all(all(r) for r in partition_coverage.values())
+regressions_ok = (all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0
+                      for row in regressions for o in row["replicas"])
+                  and all(all(r) for r in partition_coverage.values())) if regressions else None
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
 all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
                 and all(all(replicas) for replicas in partition_coverage.values()))
-references_reproduced = all(
+references_reproduced = all_matches(
     all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0 for o in r["replicas"])
     and all_matches(r["independentMatches"].values()) is True
     for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])

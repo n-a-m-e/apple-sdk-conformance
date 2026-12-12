@@ -1,4 +1,4 @@
-{ pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
+{ inputs, pkgs ? inputs.nixpkgs.legacyPackages.x86_64-linux }:
 let
   inherit (pkgs) lib;
   active = import ./experiment.nix;
