@@ -28,7 +28,7 @@ LLVM test selections name upstream test paths relative to `lld/test/MachO`. The 
 
 Use the upstream Scalino sysroot function and Nixpkgs' native patch builder directly. The standalone TAPI probe is independent of the libtapi dependency used to build the Linux cctools port; their different tool identities must not be conflated.
 
-For focused LLVM research, set `regressions = [{ linker = "llvm22"; tests = [ "platform-version.s" ]; }];` directly. The path must exist in the selected pinned upstream source. The permanent list remains the qualification contract; additional focused tests do not change routine coverage. Native lit JSON codes are preserved and native XUnit reports are copied without rewriting them. Expectations use the actual lit result code, not a lossy JUnit translation.
+For focused LLVM research, set `regressions = [{ linker = "llvm22"; tests = [ "platform-version.s" ]; }];` directly. The path must exist in the selected pinned upstream source. The permanent list remains the qualification contract; additional focused tests do not change routine coverage. Native lit JSON codes are preserved and native XUnit reports are copied without rewriting them. Use upstream lit's native applicability and expected-failure rules. Explicit selections still require PASS; exploratory directory discovery accepts native non-failing outcomes without granting qualification. No local failure-suppression file or aggregate JUnit is maintained.
 
 Optional diagnostics consume the verifier's current-attempt `diagnostic-pairs.json`, validate each payload checksum and delegate recursive archive and binary inspection to diffoscope. No duplicate verification pass or custom section-diff engine is needed.
 

@@ -6,7 +6,6 @@ The project uses declarative Nix dependencies and scenarios, native upstream har
 - [Zephyr Twister](https://docs.zephyrproject.org/latest/develop/test/twister.html): declare scenarios and resolve a replayable plan; do not enumerate unrelated combinations.
 - [LLVM lit](https://llvm.org/docs/TestingGuide.html), [Mold](https://github.com/rui314/mold-macho) and [Apple ld64](https://github.com/apple-oss-distributions/ld64): reuse upstream discovery, fixtures and assertions.
 - [Reproducible Builds](https://reproducible-builds.org/tools/): separate environmental variation from independent reproduction, and use diffoscope for diagnostics.
-- [Web Platform Tests](https://web-platform-tests.org/tools/wptrunner/docs/expectation.html): distinguish expected failures and observed results.
 
 Scientific constraints: pin inputs, independently build each measured output, verify complete evidence from the same attempt, compare exact bytes, keep original and transformed inputs distinct, and never distribute proprietary Apple SDKs. A new source, SDK or fixture must not multiply unrelated runs. No compatibility with historical results or schemas is required.
 
@@ -59,3 +58,5 @@ SDK archive assembly delegates archive format handling to Nixpkgs' native unpack
 Application and compiler-suite workers use the same upstream FileCheck assertion file for unsigned Mach-O validation. The independent verifier uses a common inspection function to rerun llvm-objdump and FileCheck on the original retained executables. This removes the duplicate worker grep checks while retaining the independent verification boundary.
 
 Application Mold candidates compare against native Apple modern rather than an unavailable macOS Mold package. The native Mold runtime harness remains a separate experiment. A case with any project-applied local or remote SDK, linker or compiler patch, or a named experimental variant, is diagnostic-only for Apple equivalence even if its original binary bytes match. Ordinary upstream Nixpkgs packaging patches are not included in this project-patch flag.
+
+Native lit outcomes and exit status govern exploratory directory discovery; explicitly selected regression tests and compiler-suite build-only tests must actually PASS. No local expected-failure exceptions or expiration system is maintained. A failed application is an observation, not qualification. The authoritative aggregate is results.json, with a GitHub summary and the original upstream JSON/XUnit reports. The custom aggregate JUnit and redundant TSV formats are removed; diagnostic-pairs.json remains an internal handoff to diffoscope.

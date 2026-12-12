@@ -47,9 +47,6 @@ let
   officialCatalog = import ./official-references.nix;
   officialPlan = import ./official-plan.nix { selection = builtins.toJSON (builtins.attrNames officialCatalog); };
   qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
-  expectations = (builtins.fromJSON (builtins.readFile ../tests/expectations.json)).expectations;
-  known = full.cases ++ full.regressionCases ++ (if active == null then [] else let p = import ./plan.nix { scope = "focused"; }; in p.cases ++ p.regressionCases);
-  expectedKeys = map (e: e.case + ":" + (if e.test == null then "" else e.test)) expectations;
   upstream = permanent.linkers.llvm22-upstream;
   pristine = permanent.linkers.llvm22-pristine;
 in
@@ -85,10 +82,6 @@ assert builtins.length officialPlan.compare.include == builtins.length (builtins
 assert moldSuite.patterns != [] && builtins.all (p: builtins.match "[a-z0-9-]+" p != null) moldSuite.patterns;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
 assert qualification.schema == 1 && unique qualification.mandatoryRegressionTests == unique suite.tests;
-assert builtins.length expectedKeys == builtins.length (unique expectedKeys);
-assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "issue" "test" ]
-  && builtins.isString e.issue && e.issue != "" && builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" e.expires != null
-  && builtins.any (c: c.id == e.case && (if c ? suite then (if c.discover then builtins.isString e.test && e.test != "" else builtins.elem e.test c.tests) && builtins.elem e.expected [ "FAIL" "UNSUPPORTED" "UNRESOLVED" "TIMEOUT" "XFAIL" "FLAKYPASS" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
 assert patchFiles == declared;

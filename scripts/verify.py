@@ -1,5 +1,4 @@
 """Current-attempt plan/evidence verification; no historical imports."""
-import csv
 import hashlib
 import json
 import os
@@ -10,7 +9,6 @@ import tarfile
 import tempfile
 
 from evidence import read_json, digest, require, safe_read as read_worker_evidence
-from junit_report import write_junit
 
 def equal(a, b):
     rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
@@ -33,7 +31,6 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
 contract = read_json(Path("tests/mandatory.json"))
-expectations = read_json(Path("tests/expectations.json"))["expectations"]
 qualification_contract = read_json(Path("tests/qualification.json"))
 applications = plan["cases"]
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
@@ -131,7 +128,6 @@ for c in applications:
     row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and not c.get("patched", False) and c["identity"] == "genuine" and c["sdkStage"] == "original" and c["alignment"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
     row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "synthetic-identity-diagnostic" if c["identity"] == "synthetic" else "metadata-aligned-diagnostic" if c["alignment"] == "aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
     row["runtime"] = "not-tested"
-    row["expectations"] = [e for e in expectations if e.get("case") == c["id"]]
     if compared and not row["payloadEqual"]:
         diagnostic_pair("native-reference", b, a)
 
@@ -244,36 +240,6 @@ for case in plan["regressionCases"]:
     regressions.append({"case": case, "replicas": outcomes,
                         "reproduced": reproduced,
                         "qualification": False})
-all_rows = list(observed.values()) + regressions
-# Expectations are exact case/test/outcome records, not blanket suppression.
-# Unknown, expired or unexpected-pass rules fail the expectation gate.
-from datetime import date
-rules = {}
-for rule in expectations:
-    require(set(rule) == {"case", "test", "expected", "issue", "expires"}, "invalid expectation fields")
-    require(rule["expected"] in ("FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT", "XFAIL", "FLAKYPASS", "repeated-failure"), "unsupported expectation")
-    require(isinstance(rule["issue"], str) and bool(rule["issue"]), "expectation needs issue")
-    require(date.fromisoformat(rule["expires"]) >= date.today(), "expired expectation")
-    key = (rule["case"], rule["test"])
-    require(key not in rules, "duplicate expectation")
-    rules[key] = rule
-# Validate the targets against the archived plan. Non-selected rules are dormant.
-known = {r["case"]["id"]: r for r in all_rows}
-violations = []
-for (case_id, test), rule in rules.items():
-    if case_id not in known:
-        continue
-    row = known[case_id]
-    if test is None:
-        require(case_id in observed and rule["expected"] == "repeated-failure", "invalid application expectation")
-        actual = [row["state"]] * 2
-    else:
-        require(case_id not in observed and rule["expected"] != "repeated-failure", "invalid lit expectation")
-        if not row["case"]["discover"] and test not in row["case"]["tests"]:
-            continue
-        actual = [r.get("tests", {}).get(test) for r in row["replicas"]]
-    if actual != [rule["expected"]] * 2:
-        violations.append({"case": case_id, "test": test, "expected": rule["expected"], "actual": actual})
 for row in observed.values():
     case = row["case"]
     complete = [r["status"] == "complete" for r in row["replicas"]]
@@ -281,16 +247,19 @@ for row in observed.values():
     link_pass = all(complete)
     row["qualification"] = {"source": source_pass, "link": link_pass, "reproducible": row["independentEqual"],
                             "appleEquivalent": row["officialEquality"], "runtime": None}
-    row["expectedFailure"] = row["state"] == "repeated-failure" and (case["id"], None) in rules
 for row in regressions:
     tests = row["case"]["tests"] or []
     row["qualification"] = bool(row["case"]["configuration"] == "standalone" and not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
                                 and set(tests) == set(row["case"]["source"]["tests"])
                                 and set(qualification_contract["mandatoryRegressionTests"]) <= set(tests))
-    row["unexpectedFailures"] = [{"test": t, "actual": outcome} for r in row["replicas"] for t, outcome in r.get("tests", {}).items()
-                                 if outcome != "PASS" and ((row["case"]["id"], t) not in rules or rules[(row["case"]["id"], t)]["expected"] != outcome)]
-    violations.extend({"case": row["case"]["id"], **failure} for failure in row["unexpectedFailures"])
-expectations_ok = not violations
+    # Native lit decides which outcomes fail execution. Explicit required
+    # test selections and compiler build-only checks still demand actual PASS,
+    # not XFAIL, UNSUPPORTED or flaky results. Directory discovery is research.
+    strict = not row["case"]["discover"] or row["case"]["suite"] == "compiler-suite"
+    row["testsPassed"] = row["reproduced"] and all(
+        r["exit"] == 0 and (not strict or all(code == "PASS" for code in r["tests"].values()))
+        for r in row["replicas"])
+regressions_ok = all(row["testsPassed"] for row in regressions)
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A regression measurement requires a complete, reproduced native test inventory.
@@ -299,22 +268,15 @@ mandatory_complete = all(measured.get(id, False) for id in plan["mandatory"])
 references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
 summary = {"plan": plan, "identity": identity, "contract": contract, "observations": list(observed.values()),
            "upstreamRegressions": regressions, "comparisons": comparisons, "qualificationContract": qualification_contract,
-           "expectationsSatisfied": expectations_ok, "expectationViolations": violations, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
+           "regressionsPassed": regressions_ok, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
            "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 (report / "diagnostic-pairs.json").write_text(json.dumps({"identity": identity, "pairs": diagnostic_pairs}, indent=2) + "\n")
-with (report / "results.tsv").open("w") as stream:
-    w = csv.writer(stream, delimiter="\t")
-    w.writerow(["case", "classification", "state", "replicas", "independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime"])
-    for id, row in observed.items():
-        w.writerow([id, row["classification"], row["state"], ",".join(r["status"] for r in row["replicas"]),
-                    *[row[k] for k in ("independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime")]])
 lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; applications: {len(applications)}; regressions: {len(regressions)}",
-         f"Mandatory measured: {mandatory_complete}; all selected measured: {all(measured.values())}; references reproduced: {references_reproduced}",
+         f"Mandatory measured: {mandatory_complete}; all selected measured: {all(measured.values())}; references reproduced: {references_reproduced}; regressions passed: {regressions_ok}",
          "", "| Case | State | Complete payload equality |", "|---|---|---|"]
 for id, row in observed.items():
     lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
 (report / "summary.md").write_text("\n".join(lines) + "\n")
-write_junit(report / "junit.xml", observed, regressions, violations)
-if not mandatory_complete or not all(measured.values()) or not references_reproduced or not expectations_ok:
-    raise SystemExit("Fresh evidence, native reference or expectation gate failed; inspect the report.")
+if not mandatory_complete or not all(measured.values()) or not references_reproduced or not regressions_ok:
+    raise SystemExit("Fresh evidence, native reference or regression gate failed; inspect the report.")
