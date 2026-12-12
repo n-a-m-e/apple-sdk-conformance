@@ -8,7 +8,9 @@ from evidence import digest, require
 
 plan = json.loads(Path("capability-plan.json").read_text())["include"]
 identity = {k: os.environ[v] for k, v in (("commit","GITHUB_SHA"), ("run","GITHUB_RUN_ID"), ("attempt","GITHUB_RUN_ATTEMPT"))}
-policy = digest(Path("tests/sdk-capabilities.json"))
+policy_path = Path("tests/sdk-capabilities.json")
+policy = digest(policy_path)
+probes_policy = json.loads(policy_path.read_text())["probes"]
 rows = {}
 for case in plan:
     sdk, target, replica = (case[k] for k in ("sdk","target","replica"))
@@ -27,6 +29,12 @@ for case in plan:
         result = json.loads((root / "outcomes.json").read_text())
         require(result["identity"] == identity | {k: case[k] for k in ("sdk","target","replica","stage","triple")}, "wrong evidence identity")
         require(result["policyHash"] == policy, "wrong capability policy")
+        require(set(result["probes"]) == set(probes_policy), "incomplete SDK probe coverage")
+        for name, probe in result["probes"].items():
+            require(type(probe["headers"]) is bool and type(probe["api"]) is bool, "invalid probe status")
+            abi = probe["abi"]
+            require(abi is None or (isinstance(abi, dict) and set(abi) == set(probes_policy[name]["abi"])
+                                    and all(type(value) is int for value in abi.values())), "invalid or incomplete ABI facts")
         result.pop("identity")
         result["environment"] = {k: files[k] for k in ("compiler-environment.txt","compiled.nar","linked.nar") if k in files}
     except (OSError, ValueError, KeyError, TypeError) as exc:

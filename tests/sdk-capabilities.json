@@ -82,6 +82,143 @@
         "mutex_align": "_Alignof(pthread_mutex_t)",
         "cond_size": "sizeof(pthread_cond_t)"
       }
+    },
+    "memory": {
+      "headers": [
+        "string.h",
+        "stdlib.h",
+        "stddef.h"
+      ],
+      "declarations": [
+        "(void)&memcpy",
+        "(void)&memmove",
+        "(void)&memset",
+        "(void)&malloc",
+        "(void)&calloc",
+        "(void)&realloc",
+        "(void)&free"
+      ],
+      "abi": {
+        "size_t": "sizeof(size_t)",
+        "ptrdiff_t": "sizeof(ptrdiff_t)",
+        "max_alignment": "_Alignof(max_align_t)"
+      }
+    },
+    "integers": {
+      "headers": [
+        "stdint.h",
+        "limits.h"
+      ],
+      "declarations": [
+        "(void)(uint64_t)0",
+        "(void)(intptr_t)0",
+        "(void)(uintptr_t)0"
+      ],
+      "abi": {
+        "char_bits": "CHAR_BIT",
+        "int_size": "sizeof(int)",
+        "long_size": "sizeof(long)",
+        "int64_size": "sizeof(int64_t)",
+        "intptr_size": "sizeof(intptr_t)",
+        "uint32_max": "UINT32_MAX",
+        "int64_max": "INT64_MAX"
+      }
+    },
+    "floating_point": {
+      "headers": [
+        "float.h",
+        "math.h"
+      ],
+      "declarations": [
+        "(void)&sin",
+        "(void)&sqrt",
+        "(void)&fabs",
+        "(void)&floor"
+      ],
+      "abi": {
+        "float_size": "sizeof(float)",
+        "double_size": "sizeof(double)",
+        "long_double_size": "sizeof(long double)",
+        "float_mantissa": "FLT_MANT_DIG",
+        "double_mantissa": "DBL_MANT_DIG",
+        "long_double_mantissa": "LDBL_MANT_DIG",
+        "double_max_exp": "DBL_MAX_EXP"
+      }
+    },
+    "errors": {
+      "headers": [
+        "errno.h",
+        "string.h"
+      ],
+      "declarations": [
+        "(void)errno",
+        "(void)&strerror"
+      ],
+      "abi": {
+        "eintr": "EINTR",
+        "einval": "EINVAL",
+        "enomem": "ENOMEM",
+        "eagain": "EAGAIN",
+        "enosys": "ENOSYS"
+      }
+    },
+    "sockets": {
+      "headers": [
+        "sys/types.h",
+        "sys/socket.h",
+        "netinet/in.h",
+        "stddef.h"
+      ],
+      "declarations": [
+        "(void)&socket",
+        "(void)&connect",
+        "(void)&bind",
+        "(void)&listen",
+        "(void)&accept"
+      ],
+      "abi": {
+        "socklen_size": "sizeof(socklen_t)",
+        "sockaddr_size": "sizeof(struct sockaddr)",
+        "sockaddr_in_size": "sizeof(struct sockaddr_in)",
+        "sockaddr_in6_size": "sizeof(struct sockaddr_in6)",
+        "sin_port_offset": "offsetof(struct sockaddr_in, sin_port)",
+        "af_inet": "AF_INET",
+        "af_inet6": "AF_INET6",
+        "sock_stream": "SOCK_STREAM"
+      }
+    },
+    "atomics": {
+      "headers": [
+        "stdatomic.h"
+      ],
+      "declarations": [
+        "atomic_int value = 0",
+        "(void)atomic_load(&value)",
+        "atomic_store(&value, 1)"
+      ],
+      "abi": {
+        "atomic_int_size": "sizeof(atomic_int)",
+        "atomic_int_align": "_Alignof(atomic_int)",
+        "atomic_llong_size": "sizeof(atomic_llong)",
+        "atomic_llong_align": "_Alignof(atomic_llong)",
+        "atomic_int_lock_free": "ATOMIC_INT_LOCK_FREE",
+        "atomic_pointer_lock_free": "ATOMIC_POINTER_LOCK_FREE"
+      }
+    },
+    "locale": {
+      "headers": [
+        "locale.h"
+      ],
+      "declarations": [
+        "(void)&setlocale",
+        "(void)&localeconv"
+      ],
+      "abi": {
+        "lc_all": "LC_ALL",
+        "lc_numeric": "LC_NUMERIC",
+        "lc_time": "LC_TIME",
+        "lconv_size": "sizeof(struct lconv)"
+      }
     }
   },
   "symbols": [

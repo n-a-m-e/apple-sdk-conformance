@@ -63,6 +63,7 @@ assert builtins.hasAttr reduction.compiler permanent.compilers && builtins.hasAt
 assert classicSuite.schema == 1 && classicSuite.source == "ld64" && lock.git ? ld64;
 assert classicSuite.tests != [] && builtins.all (n: builtins.match "[A-Za-z0-9_-]+" n != null) classicSuite.tests;
 assert capabilitySuite.schema == 1 && capabilitySuite.probes != {};
+assert builtins.all (p: p.headers != [] && p.declarations != [] && p.abi != {}) (builtins.attrValues capabilitySuite.probes);
 assert builtins.length capabilityPlan.include <= 256;
 assert moldSuite.schema == 1 && moldSuite.source == "mold";
 assert builtins.all (id: permanent.linkers.${id}.kind == "mold" && permanent.linkers.${id}.identity == "genuine") moldSuite.profiles;
