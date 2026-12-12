@@ -15,6 +15,25 @@ dependency_build() {
 dependency_package() {
   local name="$1" package="$2"
   [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 2
+  local records="$RUNNER_TEMP/dependency-evaluation/jobs.jsonl" row drv output expected actual
+  if [ "$(uname -s)" = Linux ] && [ -f "$records" ]; then
+    row=$(jq -ces --arg package "$package" '
+      map(select(.attrPath == ["x86_64-linux", $package])) |
+      if length == 1 then .[0] else error("missing or duplicate evaluated dependency") end
+    ' "$records") || return
+    # Only use a native record when its single output is unambiguous.
+    if jq -e '.outputs | length == 1 and all(.[]; type == "string")' <<< "$row" >/dev/null; then
+      drv=$(jq -er .drvPath <<< "$row") || return
+      output=$(jq -er '.outputs | keys[0]' <<< "$row") || return
+      expected=$(jq -er --arg output "$output" '.outputs[$output]' <<< "$row") || return
+      [[ "$drv" =~ ^/nix/store/[a-z0-9]{32}-[^[:space:]]+\.drv$ && "$output" =~ ^[A-Za-z0-9_+-]+$ ]] || return 2
+      "$HESTIA_BIN" prefetch "$drv^$output" >&2 || return
+      actual=$(dependency_build "$name" "$drv^$output") || return
+      test "$actual" = "$expected" || return
+      printf '%s\n' "$actual"
+      return
+    fi
+  fi
   dependency_build "$name" --no-update-lock-file "path:$PWD#$package"
 }
 

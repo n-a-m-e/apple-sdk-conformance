@@ -21,6 +21,12 @@ runs:
         version: v3.1.0
         upstream-cache-filter: 'true'
         read-only: 'true'
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: runner.os == 'Linux'
+      continue-on-error: true
+      with:
+        name: dependency-evaluation-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/dependency-evaluation
     - name: Execute planned cases
       shell: bash
       env:
@@ -28,6 +34,9 @@ runs:
       run: |
         set -euo pipefail
         test -f flake.lock
+        if [ -f "$RUNNER_TEMP/dependency-evaluation/jobs.jsonl" ]; then
+          cmp run.json "$RUNNER_TEMP/dependency-evaluation/run.json"
+        fi
         nix shell --no-update-lock-file "path:$PWD#worker-tools" -c bash scripts/shard.sh "$WORKER_FAMILY"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()

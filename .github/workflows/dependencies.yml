@@ -31,11 +31,26 @@ jobs:
         run: |
           test -f flake.lock
           nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
+      - name: Retain original native evaluator records
+        run: |
+          mkdir -p "$RUNNER_TEMP/dependency-evaluation"
+          cp run.json "$RUNNER_TEMP/dependency-evaluation/"
+          cat > "$RUNNER_TEMP/evaluate-dependencies" <<'BASH'
+          set -euo pipefail
+          nix run --no-update-lock-file "path:$GITHUB_WORKSPACE#nix-eval-jobs" -- --workers 4 "$@" |
+            tee "$RUNNER_TEMP/dependency-evaluation/jobs.jsonl"
+          BASH
       - id: matrix
         uses: Mic92/hestia/matrix@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
-          nix-eval-jobs: nix run --no-update-lock-file path:${{ github.workspace }}#nix-eval-jobs -- --workers 4
+          nix-eval-jobs: bash ${{ runner.temp }}/evaluate-dependencies
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: dependency-evaluation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dependency-evaluation/
+          if-no-files-found: error
   matrix-build:
     needs: prepare
     if: needs.prepare.outputs.any-jobs == 'true'
