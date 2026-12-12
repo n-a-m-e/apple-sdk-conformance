@@ -1,107 +1,69 @@
 {
   "schema": 1,
   "git": {
-    "nixpkgs": {
-      "tree": "080a08830649e6992566157103a2e5eeeecd8fd3"
-    },
-    "handmade": {
-      "tree": "b272f42c50432c100eb4fa96a7b638e588afd575"
-    },
-    "mold": {
-      "tree": "428b0db02985ce4233461418888e5c39daf3eb55"
-    },
-    "cctools": {
-      "tree": "ee05405158545e1b71932b1950e8413a2b13caec"
-    },
-    "tapi": {
-      "tree": "163f4badec8828ede98de969a01ccc6755515040"
-    },
-    "dispatch": {
-      "tree": "5eec921cf05e930e4fec78fda8c471d86be37022"
-    },
     "lit": {
       "repo": "llvm/llvm-project",
-      "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff",
-      "tree": "157e69d5386f911eaba3ed8b03abccadb65cdf38"
+      "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"
     },
     "scalino": {
       "repo": "lolgab/scalino",
-      "rev": "a39c81b21c42ac3a8e14d50f835b989db36a90e2",
-      "tree": "2d7ae89d34f99f2db820afd8c5bab7afb3a6eea2"
+      "rev": "a39c81b21c42ac3a8e14d50f835b989db36a90e2"
     },
     "puredarwin": {
       "repo": "PureDarwin/PureDarwin",
-      "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3",
-      "tree": "4badabf239451d0864f070d9926bab848b5515dc"
+      "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3"
     },
     "tinygo": {
       "repo": "tinygo-org/macos-minimal-sdk",
-      "rev": "f692f37e1f8a665cabcf876fd069ec219b158586",
-      "tree": "c17720b6a258b4ac7b391474ffae5e26d8e19a51"
+      "rev": "f692f37e1f8a665cabcf876fd069ec219b158586"
     },
     "lit22": {
       "repo": "llvm/llvm-project",
-      "rev": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
-      "tree": "1e4fdb95266974a0cbca9ec4c6f740488322f238"
+      "rev": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1"
     },
     "lit23": {
       "repo": "llvm/llvm-project",
-      "rev": "392dfff97d29b59d77e5cac6d4b6ef2585fe7117",
-      "tree": "2750be17d274751a9b7446d283f79782f35e69fb"
-    },
-    "nixpkgs17": {
-      "tree": "914931b17da02877a482e45e3310d767bc2c2433"
+      "rev": "392dfff97d29b59d77e5cac6d4b6ef2585fe7117"
     },
     "bazel": {
       "repo": "bazelbuild/rules_apple",
-      "rev": "22c1f07e15300a04d593d6d17ee9f2791c172dd9",
-      "tree": "dc4663ef6d84fb2a861c777bbd5f20e69719cc62"
+      "rev": "22c1f07e15300a04d593d6d17ee9f2791c172dd9"
     },
     "uikit": {
       "repo": "tommylau-exe/handmade-ios",
-      "rev": "7b086608f9aa0e2e953c7da7c341267e24fc662c",
-      "tree": "e0f966e89a6cbeaaf0057ba4bb20d90464522b0c"
+      "rev": "7b086608f9aa0e2e953c7da7c341267e24fc662c"
     },
     "ld64": {
       "repo": "apple-oss-distributions/ld64",
-      "rev": "1a4389663d65d6630e4b3e31ace2a86b6183b452",
-      "tree": "aef0827fb40457a0ca204c8b0e6e5231f01fd061"
+      "rev": "1a4389663d65d6630e4b3e31ace2a86b6183b452"
     },
     "llvm-test-suite": {
       "repo": "llvm/llvm-test-suite",
-      "rev": "28d2f36a29e8bb5de329a828f07729de66df0a9c",
-      "tree": "77c543acae5b4bb339a12239c6d774662730318a"
+      "rev": "28d2f36a29e8bb5de329a828f07729de66df0a9c"
     }
   },
   "llvm": {
     "17": {
       "version": "17.0.6",
-      "sha256": "sha256-8MEDLLhocshmxoEBRSKlJ/GzJ8nfuzQ8qn0X/vLA+ag=",
       "nixpkgs": "nixpkgs17"
     },
     "18": {
-      "version": "18.1.8",
-      "sha256": "sha256-iiZKMRo/WxJaBXct9GdAcAT3cz9d9pnAcO1mmR6oPNE="
+      "version": "18.1.8"
     },
     "19": {
-      "version": "19.1.7",
-      "sha256": "sha256-cZAB5vZjeTsXt9QHbP5xluWNQnAHByHtHnAhVDV0E6I="
+      "version": "19.1.7"
     },
     "20": {
-      "version": "20.1.8",
-      "sha256": "sha256-ysyB/EYxi2qE9fD5x/F2zI4vjn8UDoo1Z9ukiIrjFGw="
+      "version": "20.1.8"
     },
     "21": {
-      "version": "21.1.8",
-      "sha256": "sha256-pgd8g9Yfvp7abjCCKSmIn1smAROjqtfZaJkaUkBSKW0="
+      "version": "21.1.8"
     },
     "22": {
-      "version": "22.1.8",
-      "sha256": "sha256-SF7wFuh4kXZTytpdgX7vUZItKtRobnVICm+ixze4iG0="
+      "version": "22.1.8"
     },
     "23": {
-      "version": "23.1.5",
-      "sha256": "sha256-CeCwHrT0xHr4aL+X57yYAETIkcZIoNRFXj/gF0Qkpc8="
+      "version": "23.1.5"
     }
   },
   "sdk": {
@@ -138,21 +100,6 @@
           "sha256": "9d6cd47b156c5cda0e2333814d0b267703ec5980fcbd700607747d3c08fbb7d8"
         }
       }
-    }
-  },
-  "actions": {
-    "actions/checkout": "11d5960a326750d5838078e36cf38b85af677262",
-    "cachix/install-nix-action": "3dc140bfc76c49fbd4dd958429132e3746bcb086",
-    "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
-    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
-    "Mic92/hestia": "3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1",
-    "actions/setup-java": "cf277c60eb25467037889841efdb72551f06f6c3",
-    "Mic92/hestia/matrix": "3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1"
-  },
-  "tools": {
-    "hestia": {
-      "version": "v3.1.0",
-      "actionRevision": "3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1"
     }
   }
 }

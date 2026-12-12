@@ -4,6 +4,8 @@ See the core objectives in AGENTS.md. Nix resolves selected application and upst
 
 GitHub artifacts carry current-attempt plans, evidence and machine-readable comparison results. Verify identity, integrity, unsigned architecture and original complete payload equality independently. Native upstream tests use their own execution and result formats. Keep original files; regenerate detailed diagnostics with upstream tools when needed.
 
+Core Git inputs are pinned in flake.nix and locked by Nix. Optional sources use immutable revisions or fixed-output hashes; GitHub action revisions live in their workflow definitions. Unused Git tree hashes and duplicate action and LLVM source hash catalogs are not maintained.
+
 No legacy result formats, optional cache backends, cache-proof jobs, automated diagnostics, runtime or SDK-wide capability probes are retained. Synthetic identity and reference-derived alignment are removed. Genuine linker patches and public SDK retargeting remain explicitly identified inputs. Classic linker regressions now use the shared plan, worker and verifier; upstream Makefiles remain authoritative. Lock generation and execution qualification remain outstanding.
 
 Native lit JSON is retained only in the original worker artifacts; no XML or copied report tree is generated. Binary inspection is performed by the independent verifier, not recorded as a redundant application artifact. Larger native applications retain necessary dependency identity and original payloads, not link maps, derived symbol dumps or duplicate plist listings.

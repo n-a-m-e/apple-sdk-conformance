@@ -28,7 +28,6 @@ let
       else throw ("Unpinned action: " + line)
     else [ (builtins.elemAt m 0) + "@" + (builtins.elemAt m 1) ]
   ) (builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path)))) (workflowFiles ++ actionFiles));
-  lockedActions = unique (map (n: n + "@" + lock.actions.${n}) (builtins.attrNames lock.actions));
   suite = import ./lit-suite.nix;
   compilerSuites = import ./compiler-suites.nix;
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
@@ -43,15 +42,15 @@ assert builtins.all (s: permanent.sdks.${s.sdk}.host == "linux"
   && permanent.compilers.${s.compiler}.kind == "nix"
   && permanent.linkers.${s.linker}.kind == "lld"
   && s.triple == (import ../minimal-build-profiles.nix).handmade.targets.${s.target}) (builtins.attrValues compilerSuites);
-assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
+assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues lock.git);
 assert builtins.hasAttr suite.commonVersion lock.llvm && suite.tests != [];
 assert builtins.length suite.matchingVersions == builtins.length (unique suite.matchingVersions);
 assert classicSuite.schema == 1 && classicSuite.source == "ld64" && lock.git ? ld64;
 assert classicSuite.tests != [] && builtins.all (n: builtins.match "[A-Za-z0-9_-]+" n != null) classicSuite.tests;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
 assert unique suite.tests == builtins.sort builtins.lessThan suite.tests;
-assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
-assert actionPins == lockedActions;
+# Workflow definitions are the action pins; evaluating the scan rejects mutable refs.
+assert builtins.deepSeq actionPins true;
 assert patchFiles == declared;
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;

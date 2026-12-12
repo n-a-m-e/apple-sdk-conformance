@@ -1,4 +1,4 @@
-# Verify a generated NAR lock against the canonical immutable source pins.
+# Verify the native NAR lock against the revisions declared in flake.nix.
 # Before deliberate lock generation, report the missing lock without inventing it.
 let
   sources = import ./sources.nix;

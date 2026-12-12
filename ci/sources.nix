@@ -1,13 +1,12 @@
-# Core build inputs are declared once, in flake.nix. The manifest holds
-# Git tree provenance, on-demand fixture pins, and fixed-output archive hashes.
+# Core build inputs are declared once in flake.nix and resolved by flake.lock.
+# On-demand Git revisions and fixed-output release hashes are data, not a second lock.
 let
   manifest = builtins.fromJSON (builtins.readFile ./source-lock.json);
   flakeInputs = (import ../flake.nix).inputs;
   corePins = builtins.mapAttrs (name: input:
     let parts = builtins.match "github:([^/]+/[^/]+)/([0-9a-f]{40})" input.url;
     in assert parts != null;
-    assert builtins.attrNames manifest.git.${name} == [ "tree" ];
-    manifest.git.${name} // { repo = builtins.elemAt parts 0; rev = builtins.elemAt parts 1; }
+    { repo = builtins.elemAt parts 0; rev = builtins.elemAt parts 1; }
   ) flakeInputs;
   lock = manifest // { git = manifest.git // corePins; };
   uri = name: if builtins.hasAttr name flakeInputs then flakeInputs.${name}.url

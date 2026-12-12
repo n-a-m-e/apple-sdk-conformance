@@ -1,4 +1,4 @@
-# The suite declares test selections; source identity comes only from source-lock.json.
+# The suite declares test selections; on-demand revisions come from the source manifest.
 let
   catalog = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
   sources = import ./sources.nix;
