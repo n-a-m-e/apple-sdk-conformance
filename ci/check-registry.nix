@@ -40,7 +40,6 @@ let
   compilerSuites = import ./compiler-suites.nix;
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   officialCatalog = import ./official-references.nix;
-  qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
   upstream = permanent.linkers.llvm22-upstream;
   pristine = permanent.linkers.llvm22-pristine;
 in
@@ -58,7 +57,6 @@ assert builtins.length suite.matchingVersions == builtins.length (unique suite.m
 assert classicSuite.schema == 1 && classicSuite.source == "ld64" && lock.git ? ld64;
 assert classicSuite.tests != [] && builtins.all (n: builtins.match "[A-Za-z0-9_-]+" n != null) classicSuite.tests;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
-assert qualification.schema == 1 && !qualification.wholeSdkQualification;
 assert unique suite.tests == builtins.sort builtins.lessThan suite.tests;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;

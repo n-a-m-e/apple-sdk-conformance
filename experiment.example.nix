@@ -8,10 +8,6 @@
     { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; }
   ];
   regressions = [];
-  comparisons = [{
-    candidate = { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; };
-    control = { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; };
-  }];
   variants.linkers.llvm22-unwind = {
     base = "llvm22-upstream";
     patches = [ "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch" ];

@@ -1,10 +1,13 @@
 # Core objectives
-1. Compile applications on Linux using public SDKs, compilers and linkers; never export proprietary Apple SDKs.
-2. Compile the same inputs using official Apple tools on macOS.
-3. Build two fresh independent replicas of every measured case.
-4. Compare original objects, executables and complete unsigned payloads byte for byte.
-5. Evaluate many explicitly selected public SDKs, compilers, linkers and upstream fixtures.
-6. Retain machine-readable outcomes and sufficient immutable input identity and evidence to reproduce the experiment.
-7. Minimise maintained code: delegate to pinned upstream projects, Nix, Hestia and native GitHub Actions.
 
-One route per responsibility. Hestia is the project-managed Nix dependency cache and matrix builder; use locked flake outputs with native Nix upstream substitution. GitHub artifacts transport current-attempt plans, original measured outputs and necessary evidence/results, not dependency closures. Never cache measured application products or proprietary SDKs. Remove custom cache proofs, human-readable reports, automated diagnostics, runtime and SDK-wide capability frameworks. Investigate differences using upstream tools on demand. Keep genuine linker patches as explicitly identified inputs; no synthetic identities or reference-derived output rewriting. No historical compatibility, no vendoring upstream code, no Docker. Use free hosted runners. No CI activation, workflow dispatch or ci/start.json until explicitly approved. Add functionality only when it advances the objectives.
+- O1: Compile applications on Linux without proprietary Apple SDKs.
+- O2: Compile the same applications using official Apple tools on macOS.
+- O3: Determine whether independently compiled outputs are reproducible.
+- O4: Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- O5: Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- O6: Identify which combinations succeed, fail or produce different outputs, with sufficient evidence to reproduce the experiment.
+- O7: Minimise maintained code by using pinned upstream projects, native Nix functionality and existing testing tools directly.
+
+Everything else must be a necessary dependency of these objectives or be removed. This is a greenfield project: remove abstractions rather than refine them, and do not maintain historical compatibility. Before implementing any testing, building, scheduling, caching or reporting capability, determine whether an upstream project already provides it. If so, consume its implementation directly; never vendor or recreate it.
+
+One route per responsibility. Hestia is the project-managed Nix dependency cache and matrix builder; use locked flake outputs with native Nix upstream substitution. GitHub artifacts transport current-attempt plans, original measured outputs and necessary evidence/results, not dependency closures. Never cache measured application products or proprietary SDKs. Use two fresh independent replicas. No synthetic identities or reference-derived output rewriting. Record genuine patches as inputs. Retain raw outcomes, exact comparisons and input identities, not inferred qualification tiers or human-readable reports. Use upstream diagnostics on demand. No Docker; use free hosted runners. No CI activation, workflow dispatch or ci/start.json until explicitly approved.

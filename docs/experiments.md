@@ -7,3 +7,5 @@ Hestia is the sole project-managed Nix dependency cache; every conformance run r
 No execution until explicitly authorised. Use upstream diffoscope and C-Reduce on retained evidence when necessary, not permanent workflows. Select the upstream classic linker tests with `regressions = [{ linker = "cctools"; }];` in a focused experiment; the shared regression workers invoke the original Makefiles.
 
 Select larger upstream native applications with `officialApps = [ "padmint" ];` in a focused experiment. The shared workers build two replicas. These native-only cases do not assert Linux equivalence.
+
+To compare candidate and control variants, select both as cases. Their verified hashes and retained original files are sufficient; no extra comparison declaration is needed. Results report independent equality and Apple equality without a qualification taxonomy.

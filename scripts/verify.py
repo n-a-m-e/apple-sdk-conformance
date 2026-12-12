@@ -30,9 +30,8 @@ identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
-qualification_contract = read_json(Path("tests/qualification.json"))
 applications = plan["cases"]
-require(plan["schema"] == 6, "invalid resolved plan schema")
+require(plan["schema"] == 7, "invalid resolved plan schema")
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
 require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
@@ -88,7 +87,7 @@ def application(case, replica):
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
         inspect_unsigned(root / "executable", case["triple"])
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable" , "payload.tar"}}
-        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": m["payload.tar"]}
+        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
@@ -116,7 +115,7 @@ def official_application(case, root, m):
     ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case["adapter"])
     require(ipa is None or ipa in m, "missing original unsigned IPA")
     products = ["executable", "payload.tar"] + ([ipa] if ipa else [])
-    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": m["payload.tar"]}
+    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": {k: m[k] for k in products}}
 
 
 def exact(a, b, key):
@@ -126,50 +125,24 @@ observed = {}
 for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
     products = a.get("products", ["main.o", "executable", "payload.tar"]) if a else []
-    byte_equal = bool(a and b and products == b.get("products", ["main.o", "executable", "payload.tar"]) and all(exact(a, b, k) for k in products))
+    byte_matches = {k: exact(a, b, k) for k in products} if a and b and products == b.get("products", ["main.o", "executable", "payload.tar"]) else None
     provenance_equal = bool(a and b and a["provenance"] == b["provenance"])
-    state = ("incomplete" if not (a and b) else "nonreproducible" if not byte_equal else
-             "equal-bytes-different-environment" if not provenance_equal else "reproduced")
-    if ra["status"] == rb["status"] == "build-failed":
-        state = "repeated-failure" if (ra["stage"], ra["exit"]) == (rb["stage"], rb["exit"]) else "different-failures"
-    elif {ra["status"], rb["status"]} == {"complete", "build-failed"}:
-        state = "intermittent-outcome"
-    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "state": state, "independentEqual": byte_equal and provenance_equal,
-                         "bytesEqual": byte_equal, "environmentEqual": provenance_equal, "first": a, "second": b}
+    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "independentMatches": byte_matches,
+                         "inputsEqual": provenance_equal,
+                         "reproducible": bool(byte_matches and all(byte_matches.values()) and provenance_equal),
+                         "first": a, "second": b}
 
 report = Path("report")
 report.mkdir(exist_ok=True)
 for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     a, b = row["first"], ref["first"]
-    if c.get("official"):
-        row.update(referenceComparable=False, objectEqual=None, executableEqual=None, payloadEqual=None, officialEquality=False)
+    if c["reference"]:
         continue
-    compared = row["independentEqual"] and ref["independentEqual"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
+    compared = row["reproducible"] and ref["reproducible"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
     row["referenceComparable"] = compared
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
         row[field] = exact(a, b, key) if compared else None
-    row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and not c.get("patched", False) and c["sdkStage"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern"))
-    row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
-    row["runtime"] = "not-tested"
-
-comparisons = []
-for pair in plan.get("comparisons", []):
-    candidate, control = observed[pair["candidate"]], observed[pair["control"]]
-    a, b = candidate["first"], control["first"]
-    comparable = bool(candidate["independentEqual"] and control["independentEqual"]
-                      and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
-                      and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
-                      and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler"))
-                      and a["manifest"]["compiler.sha256"] == b["manifest"]["compiler.sha256"]
-                      and a["manifest"]["sdk.nar"] == b["manifest"]["sdk.nar"])
-    result = dict(pair, comparable=comparable)
-    for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
-        result[field] = exact(a, b, key) if comparable else None
-    result["candidateMatchesApple"] = candidate["payloadEqual"]
-    result["controlMatchesApple"] = control["payloadEqual"]
-    comparisons.append(result)
-
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.json", "upstream-source.json", "upstream-source.nar", "tools.sha256"} <= m.keys(),
@@ -272,19 +245,8 @@ for case in plan["regressionCases"]:
         reproduced = all(equal(roots[0] / "executables" / p, roots[1] / "executables" / p)
                          for p in outcomes[0]["executables"])
     regressions.append({"case": case, "replicas": outcomes,
-                        "reproduced": reproduced,
-                        "qualification": False})
-for row in observed.values():
-    case = row["case"]
-    complete = [r["status"] == "complete" for r in row["replicas"]]
-    source_pass = all(r["status"] == "complete" or (r["status"] == "build-failed" and r.get("stage") in ("linker", "link", "package")) for r in row["replicas"])
-    link_pass = all(complete)
-    row["qualification"] = {"source": source_pass, "link": link_pass, "reproducible": row["independentEqual"],
-                            "appleEquivalent": row["officialEquality"], "runtime": None}
+                        "reproduced": reproduced})
 for row in regressions:
-    tests = row["case"]["tests"] or []
-    row["qualification"] = bool(row["case"]["configuration"] == "standalone" and not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
-                                and set(tests) == set(row["case"]["source"]["tests"]))
     # Native lit decides which outcomes fail execution. Explicit required
     # test selections and compiler build-only checks still demand actual PASS,
     # not XFAIL, UNSUPPORTED or flaky results. Directory discovery is research.
@@ -295,14 +257,14 @@ for row in regressions:
 regressions_ok = all(row["testsPassed"] for row in regressions)
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
-# A regression measurement requires a complete, reproduced native test inventory.
-measured.update({r["case"]["id"]: r["reproduced"] for r in regressions})
+# A differing native test outcome is still a measurement, not missing evidence.
+measured.update({r["case"]["id"]: all(o["status"] == "complete" for o in r["replicas"]) for r in regressions})
 all_measured = set(measured) == set(planned_ids) and all(measured.values())
-references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
-summary = {"plan": plan, "identity": identity, "observations": list(observed.values()),
-           "upstreamRegressions": regressions, "comparisons": comparisons, "qualificationContract": qualification_contract,
+references_reproduced = all(r["reproducible"] for r in observed.values() if r["case"]["reference"])
+summary = {"plan": plan, "identity": identity, "observations": [{k: v for k, v in row.items() if k not in ("first", "second")} for row in observed.values()],
+           "upstreamRegressions": regressions,
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
-           "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
+           "referencesReproduced": references_reproduced}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 if not all_measured or not references_reproduced or not regressions_ok:
     raise SystemExit("Fresh evidence, native reference or regression gate failed; inspect the report.")
