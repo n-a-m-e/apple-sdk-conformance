@@ -24,7 +24,8 @@ in {
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
     scalino = control { kind = "scalino"; source = pin "scalino"; };
-    # Upstream provides hash-pinned native iOS sysroots for all three triples.
+    # Upstream generates target-specific libc/Objective-C stubs from open Darwin headers;
+    # these are not full iOS SDKs or evidence of UIKit/SwiftUI availability.
     scalino-ios = {
       kind = "assembled"; host = "linux"; stage = "original";
       targets = [ "device" "simulator" "simulator-arm64" ];
