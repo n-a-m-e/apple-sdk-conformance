@@ -19,8 +19,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
+        with:
+          version: v3.1.0
+          upstream-cache-filter: 'true'
       - run: |
-          nix shell --impure --expr '(import ./ci/packages.nix {}).classic-test-tools' -c bash scripts/ld64-regressions.sh
+          nix shell --no-update-lock-file "path:$PWD#classic-test-tools" -c bash scripts/ld64-regressions.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

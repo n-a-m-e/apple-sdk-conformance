@@ -12,7 +12,6 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       any-jobs: ${{ steps.matrix.outputs.any-jobs }}
       manifest-version: ${{ steps.matrix.outputs.manifest-version }}
-      prove: ${{ steps.policy.outputs.prove }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -24,12 +23,13 @@ jobs:
       - run: bash scripts/check-run.sh
       - id: policy
         run: |
-          jq -e '.cacheBackend == "hestia-matrix" and (.cacheProof | type == "boolean")' plan.json
-          echo "prove=$(jq -r .cacheProof plan.json)" >> "$GITHUB_OUTPUT"
           echo "nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/dependency-cache
+      - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
-          mode: seed
+          version: v3.1.0
+          upstream-cache-filter: 'true'
+          filter-drv-closures: 'true'
+          drain-timeout: '600'
       - name: Require reviewed lock for matrix evaluation
         run: |
           test -f flake.lock
@@ -69,59 +69,3 @@ jobs:
           "$HESTIA_BIN" prefetch "${items[@]}"
           nix build -L --out-link "$RUNNER_TEMP/matrix-root" "${items[@]}"
           "$HESTIA_BIN" drain --socket "$HESTIA_SOCKET" --timeout 600
-  # Optional infrastructure qualification; not part of ordinary cache preparation.
-  matrix-proof:
-    needs: [prepare, matrix-build]
-    if: >-
-      !cancelled() && needs.prepare.outputs.prove == 'true' && needs.prepare.result == 'success' &&
-      (needs.matrix-build.result == 'success' || needs.matrix-build.result == 'skipped')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: resolved-plan-${{ github.run_attempt }}
-      - run: bash scripts/check-run.sh
-      - uses: ./.github/actions/dependency-cache
-        with:
-          mode: consume
-      - name: Verify all planned roots substitute with no local builds
-        run: bash scripts/prepare-dependencies.sh matrix-seed
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: dependency-manifest-${{ github.run_attempt }}
-          path: dependency-evidence/
-          if-no-files-found: error
-  consume:
-    needs: matrix-proof
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: resolved-plan-${{ github.run_attempt }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: dependency-manifest-${{ github.run_attempt }}
-          path: seed
-      - run: bash scripts/check-run.sh
-      - uses: ./.github/actions/dependency-cache
-        with:
-          mode: consume
-      - name: Verify independent cache substitution without local builds
-        run: bash scripts/prepare-dependencies.sh consume dependency-consumer
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: dependency-consumer-${{ github.run_attempt }}
-          path: dependency-consumer/
-          if-no-files-found: warn

@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - run: nix eval --json --file ci/check-plan.nix > plan-checks.json
+      - run: test -f flake.lock && nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
       - name: Validate workflows and executable glue
         run: |
           set -euo pipefail
@@ -22,13 +22,5 @@ jobs:
           find scripts -name '*.sh' -type f -exec bash -n {} \;
           python3 -m compileall -q scripts tests
           PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_*.py'
-          if test -f flake.lock; then
-            nix flake check --no-build --no-update-lock-file
-          else
-            echo 'NAR lock not generated; flake evaluation deferred.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: validation-${{ github.run_attempt }}
-          path: plan-checks.json
+          nix flake check --no-build --no-update-lock-file
+          nix build --no-link --no-update-lock-file .#checks.x86_64-linux.structure

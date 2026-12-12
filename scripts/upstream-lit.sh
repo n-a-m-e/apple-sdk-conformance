@@ -41,7 +41,7 @@ case "$configuration" in
     tblgen=$(dependency_package lld-site-tblgen lld-site-tblgen)
     test -x "$tblgen/bin/llvm-tblgen"
     build="$suite/build"
-    nix develop --impure --expr '(import ./ci/packages.nix {}).lld-site-shell' -c \
+    nix develop --no-update-lock-file "path:$PWD#lld-site-shell" -c \
       cmake -G Ninja -S "$src/lld" -B "$build" \
         -DLLVM_DIR="$llvm_dev/lib/cmake/llvm" \
         -DLLVM_MAIN_SRC_DIR="$llvm_dev" \

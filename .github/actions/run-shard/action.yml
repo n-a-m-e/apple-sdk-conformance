@@ -15,10 +15,12 @@ runs:
       if: inputs.family != 'reference'
       shell: bash
       run: bash scripts/check-run.sh
-    - uses: ./.github/actions/dependency-cache
-      if: inputs.family != 'reference'
+    - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
+      if: runner.os == 'Linux'
       with:
-        mode: consume
+        version: v3.1.0
+        upstream-cache-filter: 'true'
+        read-only: 'true'
     - name: Retrieve current-attempt alignment references only
       if: inputs.family == 'candidate' && startsWith(env.SHARD, 'candidate-aligned-')
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -32,14 +34,8 @@ runs:
         WORKER_FAMILY: ${{ inputs.family }}
       run: |
         set -euo pipefail
-        if [ "$RUNNER_OS" = Linux ] && jq -e '.cacheBackend == "hestia-matrix"' plan.json >/dev/null; then
-          test -f flake.lock
-          nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
-          export CONFORMANCE_LOCKED_PACKAGES=1
-          nix shell --no-update-lock-file "path:$PWD#worker-tools" -c bash scripts/shard.sh "$WORKER_FAMILY"
-        else
-          nix shell --impure --expr '(import ./ci/packages.nix {}).worker-tools' -c bash scripts/shard.sh "$WORKER_FAMILY"
-        fi
+        test -f flake.lock
+        nix shell --no-update-lock-file "path:$PWD#worker-tools" -c bash scripts/shard.sh "$WORKER_FAMILY"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:

@@ -2,8 +2,6 @@
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
-  cacheBackend = if focused then experiment.cacheBackend or "none" else "none";
-  cacheProof = if focused then experiment.cacheProof or false else false;
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: focused || levels.${level} <= levels.${scope};
@@ -114,7 +112,7 @@ let
     ++ shard "candidate-aligned" (builtins.filter (c: c.alignment == "aligned") candidates)
     ++ shard "regression" regressionCases;
   dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
-    ((builtins.concatMap (c: [ c.compiler c.linker ] ++ map (stage: "sdk-" + c.sdk + "-" + c.target + "-" + stage) [ "original" "compiled" "linked" ]) candidates)
+    ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ] ++ map (stage: "sdk-" + c.sdk + "-" + c.target + "-" + stage) [ "original" "compiled" "linked" ]) candidates)
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
@@ -125,8 +123,6 @@ let
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert builtins.elem cacheBackend [ "hestia-matrix" "none" ];
-assert builtins.isBool cacheProof && (!cacheProof || (cacheBackend == "hestia-matrix" && dependencies != []));
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
@@ -138,7 +134,7 @@ assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate-original") (matrix "candidate-aligned") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 4; inherit scope cases regressionCases shards comparisons cacheBackend cacheProof dependencies;
+{ schema = 4; inherit scope cases regressionCases shards comparisons dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };

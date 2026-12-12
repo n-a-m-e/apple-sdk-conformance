@@ -18,14 +18,9 @@ registry_json() {
 }
 pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }
 
-# The same named native packages are exposed by flake.nix and Hestia.
-# Use the pinned package set directly until the initial reviewed flake lock exists.
+# Use exactly the locked flake packages prepared by Hestia.
 dependency_package() {
   local name="$1" package="$2"
   [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 2
-  if [ "${CONFORMANCE_LOCKED_PACKAGES:-0}" = 1 ]; then
-    dependency_build "$name" --no-update-lock-file "path:$PWD#$package"
-  else
-    dependency_build "$name" --impure --expr "(import ./ci/packages.nix {}).\"$package\""
-  fi
+  dependency_build "$name" --no-update-lock-file "path:$PWD#$package"
 }

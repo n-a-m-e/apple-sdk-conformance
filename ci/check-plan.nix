@@ -87,18 +87,6 @@ let
         && map (v: v.variation) r.matrix.include == [ "build_path" "timezone" "umask" ];
       expected = true;
     };
-    testCacheProofIsExplicit = {
-      expr = let
-        focused = extra: import ./plan.nix { scope = "focused"; experiment = {
-          schema = 1; name = "cache-proof"; hypothesis = "Verify native Hestia substitution separately";
-          regressions = [ { linker = "llvm22"; } ];
-        } // extra; };
-        cached = focused { cacheBackend = "hestia-matrix"; };
-      in !cached.cacheProof
-        && (focused { cacheBackend = "hestia-matrix"; cacheProof = true; }).cacheProof
-        && rejects (focused { cacheProof = true; });
-      expected = true;
-    };
     testMoldUsesAppleReference = {
       expr = let p = plan "smoke"; mold = builtins.filter (c: c.linker == "mold") p.cases;
       in mold != [] && builtins.all (c: c.host == "linux" && c.patched

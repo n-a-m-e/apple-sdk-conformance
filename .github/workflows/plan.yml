@@ -64,7 +64,7 @@ jobs:
             echo "$key=$(jq -c --arg key "$key" '.[$key]' plan.json)" >> "$GITHUB_OUTPUT"
             echo "has-$key=$(jq -r --arg key "$key" '.[$key].include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
           done
-          echo "has-dependencies=$(jq -r '(.dependencies | length > 0) and (.cacheBackend != "none")' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "has-dependencies=$(jq -r '.dependencies | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
           echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
           echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
           echo "has-references=$(jq -r '.references.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
