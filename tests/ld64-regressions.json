@@ -5,7 +5,8 @@
   "target": "x86_64-apple-macos11.0",
   "tests": [
     "weak_import-r",
-    "commons-alignment"
+    "commons-alignment",
+    "unexported_symbols_list-r"
   ],
   "description": "SDK-independent relocatable object tests; upstream Makefiles and PASS/FAIL helpers are authoritative."
 }

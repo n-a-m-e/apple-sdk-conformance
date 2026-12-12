@@ -25,3 +25,5 @@ The small Objective-C fixtures from Bazel rules_apple and Handmade UIKit now use
 The generated native-only iSim sample is retired; select the original paired iSim projects instead. Native-only PadMint and Day builds requiring Git metadata fetch the genuine pinned commit and require a clean source snapshot before building.
 
 The compiler-suite catalog now includes Integer, SetjmpLongjmp, EH, Linpack and Prolangs-C from the pinned upstream tree, plus Scalino C++ and LLVM 21/23 Float controls. Apple references are deduplicated by target and directory. No new test runner or scheduler is added.
+
+The experimental scope includes the original classic ld64 SDK-independent relocatable tests (weak_import-r, commons-alignment, unexported_symbols_list-r). The additional upstream Makefile needs only Clang, ld and nm, and retains its original PASS/FAIL assertion. Other inspected tests requiring Apple's objectdump, SDK-linked executables, or architecture-specific no-op branches were not added to this SDK-independent selection.

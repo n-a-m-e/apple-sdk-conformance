@@ -8,5 +8,5 @@ let
 in {
   smoke = [];
   full = common [ "22" ] ++ matching [ "22" ];
-  experimental = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ];
+  experimental = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
 }
