@@ -29,3 +29,5 @@ See [declarative experiment interface](docs/experiments.md). `default.nix` expos
 Linker source modifications are ordinary unified diffs in `patches/`, selected by feature in `ci/compatibility.nix`. `ci/source-lock.json` records immutable dependency inputs; `ci/check-registry.nix` enforces patch coverage and active definitions. See [declarative experiments](docs/experiments.md).
 
 The pinned flake exposes packages and structure checks; `ci/affected.nix` compares derivation/definition snapshots, `tests/qualification.json` versions qualification criteria, and focused experiments can select lit tests, compare controls, and opt into Hestia dependency caching. NAR lock generation and actual execution remain pending.
+
+The workflow layer now has twelve files; see docs/experiments.md. All are deliberately activated. The original generic build worker is removed; original-input candidates run independently of reference builds. Official apps and reprotest use separately selected fresh runs.
