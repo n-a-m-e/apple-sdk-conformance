@@ -19,18 +19,33 @@ let
   };
   french = increment bazel "fr.lproj/localized.strings" "fr.lproj/localized.strings";
   settings = increment bazel "settings_ios.bundle/Root.plist" "Settings.bundle/Root.plist";
-in {
-  # Original upstream workspace and local pod sources, not generated projects.
-  isim-pods = {
-    kind = "xcode-project"; bundle = true; leaf = "App";
+  # Original upstream projects and workspaces, not generated projects.
+  isimProject = {
+    kind = "xcode-project"; bundle = true;
     sourceKey = "isim-project";
     source = "github:${isimSource.owner}/${isimSource.repo}/${isimSource.rev}";
     sourceNarHash = isimSource.narHash;
-    directory = "isim/tests/fixtures/PodsApp";
-    workspace = "App.xcworkspace"; scheme = "App"; configuration = "Release";
+    configuration = "Release";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
     allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
+  };
+  pods = isimProject // {
+    leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
+    container = "App.xcworkspace"; scheme = "App";
+    lockfiles = [ "Podfile.lock" "Pods/Manifest.lock" ];
+  };
+in {
+  isim-pods = pods;
+  isim-pods-debug = pods // { configuration = "Debug"; };
+  # Focused only until the pinned source-built Swift compiler is qualified.
+  isim-build-phases = isimProject // {
+    leaf = "BuildPhases"; directory = "isim/tests/fixtures/BuildPhases";
+    container = "BuildPhases.xcodeproj"; scheme = "BuildPhases"; swift = true;
+  };
+  isim-absent-framework = isimProject // {
+    leaf = "AbsentFramework"; directory = "isim/tests/fixtures/AbsentFramework";
+    container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swift = true;
   };
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
   handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };

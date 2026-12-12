@@ -121,6 +121,7 @@ let
     ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
   dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker (if c.appDefinition.kind == "xcode-project" then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target) ]) candidates)
+      ++ lib.optional (builtins.any (c: c.appDefinition.swift or false) candidates) "isim-swift"
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: "source-" + c.litSourceKey) compilerCases

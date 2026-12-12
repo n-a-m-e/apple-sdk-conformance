@@ -16,9 +16,20 @@ cp -a "$src/$(jq -er .directory "$app")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; } > "$evidence/host.txt"
-sha256sum Podfile.lock Pods/Manifest.lock > "$evidence/dependencies.sha256"
-cmp Podfile.lock Pods/Manifest.lock
-project=$(jq -er .workspace "$app")
+mapfile -t locks < <(jq -r '.lockfiles // [] | .[]' "$app")
+: > "$evidence/dependencies.sha256"
+if [ "${#locks[@]}" -gt 0 ]; then
+  sha256sum "${locks[@]}" > "$evidence/dependencies.sha256"
+fi
+if [ -f Podfile.lock ]; then cmp Podfile.lock Pods/Manifest.lock; fi
+project=$(jq -er .container "$app")
+case "$project" in
+  *.xcworkspace) container=(-workspace "$project");;
+  *.xcodeproj) container=(-project "$project");;
+  *) exit 2;;
+esac
+leaf=$(jq -er .leaf "$app")
+swift=$(jq -r '.swift // false' "$app")
 scheme=$(jq -er .scheme "$app")
 configuration=$(jq -er .configuration "$app")
 # Nix resolves dependency packages from the repository, not the copied project.
@@ -30,11 +41,16 @@ if [ "$(jq -er .sdk "$cfg")" = apple ]; then
   ld=$(xcrun --sdk iphonesimulator --find ld)
   { xcodebuild -version; xcrun --sdk iphonesimulator --show-sdk-build-version; } > "$evidence/toolchain.txt"
   sha256sum "$cc" "$ld" | awk '{print $1}' >> "$evidence/toolchain.txt"
-  cmd=(xcodebuild -workspace "$project" -scheme "$scheme" -configuration "$configuration"
+  if [ "$swift" = true ]; then
+    swiftc=$(xcrun --sdk iphonesimulator --find swiftc)
+    "$swiftc" --version >> "$evidence/toolchain.txt"
+    sha256sum "$swiftc" | awk '{print $1}' >> "$evidence/toolchain.txt"
+  fi
+  cmd=(xcodebuild "${container[@]}" -scheme "$scheme" -configuration "$configuration"
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/derived"
     ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
     'OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign' -disableAutomaticPackageResolution build)
-  product="$work/derived/Build/Products/$configuration-iphonesimulator/App.app"
+  product="$work/derived/Build/Products/$configuration-iphonesimulator/$leaf.app"
 else
   dist=$(dependency_package isim-distribution isim-distribution)
   cc=$(dependency_package project-clang "$(jq -er .compiler "$cfg")")/bin/clang
@@ -47,10 +63,18 @@ else
   test "$(realpath "$(command -v ld64.lld)")" = "$(realpath "$ld")"
   { printf 'iSim release NAR: '; nix hash path "$dist"; printf 'SDK NAR: '; nix hash path "$ISIM_SDK";
     "$cc" --version; "$ld" --version; sha256sum "$cc" "$ld" | awk '{print $1}'; } > "$evidence/toolchain.txt"
-  cmd=("$dist/bin/isim" build -workspace "$project" -scheme "$scheme" -configuration "$configuration"
+  if [ "$swift" = true ]; then
+    export ISIM_SWIFT_TOOLCHAIN
+    ISIM_SWIFT_TOOLCHAIN=$(dependency_package project-swift isim-swift)
+    { printf 'Swift compiler NAR: '; nix hash path "$ISIM_SWIFT_TOOLCHAIN";
+      "$ISIM_SWIFT_TOOLCHAIN/bin/swift-frontend" --version; } >> "$evidence/toolchain.txt"
+    # Keep upstream's exact version/ABI check; never modify the reported version.
+    "$dist/bin/isim" toolchain status | tee -a "$evidence/toolchain.txt"
+  fi
+  cmd=("$dist/bin/isim" build "${container[@]}" -scheme "$scheme" -configuration "$configuration"
     -o "$work/products" -disableAutomaticPackageResolution
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 'OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign')
-  product="$work/products/App.app"
+  product="$work/products/$leaf.app"
 fi
 printf '%q ' "${cmd[@]}" > "$evidence/build-command.txt"
 cd "$work"
