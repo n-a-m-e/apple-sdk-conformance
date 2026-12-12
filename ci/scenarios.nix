@@ -26,6 +26,7 @@ in {
     (native [ "bazel-minimal" "handmade-uikit" ] sim [ "apple-modern" ])
   ];
   experimental = [
+    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" ]; })
     (linux [ "minidarwin" ] both [ "llvm17" "llvm18" "llvm19" "llvm20" "llvm21" "llvm23" ])
     (native [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ] sim [ "apple-modern" ])
     # Hold the SDK and linker constant to isolate compiler differences.

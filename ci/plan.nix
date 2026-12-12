@@ -10,6 +10,8 @@ let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = (if !(builtins.elem target (a.targets or (builtins.attrNames targets))) then [ "unsupported-fixture-target" ] else [])
       ++ (if !(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ])) then [ "unsupported-fixture-host" ] else [])
+      ++ (if !(builtins.elem sdk (a.allowedSdks or (builtins.attrNames sdks))) then [ "unsupported-fixture-sdk" ] else [])
+      ++ (if !(builtins.elem compiler (a.allowedCompilers or (builtins.attrNames compilers))) then [ "unsupported-fixture-compiler" ] else [])
       ++ (if !(builtins.elem linker (a.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-fixture-linker" ] else [])
       ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
       ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
@@ -118,7 +120,7 @@ let
     ++ map (c: { id = "reference-" + c.id; inherit (c) runner java; caseIds = [ c.id ]; }) officialCases
     ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
-  dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
+  dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker (if c.appDefinition.kind == "xcode-project" then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target) ]) candidates)
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: "source-" + c.litSourceKey) compilerCases

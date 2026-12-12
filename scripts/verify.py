@@ -47,7 +47,7 @@ def application(case, replica):
         if data["exit"] != 0:
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
             result = {"status": "build-failed", "stage": stage, "exit": data["exit"]}
-            if case.get("official"):
+            if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
                 return None, result
             products = completed_products(stage)
             if not products:
@@ -68,7 +68,7 @@ def application(case, replica):
             manifest = {k: v for k, v in m.items() if k not in {"main.o", "executable", "payload.tar"} or k in products}
             result["sha256"] = {k: m[k] for k in products}
             return {"root": str(root), "manifest": manifest, "provenance": None}, result
-        if case.get("official"):
+        if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
             return official_application(case, root, m)
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
                     "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json" , "switches.json"}
@@ -113,7 +113,13 @@ def official_application(case, root, m):
     required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable", "payload.tar"}
     require(required <= m.keys(), "incomplete native application evidence")
     source = read_json(root / "source.json")
-    require(source["hash"] == case["source"]["narHash"], "wrong native source")
+    project = case.get("appDefinition", {}).get("kind") == "xcode-project"
+    if project:
+        require({"app.json", "build-command.txt"} <= m.keys(), "missing project inputs")
+        require(read_json(root / "app.json") == case["appDefinition"], "wrong project definition")
+        require(source["uri"] == case["appDefinition"]["source"], "wrong project source URI")
+    expected_source = case["appDefinition"]["sourceNarHash"] if project else case["source"]["narHash"]
+    require(source["hash"] == expected_source, "wrong application source")
     with tarfile.open(root / "payload.tar") as tar:
         names = tar.getnames()
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
@@ -130,7 +136,7 @@ def official_application(case, root, m):
                 "signed application payload")
     inspect_unsigned(root / "executable", case["triple"])
     provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
-    ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case["adapter"])
+    ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case.get("adapter"))
     require(ipa is None or ipa in m, "missing original unsigned IPA")
     products = ["executable", "payload.tar"] + ([ipa] if ipa else [])
     return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": {k: m[k] for k in products}}
@@ -139,7 +145,8 @@ def official_application(case, root, m):
 observed = {}
 for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
-    products = (a or b or {}).get("products", ["main.o", "executable", "payload.tar"])
+    default_products = ["executable", "payload.tar"] if c.get("official") or c.get("appDefinition", {}).get("kind") == "xcode-project" else ["main.o", "executable", "payload.tar"]
+    products = (a or b or {}).get("products", default_products)
     byte_matches = product_matches(a, b, products)
     provenance_equal = (a["provenance"] == b["provenance"]
                         if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
@@ -155,12 +162,17 @@ for c in applications:
     if c["reference"]:
         continue
     fields = {"main.o": "objectEqual", "executable": "executableEqual", "payload.tar": "payloadEqual"}
+    project = c.get("appDefinition", {}).get("kind") == "xcode-project"
+    if project:
+        fields.pop("main.o")
     pairs = []
     for i, a in enumerate((row["first"], row["second"]), 1):
         for j, b in enumerate((ref["first"], ref["second"]), 1):
             pairs.append({"candidateReplica": i, "appleReplica": j,
-                          "inputsComparable": all(a["manifest"][k] == b["manifest"][k]
-                                                  for k in ("source.sha256", "profile.json")) if a and b else None,
+                          "inputsComparable": (
+                              all(a["provenance"][k] == b["provenance"][k] for k in ("source", "dependencies.sha256"))
+                              if project else all(a["manifest"][k] == b["manifest"][k] for k in ("source.sha256", "profile.json"))
+                          ) if a and b else None,
                           "matches": product_matches(a, b, fields)})
     row["referenceMatches"] = pairs
     row["referenceComparable"] = all_matches(p["inputsComparable"] for p in pairs)

@@ -20,12 +20,16 @@ let
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.
+  isimSource = (builtins.fromJSON (builtins.readFile ./official-sources.json)).isim;
+  isimRelease = sources.sdkReleases.isim;
+  isimAsset = isimRelease.assets.simulator;
   sourcePackages = builtins.listToAttrs (map (key: {
     name = "source-" + key;
     value = (pkgs.linkFarm ("conformance-source-" + key) {
-      source = (inputs.${key} or (builtins.fetchTree (sources.uri key))).outPath;
+      source = (if key == "isim-project" then builtins.fetchTree (builtins.removeAttrs isimSource [ "lastModified" ])
+        else inputs.${key} or (builtins.fetchTree (sources.uri key))).outPath;
     }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
-  }) [ "handmade" "bazel" "uikit" "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]);
+  }) [ "handmade" "bazel" "uikit" "lit" "lit22" "lit23" "ld64" "llvm-test-suite" "isim-project" ]);
   compilerPackages = builtins.mapAttrs (id: definition: import ./compiler-package.nix { inherit id definition system pkgs inputs; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
   linkerPackages = builtins.mapAttrs (id: definition: import ./linker-package.nix { inherit id definition system pkgs inputs; })
@@ -91,5 +95,15 @@ in
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // cmakeToolchains // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor;
+  # The pinned upstream release contains its own builder and SDK; no local builder.
+  isim-distribution = import ./sdk-assembly.nix {
+    inherit pkgs;
+    name = "isim-distribution";
+    assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64"; };
+    source = pkgs.fetchurl {
+      url = "https://github.com/${isimRelease.repo}/releases/download/${isimRelease.tag}/${isimAsset.name}";
+      inherit (isimAsset) sha256;
+    };
+  };
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
 } else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })

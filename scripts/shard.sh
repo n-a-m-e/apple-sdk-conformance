@@ -22,7 +22,9 @@ while IFS= read -r id; do
     esac
   else
     jq -e --arg family "$family" '(.suite == null) and (.reference == ($family == "reference"))' <<< "$CASE_JSON" >/dev/null
-    if jq -e .official <<< "$CASE_JSON" >/dev/null; then entry=scripts/official-build.sh; else entry=scripts/build.sh; fi
+    if jq -e .official <<< "$CASE_JSON" >/dev/null; then entry=scripts/official-build.sh
+    elif jq -e '.appDefinition.kind == "xcode-project"' <<< "$CASE_JSON" >/dev/null; then entry=scripts/project-build.sh
+    else entry=scripts/build.sh; fi
   fi
   # Separate scratch/evidence for every case, no prior compiled object reuse.
   rm -rf evidence payload "$RUNNER_TEMP/macho-suite" "$RUNNER_TEMP/macho-exec"
