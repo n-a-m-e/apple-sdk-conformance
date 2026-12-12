@@ -1,5 +1,6 @@
 """Verify independent native builds with the common evidence integrity reader."""
 import os
+import json
 from pathlib import Path
 import subprocess
 
@@ -22,14 +23,14 @@ fields = ["source-identity.txt", "declared-inputs.txt", "metadata-check.txt", "p
 if ipa:
     fields.append(ipa)
 # Different host records are observations, not a reason to modify the payload.
-lines = [f"## {reference} — independent Xcode applications"]
+results = {}
 equal = True
 for name in fields + ["environment.txt"]:
     rc = subprocess.run(["cmp", "-s", *(str(root / name) for root in roots)]).returncode
     require(rc in (0, 1), "comparison failed")
-    lines.append(f"- {name}: {'identical' if rc == 0 else 'different'}")
+    results[name] = rc == 0
     if name != "environment.txt":
         equal &= rc == 0
-with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-    summary.write("\n".join(lines) + "\n")
+Path("results.json").write_text(json.dumps({"reference": reference, "identity": identity,
+    "matches": results, "reproduced": equal}, sort_keys=True) + "\n")
 require(equal, "independent native payloads or declared inputs differ")

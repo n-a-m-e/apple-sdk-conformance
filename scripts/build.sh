@@ -4,8 +4,6 @@ umask 022
 source scripts/dependencies.sh
 mkdir -p evidence
 printf '%s\n' "$CASE_JSON" > evidence/case.json
-printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
-printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi' EXIT
@@ -99,9 +97,7 @@ printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=package
 chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
-inspect=$(dependency_package inspection-llvm inspection-llvm)
-"$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
-PATH="$inspect/bin:$PATH" bash scripts/check-unsigned-macho.sh "$triple" evidence/macho.txt arch
+# Independently verified later using the original retained executable.
 bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
 cp "$exe" evidence/executable
 echo complete > evidence/status.txt

@@ -93,20 +93,5 @@ if [ -d "$KONAN_DATA_DIR/dependencies" ]; then
   nix hash path "$KONAN_DATA_DIR/dependencies" > "$EVIDENCE/dependencies/konan-dependencies.narHash"
 fi
 ;;
-intermediates)
-mkdir -p "$EVIDENCE/intermediates"
-cd "$BUILD_ROOT"
-find reference derived -type f \( -name '*.a' -o -name '*.klib' -o -name '*.swiftinterface' -o -name '*.o' -o -name '*.dylib' -o -name '*.LinkFileList' \) -print0 | sort -z | xargs -0 shasum -a 256 > "$EVIDENCE/intermediates/sha256.txt"
-# Symbol tables for Kotlin static archives can identify changed function order.
-find reference -type f -name '*.a' -path '*/build/*' -print0 | while IFS= read -r -d '' archive; do
-  printf '\n### %s\n' "$archive"
-  xcrun nm -n "$archive" || true
-done > "$EVIDENCE/intermediates/kotlin-symbols.txt"
-;;
-link-diagnostics)
-mkdir -p "$EVIDENCE/link-diagnostics"
-# Maps are diagnostics only. They are never inserted into the app.
-find "$BUILD_ROOT" -type f -name '*LinkMap*.txt' -not -path "$EVIDENCE/*" -print0 | tar --null -T - -cf "$EVIDENCE/link-diagnostics/maps.tar"
-;;
 *) echo "Unknown adapter step: $1" >&2; exit 2;;
 esac

@@ -7,7 +7,7 @@ let
   rows = map (reference:
     let d = catalog.${reference}; in {
       inherit reference;
-      inherit (d) adapter runner toolchain intermediates;
+      inherit (d) adapter runner toolchain;
       java = if d.java == null then "" else policy.toolchain.${d.java};
     }) references;
 in

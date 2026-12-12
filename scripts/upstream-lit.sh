@@ -7,8 +7,6 @@ suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
 export UPSTREAM_LIT_EXEC=$(mktemp -d "$RUNNER_TEMP/macho-exec.XXXXXX")
 trap 'chmod -R u+w "$suite"; rm -rf "$suite" "$UPSTREAM_LIT_EXEC"' EXIT
 printf '%s\n' "$CASE_JSON" > evidence/case.json
-printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
-printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
 jq -e .source <<< "$CASE_JSON" > evidence/source.json
 # Fetch a complete immutable upstream tree, including the harness and all fixtures.
 # Keep only source identity and fresh test results as evidence, never source copies.
@@ -85,7 +83,7 @@ rc=0
 count=$(jq -er .numShards <<< "$CASE_JSON")
 for (( shard=1; shard<=count; shard++ )); do
   status=0
-  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --output "evidence/lit-$shard.json" --xunit-xml-output "evidence/lit-$shard.xml" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
+  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --output "evidence/lit-$shard.json" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
   printf '%s\n' "$status" > "evidence/lit-$shard.exit"
   if [ "$status" != 0 ]; then rc=1; fi
 done

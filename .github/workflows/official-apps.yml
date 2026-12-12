@@ -66,10 +66,6 @@ jobs:
         run: bash scripts/official-xcode-adapters.sh "$REFERENCE_ADAPTER"
       - if: always() && env.SOURCE_DIR != ''
         run: bash scripts/official-xcode-adapters.sh dependencies
-      - if: always() && matrix.intermediates && env.SOURCE_DIR != ''
-        run: bash scripts/official-xcode-adapters.sh intermediates
-      - if: always() && env.SOURCE_DIR != ''
-        run: bash scripts/official-xcode-adapters.sh link-diagnostics
       - id: package
         run: bash scripts/official-xcode-package.sh
       - if: always() && env.EVIDENCE != ''
@@ -104,3 +100,9 @@ jobs:
           pattern: official-${{ github.run_attempt }}-${{ matrix.reference }}-*
           path: evidence
       - run: python3 scripts/compare-official-xcode.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: official-result-${{ github.run_attempt }}-${{ matrix.reference }}
+          path: results.json
+          if-no-files-found: error

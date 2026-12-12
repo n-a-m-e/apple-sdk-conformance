@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import shutil
 import tarfile
 import tempfile
 
@@ -53,7 +52,7 @@ def application(case, replica):
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
             return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
-                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt", "switches.json"}
+                    "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json" , "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
         if case["bundle"]:
             required.add("bundle-inputs.json")
@@ -85,7 +84,7 @@ def application(case, replica):
             require(tar.getmember(executable).isfile(), "nonregular executable")
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
         inspect_unsigned(root / "executable", case["triple"])
-        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
+        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable" , "payload.tar"}}
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": m["payload.tar"]}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
@@ -165,7 +164,7 @@ def regression(case, replica):
     try:
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
-        if not ({"lit.exit", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "xml", "exit")}) <= m.keys():
+        if not ({"lit.exit", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
@@ -225,13 +224,6 @@ def regression(case, replica):
         require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
         require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
-        # Retain native reports unchanged; only the cross-replica gate is ours.
-        native = report / "upstream" / case["id"] / str(replica)
-        native.mkdir(parents=True, exist_ok=True)
-        for shard in range(1, case["numShards"] + 1):
-            for suffix in ("json", "xml"):
-                filename = f"lit-{shard}.{suffix}"
-                shutil.copyfile(root / filename, native / filename)
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
