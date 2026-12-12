@@ -15,7 +15,7 @@ def measure():
     cc = cfg["compilerPath"]
     profile = cfg["profile"]
     triple = profile["targets"]["simulator"]
-    subprocess.run([cc, "-target", triple, "-isysroot", cfg["compiled"], *profile["flags"],
+    subprocess.run([cc, "-target", triple, "-isysroot", cfg["compiled"], *profile["flags"], *profile["metadataFlags"],
                     "-Werror=implicit-function-declaration", "-c", "fixture.c", "-o", "work/main.o"],
                    check=True, timeout=30)
     observations = {}

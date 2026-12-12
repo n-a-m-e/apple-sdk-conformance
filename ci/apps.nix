@@ -21,7 +21,7 @@ let
   settings = increment bazel "bazel-minimal" "settings_ios.bundle/Root.plist" "Settings.bundle/Root.plist";
 in {
   minimal = { kind = "asm"; scope = "smoke"; bundle = false; flags = []; capabilities = [ "entry-point" ]; leaf = "minimal"; };
-  handmade = { kind = "c"; scope = "smoke"; bundle = true; flags = [ "-O0" "-g0" "-fstack-protector-strong" ]; parent = "minimal"; capabilities = [ "system-calls" "stack-protector" "bundle" ]; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  handmade = { kind = "c"; scope = "smoke"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; parent = "minimal"; capabilities = [ "system-calls" "stack-protector" "bundle" ]; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   bazel-minimal = bazel;
   handmade-uikit = nativeObjc // {
     parent = "bazel-minimal"; source = sources.uri "uikit"; file = "main.m";

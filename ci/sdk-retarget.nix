@@ -2,7 +2,7 @@
 { pkgs, sdk, target, definition, compiled }:
 let
   a = definition.assembly;
-  triple = if target == "device" then "arm64-apple-ios17.0" else "x86_64-apple-ios17.0-simulator";
+  triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   tinygo = a.kind == "tinygo";
   source = if tinygo then (builtins.fetchTree a.source).outPath else null;
   clang = pkgs.llvmPackages_22.clang-unwrapped;

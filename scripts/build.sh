@@ -46,7 +46,7 @@ case "$(jq -er .kind evidence/compiler-definition.json)" in
   nix)
     export COMPILER_ID="$compiler"
     cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/clang"
-    extra_compile=(-Xclang "-target-sdk-version=$ver");;
+    mapfile -t extra_compile < <(jq -r '.metadataFlags[]' evidence/profile.json);;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
 "$cc" --version > evidence/compiler.txt
