@@ -13,3 +13,5 @@ To compare candidate and control variants, select both as cases. Their verified 
 Explicit SDK/linker combinations need no capability label or preapproval. Select the combination and let the compiler/linker establish whether it works. Scope names select scenario catalogs only.
 
 The full scope includes Scalino's native iOS device and both simulator architectures. The separate scalino control still measures the macOS-derived retargeted sysroot. Native ARM64 simulator references use the installed simulator SDK and are inspected as simulator Mach-O, not device Mach-O.
+
+The experimental scope selects seven compiler-suite configurations spanning five upstream directories (C, C++, and multiple-source programs). Focused runs can select individual names from ci/compiler-suites.nix. Each selection gets a deduplicated native Apple reference for the same upstream directory and target. Ninja runs with keep-going; completed executable edges are retained even when another target fails. Native lit supplies build-only observations, and the independent verifier compares original executable bytes per replica pair rather than normalized benchmark hashes.

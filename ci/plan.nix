@@ -82,18 +82,25 @@ let
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker}; }
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
-  compilerRequests = if focused then experiment.compilerSuites or [] else [];
+  compilerRequests = if focused then experiment.compilerSuites or []
+    else if scope == "experimental" then builtins.attrNames compilerSuites else [];
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
+    ref = "compiler-suite-apple-" + s.target + "-" + builtins.replaceStrings [ "/" "+" ] [ "-" "x" ] s.subdirectory;
     suite = "compiler-suite";
-    runner = "ubuntu-24.04"; discover = true;
+    runner = "ubuntu-24.04"; discover = true; reference = false;
     tests = null;
     source = { inherit (s) sourceKey uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime;
     linkerDefinition = linkers.${s.linker};
   }) compilerRequests;
-  regressionCases = linkerRegressions ++ classicCases ++ compilerCases;
+  compilerReferences = distinct (map (c: (builtins.removeAttrs c [ "toolchain" ]) // {
+    id = c.ref; reference = true; runner = "macos-26";
+    sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern";
+    runtime = {}; linkerDefinition = linkers.apple-modern;
+  }) compilerCases);
+  regressionCases = linkerRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.unique xs);
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
@@ -115,7 +122,7 @@ let
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: "source-" + c.litSourceKey) compilerCases
-      ++ map (c: c.linker) regressionCases
+      ++ map (c: c.linker) (builtins.filter (c: !(c.reference or false)) regressionCases)
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])

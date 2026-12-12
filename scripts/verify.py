@@ -208,7 +208,8 @@ def regression(case, replica):
         prefix = "test-suite :: " if compiler_suite else "lld :: MachO/"
         build = {}
         if compiler_suite:
-            require({"artifacts.json", "sdk.nar", "tools.sha256", "lit-source.json", "toolchain.cmake"} <= m.keys(), "incomplete compiler-suite evidence")
+            sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
+            require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
             require(read_json(root / "lit-source.json")["hash"].startswith("sha256-"), "invalid lit source hash")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
@@ -218,11 +219,23 @@ def regression(case, replica):
             require(all(p.startswith(case["subdirectory"] + "/") and not Path(p).is_absolute()
                         and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
             expected_files = {"executables/" + p for p in paths}
-            require(expected_files == {p for p in m if p.startswith("executables/")}, "wrong retained executable inventory")
-            for path in paths:
-                inspect_unsigned(root / "executables" / path, case["triple"])
-            build = {"executables": {p: m["executables/" + p] for p in paths},
-                     "artifactInventory": m["artifacts.json"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
+            retained = {p for p in m if p.startswith("executables/")}
+            require(retained <= expected_files, "wrong retained executable inventory")
+            build_rc = int((root / "build.exit").read_text())
+            require(0 <= build_rc <= 255, "invalid CMake build exit")
+            require(build_rc != 0 or retained == expected_files, "missing successful executable")
+            completed = set()
+            if "ninja.log" in m:
+                for line in (root / "ninja.log").read_text().splitlines()[1:]:
+                    fields = line.split("\t")
+                    if len(fields) == 5:
+                        completed.add(fields[3])
+            require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
+            for path in retained:
+                inspect_unsigned(root / path, case["triple"])
+            build = {"executables": {p: m.get("executables/" + p) for p in paths},
+                     "buildExit": build_rc,
+                     "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
@@ -241,11 +254,15 @@ def regression(case, replica):
             require(t["name"].startswith(prefix), "unexpected upstream suite name")
             name = t["name"].removeprefix(prefix)
             require(name not in tests, "duplicate test")
-            require(t["code"] in {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}, "unknown lit result")
+            allowed = {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}
+            if compiler_suite:
+                allowed |= {"NOEXE", "NOCHANGE"}
+            require(t["code"] in allowed, "unknown lit result")
             tests[name] = t["code"]
         require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
-        require(rc == data["exit"] == int(any(code in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT"} for code in tests.values())), "native lit result/exit disagreement")
+        require(rc == int(any(code in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT", "NOEXE"} for code in tests.values())), "native lit result/exit disagreement")
+        require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
@@ -255,19 +272,38 @@ regressions = []
 for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
     reproduced = all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1]
-    if reproduced and case["suite"] == "compiler-suite":
-        roots = [safe_read(case, r)[0]["root"] for r in (1, 2)]
-        reproduced = all(equal(roots[0] / "executables" / p, roots[1] / "executables" / p)
-                         for p in outcomes[0]["executables"])
     regressions.append({"case": case, "replicas": outcomes,
                         "reproduced": reproduced})
+
+def suite_products(row, replica):
+    outcome = row["replicas"][replica - 1]
+    if outcome["status"] != "complete":
+        return None
+    data, _ = safe_read(row["case"], replica)
+    return {"root": data["root"], "manifest": {
+        "executables/" + p: h for p, h in outcome["executables"].items() if h is not None
+    }}
+
+suite_rows = {r["case"]["id"]: r for r in regressions if r["case"]["suite"] == "compiler-suite"}
+for row in suite_rows.values():
+    paths = sorted({"executables/" + p for o in row["replicas"] for p in o.get("executables", {})})
+    row["independentMatches"] = product_matches(suite_products(row, 1), suite_products(row, 2), paths)
+    row["reproduced"] = row["reproduced"] and all_matches(row["independentMatches"].values()) is True
+    if not row["case"]["reference"]:
+        ref = suite_rows[row["case"]["ref"]]
+        paths = sorted(set(paths) | {"executables/" + p for o in ref["replicas"] for p in o.get("executables", {})})
+        row["referenceMatches"] = [
+            {"candidateReplica": i, "appleReplica": j,
+             "matches": product_matches(suite_products(row, i), suite_products(ref, j), paths)}
+            for i in (1, 2) for j in (1, 2)
+        ]
 for row in regressions:
     # Native lit decides which outcomes fail execution. Explicit required
     # test selections and compiler build-only checks still demand actual PASS,
     # not XFAIL, UNSUPPORTED or flaky results. Directory discovery is research.
     strict = not row["case"]["discover"] or row["case"]["suite"] == "compiler-suite"
     row["testsPassed"] = row["reproduced"] and all(
-        r["exit"] == 0 and (not strict or all(code == "PASS" for code in r["tests"].values()))
+        r["exit"] == 0 and r.get("buildExit", 0) == 0 and (not strict or all(code == "PASS" for code in r["tests"].values()))
         for r in row["replicas"])
 regressions_ok = all(row["testsPassed"] for row in regressions)
 

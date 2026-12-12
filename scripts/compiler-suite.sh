@@ -9,18 +9,49 @@ jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
 lit=$(dependency_source "$(jq -er .litSourceKey "$cfg")" "$(jq -er .lit "$cfg")" evidence/lit-source.json)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
-sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")
-cc=$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")
-ld=$(dependency_package suite-lld "$(jq -er .linker "$cfg")")
+triple=$(jq -er .triple "$cfg")
 llvm=$(dependency_package suite-llvm "lit-llvm-$(jq -er .inspectVersion "$cfg")")
-toolchain=$(dependency_package suite-toolchain "$(jq -er .toolchain "$cfg")")
-cp "$toolchain" evidence/toolchain.cmake
 tools=$(dependency_package suite-tools compiler-suite-tools)
 export PATH="$tools/bin:$llvm/bin:$PATH"
-triple=$(jq -er .triple "$cfg")
-nix hash path "$sdk" > evidence/sdk.nar
-sha256sum "$cc/bin/clang" "$ld/bin/ld64.lld" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
-sha256sum "$ld/bin/ld64.lld" | cut -d' ' -f1 > evidence/linker.sha256
+if [ "$sdk_id" = apple ]; then
+  sdkname=iphoneos
+  if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; fi
+  nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
+  bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
+  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
+  cc=$(xcrun --sdk "$sdkname" --find clang)
+  cxx=$(xcrun --sdk "$sdkname" --find clang++)
+  ld=$(xcrun --sdk "$sdkname" --find ld)
+  { xcodebuild -version; xcrun --sdk "$sdkname" --show-sdk-build-version; } > evidence/apple-sdk.txt
+  # Use CMake's own cross-target variables with the installed Apple tools.
+  cat > evidence/toolchain.cmake <<EOF
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR "$(jq -er .processor "$cfg")")
+set(CMAKE_C_COMPILER "$cc")
+set(CMAKE_CXX_COMPILER "$cxx")
+set(CMAKE_C_COMPILER_TARGET "$triple")
+set(CMAKE_CXX_COMPILER_TARGET "$triple")
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_C_FLAGS_INIT "-isysroot $sdk")
+set(CMAKE_CXX_FLAGS_INIT "-isysroot $sdk")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-nostdlib -Wl,-lSystem,-no_adhoc_codesign,-ld_new")
+set(CMAKE_FIND_ROOT_PATH "$sdk")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+EOF
+else
+  sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")
+  cc="$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")/bin/clang"
+  ld="$(dependency_package suite-lld "$(jq -er .linker "$cfg")")/bin/ld64.lld"
+  toolchain=$(dependency_package suite-toolchain "$(jq -er .toolchain "$cfg")")
+  cp "$toolchain" evidence/toolchain.cmake
+  nix hash path "$sdk" > evidence/sdk.nar
+fi
+toolchain="$PWD/evidence/toolchain.cmake"
+sha256sum "$cc" "$ld" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
+sha256sum "$ld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
 jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
@@ -53,20 +84,27 @@ jq -es --arg subdir "$subdir" '
     then . else error("invalid or empty artifact inventory") end
 ' "${target_files[@]/#/$reply/}" > evidence/artifacts.json
 mapfile -t targets < <(jq -r '.[].name' evidence/artifacts.json)
-cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose 2>&1 | tee evidence/build.log
-while IFS= read -r path; do
-  binary="$build/$path"
-  test -s "$binary" && test ! -L "$binary"
-  test "$(realpath "$binary")" = "$build/$path"
-  "$llvm/bin/llvm-objdump" --macho --private-headers "$binary" > "$build/macho.txt"
-  bash scripts/check-unsigned-macho.sh "$triple" "$build/macho.txt" arch
-  mkdir -p "evidence/executables/$(dirname "$path")"
-  cp "$binary" "evidence/executables/$path"
-done < <(jq -r '.[].path' evidence/artifacts.json)
+# Ninja continues independent targets after failures and records completed edges.
+build_rc=0
+cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 2>&1 | tee evidence/build.log || build_rc=$?
+printf '%s\n' "$build_rc" > evidence/build.exit
+if [ -f "$build/.ninja_log" ]; then
+  cp "$build/.ninja_log" evidence/ninja.log
+  while IFS= read -r path; do
+    # A file left by a failed link is not evidence of a completed target.
+    awk -F '\t' -v p="$path" '$4 == p { found=1 } END { exit !found }' evidence/ninja.log || continue
+    binary="$build/$path"
+    test -s "$binary" && test ! -L "$binary" || continue
+    test "$(realpath "$binary")" = "$build/$path"
+    mkdir -p "evidence/executables/$(dirname "$path")"
+    cp "$binary" "evidence/executables/$path"
+  done < <(jq -r '.[].path' evidence/artifacts.json)
+fi
 # Native lit collects build-only observations. Do not use its
 # normalized benchmark hash as exact binary equality evidence.
 python3 "$lit/llvm/utils/lit/lit.py" --show-tests "$build/$(jq -er .subdirectory "$cfg")" > evidence/discovered.txt
 rc=0
 python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "$build/$(jq -er .subdirectory "$cfg")" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
+if [ "$build_rc" != 0 ]; then exit "$build_rc"; fi
 exit "$rc"

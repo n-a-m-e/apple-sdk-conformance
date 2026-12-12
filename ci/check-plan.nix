@@ -24,7 +24,8 @@ let
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards
     && builtins.all (m: builtins.length m.include <= 256) matrices
-    && builtins.all (c: builtins.any (r: r.reference && r.id == c.ref) p.cases) p.cases;
+    && builtins.all (c: builtins.any (r: r.reference && r.id == c.ref) p.cases) p.cases
+    && builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) p.regressionCases) p.regressionCases;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
   sampleRegistry = import ./registry.nix { experiment = example; };
