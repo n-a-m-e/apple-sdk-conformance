@@ -2,7 +2,7 @@
 # Before deliberate lock generation, report the missing lock without inventing it.
 let
   sources = import ./sources.nix;
-  expected = [ "nixpkgs" "mold" "cctools" "tapi" "dispatch" "handmade" ];
+  expected = [ "nixpkgs" "nixpkgs17" "mold" "cctools" "tapi" "dispatch" "handmade" ];
   present = builtins.pathExists ../flake.lock;
   lock = if present then builtins.fromJSON (builtins.readFile ../flake.lock) else null;
   root = if present then lock.nodes.${lock.root}.inputs else {};

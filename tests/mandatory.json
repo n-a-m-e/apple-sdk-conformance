@@ -51,7 +51,8 @@
       "lit-llvm21",
       "lit-llvm23",
       "lit-llvm23-matching",
-      "lit-llvm23-upstream-matching"
+      "lit-llvm23-upstream-matching",
+      "lit-llvm17"
     ]
   },
   "requiredMeasurement": "Every selected case must retain two current-attempt outcomes; a failed candidate is a measurement, not qualification. Missing/invalid outcomes fail completeness."

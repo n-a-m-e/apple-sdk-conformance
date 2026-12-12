@@ -60,9 +60,19 @@
       "repo": "llvm/llvm-project",
       "rev": "392dfff97d29b59d77e5cac6d4b6ef2585fe7117",
       "tree": "2750be17d274751a9b7446d283f79782f35e69fb"
+    },
+    "nixpkgs17": {
+      "repo": "NixOS/nixpkgs",
+      "rev": "205fd4226592cc83fd4c0885a3e4c9c400efabb5",
+      "tree": "914931b17da02877a482e45e3310d767bc2c2433"
     }
   },
   "llvm": {
+    "17": {
+      "version": "17.0.6",
+      "sha256": "sha256-8MEDLLhocshmxoEBRSKlJ/GzJ8nfuzQ8qn0X/vLA+ag=",
+      "nixpkgs": "nixpkgs17"
+    },
     "18": {
       "version": "18.1.8",
       "sha256": "sha256-iiZKMRo/WxJaBXct9GdAcAT3cz9d9pnAcO1mmR6oPNE="

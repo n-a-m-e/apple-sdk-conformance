@@ -75,7 +75,7 @@ let
     CG_MODERN_DYLIB_TIMESTAMP = { feature = "dylib-timestamp"; values = [ "1" ]; default = "1"; };
   };
   table = definition:
-    if definition.kind == "lld" then groups.${llvmGroup.${definition.version}}
+    if definition.kind == "lld" then (if definition.version == "17" then {} else groups.${llvmGroup.${definition.version}})
     else if definition.kind == "mold" then mold else {};
   all = definition: builtins.filter (n: builtins.hasAttr n (table definition))
     (if definition.kind == "mold" then moldOrder else order);

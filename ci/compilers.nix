@@ -8,7 +8,7 @@ in {
   name = "llvm" + version + "-clang";
   value = {
     kind = "nix"; hosts = [ "linux" ]; scope = "smoke"; baseline = "apple-clang";
-    nixpkgs = sources.nixpkgs;
+    nixpkgs = sources.llvmNixpkgs version;
     package = "llvmPackages_" + version + ".clang-unwrapped";
     focusedOnly = version != "22";
   };
