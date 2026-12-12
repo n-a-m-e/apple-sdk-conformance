@@ -5,27 +5,22 @@ source scripts/dependencies.sh
 mkdir -p evidence
 suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
 trap 'chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
-printf '%s\n' "$CASE_JSON" > evidence/case.json
-jq -e .source <<< "$CASE_JSON" > evidence/source.json
-# Fetch a complete immutable upstream tree, including the harness and all fixtures.
-# Keep only source identity and fresh test results as evidence, never source copies.
-src=$(dependency_source "$(jq -er .sourceKey evidence/source.json)" "$(jq -er .uri evidence/source.json)" evidence/upstream-source.json)
-jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
+# Fetch the immutable upstream tree and retain only its actual source identity.
+src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$(jq -er .source.uri evidence/case.json)" evidence/source.json)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
 package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
-inspect=$(jq -er .inspectVersion evidence/source.json)
+inspect=$(jq -er .source.inspectVersion evidence/case.json)
 llvm=$(dependency_package "lit-llvm-$inspect" "lit-llvm-$inspect")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
 ld64.lld --version > evidence/linker-version.txt
 if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
-  release=$(jq -er .release evidence/source.json)
+  release=$(jq -er .source.release evidence/case.json)
   grep -F "LLD ${release#llvmorg-}" evidence/linker-version.txt
 fi
 source scripts/linker-environment.sh
-jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
 llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect")

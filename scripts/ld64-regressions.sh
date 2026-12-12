@@ -3,9 +3,7 @@
 set -euo pipefail
 source scripts/dependencies.sh
 out="$PWD/evidence"
-jq -e .source <<< "$CASE_JSON" > "$out/source.json"
-src=$(dependency_source "$(jq -er .sourceKey "$out/source.json")" "$(jq -er .uri "$out/source.json")" "$out/upstream-source.json")
-jq -er .hash "$out/upstream-source.json" > "$out/upstream-source.nar"
+src=$(dependency_source "$(jq -er .source.sourceKey <<< "$CASE_JSON")" "$(jq -er .source.uri <<< "$CASE_JSON")" "$out/source.json")
 tools=$(dependency_package classic-tools classic-test-tools)
 export PATH="$tools/bin:$PATH"
 cc="$(dependency_package clang llvm22-clang)/bin/clang"

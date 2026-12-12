@@ -3,9 +3,7 @@
 set -euo pipefail
 source scripts/dependencies.sh
 cfg=evidence/case.json
-jq -e .source "$cfg" > evidence/source.json
-src=$(dependency_source "$(jq -er .sourceKey "$cfg")" "$(jq -er .uri "$cfg")" evidence/upstream-source.json)
-jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
+src=$(dependency_source "$(jq -er .sourceKey "$cfg")" "$(jq -er .uri "$cfg")" evidence/source.json)
 lit=$(dependency_source "$(jq -er .litSourceKey "$cfg")" "$(jq -er .lit "$cfg")" evidence/lit-source.json)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
@@ -64,7 +62,6 @@ sha256sum "$cc" "$cxx" "$ld" "$ar" "$ranlib" "$strip" "$llvm/bin/llvm-objdump" >
 sha256sum "$ld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
-jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
 # CMake owns target discovery; the toolchain is retained as measured input.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
 build=$(realpath "$build")
