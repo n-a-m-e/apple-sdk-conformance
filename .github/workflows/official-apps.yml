@@ -85,6 +85,7 @@ jobs:
         run: |
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg ref "$REFERENCE" --arg replica "$REPLICA" '{commit:$commit,run:$run,attempt:$attempt,reference:$ref,replica:$replica}' > "$EVIDENCE/identity.json"
           if [ "$PACKAGE_OUTCOME" = success ]; then echo 0; else echo 1; fi > "$EVIDENCE/build.exit"
+          (cd "$EVIDENCE" && find . -type f ! -name evidence.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > evidence.sha256)
           echo "GIT_CONFIG_GLOBAL=$HOME/.gitconfig" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && env.EVIDENCE != ''

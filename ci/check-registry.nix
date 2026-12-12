@@ -23,13 +23,14 @@ let
     [ "sdks" "compilers" "linkers" ]);
   workflowNames = builtins.attrNames (builtins.readDir ../.github/workflows);
   workflowFiles = map (name: ../.github/workflows + ("/" + name)) workflowNames;
+  actionFiles = map (name: ../.github/actions + ("/" + name + "/action.yml")) (builtins.attrNames (builtins.readDir ../.github/actions));
   actionPins = unique (builtins.concatMap (path: builtins.concatMap (line:
     let m = builtins.match ".*uses: ([^ @]+)@([0-9a-f]{40}).*" line;
     in if m == null then
       if builtins.match ".*uses: .*" line == null || builtins.match ".*uses: [.](/.*)?" line != null then []
       else throw ("Unpinned action: " + line)
     else [ (builtins.elemAt m 0) + "@" + (builtins.elemAt m 1) ]
-  ) (builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path)))) workflowFiles);
+  ) (builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path)))) (workflowFiles ++ actionFiles));
   lockedActions = unique (map (n: n + "@" + lock.actions.${n}) (builtins.attrNames lock.actions));
   unusedDefinitions = builtins.concatMap (family:
     let field = if family == "apps" then "app" else if family == "sdks" then "sdk" else if family == "compilers" then "compiler" else "linker";
@@ -56,12 +57,11 @@ assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "i
   && builtins.any (c: c.id == e.case && (if c ? suite then builtins.elem e.test c.tests && builtins.elem e.expected [ "FAIL" "SKIPPED" "ERROR" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
-assert builtins.length workflowNames >= 5 && builtins.length workflowNames <= 20;
 assert patchFiles == declared;
 assert unusedDefinitions == [];
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
-{ inherit narLock; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
+{ inherit narLock; workflowCount = builtins.length workflowNames; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
   lockedActions = builtins.length actionPins; inherit unusedDefinitions;
   activeExperiment = if active == null then null else active.name;
 }

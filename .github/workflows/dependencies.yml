@@ -17,23 +17,9 @@ jobs:
         with:
           name: resolved-plan-${{ github.run_attempt }}
       - run: bash scripts/check-run.sh
-      - id: cache-policy
-        run: echo "backend=$(jq -er .cacheBackend plan.json)" >> "$GITHUB_OUTPUT"
-      - name: Nix dependency cache
-        if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'store'
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
-        continue-on-error: true
+      - uses: ./.github/actions/dependency-cache
         with:
-          primary-key: conformance-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('plan.json', 'ci/**/*.nix', 'sdks.nix', 'flake.lock', 'ci/source-lock.json', 'patches/**/*.patch', 'scripts/*.sh', 'scripts/*.py') }}
-          save: true
-      - name: Hestia dependency cache
-        if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'hestia'
-        uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
-        continue-on-error: true
-        with:
-          version: v3.1.0
-          upstream-cache-filter: 'true'
-          read-only: 'false'
+          mode: seed
       - name: Realise selected dependency closures once
         run: bash scripts/prepare-dependencies.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

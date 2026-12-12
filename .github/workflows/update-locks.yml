@@ -15,6 +15,7 @@ jobs:
       - name: Generate and validate immutable lock
         run: |
           nix flake lock
+          git add -N flake.lock
           nix eval --json --file ci/check-lock.nix > lock-check.json
           jq -e .narLockPresent lock-check.json
           nix flake metadata --json --no-update-lock-file > lock-metadata.json

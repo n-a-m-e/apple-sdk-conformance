@@ -7,6 +7,10 @@ b="evidence/official-$GITHUB_RUN_ATTEMPT-$REFERENCE-2"
 for r in 1 2; do
   d="evidence/official-$GITHUB_RUN_ATTEMPT-$REFERENCE-$r"
   jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg ref "$REFERENCE" --arg replica "$r" '. == {commit:$commit,run:$run,attempt:$attempt,reference:$ref,replica:$replica}' "$d/identity.json"
+  verify_manifest "$d" evidence.sha256 --quiet
+  for file in identity.json build.exit SHA256SUMS declared-inputs.txt metadata-check.txt host-tools.txt; do
+    manifest_covers "$d/evidence.sha256" "$file"
+  done
   test "$(cat "$d/build.exit")" = 0
 done
 verify_payload "$a"
