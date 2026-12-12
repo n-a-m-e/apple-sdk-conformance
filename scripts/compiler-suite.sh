@@ -11,12 +11,16 @@ lit=$(dependency_source "$(jq -er .litSourceKey "$cfg")" "$(jq -er .lit "$cfg")"
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
 triple=$(jq -er .triple "$cfg")
+arch=${triple%%-*}
+deployment=${triple#*-apple-ios}
+deployment=${deployment%-simulator}
+sdkname=iphoneos
+sdkdir=iPhoneOS.sdk
+if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; sdkdir=iPhoneSimulator.sdk; fi
 llvm=$(dependency_package suite-llvm "lit-llvm-$(jq -er .inspectVersion "$cfg")")
 tools=$(dependency_package suite-tools compiler-suite-tools)
 export PATH="$tools/bin:$llvm/bin:$PATH"
 if [ "$sdk_id" = apple ]; then
-  sdkname=iphoneos
-  if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; fi
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
   source scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
@@ -40,16 +44,27 @@ else
   linkflags="--ld-path=$ld -Wl,-no_adhoc_codesign"
   nix hash path "$sdk" > evidence/sdk.nar
 fi
-# One CMake toolchain configuration. Let Clang select its own runtime
-# libraries; unavailable C++/compiler runtimes are actual build failures.
+# CMake's native iOS platform recognizes conventional SDK path names.
+# On Linux the alias points only to the selected public dependency.
+build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
+build=$(realpath "$build")
+sysroot="$sdk"
+if [ "$sdk_id" != apple ]; then
+  ln -s "$sdk" "$build/$sdkdir"
+  sysroot="$build/$sdkdir"
+fi
+test -d "$sysroot"
+# Let Clang select its own runtime libraries; unavailable runtimes are failures.
 cat > evidence/toolchain.cmake <<EOF
-set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_NAME iOS)
+set(CMAKE_OSX_SYSROOT "$sysroot")
+set(CMAKE_OSX_ARCHITECTURES "$arch")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "$deployment")
 set(CMAKE_SYSTEM_PROCESSOR "$(jq -er .processor "$cfg")")
 set(CMAKE_C_COMPILER "$cc")
 set(CMAKE_CXX_COMPILER "$cxx")
 set(CMAKE_C_COMPILER_TARGET "$triple")
 set(CMAKE_CXX_COMPILER_TARGET "$triple")
-set(CMAKE_SYSROOT "$sdk")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(CMAKE_AR "$ar")
 set(CMAKE_RANLIB "$ranlib")
@@ -66,8 +81,6 @@ sha256sum "$ld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
 # CMake owns target discovery; the toolchain is retained as measured input.
-build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
-build=$(realpath "$build")
 stage=configure
 mkdir -p "$build/.cmake/api/v1/query"
 touch "$build/.cmake/api/v1/query/codemodel-v2"
