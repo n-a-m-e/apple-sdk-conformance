@@ -1,6 +1,5 @@
 { sdk, target, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
-  registry = import ../sdks.nix;
   def = (import ./registry.nix {}).sdks.${sdk};
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };

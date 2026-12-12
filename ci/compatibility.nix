@@ -1,59 +1,35 @@
 # Patch names, ordering, and runtime options are data, not build scripts.
 let
+  # Shared patches are declared once; only real version differences are overrides.
+  common = {
+    runtime-includes = "patches/llvm-18-runtime-includes.patch";
+    dylib-timestamp = "patches/llvm-18-dylib-timestamp.patch";
+    load-commands = "patches/llvm-18-load-commands.patch";
+    page-linkedit = "patches/llvm-18-page-linkedit.patch";
+    symbol-strings = "patches/llvm-18-symbol-strings.patch";
+    indirect-symbols = "patches/llvm-18-indirect-symbols.patch";
+    bind-only-offset = "patches/llvm-18-bind-only-offset.patch";
+    export-trie = "patches/llvm-18-export-trie.patch";
+    stub-binder = "patches/llvm-18-stub-binder.patch";
+  };
   groups = {
-    "18" = {
-      runtime-includes = "patches/llvm-18-runtime-includes.patch";
+    "18" = common // {
       compact-unwind = "patches/llvm-18-compact-unwind.patch";
-      dylib-timestamp = "patches/llvm-18-dylib-timestamp.patch";
-      load-commands = "patches/llvm-18-load-commands.patch";
-      page-linkedit = "patches/llvm-18-page-linkedit.patch";
-      symbol-strings = "patches/llvm-18-symbol-strings.patch";
-      indirect-symbols = "patches/llvm-18-indirect-symbols.patch";
-      bind-only-offset = "patches/llvm-18-bind-only-offset.patch";
       chained-empty-string = "patches/llvm-18-chained-empty-string.patch";
-      export-trie = "patches/llvm-18-export-trie.patch";
-      stub-binder = "patches/llvm-18-stub-binder.patch";
     };
-    "22" = {
-      runtime-includes = "patches/llvm-18-runtime-includes.patch";
+    "22" = common // {
       compact-unwind = "patches/llvm-22-compact-unwind.patch";
-      dylib-timestamp = "patches/llvm-18-dylib-timestamp.patch";
-      load-commands = "patches/llvm-18-load-commands.patch";
-      page-linkedit = "patches/llvm-18-page-linkedit.patch";
       header-reservation = "patches/llvm-22-header-reservation.patch";
       stub-alignment = "patches/llvm-22-stub-alignment.patch";
-      symbol-strings = "patches/llvm-18-symbol-strings.patch";
-      indirect-symbols = "patches/llvm-18-indirect-symbols.patch";
-      bind-only-offset = "patches/llvm-18-bind-only-offset.patch";
       chained-empty-string = "patches/llvm-22-chained-empty-string.patch";
-      export-trie = "patches/llvm-18-export-trie.patch";
-      stub-binder = "patches/llvm-18-stub-binder.patch";
     };
-    "19-20" = {
-      runtime-includes = "patches/llvm-18-runtime-includes.patch";
+    "19-20" = common // {
       compact-unwind = "patches/llvm-18-compact-unwind.patch";
-      dylib-timestamp = "patches/llvm-18-dylib-timestamp.patch";
-      load-commands = "patches/llvm-18-load-commands.patch";
-      page-linkedit = "patches/llvm-18-page-linkedit.patch";
-      symbol-strings = "patches/llvm-18-symbol-strings.patch";
-      indirect-symbols = "patches/llvm-18-indirect-symbols.patch";
-      bind-only-offset = "patches/llvm-18-bind-only-offset.patch";
       chained-empty-string = "patches/llvm-22-chained-empty-string.patch";
-      export-trie = "patches/llvm-18-export-trie.patch";
-      stub-binder = "patches/llvm-18-stub-binder.patch";
     };
-    "21-23" = {
-      runtime-includes = "patches/llvm-18-runtime-includes.patch";
+    "21-23" = common // {
       compact-unwind = "patches/llvm-22-compact-unwind.patch";
-      dylib-timestamp = "patches/llvm-18-dylib-timestamp.patch";
-      load-commands = "patches/llvm-18-load-commands.patch";
-      page-linkedit = "patches/llvm-18-page-linkedit.patch";
-      symbol-strings = "patches/llvm-18-symbol-strings.patch";
-      indirect-symbols = "patches/llvm-18-indirect-symbols.patch";
-      bind-only-offset = "patches/llvm-18-bind-only-offset.patch";
       chained-empty-string = "patches/llvm-22-chained-empty-string.patch";
-      export-trie = "patches/llvm-18-export-trie.patch";
-      stub-binder = "patches/llvm-18-stub-binder.patch";
     };
   };
   llvmGroup = { "18" = "18"; "19" = "19-20"; "20" = "19-20"; "21" = "21-23"; "22" = "22"; "23" = "21-23"; };
