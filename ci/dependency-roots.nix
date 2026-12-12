@@ -7,7 +7,5 @@ let
     name = "sdk-" + c.sdk + "-" + c.target;
     value = map (stage: packages."sdk-${c.sdk}-${c.target}-${stage}") [ "compiled" "linked" "original" ];
   }) selected);
-  roots = builtins.mapAttrs (_: package: [ package ]) packages // sdkRoots // {
-      worker-tools = with pkgs; [ coreutils gnutar jq python3 ];
-    } // builtins.listToAttrs (map (c: { name = "lit-tools-" + c.source.inspectVersion; value = [ packages."lit-llvm-${c.source.inspectVersion}" ]; }) plan.regressionCases);
+  roots = builtins.mapAttrs (_: package: [ package ]) packages // sdkRoots // builtins.listToAttrs (map (c: { name = "lit-tools-" + c.source.inspectVersion; value = [ packages."lit-llvm-${c.source.inspectVersion}" ]; }) plan.regressionCases);
 in builtins.listToAttrs (map (id: { name = id; value = roots.${id}; }) plan.dependencies)

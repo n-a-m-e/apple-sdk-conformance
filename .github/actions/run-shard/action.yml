@@ -32,8 +32,7 @@ runs:
         WORKER_FAMILY: ${{ inputs.family }}
       run: |
         set -euo pipefail
-        nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
-        nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/shard.sh "$WORKER_FAMILY"
+        nix shell --impure --expr '(import ./ci/packages.nix {}).worker-tools' -c bash scripts/shard.sh "$WORKER_FAMILY"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:

@@ -4,7 +4,7 @@
 let
   definitions = (import ./sources.nix).cctools;
   inherit (pkgs) lib;
-  source = name: (inputs.${name} or (import ./fetch-source.nix definitions.${if name == "cctools" then "classic" else name})).outPath;
+  source = name: (inputs.${name} or (builtins.fetchTree definitions.${if name == "cctools" then "classic" else name})).outPath;
   common = {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config

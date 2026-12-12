@@ -6,6 +6,14 @@
 let
   registry = import ./registry.nix {};
   inherit (pkgs.lib) filterAttrs;
+  # Native Nix environments replace repeated workflow package lists.
+  commonTools = with pkgs; [ bash coreutils gnutar jq python3 findutils gnugrep gnused diffutils ];
+  environment = name: paths: pkgs.buildEnv {
+    inherit name paths;
+    pathsToLink = [ "/bin" ];
+    allowSubstitutes = true;
+    preferLocalBuild = false;
+  };
   linux = system == "x86_64-linux";
   compilerPackages = builtins.mapAttrs (id: _: import ./compiler-package.nix { inherit id system pkgs inputs; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
@@ -26,8 +34,12 @@ let
 in
 {
   inspection-llvm = pkgs.llvmPackages_21.llvm;
+  worker-tools = environment "conformance-worker-tools" commonTools;
+  verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
 } // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // {
   # Standalone SDK probe: consume upstream Apple TAPI from Nixpkgs directly.
   # The cctools port retains its own linked libtapi dependency.
   tapi = pkgs.libtapi.bin;
+  classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
+  reduction-tools = environment "conformance-reduction-tools" (commonTools ++ [ pkgs.creduce ]);
 } else {})

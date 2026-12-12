@@ -25,8 +25,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: |
-          pin=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$pin#creduce" "$pin#python3" "$pin#bash" "$pin#coreutils" "$pin#jq" "$pin#findutils" -c bash scripts/reduce-discrepancy.sh
+          nix shell --impure --expr '(import ./ci/packages.nix {}).reduction-tools' -c bash scripts/reduce-discrepancy.sh
       - if: always()
         run: |
           if [ -d reduction-evidence ]; then

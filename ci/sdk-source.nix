@@ -3,7 +3,7 @@
 let
   a = definition.assembly;
   arch = if target == "device" then "arm64" else "x86_64";
-  source = if a ? source then (import ./fetch-source.nix a.source).outPath else null;
+  source = if a ? source then (builtins.fetchTree a.source).outPath else null;
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   tools = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];

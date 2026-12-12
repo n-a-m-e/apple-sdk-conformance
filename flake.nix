@@ -37,7 +37,7 @@
           structure = pkgs.writeText "conformance-structure.json" (builtins.toJSON (import ./ci/check-plan.nix));
         });
       devShells = eachSystem (system: let pkgs = nixpkgs.legacyPackages.${system}; in {
-        default = pkgs.mkShell { packages = with pkgs; [ jq python3 coreutils gnutar ]; };
+        default = pkgs.mkShell { packages = [ self.packages.${system}.worker-tools ]; };
       });
     };
 }

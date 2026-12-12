@@ -43,8 +43,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: |
-          pin=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$pin#python3" "$pin#coreutils" "$pin#findutils" "$pin#jq" "$pin#bash" -c bash scripts/run-sdk-capabilities.sh
+          nix shell --impure --expr '(import ./ci/packages.nix {}).worker-tools' -c bash scripts/run-sdk-capabilities.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

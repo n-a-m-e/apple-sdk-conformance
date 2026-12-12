@@ -20,8 +20,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: |
-          pin=$(nix eval --raw --file sdks.nix nixpkgs)
-          nix shell "$pin#bash" "$pin#gnumake" "$pin#perl" "$pin#coreutils" "$pin#gnugrep" "$pin#findutils" "$pin#jq" -c bash scripts/ld64-regressions.sh
+          nix shell --impure --expr '(import ./ci/packages.nix {}).classic-test-tools' -c bash scripts/ld64-regressions.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
