@@ -102,47 +102,17 @@ for c in selected:
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "state": state, "independentEqual": byte_equal and provenance_equal,
                          "bytesEqual": byte_equal, "environmentEqual": provenance_equal, "first": a, "second": b}
 
-diagnostic_budget = 12
-
-def section_diagnostics(control, candidate, output):
-    # Optional upstream inspection tools, never a qualification decision.
-    commands = [
-        ("bloaty", ["-d", "sections", "--csv", str(candidate), "--", str(control)], ".sections.csv"),
-        ("llvm-readobj", ["--file-headers", "--sections", "--symbols", str(control)], ".control.readobj.txt"),
-        ("llvm-readobj", ["--file-headers", "--sections", "--symbols", str(candidate)], ".candidate.readobj.txt"),
-    ]
-    for tool, args, suffix in commands:
-        executable = shutil.which(tool)
-        if executable is None:
-            continue
-        try:
-            with output.with_suffix(suffix).open("w") as out:
-                subprocess.run([executable, *args], stdout=out, stderr=subprocess.STDOUT, timeout=30, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-
-
-def diffoscope(control, candidate, output):
-    global diagnostic_budget
-    if diagnostic_budget <= 0:
-        return "budget-exhausted"
-    if os.environ.get("CONFORMANCE_DIAGNOSTICS") != "1":
-        return "disabled"
-    diagnostic_budget -= 1
-    section_diagnostics(control, candidate, output)
-    tool = shutil.which("diffoscope")
-    if tool is None:
-        return "unavailable"
-    try:
-        with output.open("w") as out:
-            result = subprocess.run([tool, "--text", "-", "--max-report-size", "100000", str(control), str(candidate)],
-                                    stdout=out, stderr=subprocess.STDOUT, timeout=90, check=False)
-        return "equal" if result.returncode == 0 else "different" if result.returncode == 1 else "diagnostic-error"
-    except (OSError, subprocess.TimeoutExpired):
-        return "diagnostic-error"
-
 report = Path("report")
-(report / "diagnostics").mkdir(parents=True, exist_ok=True)
+report.mkdir(exist_ok=True)
+diagnostic_pairs = []
+
+def diagnostic_pair(kind, control, candidate):
+    diagnostic_pairs.append({
+        "kind": kind,
+        **{side: {"root": item["root"], "sha256": item["manifest"]["payload.tar"]}
+           for side, item in (("control", control), ("candidate", candidate))}
+    })
+
 for c in selected:
     row, ref = observed[c["id"]], observed[c["ref"]]
     a, b = row["first"], ref["first"]
@@ -157,10 +127,7 @@ for c in selected:
     if compared:
         row["buildMetadataEqual"] = a["buildMetadata"] == b["buildMetadata"]
         if not row["payloadEqual"]:
-            # Diagnostic only; exact comparison remains the qualification authority.
-            row["diagnostic"] = diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable", report / "diagnostics" / (c["id"] + ".diffoscope.txt"))
-            with (report / "diagnostics" / (c["id"] + ".diff")).open("w") as out:
-                subprocess.run(["diff", "-u", str(Path(b["root"]) / "macho.txt"), str(Path(a["root"]) / "macho.txt")], stdout=out, check=False)
+            diagnostic_pair("native-reference", b, a)
 
 comparisons = []
 for pair in plan.get("comparisons", []):
@@ -178,9 +145,8 @@ for pair in plan.get("comparisons", []):
         result[field] = exact(a, b, key) if comparable else None
     result["candidateMatchesApple"] = candidate["payloadEqual"]
     result["controlMatchesApple"] = control["payloadEqual"]
-    if comparable and not result["executableEqual"]:
-        result["diagnostic"] = diffoscope(Path(b["root"]) / "executable", Path(a["root"]) / "executable",
-                                           report / "diagnostics" / f"control-{len(comparisons)}.txt")
+    if comparable and not result["payloadEqual"]:
+        diagnostic_pair("focused-control", b, a)
     comparisons.append(result)
 
 def regression(case, replica):
@@ -285,6 +251,7 @@ summary = {"plan": plan, "identity": identity, "contract": contract, "observatio
            "expectationsSatisfied": expectations_ok, "expectationViolations": violations, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
            "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
+(report / "diagnostic-pairs.json").write_text(json.dumps({"identity": identity, "pairs": diagnostic_pairs}, indent=2) + "\n")
 with (report / "results.tsv").open("w") as stream:
     w = csv.writer(stream, delimiter="\t")
     w.writerow(["case", "classification", "state", "replicas", "independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime"])
