@@ -12,7 +12,11 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compiler = "llvm22-clang";
   };
-in {
+  common = versions: map (version: { linker = "llvm" + version; }) versions;
+  matching = versions: builtins.concatMap (version: map (suffix: {
+    linker = "llvm" + version + suffix; suite = "matching";
+  }) [ "" "-upstream" ]) versions;
+  applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
     (linux [ "minidarwin" ] both [ "mold" ])
@@ -43,4 +47,13 @@ in {
     # Hold the SDK and compiler constant for pristine and packaged controls.
     ++ [ (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
          (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: v != "17") otherVersions))) ];
+  };
+in {
+  smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
+  full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
+  experimental = {
+    applications = applications.experimental;
+    regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
+    compilerSuites = builtins.attrNames (import ./compiler-suites.nix);
+  };
 }

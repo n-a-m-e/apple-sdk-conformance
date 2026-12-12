@@ -4,7 +4,6 @@ let
   focused = scope == "focused";
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
-  allowed = level: focused || levels.${level} <= levels.${scope};
   makeCase = { app, target, sdk, compiler, linker }:
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
@@ -35,8 +34,11 @@ let
   expand = s: lib.mapCartesianProduct (case: case // { inherit (s) compiler; }) {
     app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
   };
-  routine = builtins.concatMap (level: if allowed level then builtins.concatMap expand scenarios.${level} else []) [ "smoke" "full" "experimental" ];
-  requestedRows = map makeCase (if focused then experiment.cases or [] else routine);
+  selected = if focused then experiment.scenarios or []
+    else builtins.filter (level: levels.${level} <= levels.${scope}) [ "smoke" "full" "experimental" ];
+  select = key: builtins.concatMap (level: scenarios.${level}.${key}) selected;
+  routine = builtins.concatMap expand (select "applications");
+  requestedRows = map makeCase (lib.unique (routine ++ (if focused then experiment.cases or [] else [])));
   requested = map (c: c.id) requestedRows;
   officialRequests = if focused then experiment.officialApps or [] else [];
   officialCatalog = import ./official-references.nix;
@@ -51,9 +53,8 @@ let
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
-  regressionScenarios = import ./regression-scenarios.nix;
-  regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
-    else builtins.concatMap (level: if allowed level then regressionScenarios.${level} else []) [ "smoke" "full" "experimental" ];
+  regressionRequests = lib.unique (select "regressions" ++ (if focused then
+    map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or []) else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: r.linker == "cctools") regressionRequests;
   classicCases = map (r:
@@ -85,8 +86,7 @@ let
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker}; }
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
-  compilerRequests = if focused then experiment.compilerSuites or []
-    else if scope == "experimental" then builtins.attrNames compilerSuites else [];
+  compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON s.directories));
@@ -136,6 +136,7 @@ let
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
+assert builtins.all (level: builtins.hasAttr level scenarios) selected;
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests && unique officialRequests;
@@ -144,7 +145,7 @@ assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 7; inherit scope cases regressionCases shards dependencies;
+{ schema = 7; inherit scope selected cases regressionCases shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };
