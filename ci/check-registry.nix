@@ -8,7 +8,7 @@ let
   sources = import ./sources.nix;
   lock = sources.lock;
   full = import ./plan.nix { scope = "experimental"; experiment = null; };
-  measured = builtins.filter (c: c.selected) full.cases ++ full.regressionCases;
+  measured = full.cases ++ full.regressionCases;
   unique = xs: builtins.attrNames (builtins.listToAttrs (map (n: { name = n; value = true; }) xs));
   walk = prefix: dir: builtins.concatMap (name:
     let kind = (builtins.readDir dir).${name};

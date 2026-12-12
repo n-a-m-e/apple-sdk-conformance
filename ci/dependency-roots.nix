@@ -2,7 +2,7 @@
 { plan, inputs ? {}, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
   packages = import ./packages.nix { inherit inputs pkgs; system = "x86_64-linux"; };
-  selected = builtins.filter (c: c.selected && c.host == "linux") plan.cases;
+  selected = builtins.filter (c: c.host == "linux") plan.cases;
   sdkRoots = builtins.listToAttrs (map (c: {
     name = "sdk-" + c.sdk + "-" + c.target;
     value = map (stage: packages."sdk-${c.sdk}-${c.target}-${stage}") [ "compiled" "linked" "original" ];

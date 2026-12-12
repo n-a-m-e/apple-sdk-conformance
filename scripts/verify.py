@@ -25,9 +25,10 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
 contract = read_json(Path("tests/mandatory.json"))
 expectations = read_json(Path("tests/expectations.json"))["expectations"]
 qualification_contract = read_json(Path("tests/qualification.json"))
-selected = [c for c in plan["cases"] if c["selected"]]
+applications = plan["cases"]
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
-require(len(shards) == len(selected) + len(plan["regressionCases"]), "duplicate or missing planned cases")
+require(plan["schema"] == 3, "invalid resolved plan schema")
+require(len(shards) == len(applications) + len(plan["regressionCases"]), "duplicate or missing planned cases")
 
 def safe_read(case, replica):
     root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
@@ -94,7 +95,7 @@ def exact(a, b, key):
     return a["manifest"][key] == b["manifest"][key] and equal(Path(a["root"]) / key, Path(b["root"]) / key)
 
 observed = {}
-for c in selected:
+for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
     byte_equal = bool(a and b and all(exact(a, b, k) for k in ("main.o", "executable", "payload.tar")))
     provenance_equal = bool(a and b and a["provenance"] == b["provenance"])
@@ -118,7 +119,7 @@ def diagnostic_pair(kind, control, candidate):
            for side, item in (("control", control), ("candidate", candidate))}
     })
 
-for c in selected:
+for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     a, b = row["first"], ref["first"]
     compared = row["independentEqual"] and ref["independentEqual"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
@@ -272,7 +273,7 @@ with (report / "results.tsv").open("w") as stream:
     for id, row in observed.items():
         w.writerow([id, row["classification"], row["state"], ",".join(r["status"] for r in row["replicas"]),
                     *[row[k] for k in ("independentEqual", "objectEqual", "executableEqual", "payloadEqual", "officialEquality", "runtime")]])
-lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; selected: {len(selected)}; excluded: {len(plan['cases']) - len(selected)}",
+lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; applications: {len(applications)}; regressions: {len(regressions)}",
          f"Mandatory measured: {mandatory_complete}; all selected measured: {all(measured.values())}; references reproduced: {references_reproduced}",
          "", "| Case | State | Complete payload equality |", "|---|---|---|"]
 for id, row in observed.items():

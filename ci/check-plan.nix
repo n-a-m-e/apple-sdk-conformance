@@ -6,7 +6,7 @@ let
   registryChecks = import ./check-registry.nix;
   sampleRegistry = import ./registry.nix { experiment = import ../experiment.example.nix; };
   regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ { linker = "llvm22"; tests = [ "arch.s" "uuid.s" ]; shards = 2; } ]; }; };
-  ids = p: map (c: c.id) (builtins.filter (c: c.selected) p.cases) ++ map (c: c.id) p.regressionCases;
+  ids = p: map (c: c.id) p.cases ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
   lib = (builtins.getFlake (import ./sources.nix).nixpkgs).lib;
@@ -19,14 +19,14 @@ let
   builtins.all (m: builtins.length m.include <= 256) [ p.references p.original p.aligned p.regressions ]
   && builtins.all (id: builtins.elem id (ids p)) p.mandatory
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
-  && builtins.all (c: c.selected == (c.reasons == [])) p.cases
+  && builtins.length (builtins.concatMap (shard: shard.caseIds) p.shards) == builtins.length (ids p)
 ) scopes; expected = true; };
-    testFocusedSelection = { expr = sample.counts.selected == 3 && sample.counts.considered == 3 && sample.counts.regressions == 0; expected = true; };
+    testFocusedSelection = { expr = sample.counts.applications == 3 && sample.counts.regressions == 0; expected = true; };
     testFeaturePrerequisites = { expr = sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ]; expected = true; };
     testRuntimeSelection = { expr = sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; }; expected = true; };
     testRegistryContracts = { expr = builtins.deepSeq registryChecks true; expected = true; };
     testSampleName = { expr = sample.experiment.name == "llvm-unwind"; expected = true; };
-    testRegressionOnlySelection = { expr = regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1; expected = true; };
+    testRegressionOnlySelection = { expr = regressionOnly.counts.applications == 0 && regressionOnly.counts.regressions == 1; expected = true; };
     testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.original.include == [] && regressionOnly.aligned.include == []; expected = true; };
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
     testFocusedUpstreamSelection = {
@@ -68,7 +68,6 @@ let
       expected = true;
     };
     testRoutineOriginalInputsOnly = { expr = builtins.all (scope: builtins.all (c: c.alignment == "original" && c.identity != "synthetic") (plan scope).cases) scopes; expected = true; };
-    testNoUnrequestedCartesianRows = { expr = builtins.all (scope: (plan scope).counts.excluded == 0) scopes; expected = true; };
     testInvalidExplicitScenarioRejected = {
       expr = rejects (import ./plan.nix {
         scope = "focused";
@@ -86,7 +85,7 @@ let
           builtins.all (c: builtins.hasAttr c.compiler packages && builtins.hasAttr c.linker packages
             && builtins.all (stage: builtins.hasAttr ("sdk-" + c.sdk + "-" + c.target + "-" + stage) packages)
               [ "original" "compiled" "linked" ])
-            (builtins.filter (c: c.selected && c.host == "linux") p.cases)
+            (builtins.filter (c: c.host == "linux") p.cases)
           && builtins.all (c: builtins.hasAttr c.linker packages && builtins.hasAttr ("lit-llvm-" + c.source.inspectVersion) packages)
             p.regressionCases;
       in builtins.all (scope: covers (plan scope)) scopes;

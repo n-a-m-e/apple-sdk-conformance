@@ -11,7 +11,7 @@ jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
 mkdir -p shard-evidence
 failed=0
 while IFS= read -r id; do
-  CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.selected and .id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
+  CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
   if [ "$family" = regression ]; then
     jq -e '.suite == "upstream-macho"' <<< "$CASE_JSON" >/dev/null

@@ -26,10 +26,11 @@ let
       ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
     id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];
-  in { inherit id app target sdk compiler linker alignment reasons ref; reason = if reasons == [] then null else builtins.head reasons;
+  in if reasons != [] then throw ("Invalid case " + id + ": " + builtins.concatStringsSep ", " reasons) else
+     { inherit id app target sdk compiler linker alignment ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; selected = reasons == []; };
+       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
   key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
   referenceFor = c: {
     inherit (c) app target;
@@ -45,9 +46,8 @@ let
   requested = map (c: c.id) requestedRows;
   cases = distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows);
   wanted = map (c: c.id) cases;
-  selected = builtins.filter (c: c.selected) cases;
-  native = builtins.filter (c: c.reference) selected;
-  candidates = builtins.filter (c: !c.reference) selected;
+  native = builtins.filter (c: c.reference) cases;
+  candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
   regressionScenarios = import ./regression-scenarios.nix;
   regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
@@ -110,19 +110,18 @@ in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.elem cacheBackend [ "hestia-matrix" "none" ];
 assert unique requested;
-assert builtins.all (c: c.selected) cases;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert !focused || (requested != [] || (experiment.regressions or []) != []);
-assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
+assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (cases ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);
 assert unique (ids cases ++ ids regressionCases);
-assert builtins.all (c: builtins.any (n: n.id == c.ref) native) selected;
-assert builtins.all (id: builtins.elem id (ids selected ++ ids regressionCases)) mandatory;
+assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
+assert builtins.all (id: builtins.elem id (ids cases ++ ids regressionCases)) mandatory;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate-original") (matrix "candidate-aligned") (matrix "regression") ];
-assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
-{ schema = 2; inherit scope cases regressionCases shards mandatory comparisons cacheBackend dependencies;
+assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
+{ schema = 3; inherit scope cases regressionCases shards mandatory comparisons cacheBackend dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
-  counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };
+  counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };
 }
