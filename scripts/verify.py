@@ -171,7 +171,7 @@ def regression(case, replica):
     try:
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
-        if not ({"lit.exit", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "exit")}) <= m.keys():
+        if not {"lit.exit", "lit.json", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
@@ -179,11 +179,10 @@ def regression(case, replica):
         source = read_json(root / "upstream-source.json")
         nar = (root / "upstream-source.nar").read_text().strip()
         require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
-        if case["configuration"] == "upstream":
-            require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
         compiler_suite = case["suite"] == "compiler-suite"
-        prefix = ("test-suite :: " if compiler_suite else
-                  ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/")
+        if not compiler_suite:
+            require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
+        prefix = "test-suite :: " if compiler_suite else "lld :: MachO/"
         build = {}
         if compiler_suite:
             require({"artifacts.json", "sdk.nar", "tools.sha256", "lit-source.json", "toolchain.cmake"} <= m.keys(), "incomplete compiler-suite evidence")
@@ -208,29 +207,22 @@ def regression(case, replica):
         require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
         discovered = {name.removeprefix(prefix) for name in names}
         require(len(discovered) == len(names), "duplicate discovered test")
-        require(case["numShards"] <= len(discovered), "too many shards for discovered tests")
         if compiler_suite:
             require(discovered == {p + ".test" for p in paths}, "CMake artifacts and lit inventory disagree")
         elif not case["discover"]:
             require(discovered == set(case["tests"]), "wrong explicit lit inventory")
         tests = {}
-        codes = []
-        for shard in range(1, case["numShards"] + 1):
-            code = int((root / f"lit-{shard}.exit").read_text())
-            shard_tests = read_json(root / f"lit-{shard}.json")["tests"]
-            require(shard_tests and code in (0, 1), "incomplete or failed lit invocation")
-            require(code == int(any(t["code"] in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT"} for t in shard_tests)),
-                    "native lit result/exit disagreement")
-            codes.append(code)
-            for t in shard_tests:
-                require(t["name"].startswith(prefix), "unexpected upstream suite name")
-                name = t["name"].removeprefix(prefix)
-                require(name not in tests, "duplicate test across shards")
-                require(t["code"] in {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}, "unknown lit result")
-                tests[name] = t["code"]
+        native_tests = read_json(root / "lit.json")["tests"]
+        require(native_tests, "empty native lit report")
+        for t in native_tests:
+            require(t["name"].startswith(prefix), "unexpected upstream suite name")
+            name = t["name"].removeprefix(prefix)
+            require(name not in tests, "duplicate test")
+            require(t["code"] in {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}, "unknown lit result")
+            tests[name] = t["code"]
         require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
-        require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
+        require(rc == data["exit"] == int(any(code in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT"} for code in tests.values())), "native lit result/exit disagreement")
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:

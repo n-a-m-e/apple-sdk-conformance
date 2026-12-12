@@ -69,7 +69,6 @@ done < <(jq -r '.[].path' evidence/artifacts.json)
 # normalized benchmark hash as exact binary equality evidence.
 python3 "$lit/llvm/utils/lit/lit.py" --show-tests "$build/$(jq -er .subdirectory "$cfg")" > evidence/discovered.txt
 rc=0
-python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit-1.json "$build/$(jq -er .subdirectory "$cfg")" || rc=$?
-printf '%s\n' "$rc" > evidence/lit-1.exit
-printf '%s\n' "$((rc != 0))" > evidence/lit.exit
-exit "$((rc != 0))"
+python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "$build/$(jq -er .subdirectory "$cfg")" || rc=$?
+printf '%s\n' "$rc" > evidence/lit.exit
+exit "$rc"

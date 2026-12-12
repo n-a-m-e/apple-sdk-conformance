@@ -31,6 +31,16 @@ let
     name = "lit-llvm-" + version;
     value = pkgs."llvmPackages_${version}".llvm;
   }) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
+  # Version-matched LLVM development outputs configure upstream's own test site.
+  lldSitePackages = builtins.listToAttrs (builtins.concatMap (version:
+    let llvm = pkgs."llvmPackages_${version}"; in [
+      { name = "lld-site-shell-" + version; value = pkgs.mkShell {
+          inputsFrom = [ llvm.lld ];
+          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev llvm.tblgen ];
+        }; }
+      { name = "lld-site-llvm-dev-" + version; value = llvm.llvm.dev; }
+      { name = "lld-site-tblgen-" + version; value = llvm.tblgen; }
+    ]) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
   # Native CMake toolchain files reference the very same dependency derivations
   # as ordinary workers. Only the configuration, not measured binaries, is cached.
   cmakeToolchains = pkgs.lib.mapAttrs' (name: s:
@@ -69,16 +79,8 @@ in
 {
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
-} // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // {
+} // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
-  # Inherit the actual Nixpkgs LLD build dependencies for upstream CMake.
-  # This is a configuration-only development shell, not a second linker build.
-  lld-site-shell = pkgs.mkShell {
-    inputsFrom = [ pkgs.llvmPackages_22.lld ];
-    packages = commonTools ++ [ pkgs.python3 pkgs.cmake pkgs.ninja ];
-  };
-  lld-site-llvm-dev = pkgs.llvmPackages_22.llvm.dev;
-  lld-site-tblgen = pkgs.llvmPackages_22.tblgen;
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })

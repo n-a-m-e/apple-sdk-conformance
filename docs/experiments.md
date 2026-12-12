@@ -1,6 +1,6 @@
 # Experiments
 
-Select smoke, full or experimental scope for cumulative routine scenarios in ci/scenarios.nix and ci/regression-scenarios.nix. On an experiment/<topic> branch use experiment.example.nix as the starting point for experiment.nix and choose focused. Declare exact cases, upstream regression tests and ordered local or hash-pinned remote patches. Runtime controls are explicit and restricted to the selected patches. Compiler-suite selections use upstream CMake and lit.
+Select smoke, full or experimental scope for cumulative routine scenarios in ci/scenarios.nix and ci/regression-scenarios.nix. On an experiment/<topic> branch use experiment.example.nix as the starting point for experiment.nix and choose focused. Declare exact cases, upstream regression tests and ordered local or hash-pinned remote patches. Runtime controls are explicit and restricted to the selected patches. Linker and compiler-suite selections use upstream CMake and lit; select explicit tests or native directory discovery. Native lit schedules tests within each replica.
 
 Hestia is the sole project-managed Nix dependency cache; every conformance run requires a reviewed native flake.lock. GitHub artifacts retain measured results, not dependency closures. Original payload and object equality remain independent observations.
 

@@ -6,7 +6,7 @@ let
   active = import ./experiment.nix;
   registryChecks = import ./check-registry.nix;
   sampleRegistry = import ./registry.nix { experiment = import ../experiment.example.nix; };
-  regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ { linker = "llvm22"; tests = [ "arch.s" "uuid.s" ]; shards = 2; } ]; }; };
+  regressionOnly = import ./plan.nix { scope = "focused"; experiment = { schema = 1; name = "regression-only"; hypothesis = "Test the focused lit-only selector"; cases = []; regressions = [ { linker = "llvm22"; tests = [ "arch.s" "uuid.s" ]; } ]; }; };
   ids = p: map (c: c.id) p.cases ++ map (c: c.id) p.regressionCases;
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
@@ -45,24 +45,19 @@ let
       expr = let
         focusedSuite = extra: import ./plan.nix { scope = "focused"; experiment = {
           schema = 1; name = "discovery"; hypothesis = "Discover the complete pinned Mach-O suite";
-          cases = []; regressions = [{ linker = "llvm22"; discover = true; shards = 4; } // extra];
+          cases = []; regressions = [{ linker = "llvm22"; discover = true; } // extra];
         }; };
         row = builtins.head (focusedSuite {}).regressionCases;
-      in row.discover && row.tests == null && row.numShards == 4
-        && rejects (focusedSuite { tests = [ "arch.s" ]; })
-        && rejects (focusedSuite { shards = 65; });
+      in row.discover && row.tests == null
+        && rejects (focusedSuite { tests = [ "arch.s" ]; });
       expected = true;
     };
     testUpstreamCMakeSite = {
-      expr = let
-        focusedSuite = extra: import ./plan.nix { scope = "focused"; experiment = {
-          schema = 1; name = "native-site"; hypothesis = "Configure LLD with its own CMake test site";
-          cases = []; regressions = [{ linker = "llvm22-upstream"; suite = "matching"; configuration = "upstream"; tests = [ "arch.s" "uuid.s" ]; } // extra];
-        }; };
-        row = builtins.head (focusedSuite {}).regressionCases;
-      in row.configuration == "upstream" && row.mode == "matching"
-        && rejects (focusedSuite { linker = "llvm22"; })
-        && rejects (focusedSuite { suite = "cross18"; });
+      expr = builtins.all (scope: let p = plan scope; in builtins.all (row:
+        let v = row.source.inspectVersion; in builtins.all (name:
+          builtins.elem name p.dependencies && builtins.hasAttr name packages)
+          [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ])
+        (builtins.filter (row: row.suite == "upstream-macho") p.regressionCases)) scopes;
       expected = true;
     };
     testCompilerSuiteSharesRegressionWorkers = {
@@ -116,7 +111,6 @@ let
           [ "cctools" "llvm22-clang" "lit-llvm-22" "classic-test-tools" ];
       expected = true;
     };
-    testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let
         declared = import ./regression-scenarios.nix;

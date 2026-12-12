@@ -4,8 +4,7 @@ set -euo pipefail
 source scripts/dependencies.sh
 mkdir -p evidence
 suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
-export UPSTREAM_LIT_EXEC=$(mktemp -d "$RUNNER_TEMP/macho-exec.XXXXXX")
-trap 'chmod -R u+w "$suite"; rm -rf "$suite" "$UPSTREAM_LIT_EXEC"' EXIT
+trap 'chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 jq -e .source <<< "$CASE_JSON" > evidence/source.json
 # Fetch a complete immutable upstream tree, including the harness and all fixtures.
@@ -28,46 +27,36 @@ if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
 fi
 source scripts/linker-environment.sh
 registry_json linkers "$LINKER_ID" > evidence/linker.json
-configuration=$(jq -er .configuration <<< "$CASE_JSON")
-case "$configuration" in
-  upstream)
-    # Use LLVM's documented standalone LLD CMake route with installed LLVM.
-    # Point LLVM_MAIN_SRC_DIR at the installed development tree (rather than
-    # the monorepo LLVM source) so standalone CMake uses external lit and does
-    # not require the uninstalled llvm_gtest build target.
-    llvm_dev=$(dependency_package lld-site-llvm-dev lld-site-llvm-dev)
-    tblgen=$(dependency_package lld-site-tblgen lld-site-tblgen)
-    test -x "$tblgen/bin/llvm-tblgen"
-    build="$suite/build"
-    nix develop --no-update-lock-file "path:$PWD#lld-site-shell" -c \
-      cmake -G Ninja -S "$src/lld" -B "$build" \
-        -DLLVM_DIR="$llvm_dev/lib/cmake/llvm" \
-        -DLLVM_MAIN_SRC_DIR="$llvm_dev" \
-        -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF \
-        -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
-        -DLLVM_TABLEGEN_EXE="$tblgen/bin/llvm-tblgen" \
-        -DCMAKE_BUILD_TYPE=Release > evidence/cmake-site.log 2>&1
-    test -f "$build/test/lit.site.cfg.py"
-    cp "$build/test/lit.site.cfg.py" evidence/lit.site.cfg.py
-    # Do not build LLD here; test exactly the independent selected package.
-    mkdir -p "$build/bin" "$build/test/MachO"
-    for tool in ld.lld lld-link ld64.lld wasm-ld; do
-      test -x "$package/bin/$tool"
-      ln -s "$package/bin/$tool" "$build/bin/$tool"
-    done
-    test "$(readlink -f "$build/bin/ld64.lld")" = "$(readlink -f "$package/bin/ld64.lld")"
-    test_root="$build/test/MachO"
-    ;;
-  standalone)
-    # Native lit resolves input paths with realpath on Linux. Copy the upstream
-    # subtree into disposable scratch so explicit paths use this site, not the
-    # upstream source tree site. No copied source is committed or uploaded.
-    cp -a "$src/lld/test/MachO" "$suite/MachO"
-    cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
-    test_root="$suite/MachO"
-    ;;
-  *) exit 2;;
-esac
+# Configure the upstream CMake site against the version of LLVM supplying the tests.
+# The linker under test is independently selected; never rebuild it in this worker.
+llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect")
+tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect")
+test -x "$tblgen/bin/llvm-tblgen"
+build="$suite/build"
+nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
+  cmake -G Ninja -S "$src/lld" -B "$build" \
+    -DLLVM_DIR="$llvm_dev/lib/cmake/llvm" \
+    -DLLVM_MAIN_SRC_DIR="$llvm_dev" \
+    -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF \
+    -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
+    -DLLVM_TABLEGEN_EXE="$tblgen/bin/llvm-tblgen" \
+    -DCMAKE_BUILD_TYPE=Release > evidence/cmake-site.log 2>&1
+site="$build/test/lit.site.cfg.py"
+test -f "$site"
+# Forward only the already validated experimental runtime switches into native lit.
+cat >> "$site" <<'PY'
+
+import os
+config.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})
+PY
+cp "$site" evidence/lit.site.cfg.py
+mkdir -p "$build/bin" "$build/test/MachO"
+for tool in ld.lld lld-link ld64.lld wasm-ld; do
+  test -x "$package/bin/$tool"
+  ln -s "$package/bin/$tool" "$build/bin/$tool"
+done
+test "$(readlink -f "$build/bin/ld64.lld")" = "$(readlink -f "$package/bin/ld64.lld")"
+test_root="$build/test/MachO"
 tests=()
 if jq -e .discover <<< "$CASE_JSON" >/dev/null; then
   tests=("$test_root")
@@ -79,14 +68,8 @@ else
 fi
 test "${#tests[@]}" -gt 0
 "${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
+# Native lit owns scheduling and emits one original JSON report per replica.
 rc=0
-count=$(jq -er .numShards <<< "$CASE_JSON")
-for (( shard=1; shard<=count; shard++ )); do
-  status=0
-  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --output "evidence/lit-$shard.json" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
-  printf '%s\n' "$status" > "evidence/lit-$shard.exit"
-  if [ "$status" != 0 ]; then rc=1; fi
-done
+"${lit[@]}" -v -j 2 --order=lexical --output evidence/lit.json "${tests[@]}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
-cat evidence/lit.log
 exit "$rc"

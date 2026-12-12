@@ -54,7 +54,7 @@ let
   classicCases = map (r:
     assert builtins.attrNames r == [ "linker" ];
     { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
-      runner = "ubuntu-24.04"; suite = "classic-ld64"; configuration = "upstream";
+      runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
       source = { uri = (import ./sources.nix).uri classic.source; inherit (classic) release tests; inspectVersion = "22"; };
       runtime = linkers.cctools.runtime; }
@@ -64,33 +64,27 @@ let
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
           else { inherit (suite) commit release tests uri; inspectVersion = suite.commonVersion; };
-        configuration = r.configuration or "standalone";
         discover = r.discover or false;
-        tests = if discover then null else r.tests or source.tests; numShards = r.shards or 1;
+        tests = if discover then null else r.tests or source.tests;
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
-    assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" "suite" "discover" "configuration" ]) (builtins.attrNames r);
+    assert builtins.all (k: builtins.elem k [ "linker" "tests" "suite" "discover" ]) (builtins.attrNames r);
     # Focused experiments may select any real upstream test path without editing
     # the permanent qualification catalog. The worker checks file existence.
-    assert builtins.elem configuration [ "standalone" "upstream" ];
-    # Native upstream configuration changes LLD test environment semantics.
-    # Qualify it separately against the matching unmodified control first.
-    assert configuration != "upstream" || (focused && mode == "matching" && linker == "llvm22-upstream");
     assert builtins.isBool discover && (!discover || (focused && !(r ? tests)));
     assert discover || (tests != [] && unique tests && builtins.all (t:
       builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
       && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
       && (focused || builtins.elem t source.tests)) tests);
-    assert builtins.isInt numShards && numShards >= 1 && numShards <= (if discover then 64 else builtins.length tests);
-    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover numShards source mode configuration; runner = "ubuntu-24.04"; suite = "upstream-macho";
+    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; }
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = if focused then experiment.compilerSuites or [] else [];
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
-    suite = "compiler-suite"; configuration = "build-only";
-    runner = "ubuntu-24.04"; discover = true; numShards = 1;
+    suite = "compiler-suite";
+    runner = "ubuntu-24.04"; discover = true;
     tests = null;
     source = { inherit (s) uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
@@ -128,7 +122,8 @@ let
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" c.toolchain ]) compilerCases
-      ++ (if builtins.any (c: c.configuration == "upstream") linkerRegressions then [ "lld-site-llvm-dev" "lld-site-tblgen" ] else []))));
+      ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
+        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions)));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; java = s.java or ""; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in
