@@ -6,7 +6,13 @@ mkdir -p evidence
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 { uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
-trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi' EXIT
+trap 'rc=$?; if [ "$rc" != 0 ]; then
+  case "$stage" in
+    compile) rm -f evidence/main.o ;;
+    package) rm -f evidence/payload.tar ;;
+  esac
+  printf "%s\n" "$stage" > evidence/failure-stage.txt
+fi' EXIT
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
@@ -55,7 +61,9 @@ else
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
-"$cc" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
+compile=("$cc" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
+printf '%q ' "${compile[@]}" > evidence/compile-command.txt
+"${compile[@]}"
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
@@ -89,10 +97,10 @@ else
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 "${cmd[@]}"
+cp "$exe" evidence/executable
 stage=package
 chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
 # Independently verified later using the original retained executable.
 bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
-cp "$exe" evidence/executable
 echo complete > evidence/status.txt

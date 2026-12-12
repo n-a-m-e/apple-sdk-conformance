@@ -79,6 +79,15 @@ def product_matches(a, b, products):
             for key in products}
 
 
+def completed_products(failed_stage):
+    """A failed command cannot establish the product of its own stage."""
+    if failed_stage == "package":
+        return ("main.o", "executable")
+    if failed_stage in ("linker", "link"):
+        return ("main.o",)
+    return ()
+
+
 def all_matches(values):
     """False if any measured comparison differs; null if evidence is incomplete."""
     values = list(values)

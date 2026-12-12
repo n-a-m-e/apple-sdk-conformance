@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products
 
 
 class EvidenceTests(unittest.TestCase):
@@ -108,6 +108,13 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_partial_outputs_follow_completed_stages(self):
+        for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):
+            self.assertEqual(completed_products(stage), ())
+        self.assertEqual(completed_products("linker"), ("main.o",))
+        self.assertEqual(completed_products("link"), ("main.o",))
+        self.assertEqual(completed_products("package"), ("main.o", "executable"))
 
     def test_comparison_summary_preserves_unknowns(self):
         self.assertIs(all_matches([True, True]), True)

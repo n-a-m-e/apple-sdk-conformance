@@ -9,16 +9,16 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence)
+                      safe_read as read_worker_evidence, completed_products)
 
-def inspect_unsigned(executable, triple):
+def inspect_unsigned(executable, triple, mode="arch"):
     # Independently inspect original bytes using the same native assertion file.
     with tempfile.TemporaryDirectory() as temp:
         headers = Path(temp) / "macho.txt"
         with headers.open("w") as stream:
             subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(executable)],
                            stdout=stream, check=True, timeout=30)
-        subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), "arch"],
+        subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), mode],
                        check=True, timeout=30)
 
 plan = read_json(Path("plan.json"))
@@ -46,7 +46,28 @@ def application(case, replica):
     try:
         if data["exit"] != 0:
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
-            return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+            result = {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+            if case.get("official"):
+                return None, result
+            products = completed_products(stage)
+            if not products:
+                return None, result
+            # Only products from completed stages are eligible; a compiler or
+            # linker may leave a truncated file when its command fails.
+            required = {"app.json", "source.sha256", "profile.json", "compiler.sha256",
+                        "sdk.json", "compiler-definition.json", "host.txt", "compile-command.txt"}
+            required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
+            require(required | set(products) <= m.keys(), "missing partial build evidence")
+            require(read_json(root / "app.json") == case["appDefinition"], "wrong application definition")
+            for key in products:
+                inspect_unsigned(root / key, case["triple"], "object" if key == "main.o" else "arch")
+            if "executable" in products:
+                require({"linker.sha256", "switches.json", "link-command.txt"} <= m.keys(), "missing link evidence")
+                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+            # Do not expose files from incomplete stages as comparable products.
+            manifest = {k: v for k, v in m.items() if k not in {"main.o", "executable", "payload.tar"} or k in products}
+            result["sha256"] = {k: m[k] for k in products}
+            return {"root": str(root), "manifest": manifest, "provenance": None}, result
         if case.get("official"):
             return official_application(case, root, m)
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
@@ -81,6 +102,7 @@ def application(case, replica):
             require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
             require(tar.getmember(executable).isfile(), "nonregular executable")
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
+        inspect_unsigned(root / "main.o", case["triple"], "object")
         inspect_unsigned(root / "executable", case["triple"])
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable" , "payload.tar"}}
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
@@ -119,10 +141,11 @@ for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
     products = (a or b or {}).get("products", ["main.o", "executable", "payload.tar"])
     byte_matches = product_matches(a, b, products)
-    provenance_equal = a["provenance"] == b["provenance"] if a and b else None
+    provenance_equal = (a["provenance"] == b["provenance"]
+                        if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "independentMatches": byte_matches,
                          "inputsEqual": provenance_equal,
-                         "reproducible": all_matches(byte_matches.values()),
+                         "reproducible": all_matches([provenance_equal, *byte_matches.values()]),
                          "first": a, "second": b}
 
 report = Path("report")

@@ -1,5 +1,6 @@
 # Match the existing llvm-objdump presentation variants without changing bytes.
 # EXEC: {{MH_EXECUTE|[[:space:]]EXECUTE[[:space:]]}}
+# OBJECT: {{MH_OBJECT|[[:space:]]OBJECT[[:space:]]}}
 # SIM: {{IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7}}
 # DEV: {{platform[[:space:]]+(IOS|2)([[:space:]]|$)}}
 # LEGACY: {{LC_VERSION_MIN_IPHONEOS|platform[[:space:]]+(IOS|2)([[:space:]]|$)}}
