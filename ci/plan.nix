@@ -71,7 +71,7 @@ let
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { inspectVersion = version; }
           else { inherit (suite) sourceKey commit release uri; inspectVersion = suite.commonVersion; };
-        defaults = suite.tests ++ lib.optionals (mode == "matching") suite.matchingAdditional;
+        defaults = suite.tests ++ lib.optionals (mode == "matching" && builtins.elem version [ "22" "23" ]) suite.matchingAdditional;
         discover = r.discover or false;
         tests = if discover then null else r.tests or defaults;
         partitions = r.partitions or 1;

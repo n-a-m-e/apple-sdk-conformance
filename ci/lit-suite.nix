@@ -13,6 +13,6 @@ in
 catalog // pin catalog.commonVersion "lit" // {
   matching = builtins.listToAttrs (map (version: {
     name = version;
-    value = pin version ("lit" + version);
+    value = pin version (if version == catalog.commonVersion then "lit" else "lit" + version);
   }) catalog.matchingVersions);
 }

@@ -11,6 +11,9 @@
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     tinygo = { url = "github:tinygo-org/macos-minimal-sdk/f692f37e1f8a665cabcf876fd069ec219b158586"; flake = false; };
+    lit19 = { url = "github:llvm/llvm-project/cd708029e0b2869e80abe31ddb175f7c35361f90"; flake = false; };
+    lit20 = { url = "github:llvm/llvm-project/87f0227cb60147a26a1eeb4fb06e3b505e9c7261"; flake = false; };
+    lit21 = { url = "github:llvm/llvm-project/2078da43e25a4623cab2d0d60decddf709aaea28"; flake = false; };
     lit22 = { url = "github:llvm/llvm-project/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1"; flake = false; };
     lit23 = { url = "github:llvm/llvm-project/392dfff97d29b59d77e5cac6d4b6ef2585fe7117"; flake = false; };
     bazel = { url = "github:bazelbuild/rules_apple/22c1f07e15300a04d593d6d17ee9f2791c172dd9"; flake = false; };

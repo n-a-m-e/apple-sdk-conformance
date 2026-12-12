@@ -104,8 +104,9 @@ in {
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
     applications = [];
-    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
-      [ "llvm22" "llvm22-upstream" "llvm22-pristine" "llvm23" "llvm23-upstream" "llvm23-pristine" ];
+    regressions = builtins.concatMap (version: map (suffix: {
+      linker = "llvm" + version + suffix; suite = "matching"; discover = true;
+    }) [ "" "-upstream" "-pristine" ]) (import ./lit-suite.nix).matchingVersions;
     compilerSuites = [];
   };
   macho-partitioned = {
