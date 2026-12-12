@@ -1,0 +1,56 @@
+name: Upstream Mold native and simulator tests
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: native
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [native, host, ios-arm64-simulator]
+        default: native
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        linker: [mold-upstream, mold]
+        replica: [1, 2]
+    env:
+      LINKER_ID: ${{ matrix.linker }}
+      REPLICA: ${{ matrix.replica }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Install Rosetta for dual-architecture host tests
+        if: inputs.mode == 'host'
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+      - name: Run pinned upstream harness
+        run: |
+          pin=$(nix eval --raw --file sdks.nix nixpkgs)
+          nix shell "$pin#rustc" "$pin#cargo" "$pin#pkg-config" "$pin#cmake" "$pin#python3" "$pin#bash" "$pin#coreutils" -c bash scripts/mold-upstream-tests.sh
+      - name: Manifest of current runner evidence
+        if: always()
+        run: |
+          if test -d runtime-evidence; then
+            cd runtime-evidence
+            find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > SHA256SUMS
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mold-runtime-${{ github.run_attempt }}-${{ matrix.linker }}-${{ matrix.replica }}
+          path: runtime-evidence/
+          if-no-files-found: warn

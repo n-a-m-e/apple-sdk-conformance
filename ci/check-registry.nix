@@ -38,6 +38,7 @@ let
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  moldSuite = builtins.fromJSON (builtins.readFile ../tests/mold-macho.json);
   qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
   expectations = (builtins.fromJSON (builtins.readFile ../tests/expectations.json)).expectations;
   known = full.cases ++ full.regressionCases ++ (if active == null then [] else let p = import ./plan.nix { scope = "focused"; }; in p.cases ++ p.regressionCases);
@@ -50,6 +51,9 @@ assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
+assert moldSuite.schema == 1 && moldSuite.source == "mold";
+assert builtins.all (id: permanent.linkers.${id}.kind == "mold" && permanent.linkers.${id}.identity == "genuine") moldSuite.profiles;
+assert moldSuite.patterns != [] && builtins.all (p: builtins.match "[a-z0-9-]+" p != null) moldSuite.patterns;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
 assert qualification.schema == 1 && unique qualification.mandatoryRegressionTests == unique suite.tests;
 assert builtins.length expectedKeys == builtins.length (unique expectedKeys);
