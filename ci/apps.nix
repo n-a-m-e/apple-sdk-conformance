@@ -28,6 +28,11 @@ let
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
     allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
   };
+  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
+    sourceKey = "zig-fixtures"; source = sources.uri "zig-fixtures";
+    file = "test/standalone/c_compiler/test.c";
+  };
   pods = isimProject // {
     leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
     container = "App.xcworkspace"; scheme = "App";
@@ -46,7 +51,8 @@ in {
     container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swift = true;
   };
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
-  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  inherit handmade;
+  zig-c = zigC;
   bazel-minimal = bazel;
   handmade-uikit = objc // {
     sourceKey = "uikit"; source = sources.uri "uikit"; file = "main.m";
@@ -58,4 +64,7 @@ in {
   localized-it = increment french "it.lproj/localized.strings" "it.lproj/localized.strings";
   settings-root = settings;
   settings-localized = increment settings "settings_ios.bundle/Base.lproj/Root.strings" "Settings.bundle/Base.lproj/Root.strings";
-}
+} // builtins.listToAttrs (map (mode: {
+  name = "handmade-" + builtins.replaceStrings [ "O" ] [ "o" ] mode;
+  value = handmade // { flags = map (flag: if flag == "-O0" then "-" + mode else flag) handmade.flags; };
+}) [ "O1" "O2" "O3" "Os" "Oz" ])

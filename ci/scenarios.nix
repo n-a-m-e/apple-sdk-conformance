@@ -56,6 +56,18 @@ in {
     }) [ "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
+  zig-fixtures = {
+    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "zig-c" ]; inherit compiler;
+    }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
+    regressions = []; compilerSuites = [];
+  };
+  optimisation = {
+    applications = [ ((linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+    }) ];
+    regressions = []; compilerSuites = [];
+  };
   smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
   full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
   experimental = {

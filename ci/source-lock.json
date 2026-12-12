@@ -40,6 +40,10 @@
     "llvm-test-suite": {
       "repo": "llvm/llvm-test-suite",
       "rev": "28d2f36a29e8bb5de329a828f07729de66df0a9c"
+    },
+    "zig-fixtures": {
+      "repo": "ziglang/zig",
+      "rev": "18ce961fca33704095d3d09ddbc34703164812d0"
     }
   },
   "llvm": {
