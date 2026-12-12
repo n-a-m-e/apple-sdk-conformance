@@ -19,9 +19,8 @@ let
     testFullSubsetOfExperimental = { expr = subset (plan "full") (plan "experimental"); expected = true; };
     testScopeCoverageAndShards = { expr = builtins.all (s: let p = plan s; in
   builtins.all (m: builtins.length m.include <= 256) [ p.references p.original p.aligned p.regressions ]
-  && builtins.all (id: builtins.elem id (ids p)) p.mandatory
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
-  && builtins.length (builtins.concatMap (shard: shard.caseIds) p.shards) == builtins.length (ids p)
+  && builtins.sort builtins.lessThan (builtins.concatMap (shard: shard.caseIds) p.shards) == builtins.sort builtins.lessThan (ids p)
 ) scopes; expected = true; };
     testFocusedSelection = { expr = sample.counts.applications == 3 && sample.counts.regressions == 0; expected = true; };
     testFeaturePrerequisites = { expr = sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ]; expected = true; };
@@ -76,7 +75,6 @@ let
       in p.cases == [] && row.suite == "compiler-suite"
         && row.discover && row.tests == null && !(row ? executable) && !(row ? buildTarget)
         && builtins.length p.regressions.include == 2
-        && builtins.elem row.id p.mandatory
         && builtins.elem "compiler-suite-tools" p.dependencies
         && builtins.elem row.toolchain p.dependencies
         && builtins.hasAttr row.toolchain packages

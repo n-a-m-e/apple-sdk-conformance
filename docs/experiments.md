@@ -20,9 +20,9 @@ Inspect the plan using `nix eval --json --file ci/plan.nix --argstr scope smoke`
 
 Add official app references to the immutable source catalog and the build metadata catalog, reusing an existing adapter when possible. Add Mold harness modes and profile selections to its suite catalog; its workflow consumes the generated matrix. No new workflow is needed for either change.
 
-LLVM regression selections are explicit in `ci/regression-scenarios.nix` (cumulative scopes); adding an LLVM linker variant does not implicitly expand the suite. The suite catalog records test selections and release choices; the exact commits and release versions resolve from `ci/source-lock.json`. Mandatory tests remain an independent qualification contract.
+LLVM regression selections are explicit in `ci/regression-scenarios.nix` (cumulative scopes); adding an LLVM linker variant does not implicitly expand the suite. The suite catalog records test selections and release choices; the exact commits and release versions resolve from `ci/source-lock.json`. The pinned suite catalog defines the required tests for regression qualification.
 
-A new component can be registered without adding it to a routine scope. The registry reports unused definitions for review; the mandatory contract, not an old fixed case count, protects intentionally required coverage. Add or remove routine tests by editing the scenario catalogs and, when the qualification requirement itself changes, the mandatory contract.
+A new component can be registered without adding it to a routine scope. The registry reports unused definitions for review. Every selected case is required to retain both current-attempt outcomes, so the scenario catalogs alone define coverage. Review changes to those catalogs as changes in required coverage; no duplicate case-ID list is maintained.
 
 LLVM test selections name upstream test paths relative to `lld/test/MachO`. The runner fetches the full pinned tree, delegates selection and execution to that tree's lit launcher, and retains its XUnit reports; no supporting file list is required. New selected tests can use existing upstream Inputs without changes to the download or execution code.
 

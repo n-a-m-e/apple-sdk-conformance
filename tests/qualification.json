@@ -5,15 +5,21 @@
     "source": "Both replicas compiled the required fixture.",
     "link": "Both replicas produced the complete verified unsigned payload.",
     "reproducible": "Exact independent object, executable and payload equality with matching environment.",
-    "appleEquivalent": "Genuine linker identity, original SDK and complete unsigned bundle equality to Apple modern.",
-    "regression": "All versioned mandatory upstream tests pass on both replicas.",
+    "appleEquivalent": "Genuine linker identity, no project-applied patches or named experimental variants, original SDK and complete unsigned bundle equality to Apple modern.",
+    "regression": "Every test in the selected pinned qualification catalog passes on both replicas.",
     "runtime": "Not implemented; no qualification claim."
   },
-  "mandatoryRegressionTests": [
-    "arch.s",
-    "uuid.s",
-    "headerpad.s",
-    "weak-binding.s"
+  "wholeSdkQualification": false,
+  "requiredReference": [
+    "two fresh independent replicas",
+    "matching source, SDK, compiler and linker identity",
+    "complete original payload equality"
   ],
-  "wholeSdkQualification": false
+  "requiredMeasurement": "Every selected case must retain two current-attempt outcomes; a failed candidate is a measurement, not qualification. Missing/invalid outcomes fail completeness.",
+  "diagnosticOnly": [
+    "synthetic tool identity",
+    "retargeted SDK",
+    "aligned SDK metadata",
+    "project-applied patches or named experimental variants"
+  ]
 }

@@ -30,12 +30,14 @@ identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
-contract = read_json(Path("tests/mandatory.json"))
 qualification_contract = read_json(Path("tests/qualification.json"))
 applications = plan["cases"]
+require(plan["schema"] == 4, "invalid resolved plan schema")
+planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
+assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
+require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
+        "duplicate or missing planned cases")
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
-require(plan["schema"] == 3, "invalid resolved plan schema")
-require(len(shards) == len(applications) + len(plan["regressionCases"]), "duplicate or missing planned cases")
 
 def safe_read(case, replica):
     root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
@@ -250,8 +252,7 @@ for row in observed.values():
 for row in regressions:
     tests = row["case"]["tests"] or []
     row["qualification"] = bool(row["case"]["configuration"] == "standalone" and not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
-                                and set(tests) == set(row["case"]["source"]["tests"])
-                                and set(qualification_contract["mandatoryRegressionTests"]) <= set(tests))
+                                and set(tests) == set(row["case"]["source"]["tests"]))
     # Native lit decides which outcomes fail execution. Explicit required
     # test selections and compiler build-only checks still demand actual PASS,
     # not XFAIL, UNSUPPORTED or flaky results. Directory discovery is research.
@@ -264,19 +265,19 @@ regressions_ok = all(row["testsPassed"] for row in regressions)
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A regression measurement requires a complete, reproduced native test inventory.
 measured.update({r["case"]["id"]: r["reproduced"] for r in regressions})
-mandatory_complete = all(measured.get(id, False) for id in plan["mandatory"])
+all_measured = set(measured) == set(planned_ids) and all(measured.values())
 references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
-summary = {"plan": plan, "identity": identity, "contract": contract, "observations": list(observed.values()),
+summary = {"plan": plan, "identity": identity, "observations": list(observed.values()),
            "upstreamRegressions": regressions, "comparisons": comparisons, "qualificationContract": qualification_contract,
-           "regressionsPassed": regressions_ok, "allSelectedMeasured": all(measured.values()), "mandatoryMeasured": mandatory_complete,
+           "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 (report / "diagnostic-pairs.json").write_text(json.dumps({"identity": identity, "pairs": diagnostic_pairs}, indent=2) + "\n")
 lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; applications: {len(applications)}; regressions: {len(regressions)}",
-         f"Mandatory measured: {mandatory_complete}; all selected measured: {all(measured.values())}; references reproduced: {references_reproduced}; regressions passed: {regressions_ok}",
+         f"All selected measured: {all_measured}; references reproduced: {references_reproduced}; regressions passed: {regressions_ok}",
          "", "| Case | State | Complete payload equality |", "|---|---|---|"]
 for id, row in observed.items():
     lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
 (report / "summary.md").write_text("\n".join(lines) + "\n")
-if not mandatory_complete or not all(measured.values()) or not references_reproduced or not regressions_ok:
+if not all_measured or not references_reproduced or not regressions_ok:
     raise SystemExit("Fresh evidence, native reference or regression gate failed; inspect the report.")

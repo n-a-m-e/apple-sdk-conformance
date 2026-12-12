@@ -81,7 +81,8 @@ assert builtins.length officialPlan.build.include == 2 * builtins.length (builti
 assert builtins.length officialPlan.compare.include == builtins.length (builtins.attrNames officialCatalog);
 assert moldSuite.patterns != [] && builtins.all (p: builtins.match "[a-z0-9-]+" p != null) moldSuite.patterns;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
-assert qualification.schema == 1 && unique qualification.mandatoryRegressionTests == unique suite.tests;
+assert qualification.schema == 1 && !qualification.wholeSdkQualification;
+assert unique suite.tests == builtins.sort builtins.lessThan suite.tests;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
 assert patchFiles == declared;
