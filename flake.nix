@@ -9,7 +9,7 @@
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
   };
-  outputs = inputs${ self, nixpkgs, ... }:
+  outputs = inputs@{ self, nixpkgs, ... }:
     let
       registry = import ./ci/registry.nix {};
       systems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
@@ -26,13 +26,27 @@
       packages = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in
         if !linux system then {} else
-        (builtins.mapAttrs (id: _: import ./ci/compiler-package.nix { inherit id system pkgs; })
+        (builtins.mapAttrs (id: _: import ./ci/compiler-package.nix { inherit id system pkgs inputs; })
           (select (_: d: d.kind == "nix") registry.compilers))
         // (builtins.mapAttrs (id: _: import ./ci/linker-package.nix { inherit id system pkgs inputs; })
           (select (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers))
         // builtins.listToAttrs (builtins.concatMap (sdk:
           map (target: { name = "sdk-" + sdk + "-" + target; value = (import ./ci/sdk.nix { inherit sdk target pkgs; }).linked; })
             registry.sdks.${sdk}.targets) (builtins.attrNames (select (_: d: d.host == "linux") registry.sdks))));
+      # Populated only in a resolved-plan runner. No measured application outputs.
+      dependencyJobs.x86_64-linux = if builtins.pathExists ./plan.json then
+        let
+          roots = import ./ci/dependency-roots.nix {
+            plan = builtins.fromJSON (builtins.readFile ./plan.json);
+            pkgs = nixpkgs.legacyPackages.x86_64-linux;
+            inherit inputs;
+          };
+          derivations = builtins.concatLists (builtins.attrValues roots);
+        in builtins.listToAttrs (map (d: {
+          name = builtins.baseNameOf d.drvPath + "-" + d.outputName;
+          value = d;
+        }) derivations)
+      else {};
       checks = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {
           structure = pkgs.writeText "conformance-structure.json" (builtins.toJSON (import ./ci/check-plan.nix));
