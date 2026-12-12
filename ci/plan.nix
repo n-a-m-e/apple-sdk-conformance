@@ -21,7 +21,7 @@ let
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != [] || (d.packageAttrs or {}) != {}) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
+       runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
        profile = (import ../minimal-build-profiles.nix).handmade;
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" "payload.tar" ];
        reference = s.host == "macos"; };
@@ -143,6 +143,7 @@ assert unique compilerRequests;
 assert !focused || (requested != [] || regressionCases != []);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
+assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) regressionCases) regressionCases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
 { inherit scope selected cases excluded regressionCases shards dependencies;

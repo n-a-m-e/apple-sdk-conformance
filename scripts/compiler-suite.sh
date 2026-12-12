@@ -3,6 +3,9 @@
 set -euo pipefail
 source scripts/dependencies.sh
 cfg=evidence/case.json
+stage=setup
+build=""
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; if [ -n "$build" ]; then rm -rf "$build"; fi' EXIT
 src=$(dependency_source "$(jq -er .sourceKey "$cfg")" "$(jq -er .uri "$cfg")" evidence/source.json)
 lit=$(dependency_source "$(jq -er .litSourceKey "$cfg")" "$(jq -er .lit "$cfg")" evidence/lit-source.json)
 sdk_id=$(jq -er .sdk "$cfg")
@@ -65,7 +68,7 @@ source scripts/linker-environment.sh
 # CMake owns target discovery; the toolchain is retained as measured input.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
 build=$(realpath "$build")
-trap 'rm -rf "$build"' EXIT
+stage=configure
 mkdir -p "$build/.cmake/api/v1/query"
 touch "$build/.cmake/api/v1/query/codemodel-v2"
 cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
@@ -73,6 +76,7 @@ cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
   -DTEST_SUITE_SUBDIRS="$(jq -er '.directories | join(";")' "$cfg")" \
   -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
   -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF 2>&1 | tee evidence/configure.log
+stage=inventory
 # Consume CMake's own codemodel, not a second build-target registry.
 reply="$build/.cmake/api/v1/reply"
 index=("$reply"/index-*.json)
@@ -93,6 +97,7 @@ jq -es --argjson dirs "$(jq -ce .directories "$cfg")" '
 ' "${target_files[@]/#/$reply/}" > evidence/artifacts.json
 mapfile -t targets < <(jq -r '.[].name' evidence/artifacts.json)
 # Ninja continues independent targets after failures and records completed edges.
+stage=build
 build_rc=0
 cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 2>&1 | tee evidence/build.log || build_rc=$?
 printf '%s\n' "$build_rc" > evidence/build.exit
@@ -108,6 +113,7 @@ if [ -f "$build/.ninja_log" ]; then
     cp "$binary" "evidence/executables/$path"
   done < <(jq -r '.[].path' evidence/artifacts.json)
 fi
+stage=report
 # Native lit collects build-only observations. Do not use its
 # normalized benchmark hash as exact binary equality evidence.
 mapfile -t dirs < <(jq -er '.directories[]' "$cfg")
@@ -115,5 +121,5 @@ python3 "$lit/llvm/utils/lit/lit.py" --show-tests "${dirs[@]/#/$build/}" > evide
 rc=0
 python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "${dirs[@]/#/$build/}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
-if [ "$build_rc" != 0 ]; then exit "$build_rc"; fi
+if [ "$build_rc" != 0 ]; then stage=build; exit "$build_rc"; fi
 exit "$rc"

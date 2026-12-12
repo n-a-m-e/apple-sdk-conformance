@@ -4,7 +4,8 @@ set -euo pipefail
 source scripts/dependencies.sh
 mkdir -p evidence
 suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
-trap 'chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
+stage=setup
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
 # Fetch the immutable upstream tree and retain only its actual source identity.
 src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$(jq -er .source.uri evidence/case.json)" evidence/source.json)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
@@ -27,6 +28,7 @@ llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$i
 tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect")
 test -x "$tblgen/bin/llvm-tblgen"
 build="$suite/build"
+stage=configure
 nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
   cmake -G Ninja -S "$src/lld" -B "$build" \
     -DLLVM_DIR="$llvm_dev/lib/cmake/llvm" \
@@ -35,6 +37,7 @@ nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
     -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
     -DLLVM_TABLEGEN_EXE="$tblgen/bin/llvm-tblgen" \
     -DCMAKE_BUILD_TYPE=Release > evidence/cmake-site.log 2>&1
+stage=inventory
 site="$build/test/lit.site.cfg.py"
 test -f "$site"
 # Forward only the already validated experimental runtime switches into native lit.
@@ -63,6 +66,7 @@ fi
 test "${#tests[@]}" -gt 0
 "${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
 # Native lit owns scheduling and emits one original JSON report per replica.
+stage=test
 rc=0
 "${lit[@]}" -v -j 2 --order=lexical --output evidence/lit.json "${tests[@]}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit

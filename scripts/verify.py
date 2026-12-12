@@ -278,6 +278,10 @@ def regression(case, replica):
     try:
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
+        stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else None
+        if data["exit"] and stage in {"setup", "configure"}:
+            return {"status": "unavailable" if stage == "setup" else "build-failed",
+                    "stage": stage, "exit": data["exit"]}
         if not {"source.json", "linker.sha256", "switches.json"} <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
@@ -394,7 +398,7 @@ regressions_ok = all(row["testsPassed"] for row in regressions)
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
-measured.update({r["case"]["id"]: all(o["status"] == "complete" for o in r["replicas"]) for r in regressions})
+measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
 all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
 references_reproduced = all(
     all(o["status"] == "complete" for o in r["replicas"])

@@ -17,19 +17,12 @@ let
       p = entry.plan;
       registry = import ./registry.nix { inherit (entry) experiment; };
       packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
-      ids = map (c: c.id) (p.cases ++ p.regressionCases);
-      assigned = builtins.concatMap (s: s.caseIds) p.shards;
       matrices = [ p.references p.candidates p.regressions ];
       replicas = builtins.concatMap (m: m.include) matrices;
     in
     builtins.all (name: builtins.hasAttr name packages) p.dependencies
-    && builtins.length ids == builtins.length (lib.unique ids)
-    && lib.sort builtins.lessThan assigned == lib.sort builtins.lessThan ids
     && builtins.all (s:
-      lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards
-    && builtins.all (m: builtins.length m.include <= 256) matrices
-    && builtins.all (c: builtins.any (r: r.reference && r.id == c.ref) p.cases) p.cases
-    && builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) p.regressionCases) p.regressionCases;
+      lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = example.cases ++ [
