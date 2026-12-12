@@ -50,16 +50,7 @@ let
     } else c) requestedRows;
   excluded = builtins.filter (c: c ? reasons) paired;
   eligible = builtins.filter (c: !(c ? reasons)) paired;
-  officialRequests = if focused then experiment.officialApps or [] else [];
-  officialCatalog = import ./official-references.nix;
-  officialCases = map (app: let d = officialCatalog.${app}; in {
-    id = "official-" + app; ref = "official-" + app;
-    inherit app; inherit (d) runner adapter toolchain java source products;
-    reference = true; host = "macos"; sdk = "apple"; compiler = "apple-clang";
-    linker = "apple-modern"; target = "device"; triple = targets.device;
-    bundle = true; sdkStage = "original"; patched = false; official = true;
-  }) officialRequests;
-  cases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible) ++ officialCases;
+  cases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
@@ -126,8 +117,7 @@ let
       caseIds = ids (lib.sublist (i * size) size rows);
     }) (builtins.div (n + size - 1) size)
   ) (builtins.groupBy (c: c.runner) cs));
-  shards = shard "reference" (builtins.filter (c: !(c.official or false)) native)
-    ++ map (c: { id = "reference-" + c.id; inherit (c) runner java; caseIds = [ c.id ]; }) officialCases
+  shards = shard "reference" native
     ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
   dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker (if c.appDefinition.kind == "xcode-project" then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target) ]) candidates)
@@ -142,15 +132,15 @@ let
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
         [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions);
-  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; java = s.java or ""; }) [ 1 2 ])
+  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios) selected;
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
-assert unique compilerRequests && unique officialRequests;
-assert !focused || (requested != [] || regressionCases != [] || officialCases != []);
+assert unique compilerRequests;
+assert !focused || (requested != [] || regressionCases != []);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];

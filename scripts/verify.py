@@ -89,10 +89,10 @@ def application(case, replica):
         failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
                    "stage": stage, "exit": data["exit"]}
     try:
-        if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
+        if case["appDefinition"]["kind"] == "xcode-project":
             if failure and (stage != "package" or "executable" not in m):
                 return None, failure
-            return official_application(case, root, m, failure)
+            return project_application(case, root, m, failure)
         products = completed_products(stage) if failure else case["products"]
         if not products:
             return None, failure
@@ -170,21 +170,13 @@ def validate_small_payload(case, root):
         require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
 
 
-def official_application(case, root, m, failure=None):
+def project_application(case, root, m, failure=None):
     required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable"}
     require(required <= m.keys(), "incomplete native application evidence")
-    source = read_json(root / "source.json")
-    project = case.get("appDefinition", {}).get("kind") == "xcode-project"
-    if project:
-        require("build-command.txt" in m, "missing project command")
-        source_identity(root, m, case["appDefinition"])
-    expected_source = case["appDefinition"]["sourceNarHash"] if project else case["source"]["narHash"]
-    require(source["hash"] == expected_source, "wrong application source")
-    if case.get("adapter") in {"padmint", "day"}:
-        require("source-commit.txt" in m and (root / "source-commit.txt").read_text().strip() == case["source"]["rev"],
-                "wrong upstream Git commit")
+    require("build-command.txt" in m, "missing project command")
+    source = source_identity(root, m, case["appDefinition"])
     inspect_unsigned(root / "executable", case["triple"])
-    provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
+    provenance = {"source": source, **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
     # A successful upstream build can leave a valid executable even if the
     # subsequent package or its independent verification fails.
     valid = {"executable": m["executable"]}
@@ -214,8 +206,7 @@ def validate_application_payload(case, root):
         plist = plistlib.loads(tar.extractfile(app + "/Info.plist").read())
         leaf = plist["CFBundleExecutable"]
         require(isinstance(leaf, str) and Path(leaf).name == leaf, "invalid executable name")
-        if case.get("appDefinition", {}).get("kind") == "xcode-project":
-            require(leaf == case["leaf"], "wrong declared executable name")
+        require(leaf == case["leaf"], "wrong declared executable name")
         member = tar.getmember(app + "/" + leaf)
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
                 "payload/executable mismatch")
@@ -408,7 +399,7 @@ all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(m
 references_reproduced = all(
     all(o["status"] == "complete" for o in r["replicas"])
     and all_matches(r["independentMatches"].values()) is True
-    for r in observed.values() if r["case"]["reference"])
+    for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])
 # WPT-style shared comparisons: report exact byte classes for the same
 # application and target, including every validated replica and partial product.
 # This is byte equality, not a claim that all build inputs are identical.

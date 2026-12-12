@@ -40,6 +40,11 @@
     "zig-fixtures": {
       "repo": "ziglang/zig",
       "rev": "18ce961fca33704095d3d09ddbc34703164812d0"
+    },
+    "isim": {
+      "repo": "kolabs-dev/isim",
+      "rev": "a9d8a1b82ef570e925c3d950706c8e8447f59a91",
+      "narHash": "sha256-x0Fp09Rq+z7a2ijjfIoDGWehC4R7vXq0e2uw46PwFs4="
     }
   },
   "llvm": {

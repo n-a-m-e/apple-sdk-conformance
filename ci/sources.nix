@@ -2,7 +2,6 @@
 # On-demand Git revisions and fixed-output release hashes are data, not a second lock.
 let
   manifest = builtins.fromJSON (builtins.readFile ./source-lock.json);
-  official = builtins.fromJSON (builtins.readFile ./official-sources.json);
   flakeInputs = (import ../flake.nix).inputs;
   corePins = builtins.mapAttrs (name: input:
     let parts = builtins.match "github:([^/]+/[^/]+)/([0-9a-f]{40})([?]dir=(.*))?" input.url;
@@ -12,13 +11,15 @@ let
   ) flakeInputs;
   lock = manifest // { git = manifest.git // corePins; };
   uri = name: if builtins.hasAttr name flakeInputs then flakeInputs.${name}.url
-    else if builtins.hasAttr name official then let p = official.${name}; in "github:${p.owner}/${p.repo}/${p.rev}"
     else let p = lock.git.${name}; in "github:${p.repo}/${p.rev}";
-  # Preserve the already verified NAR identity for optional application sources.
-  fetch = name: builtins.fetchTree (if builtins.hasAttr name official
-    then builtins.removeAttrs official.${name} [ "lastModified" ] else uri name);
+  # Preserve known NAR identities for optional sources.
+  fetch = name: let p = lock.git.${name}; parts = builtins.split "/" p.repo;
+    in builtins.fetchTree (if p ? narHash then {
+      type = "github"; owner = builtins.elemAt parts 0; repo = builtins.elemAt parts 2;
+      inherit (p) rev narHash;
+    } else uri name);
 in {
-  inherit lock uri fetch official flakeInputs;
+  inherit lock uri fetch flakeInputs;
   llvmNixpkgs = version: uri (lock.llvm.${version}.nixpkgs or "nixpkgs");
   nixpkgs = uri "nixpkgs";
   handmade = uri "handmade";

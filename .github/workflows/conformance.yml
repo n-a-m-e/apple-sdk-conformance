@@ -34,7 +34,6 @@ jobs:
     uses: ./.github/workflows/worker.yml
     with:
       family: reference
-      java: ${{ matrix.java }}
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}

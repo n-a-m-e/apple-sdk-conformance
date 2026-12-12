@@ -102,4 +102,4 @@ in
   # The pinned upstream release contains its own builder and SDK; no local builder.
   isim-distribution = isimDistribution;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
-} else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })
+} else {})

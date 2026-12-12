@@ -6,7 +6,6 @@ Hestia is the sole project-managed Nix dependency cache; every conformance run r
 
 No execution until explicitly authorised. Use upstream diffoscope and C-Reduce on retained evidence when necessary, not permanent workflows. Select the upstream classic linker tests with `regressions = [{ linker = "cctools"; }];` in a focused experiment; the shared regression workers invoke the original Makefiles.
 
-Select larger upstream native applications with `officialApps = [ "padmint" ];` in a focused experiment. The shared workers build two replicas. These native-only cases do not assert Linux equivalence.
 
 To compare candidate and control variants, select both as cases. Their verified hashes and retained original files are sufficient; no extra comparison declaration is needed. Results report independent equality and Apple equality without a qualification taxonomy. Each Apple comparison records all available replica pairs even when another product differs or an input identity differs. A null observation means insufficient evidence; false means a measured difference. The experimental scope varies all registered Clang versions with a fixed SDK and linker, and includes packaged and pristine linker controls with a fixed compiler.
 
@@ -21,7 +20,6 @@ The same upstream PodsApp workspace is now selected in both Release and Debug. T
 
 The small Objective-C fixtures from Bazel rules_apple and Handmade UIKit now use the existing cross-host compile/link route. Both hosts receive the same explicit framework and Objective-C runtime library selection. Routine full scope measures two iSim Objective-C cases; experimental scope additionally measures five iSim resource variants and ten MiniDarwin/Scalino native-target framework probes. Missing headers, frameworks or runtime stubs are experimental failures, not assumed support. The canonical resource payload remains distinct from the native project-builder experiment.
 
-The generated native-only iSim sample is retired; select the original paired iSim projects instead. Native-only PadMint and Day builds requiring Git metadata fetch the genuine pinned commit and require a clean source snapshot before building.
 
 The compiler-suite catalog now includes Integer, SetjmpLongjmp, EH, Linpack and Prolangs-C from the pinned upstream tree, plus Scalino C++ and LLVM 21/23 Float controls. Apple references are deduplicated by target and directory. No new test runner or scheduler is added.
 
@@ -45,8 +43,9 @@ For an exact repeat of an existing GitHub workflow run after deliberate activati
 
 Native test-runner exit status, original test codes, inventory coverage and replica/product equality are independent observations. The verifier no longer replaces lit's failure semantics with a second local result-code table or treats reproducibility as a prerequisite for native test execution success.
 
-The generated Omarchy native-only reference is retired. The remaining optional native-only references are PadMint, KMP-App-Template, PeopleInSpace and Day Showcase; they do not establish Linux equivalence.
 
 Focused `scenarios = [ "macho-discovery" ];` runs the entire original LLVM 22 Mach-O lit directory against the patched and packaged-upstream LLVM 22 linkers, with two independent replicas and native discovery. This uses the existing runner and original test inventory, without copying any tests or adding a workflow. Unsupported and expected failures remain native outcomes. This potentially much larger selection stays outside routine scopes until qualified.
 
 Focused `scenarios = [ "llvm-applications" ];` selects the original pinned LLVM test-suite sgefa, oggenc, spiff and lemon C programs plus lambda and minisat C++ programs. The two groups each run against MiniDarwin and Scalino iOS with LLVM 22 on device targets and a deduplicated native Apple reference. Original upstream CMake definitions and build-only lit observations are retained; no runtime execution on iOS is claimed. The groups are kept out of routine scopes until qualified. SQLite and Lua are deferred because their native upstream targets also require generated test inputs and additional host-side tooling.
+
+Future larger application milestones include upstream Kotlin Multiplatform templates, PadMint, PeopleInSpace and Day Showcase, but only when a corresponding public-SDK Linux route is available. Their former native-only build infrastructure is deliberately removed.

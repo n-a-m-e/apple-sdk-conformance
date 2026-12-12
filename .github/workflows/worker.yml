@@ -14,9 +14,6 @@ on:
       runner:
         required: true
         type: string
-      java:
-        type: string
-        default: ""
 permissions:
   contents: read
   actions: read
@@ -34,11 +31,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
-        if: inputs.java != ''
-        with:
-          distribution: zulu
-          java-version: ${{ inputs.java }}
       - uses: ./.github/actions/run-shard
         with:
           family: ${{ inputs.family }}
