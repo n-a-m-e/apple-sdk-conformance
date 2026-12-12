@@ -82,7 +82,7 @@ assert qualification.schema == 1 && unique qualification.mandatoryRegressionTest
 assert builtins.length expectedKeys == builtins.length (unique expectedKeys);
 assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "issue" "test" ]
   && builtins.isString e.issue && e.issue != "" && builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" e.expires != null
-  && builtins.any (c: c.id == e.case && (if c ? suite then builtins.elem e.test c.tests && builtins.elem e.expected [ "FAIL" "UNSUPPORTED" "UNRESOLVED" "TIMEOUT" "XFAIL" "FLAKYPASS" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
+  && builtins.any (c: c.id == e.case && (if c ? suite then (if c.discover then builtins.isString e.test && e.test != "" else builtins.elem e.test c.tests) && builtins.elem e.expected [ "FAIL" "UNSUPPORTED" "UNRESOLVED" "TIMEOUT" "XFAIL" "FLAKYPASS" ] else e.test == null && e.expected == "repeated-failure")) known) expectations;
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
 assert patchFiles == declared;

@@ -57,18 +57,20 @@ let
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
           else { inherit (suite) commit release tests uri; inspectVersion = suite.commonVersion; };
-        tests = r.tests or source.tests; numShards = r.shards or 1;
+        discover = r.discover or false;
+        tests = if discover then null else r.tests or source.tests; numShards = r.shards or 1;
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
-    assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" "suite" ]) (builtins.attrNames r);
+    assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" "suite" "discover" ]) (builtins.attrNames r);
     # Focused experiments may select any real upstream test path without editing
     # the permanent qualification catalog. The worker checks file existence.
-    assert tests != [] && unique tests && builtins.all (t:
+    assert builtins.isBool discover && (!discover || (focused && !(r ? tests)));
+    assert discover || (tests != [] && unique tests && builtins.all (t:
       builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
       && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
-      && (focused || builtins.elem t source.tests)) tests;
-    assert builtins.isInt numShards && numShards >= 1 && numShards <= builtins.length tests;
-    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests numShards source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
+      && (focused || builtins.elem t source.tests)) tests);
+    assert builtins.isInt numShards && numShards >= 1 && numShards <= (if discover then 64 else builtins.length tests);
+    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover numShards source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; compatibility = linkers.${linker}.compatibility; }
   ) regressionRequests;
   ids = cs: map (c: c.id) cs;

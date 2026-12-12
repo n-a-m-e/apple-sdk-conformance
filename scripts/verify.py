@@ -158,7 +158,7 @@ def regression(case, replica):
         return outcome
     root, m = data["root"], data["manifest"]
     try:
-        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "xml", "exit")}) <= m.keys():
+        if not ({"lit.exit", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "xml", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
@@ -166,18 +166,27 @@ def regression(case, replica):
         source = read_json(root / "upstream-source.json")
         nar = (root / "upstream-source.nar").read_text().strip()
         require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
+        prefix = "LLVM upstream Mach-O regression :: MachO/"
+        inventory = (root / "discovered.txt").read_text().splitlines()
+        require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
+        names = [line.strip() for line in inventory[1:] if line.strip()]
+        require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
+        discovered = {name.removeprefix(prefix) for name in names}
+        require(len(discovered) == len(names), "duplicate discovered test")
+        require(case["numShards"] <= len(discovered), "too many shards for discovered tests")
+        if not case["discover"]:
+            require(discovered == set(case["tests"]), "wrong explicit lit inventory")
         tests = {}
         codes = []
         for shard in range(1, case["numShards"] + 1):
             codes.append(int((root / f"lit-{shard}.exit").read_text()))
             for t in read_json(root / f"lit-{shard}.json")["tests"]:
-                prefix = "LLVM upstream Mach-O regression :: MachO/"
                 require(t["name"].startswith(prefix), "unexpected upstream suite name")
                 name = t["name"].removeprefix(prefix)
                 require(name not in tests, "duplicate test across shards")
                 require(t["code"] in {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}, "unknown lit result")
                 tests[name] = t["code"]
-        require(set(tests) == set(case["tests"]), "incomplete selected lit suite")
+        require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
         require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
         # Retain native reports unchanged; only the cross-replica gate is ours.
@@ -223,7 +232,7 @@ for (case_id, test), rule in rules.items():
         actual = [row["state"]] * 2
     else:
         require(case_id not in observed and rule["expected"] != "repeated-failure", "invalid lit expectation")
-        if test not in row["case"]["tests"]:
+        if not row["case"]["discover"] and test not in row["case"]["tests"]:
             continue
         actual = [r.get("tests", {}).get(test) for r in row["replicas"]]
     if actual != [rule["expected"]] * 2:
@@ -237,8 +246,8 @@ for row in observed.values():
                             "appleEquivalent": row["officialEquality"], "runtime": None}
     row["expectedFailure"] = row["state"] == "repeated-failure" and (case["id"], None) in rules
 for row in regressions:
-    tests = row["case"]["tests"]
-    row["qualification"] = bool(row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
+    tests = row["case"]["tests"] or []
+    row["qualification"] = bool(not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
                                 and set(tests) == set(row["case"]["source"]["tests"])
                                 and set(qualification_contract["mandatoryRegressionTests"]) <= set(tests))
     row["unexpectedFailures"] = [{"test": t, "actual": outcome} for r in row["replicas"] for t, outcome in r.get("tests", {}).items()
@@ -246,7 +255,9 @@ for row in regressions:
     violations.extend({"case": row["case"]["id"], **failure} for failure in row["unexpectedFailures"])
 expectations_ok = not violations
 
-measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in all_rows}
+measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
+# A regression measurement requires a complete, reproduced native test inventory.
+measured.update({r["case"]["id"]: r["reproduced"] for r in regressions})
 mandatory_complete = all(measured.get(id, False) for id in plan["mandatory"])
 references_reproduced = all(r["independentEqual"] for r in observed.values() if r["case"]["reference"])
 summary = {"plan": plan, "identity": identity, "contract": contract, "observations": list(observed.values()),

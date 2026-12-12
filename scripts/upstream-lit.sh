@@ -18,10 +18,14 @@ ln -s "$src/lld/test/MachO" "$suite/MachO"
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 tests=()
-while IFS= read -r file; do
-  test -f "$suite/MachO/$file"
-  tests+=("$suite/MachO/$file")
-done < <(jq -er '.tests[]' <<< "$CASE_JSON")
+if jq -e .discover <<< "$CASE_JSON" >/dev/null; then
+  tests=("$suite/MachO")
+else
+  while IFS= read -r file; do
+    test -f "$suite/MachO/$file"
+    tests+=("$suite/MachO/$file")
+  done < <(jq -er '.tests[]' <<< "$CASE_JSON")
+fi
 test "${#tests[@]}" -gt 0
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
 package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")

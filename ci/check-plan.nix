@@ -40,6 +40,18 @@ let
         && rejects (focusedSuite [ "Inputs/fixture.s" ]);
       expected = true;
     };
+    testNativeDirectoryDiscovery = {
+      expr = let
+        focusedSuite = extra: import ./plan.nix { scope = "focused"; experiment = {
+          schema = 1; name = "discovery"; hypothesis = "Discover the complete pinned Mach-O suite";
+          cases = []; regressions = [{ linker = "llvm22"; discover = true; shards = 4; } // extra];
+        }; };
+        row = builtins.head (focusedSuite {}).regressionCases;
+      in row.discover && row.tests == null && row.numShards == 4
+        && rejects (focusedSuite { tests = [ "arch.s" ]; })
+        && rejects (focusedSuite { shards = 65; });
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let
