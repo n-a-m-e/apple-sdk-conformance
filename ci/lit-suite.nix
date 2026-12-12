@@ -1,4 +1,4 @@
-# The suite declares test selections; on-demand revisions come from the source manifest.
+# Test selections use the existing native flake source pins.
 let
   catalog = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
   sources = import ./sources.nix;

@@ -62,6 +62,18 @@ in {
     }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
+  # Original synthetic LLVM stub: a negative control, not SDK qualification.
+  llvm-sdk-fixture = {
+    applications = [ ((linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ "llvm22-upstream" "llvm22" ]) // { apps = [ "minimal" "handmade" ]; }) ];
+    regressions = []; compilerSuites = [];
+  };
+  # No local Xcode project generation or alternate Swift build route.
+  isim-samples = {
+    applications = [ ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
+      apps = [ "isim-asset-symbols" "isim-storyboards" "isim-core-data" ];
+    }) ];
+    regressions = []; compilerSuites = [];
+  };
   optimisation = {
     applications = [ ((linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];

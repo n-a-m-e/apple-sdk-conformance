@@ -30,6 +30,7 @@ let
     else if a.kind == "upstream-package" then tree a.root
       (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package) (throw "missing upstream SDK package")
         (builtins.getFlake a.source).legacyPackages.x86_64-linux)
+    else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
     else if a.kind == "zig-darwin" then pkgs.runCommand name { nativeBuildInputs = [ pkgs.findutils pkgs.coreutils ]; } ''
       mapfile -t headers < <(find -L ${pkgs.zig} -path '*/any-darwin-any/unistd.h' -print | LC_ALL=C sort)
       mapfile -t stubs < <(find -L ${pkgs.zig} -path '*/libc/darwin/libSystem.tbd' -print | LC_ALL=C sort)

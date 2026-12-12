@@ -38,5 +38,12 @@ in {
     puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-full = control { kind = "zig-darwin"; };
     tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };
+    # Synthetic upstream linker fixture, not a complete or independent SDK.
+    llvm22-simulator-fixture = {
+      kind = "assembled"; host = "linux"; stage = "original";
+      targets = [ "simulator" "simulator-arm64" ];
+      assembly = { kind = "source-tree"; sourceKey = "lit22";
+        root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
+    };
   };
 }

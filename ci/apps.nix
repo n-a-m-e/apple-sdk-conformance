@@ -33,6 +33,11 @@ let
     sourceKey = "zig-fixtures"; source = sources.uri "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
   };
+  # Build original upstream samples via their existing Xcode projects.
+  isimSample = name: isimProject // {
+    leaf = name; directory = "isim/samples/" + name;
+    container = name + ".xcodeproj"; scheme = name; swift = true;
+  };
   pods = isimProject // {
     leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
     container = "App.xcworkspace"; scheme = "App";
@@ -50,6 +55,9 @@ in {
     leaf = "AbsentFramework"; directory = "isim/tests/fixtures/AbsentFramework";
     container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swift = true;
   };
+  isim-asset-symbols = isimSample "HelloAssetSymbols";
+  isim-storyboards = isimSample "HelloStoryboards";
+  isim-core-data = isimSample "HelloCoreData";
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
   inherit handmade;
   zig-c = zigC;
