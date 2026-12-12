@@ -83,4 +83,4 @@ in
   lld-site-llvm-dev = pkgs.llvmPackages_22.llvm.dev;
   lld-site-tblgen = pkgs.llvmPackages_22.tblgen;
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
-} else {})
+} else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })

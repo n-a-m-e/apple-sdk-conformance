@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import subprocess
 import tarfile
@@ -31,7 +32,7 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
         "resolved plan belongs to another run attempt")
 qualification_contract = read_json(Path("tests/qualification.json"))
 applications = plan["cases"]
-require(plan["schema"] == 5, "invalid resolved plan schema")
+require(plan["schema"] == 6, "invalid resolved plan schema")
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
 require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
@@ -51,6 +52,8 @@ def application(case, replica):
         if data["exit"] != 0:
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
             return None, {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+        if case.get("official"):
+            return official_application(case, root, m)
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
                     "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json" , "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
@@ -89,13 +92,39 @@ def application(case, replica):
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
+def official_application(case, root, m):
+    required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable", "payload.tar"}
+    require(required <= m.keys(), "incomplete native application evidence")
+    source = read_json(root / "source.json")
+    require(source["hash"] == case["source"]["narHash"], "wrong native source")
+    with tarfile.open(root / "payload.tar") as tar:
+        names = tar.getnames()
+        require(names and len(set(names)) == len(names), "duplicate or empty payload")
+        app = Path(names[0]).parts[0]
+        require(app.endswith(".app") and all(not Path(n).is_absolute() and ".." not in Path(n).parts
+                and Path(n).parts[0] == app for n in names), "invalid application archive")
+        plist = plistlib.loads(tar.extractfile(app + "/Info.plist").read())
+        leaf = plist["CFBundleExecutable"]
+        require(isinstance(leaf, str) and Path(leaf).name == leaf, "invalid executable name")
+        member = tar.getmember(app + "/" + leaf)
+        require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
+                "payload/executable mismatch")
+        require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision" for n in names),
+                "signed application payload")
+    inspect_unsigned(root / "executable", case["triple"])
+    provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
+    products = ["executable", "payload.tar"] + sorted(n for n in m if n.endswith("-unsigned.ipa"))
+    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": m["payload.tar"]}
+
+
 def exact(a, b, key):
     return a["manifest"][key] == b["manifest"][key] and equal(Path(a["root"]) / key, Path(b["root"]) / key)
 
 observed = {}
 for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
-    byte_equal = bool(a and b and all(exact(a, b, k) for k in ("main.o", "executable", "payload.tar")))
+    products = a.get("products", ["main.o", "executable", "payload.tar"]) if a else []
+    byte_equal = bool(a and b and products == b.get("products", ["main.o", "executable", "payload.tar"]) and all(exact(a, b, k) for k in products))
     provenance_equal = bool(a and b and a["provenance"] == b["provenance"])
     state = ("incomplete" if not (a and b) else "nonreproducible" if not byte_equal else
              "equal-bytes-different-environment" if not provenance_equal else "reproduced")
@@ -111,6 +140,9 @@ report.mkdir(exist_ok=True)
 for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     a, b = row["first"], ref["first"]
+    if c.get("official"):
+        row.update(referenceComparable=False, objectEqual=None, executableEqual=None, payloadEqual=None, officialEquality=False)
+        continue
     compared = row["independentEqual"] and ref["independentEqual"] and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"] and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
     row["referenceComparable"] = compared
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):

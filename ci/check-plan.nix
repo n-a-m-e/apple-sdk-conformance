@@ -93,6 +93,18 @@ let
         && builtins.all (c: !c.patched) (builtins.filter (c: c.linker == "llvm22-upstream") sample.cases);
       expected = true;
     };
+    testOfficialUsesCommonWorkers = {
+      expr = let
+        p = import ./plan.nix { scope = "focused"; experiment = {
+          schema = 1; name = "native-apps"; hypothesis = "Independent upstream native application builds";
+          officialApps = builtins.attrNames (import ./official-references.nix);
+        }; };
+      in builtins.length p.cases == builtins.length (builtins.attrNames (import ./official-references.nix))
+        && builtins.length p.references.include == 2 * builtins.length p.cases
+        && builtins.all (c: c.reference && c.official && c.ref == c.id) p.cases
+        && p.candidates.include == [] && p.regressions.include == [];
+      expected = true;
+    };
     testClassicUsesCommonWorkers = {
       expr = let p = import ./plan.nix { scope = "focused"; experiment = {
         schema = 1; name = "classic"; hypothesis = "Run upstream classic linker tests";

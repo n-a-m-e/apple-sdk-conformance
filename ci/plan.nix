@@ -39,7 +39,16 @@ let
   routine = builtins.concatMap (level: if allowed level then builtins.concatMap expand scenarios.${level} else []) [ "smoke" "full" "experimental" ];
   requestedRows = map makeCase (if focused then experiment.cases or [] else routine);
   requested = map (c: c.id) requestedRows;
-  cases = distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows);
+  officialRequests = if focused then experiment.officialApps or [] else [];
+  officialCatalog = import ./official-references.nix;
+  officialCases = map (app: let d = officialCatalog.${app}; in {
+    id = "official-" + app; ref = "official-" + app;
+    inherit app; inherit (d) runner adapter toolchain java source;
+    reference = true; host = "macos"; sdk = "apple"; compiler = "apple-clang";
+    linker = "apple-modern"; target = "device"; triple = targets.device;
+    bundle = true; sdkStage = "original"; patched = false; official = true;
+  }) officialRequests;
+  cases = distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows) ++ officialCases;
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
@@ -114,7 +123,8 @@ let
         }) count;
       groupsOut = builtins.concatMap byRunner runners;
     in groupsOut;
-  shards = shard "reference" native
+  shards = shard "reference" (builtins.filter (c: !(c.official or false)) native)
+    ++ map (c: { id = "reference-" + c.id; inherit (c) runner java; caseIds = [ c.id ]; }) officialCases
     ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
   dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
@@ -125,15 +135,15 @@ let
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" c.toolchain ]) compilerCases
       ++ (if builtins.any (c: c.configuration == "upstream") linkerRegressions then [ "lld-site-llvm-dev" "lld-site-tblgen" ] else []))));
-  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
+  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; java = s.java or ""; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
-assert unique compilerRequests;
-assert !focused || (requested != [] || regressionCases != []);
+assert unique compilerRequests && unique officialRequests;
+assert !focused || (requested != [] || regressionCases != [] || officialCases != []);
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (cases ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);
@@ -141,7 +151,7 @@ assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 5; inherit scope cases regressionCases shards comparisons dependencies;
+{ schema = 6; inherit scope cases regressionCases shards comparisons dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };

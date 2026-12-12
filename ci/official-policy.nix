@@ -1,25 +1,18 @@
 # Declarative reproducibility inputs. Host provenance remains separate.
 # See README: upstream Chromium, Native Aerials, Swift Build and rules_applecross.
 let
-  sources = import ./official-references.nix;
   settings = {
     # Explicit build metadata policy, distinct from actual host provenance.
-    MAC_OS_X_PRODUCT_BUILD_VERSION = "25G332";
-    MAC_OS_X_VERSION_ACTUAL = "260702";
-    MAC_OS_X_VERSION_MAJOR = "260000";
-    MAC_OS_X_VERSION_MINOR = "260700";
     # Chromium's target-specific macro must not change iOS deployment targets.
-    "TARGET_MAC_OS_X_VERSION_MAJOR[sdk=macosx*]" = "260000";
     "ARCHS[sdk=iphoneos*]" = "arm64";
     ONLY_ACTIVE_ARCH = "NO";
     CODE_SIGNING_ALLOWED = "NO";
     CODE_SIGNING_REQUIRED = "NO";
     COMPILER_INDEX_STORE_ENABLE = "NO";
     LD_DETERMINISTIC_MODE = "YES";
-    LD_GENERATE_MAP_FILE = "YES";
   };
   render = values: builtins.concatStringsSep "\n" (
-    [ "// Generated from xcode-policy.nix; experimental unsigned device builds only." ]
+    [ "// Unsigned device build settings." ]
     ++ map (key: "${key} = ${values.${key}}") (builtins.attrNames values)
     ++ [ "" ]
   );
@@ -36,8 +29,6 @@ let
   };
 in {
   inherit settings environment;
-  utilities = [ "git" "python3" "zip" "unzip" "gnutar" "coreutils" "findutils" "diffutils" "file" "libarchive" ];
-  references = builtins.attrNames sources;
   dayToolchain = {
     xcodePath = "/Applications/Xcode_27.app/Contents/Developer";
     xcodeVersion = "27.0";
@@ -51,7 +42,6 @@ in {
     xcodeBuild = "17C529";
     iosSDKVersion = "26.2";
     iosSDKBuild = "23C57";
-    nixpkgs = (import ../sdks.nix).nixpkgs;
     zuluKmp = "21.0.13+2";
     zuluPeople = "17.0.21+2";
     dayCli = "0.7.20";

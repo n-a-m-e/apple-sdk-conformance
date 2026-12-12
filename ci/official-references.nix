@@ -13,4 +13,4 @@ let
   sources = builtins.fromJSON (builtins.readFile ./official-sources.json);
 in
 assert builtins.attrNames catalog == builtins.attrNames sources;
-builtins.mapAttrs (_: value: defaults // value) catalog
+builtins.mapAttrs (name: value: let d = defaults // value; in d // { source = sources.${name}; java = if d.java == null then "" else (import ./official-policy.nix).toolchain.${d.java}; }) catalog
