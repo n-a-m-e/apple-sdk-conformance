@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "sdk": "minidarwin",
+  "target": "simulator",
+  "compiler": "llvm22-clang",
+  "control": "llvm22-upstream",
+  "candidate": "llvm22",
+  "fixture": "handmade",
+  "properties": [
+    "uuid",
+    "build-version",
+    "bytes"
+  ],
+  "timeoutSeconds": 1200
+}

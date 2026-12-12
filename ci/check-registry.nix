@@ -38,6 +38,7 @@ let
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  reduction = builtins.fromJSON (builtins.readFile ../tests/reduction.json);
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   capabilitySuite = builtins.fromJSON (builtins.readFile ../tests/sdk-capabilities.json);
   capabilityPlan = import ./sdk-capability-plan.nix;
@@ -54,6 +55,11 @@ assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
+assert reduction.schema == 1 && reduction.target == "simulator";
+assert builtins.elem reduction.target permanent.sdks.${reduction.sdk}.targets;
+assert permanent.linkers.${reduction.control}.kind == "lld" && permanent.linkers.${reduction.candidate}.kind == "lld";
+assert permanent.linkers.${reduction.control}.patches == [];
+assert builtins.hasAttr reduction.compiler permanent.compilers && builtins.hasAttr reduction.fixture permanent.apps;
 assert classicSuite.schema == 1 && classicSuite.source == "ld64" && lock.git ? ld64;
 assert classicSuite.tests != [] && builtins.all (n: builtins.match "[A-Za-z0-9_-]+" n != null) classicSuite.tests;
 assert capabilitySuite.schema == 1 && capabilitySuite.probes != {};

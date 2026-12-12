@@ -86,3 +86,7 @@ The shared evidence reader is now importable and has twelve independent unittest
 ### Apple classic linker upstream regression pilot
 
 The pinned public ld64-956.6 source includes original Makefile regression tests. `classic-regression.yml` starts with weak_import-r and commons-alignment, which require only Clang's resource headers and relocatable object linking. The runner supplies the packaged Linux cctools linker and LLVM nm, with explicit Make overrides instead of internal Apple SDKs. Upstream PASS/FAIL helpers and nonzero make exit determine success. Both replicas must complete and agree on tool/source identities. No upstream test sources, SDKs or binaries are committed. This is an unexecuted pilot for two tests, not full classic linker qualification. More tests requiring Apple-only helper utilities need adapter review before inclusion.
+
+### Automated discrepancy reduction
+
+`reduce.yml` uses pinned Nixpkgs C-Reduce on public Handmade C. The initial policy compares upstream and compatibility-patched LLVM22 on Linux using the same compiler, SDK and object. Both links must succeed and the selected byte, UUID or LC_BUILD_VERSION difference must persist. The reducer is bounded and the final predicate is rechecked. Missing discrepancy is distinct from failed measurement. This is compile/link-only, same-host diagnostic evidence, not Apple equivalence or semantic correctness; reduced sources may change program behaviour. No historical artifacts are consumed. Execution remains pending.
