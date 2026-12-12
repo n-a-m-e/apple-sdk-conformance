@@ -88,6 +88,9 @@ touch "$build/.cmake/api/v1/query/codemodel-v2"
 cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
   -DTARGET_OS=Darwin -DARCH="$(jq -er .architecture "$cfg")" -DENDIAN="$(jq -er .endian "$cfg")" \
   -DTEST_SUITE_SUBDIRS="$(jq -er '.directories | join(";")' "$cfg")" \
+  -DTEST_SUITE_EXTRA_C_FLAGS="$(jq -r '.flags | join(" ")' "$cfg")" \
+  -DTEST_SUITE_EXTRA_CXX_FLAGS="$(jq -r '.flags | join(" ")' "$cfg")" \
+  -DTEST_SUITE_EXTRA_EXE_LINKER_FLAGS="$(jq -r '.flags | join(" ")' "$cfg")" \
   -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
   -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF 2>&1 | tee evidence/configure.log
 stage=inventory

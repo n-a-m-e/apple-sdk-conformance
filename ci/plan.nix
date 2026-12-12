@@ -100,7 +100,7 @@ let
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
-    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON s.directories));
+    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON { inherit (s) directories flags; }));
     suite = "compiler-suite";
     runner = "ubuntu-24.04"; discover = true; reference = false;
     tests = null;

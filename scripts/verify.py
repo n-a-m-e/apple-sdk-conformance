@@ -371,7 +371,7 @@ for row in suite_rows.values():
 # Native regression and reference outcomes are observations, independent of
 # the completeness of the experiment.
 regressions_ok = all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0
-                     for row in regressions for o in row["replicas"])
+                     for row in regressions for o in row["replicas"]) and all(all(r) for r in partition_coverage.values())
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.

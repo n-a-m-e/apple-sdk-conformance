@@ -62,6 +62,19 @@ in {
     }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
+  zig-embed = {
+    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "zig-c-embed" ]; inherit compiler;
+    }) [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
+    regressions = []; compilerSuites = [];
+  };
+  llvm-lto = {
+    applications = []; regressions = [];
+    compilerSuites = [
+      "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full"
+      "llvm-lto-off-scalino" "llvm-lto-thin-scalino" "llvm-lto-full-scalino"
+    ];
+  };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
     applications = [ ((linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ "llvm22-upstream" "llvm22" ]) // { apps = [ "minimal" "handmade" ]; }) ];
@@ -123,7 +136,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
-    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture).*" name == null)
+    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture|lto).*" name == null)
       (builtins.attrNames (import ./compiler-suites.nix));
   };
 }

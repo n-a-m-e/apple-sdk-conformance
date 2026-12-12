@@ -61,6 +61,11 @@ in {
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
   inherit handmade;
   zig-c = zigC;
+  zig-c-embed = zigC // {
+    leaf = "zig-c-embed"; file = "test/standalone/c_embed_path/test.c";
+    flags = zigC.flags ++ [ "-std=c23" ];
+    embedDir = "test/standalone/c_embed_path/data";
+  };
   bazel-minimal = bazel;
   handmade-uikit = objc // {
     sourceKey = "uikit"; source = sources.uri "uikit"; file = "main.m";

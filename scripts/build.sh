@@ -60,6 +60,11 @@ else
   srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" "$(jq -er .appDefinition.source evidence/case.json)" evidence/source.json)
   src="$srcroot/$(jq -er .appDefinition.file evidence/case.json)"
   flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.appDefinition.flags[]' evidence/case.json)
+  embed_dir=$(jq -r '.appDefinition.embedDir // empty' evidence/case.json)
+  if [ -n "$embed_dir" ]; then
+    test -d "$srcroot/$embed_dir"
+    flags+=("--embed-dir=$srcroot/$embed_dir")
+  fi
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile

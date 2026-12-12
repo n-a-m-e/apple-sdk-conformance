@@ -16,6 +16,7 @@ let
     inspectVersion = "22";
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
+    flags = [];
   };
   float = "SingleSource/UnitTests/Float";
   cxx = [ "SingleSource/UnitTests/C++11" "SingleSource/UnitTests/EH" ];
@@ -56,6 +57,12 @@ in {
   llvm-more-applications-c-scalino = base // { sdk = "scalino-ios"; directories = moreApplications; };
   llvm-more-applications-cxx = base // { directories = moreCxx; };
   llvm-more-applications-cxx-scalino = base // { sdk = "scalino-ios"; directories = moreCxx; };
+  llvm-lto-off = base // { directories = [ float ]; flags = [ "-O2" ]; };
+  llvm-lto-thin = base // { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
+  llvm-lto-full = base // { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
+  llvm-lto-off-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" ]; };
+  llvm-lto-thin-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
+  llvm-lto-full-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
     triple = profile.targets.simulator-arm64; directories = [ float ];
