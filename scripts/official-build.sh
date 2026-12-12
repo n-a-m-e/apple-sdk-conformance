@@ -126,7 +126,7 @@ fi
 test -f "$APP_PATH/Info.plist"
 executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_PATH/Info.plist")
 test -f "$APP_PATH/$executable"
+cp "$APP_PATH/$executable" "$EVIDENCE/executable"
 test ! -e "$APP_PATH/embedded.mobileprovision"
 test ! -d "$APP_PATH/_CodeSignature"
-cp "$APP_PATH/$executable" "$EVIDENCE/executable"
 bash "$GITHUB_WORKSPACE/scripts/package-canonical-app.sh" "$APP_PATH" "$EVIDENCE/payload.tar"

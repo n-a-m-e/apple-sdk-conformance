@@ -67,6 +67,7 @@ source scripts/linker-environment.sh
 jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
 # CMake owns target discovery; the toolchain is retained as measured input.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
+build=$(realpath "$build")
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/.cmake/api/v1/query"
 touch "$build/.cmake/api/v1/query/codemodel-v2"

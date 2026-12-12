@@ -85,6 +85,6 @@ test -f "$product/Info.plist"
 leaf=$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$product/Info.plist")
 test "$leaf" = "$(jq -er .appDefinition.leaf "$cfg")"
 test -f "$product/$leaf"
-test ! -e "$product/_CodeSignature" && test ! -e "$product/embedded.mobileprovision"
 cp "$product/$leaf" "$evidence/executable"
+test ! -e "$product/_CodeSignature" && test ! -e "$product/embedded.mobileprovision"
 bash "$workspace/scripts/package-canonical-app.sh" "$product" "$evidence/payload.tar"

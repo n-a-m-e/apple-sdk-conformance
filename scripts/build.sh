@@ -76,7 +76,7 @@ else
 fi
 { "$ld" --version || "$ld" -v || true; } > evidence/linker-version.txt 2>&1
 sha256sum "$ld" | awk '{print $1}' > evidence/linker.sha256
-stage=link
+stage=prepare-bundle
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload
 if [ "$bundle" = true ]; then
@@ -99,6 +99,7 @@ else
   cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
+stage=link
 "${cmd[@]}"
 cp "$exe" evidence/executable
 stage=package

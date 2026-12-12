@@ -130,7 +130,7 @@ def completed_products(failed_stage):
     """A failed command cannot establish the product of its own stage."""
     if failed_stage == "package":
         return ("main.o", "executable")
-    if failed_stage in ("linker", "link"):
+    if failed_stage in ("linker", "prepare-bundle", "link"):
         return ("main.o",)
     return ()
 

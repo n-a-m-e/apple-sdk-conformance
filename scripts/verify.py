@@ -72,8 +72,11 @@ def application(case, replica):
     try:
         if data["exit"] != 0:
             stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
-            result = {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+            result = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
+                      "stage": stage, "exit": data["exit"]}
             if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
+                if stage == "package" and "executable" in m:
+                    return official_application(case, root, m, result)
                 return None, result
             products = completed_products(stage)
             if not products:
@@ -136,8 +139,8 @@ def application(case, replica):
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
-def official_application(case, root, m):
-    required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable", "payload.tar"}
+def official_application(case, root, m, failure=None):
+    required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable"}
     require(required <= m.keys(), "incomplete native application evidence")
     source = read_json(root / "source.json")
     project = case.get("appDefinition", {}).get("kind") == "xcode-project"
@@ -146,6 +149,30 @@ def official_application(case, root, m):
         source_identity(root, m, case["appDefinition"])
     expected_source = case["appDefinition"]["sourceNarHash"] if project else case["source"]["narHash"]
     require(source["hash"] == expected_source, "wrong application source")
+    if case.get("adapter") in {"padmint", "day"}:
+        require("source-commit.txt" in m and (root / "source-commit.txt").read_text().strip() == case["source"]["rev"],
+                "wrong upstream Git commit")
+    inspect_unsigned(root / "executable", case["triple"])
+    provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
+    # A successful upstream build can leave a valid executable even if the
+    # subsequent package or its independent verification fails.
+    valid = {"executable": m["executable"]}
+    if failure is not None:
+        failure["sha256"] = valid
+        return {"root": str(root), "manifest": valid, "provenance": provenance}, failure
+    try:
+        validate_application_payload(case, root)
+        require(set(case["products"]) <= m.keys(), "missing declared original product")
+        valid.update({k: m[k] for k in case["products"]})
+        outcome = {"status": "complete", "exit": 0, "sha256": valid}
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
+            AttributeError, IndexError, subprocess.SubprocessError) as exc:
+        outcome = {"status": "invalid", "detail": str(exc), "sha256": valid}
+    return {"root": str(root), "manifest": (m if outcome["status"] == "complete" else valid),
+            "provenance": provenance}, outcome
+
+
+def validate_application_payload(case, root):
     with tarfile.open(root / "payload.tar") as tar:
         names = tar.getnames()
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
@@ -155,20 +182,15 @@ def official_application(case, root, m):
         plist = plistlib.loads(tar.extractfile(app + "/Info.plist").read())
         leaf = plist["CFBundleExecutable"]
         require(isinstance(leaf, str) and Path(leaf).name == leaf, "invalid executable name")
+        if case.get("appDefinition", {}).get("kind") == "xcode-project":
+            require(leaf == case["leaf"], "wrong declared executable name")
         member = tar.getmember(app + "/" + leaf)
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
                 "payload/executable mismatch")
         require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision" for n in names),
                 "signed application payload")
         inspect_bundle_members(tar, app + "/" + leaf)
-    inspect_unsigned(root / "executable", case["triple"])
-    provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
-    if case.get("adapter") in {"padmint", "day"}:
-        require("source-commit.txt" in m and (root / "source-commit.txt").read_text().strip() == case["source"]["rev"],
-                "wrong upstream Git commit")
-    products = case["products"]
-    require(set(products) <= m.keys(), "missing declared original product")
-    return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "exit": 0, "sha256": {k: m[k] for k in products}}
+
 
 
 observed = {}
@@ -268,7 +290,7 @@ def regression(case, replica):
             require(retained <= expected_files, "wrong retained executable inventory")
             build_rc = int((root / "build.exit").read_text())
             require(0 <= build_rc <= 255, "invalid CMake build exit")
-            require(build_rc != 0 or retained == expected_files, "missing successful executable")
+            # Missing successful outputs remain invalid, but other products survive.
             completed = set()
             if "ninja.log" in m:
                 for line in (root / "ninja.log").read_text().splitlines()[1:]:
@@ -276,12 +298,19 @@ def regression(case, replica):
                     if len(fields) == 5:
                         completed.add(fields[3])
             require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
-            for path in retained:
-                inspect_unsigned(root / path, case["triple"])
-            build = {"executables": {p: m.get("executables/" + p) for p in paths},
+            build = {"executables": dict.fromkeys(paths), "productErrors": {},
                      "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
+            if build_rc == 0:
+                for path in sorted(expected_files - retained):
+                    build["productErrors"][path] = "missing successful executable"
+            for path in sorted(retained):
+                try:
+                    inspect_unsigned(root / path, case["triple"])
+                    build["executables"][path.removeprefix("executables/")] = m[path]
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    build["productErrors"][path] = str(exc)
         # Reporting is a separate observation. Missing or malformed lit output
         # must not erase independently verified CMake/Ninja products.
         require({"lit.exit", "lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
@@ -311,7 +340,7 @@ def regression(case, replica):
         rc = int((root / "lit.exit").read_text())
         require(rc == int(any(code in {"FAIL", "XPASS", "UNRESOLVED", "TIMEOUT", "NOEXE"} for code in tests.values())), "native lit result/exit disagreement")
         require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
-        return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
+        return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}

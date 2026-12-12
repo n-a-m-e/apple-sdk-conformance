@@ -155,6 +155,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(completed_products(stage), ())
         self.assertEqual(completed_products("linker"), ("main.o",))
         self.assertEqual(completed_products("link"), ("main.o",))
+        self.assertEqual(completed_products("prepare-bundle"), ("main.o",))
         self.assertEqual(completed_products("package"), ("main.o", "executable"))
 
     def test_comparison_summary_preserves_unknowns(self):
