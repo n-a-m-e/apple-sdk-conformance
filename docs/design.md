@@ -43,3 +43,6 @@ The report contains the resolved plan once and indexes observations by case ID. 
 - RavynOS release archive and the exact packaged Zig Darwin header/stub inventory still require component-level review. Do not describe these as certified proprietary-SDK-free merely because they are public downloads.
 
 Keep immutable upstream definitions, native Nix lock identities and actual SDK NAR evidence. Source inspection is not a license determination or successful build result.
+
+- [OSXCross Open SDK](https://github.com/tpoechtrager/osxcross-open-sdk/tree/232a9d8b0d410e4572cde5e82400be94bf1a454f) documents public-source headers and link stubs, a per-component source inventory and core/full releases. Fixed release asset digests identify the selected archives; archive contents are not independently audited. Both are retargeted macOS controls from one family.
+- [Bitten](https://github.com/GhouI/bitten/tree/62fe4bcfb8221e8ff9bb89931573b4ccd724fe3e) is an MIT-licensed Linux Mach-O runtime. Its Makefile target build/sdk/libSystem.tbd runs the native loader's export-list command, not a guest application. The original headers and generated stub form a retargeted Intel simulator control. No Docker, Swift download, full runtime installation or guest image is used. Build closure and source provenance remain unqualified.

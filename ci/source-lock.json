@@ -67,6 +67,34 @@
           "sha256": "9d6cd47b156c5cda0e2333814d0b267703ec5980fcbd700607747d3c08fbb7d8"
         }
       }
+    },
+    "osxcross-open-core": {
+      "repo": "tpoechtrager/osxcross-open-sdk",
+      "tag": "232a9d8",
+      "assets": {
+        "device": {
+          "name": "MacOSX26.5-open-core-sdk-232a9d8.tar.xz",
+          "sha256": "51022052cb168580a1ba3afe8cfcaf003bbd74014926af865aff87a128e03057"
+        },
+        "simulator": {
+          "name": "MacOSX26.5-open-core-sdk-232a9d8.tar.xz",
+          "sha256": "51022052cb168580a1ba3afe8cfcaf003bbd74014926af865aff87a128e03057"
+        }
+      }
+    },
+    "osxcross-open-full": {
+      "repo": "tpoechtrager/osxcross-open-sdk",
+      "tag": "232a9d8",
+      "assets": {
+        "device": {
+          "name": "MacOSX26.5-open-sdk-232a9d8.tar.xz",
+          "sha256": "e05e37e1f41d77b72fd74ad2ed952439b1f15e2fca50abe3cb943e90348fbff2"
+        },
+        "simulator": {
+          "name": "MacOSX26.5-open-sdk-232a9d8.tar.xz",
+          "sha256": "e05e37e1f41d77b72fd74ad2ed952439b1f15e2fca50abe3cb943e90348fbff2"
+        }
+      }
     }
   }
 }

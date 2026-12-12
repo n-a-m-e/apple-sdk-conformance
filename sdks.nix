@@ -4,6 +4,11 @@ let
   zig = version: headers: control {
     kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
   };
+  openRelease = name: {
+    kind = "release"; host = "linux"; stage = "retargeted";
+    targets = [ "device" "simulator" ];
+    assembly = { kind = "archive"; root = "MacOSX26.5.sdk"; };
+  } // sources.sdkReleases.${name};
   control = assembly: {
     kind = "assembled"; host = "linux"; stage = "retargeted";
     targets = [ "device" "simulator" ];
@@ -43,6 +48,12 @@ in {
     zig-darwin-015 = zig "15" "any-macos-any";
     zig-darwin-016 = zig "16" "any-darwin-any";
     zig-darwin-full = zig "17" "any-darwin-any";
+    osxcross-open-core = openRelease "osxcross-open-core";
+    osxcross-open-full = openRelease "osxcross-open-full";
+    # The upstream loader generates x86_64 macOS exports only.
+    bitten-darwin = (control { kind = "bitten"; source = pin "bitten"; }) // {
+      targets = [ "simulator" ];
+    };
     tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
     llvm22-simulator-fixture = {

@@ -40,6 +40,24 @@ let
       cp -a "$(dirname "''${headers[0]}")/." "$out/usr/include/"
       cp -L "''${stubs[0]}" "$out/usr/lib/libSystem.tbd"
     ''
+    else if a.kind == "bitten" then pkgs.stdenv.mkDerivation {
+      inherit name;
+      src = assert a.source == sources.uri "bitten"; inputs.bitten.outPath;
+      nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
+      dontConfigure = true;
+      dontFixup = true;
+      makeFlags = [ "CC=gcc" "CLANG=clang" ];
+      buildFlags = [ "build/sdk/libSystem.tbd" ];
+      enableParallelBuilding = true;
+      installPhase = ''
+        runHook preInstall
+        mkdir -p "$out/usr/include" "$out/usr/lib"
+        cp -a sdk/include/. "$out/usr/include/"
+        test -s build/sdk/libSystem.tbd
+        cp build/sdk/libSystem.tbd "$out/usr/lib/"
+        runHook postInstall
+      '';
+    }
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
       inherit name;
       src = tinygoSource;

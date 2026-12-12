@@ -57,6 +57,13 @@ in {
     regressions = []; compilerSuites = [];
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
+  open-darwin-sdks = {
+    applications = [
+      (linux [ "osxcross-open-core" "osxcross-open-full" ] both [ "llvm22-upstream" "cctools" ])
+      (linux [ "bitten-darwin" ] sim [ "llvm22-upstream" "cctools" ])
+    ];
+    regressions = []; compilerSuites = [];
+  };
   zig-sdks = {
     applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-full" ] both [ "llvm22-upstream" "cctools" ]) ];
     regressions = []; compilerSuites = [];
