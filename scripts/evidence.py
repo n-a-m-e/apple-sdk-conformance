@@ -79,6 +79,30 @@ def product_matches(a, b, products):
             for key in products}
 
 
+# Definitions are already selected in the immutable plan. Check the worker's
+# retained copies against it instead of trusting a self-consistent manifest.
+def check_component_records(root, manifest, case):
+    records = {"app.json": "appDefinition", "sdk.json": "sdkDefinition",
+               "compiler-definition.json": "compilerDefinition",
+               "linker.json": "linkerDefinition", "profile.json": "profile"}
+    for name, key in records.items():
+        require(name in manifest and read_json(root / name) == case[key],
+                f"wrong or missing component record: {name}")
+
+
+def source_identity(root, manifest, definition):
+    if "source" not in definition:
+        return None
+    require("source.json" in manifest, "missing upstream source record")
+    record = read_json(root / "source.json")
+    require(record["uri"] == definition["source"], "wrong source URI")
+    require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", record["hash"]) is not None,
+            "invalid source NAR hash")
+    if "sourceNarHash" in definition:
+        require(record["hash"] == definition["sourceNarHash"], "wrong pinned source NAR")
+    return record["hash"]
+
+
 def completed_products(failed_stage):
     """A failed command cannot establish the product of its own stage."""
     if failed_stage == "package":

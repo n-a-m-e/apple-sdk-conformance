@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products)
+                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Independently inspect original bytes using the same native assertion file.
@@ -20,6 +20,32 @@ def inspect_unsigned(executable, triple, mode="arch"):
                            stdout=stream, check=True, timeout=30)
         subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), mode],
                        check=True, timeout=30)
+
+# Recognize the standard Mach-O/fat magic bytes only; LLVM parses all slices.
+# Never extract an untrusted archive path onto disk.
+def inspect_bundle_members(tar, main):
+    magic = {bytes.fromhex(x) for x in (
+        "feedface", "cefaedfe", "feedfacf", "cffaedfe",
+        "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
+    with tempfile.TemporaryDirectory() as temp:
+        for member in tar.getmembers():
+            if not member.isfile() or member.name == main:
+                continue
+            with tar.extractfile(member) as stream:
+                prefix = stream.read(4)
+                if prefix not in magic:
+                    continue
+                binary = Path(temp) / "member"
+                with binary.open("wb") as dest:
+                    dest.write(prefix)
+                    import shutil
+                    shutil.copyfileobj(stream, dest)
+                headers = subprocess.check_output(
+                    ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(binary)],
+                    text=True, timeout=30)
+                require(headers.strip() and "LC_CODE_SIGNATURE" not in headers,
+                        f"signed or unreadable embedded Mach-O: {member.name}")
+
 
 plan = read_json(Path("plan.json"))
 identity = read_json(Path("run.json"))
@@ -58,7 +84,8 @@ def application(case, replica):
                         "sdk.json", "compiler-definition.json", "host.txt", "compile-command.txt"}
             required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
             require(required | set(products) <= m.keys(), "missing partial build evidence")
-            require(read_json(root / "app.json") == case["appDefinition"], "wrong application definition")
+            check_component_records(root, m, case)
+            source_identity(root, m, case["appDefinition"])
             for key in products:
                 inspect_unsigned(root / key, case["triple"], "object" if key == "main.o" else "arch")
             if "executable" in products:
@@ -76,7 +103,8 @@ def application(case, replica):
         if case["bundle"]:
             required.add("bundle-inputs.json")
         require(required <= m.keys(), "incomplete successful evidence")
-        require(read_json(root / "app.json") == case["appDefinition"], "wrong application definition")
+        check_component_records(root, m, case)
+        source = source_identity(root, m, case["appDefinition"])
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         require((root / "status.txt").read_text().strip() == "complete", "missing completion")
         with tarfile.open(root / "payload.tar") as tar:
@@ -104,7 +132,9 @@ def application(case, replica):
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
         inspect_unsigned(root / "main.o", case["triple"], "object")
         inspect_unsigned(root / "executable", case["triple"])
-        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable" , "payload.tar"}}
+        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "host.txt"}}
+        if source is not None:
+            provenance["source"] = source
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
@@ -116,8 +146,8 @@ def official_application(case, root, m):
     project = case.get("appDefinition", {}).get("kind") == "xcode-project"
     if project:
         require({"app.json", "build-command.txt"} <= m.keys(), "missing project inputs")
-        require(read_json(root / "app.json") == case["appDefinition"], "wrong project definition")
-        require(source["uri"] == case["appDefinition"]["source"], "wrong project source URI")
+        check_component_records(root, m, case)
+        source_identity(root, m, case["appDefinition"])
     expected_source = case["appDefinition"]["sourceNarHash"] if project else case["source"]["narHash"]
     require(source["hash"] == expected_source, "wrong application source")
     with tarfile.open(root / "payload.tar") as tar:
@@ -134,6 +164,7 @@ def official_application(case, root, m):
                 "payload/executable mismatch")
         require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision" for n in names),
                 "signed application payload")
+        inspect_bundle_members(tar, app + "/" + leaf)
     inspect_unsigned(root / "executable", case["triple"])
     provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
     ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case.get("adapter"))
@@ -152,6 +183,8 @@ for c in applications:
                         if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
     observed[c["id"]] = {"case": c, "replicas": [ra, rb], "independentMatches": byte_matches,
                          "inputsEqual": provenance_equal,
+                         "hostEqual": (a["manifest"].get("host.txt") == b["manifest"].get("host.txt")
+                                       if a and b and "host.txt" in a["manifest"] and "host.txt" in b["manifest"] else None),
                          "reproducible": all_matches([provenance_equal, *byte_matches.values()]),
                          "first": a, "second": b}
 

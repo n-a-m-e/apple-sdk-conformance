@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, check_component_records, source_identity
 
 
 class EvidenceTests(unittest.TestCase):
@@ -108,6 +108,33 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_component_records_match_plan(self):
+        records = {"app.json": "appDefinition", "sdk.json": "sdkDefinition",
+                   "compiler-definition.json": "compilerDefinition",
+                   "linker.json": "linkerDefinition", "profile.json": "profile"}
+        case = {key: {"id": key} for key in records.values()}
+        for name, key in records.items():
+            (self.root / name).write_text(json.dumps(case[key]))
+        self.manifest()
+        check_component_records(self.root, verify_manifest(self.root), case)
+        (self.root / "sdk.json").write_text("{}")
+        self.manifest()
+        with self.assertRaises(ValueError):
+            check_component_records(self.root, verify_manifest(self.root), case)
+
+    def test_pinned_source_identity(self):
+        pin = "sha256-" + "A" * 43 + "="
+        definition = {"source": "github:owner/project/revision", "sourceNarHash": pin}
+        record = {"uri": definition["source"], "hash": pin}
+        (self.root / "source.json").write_text(json.dumps(record))
+        self.manifest()
+        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition), pin)
+        record["hash"] = "sha256-" + "B" * 43 + "="
+        (self.root / "source.json").write_text(json.dumps(record))
+        self.manifest()
+        with self.assertRaises(ValueError):
+            source_identity(self.root, verify_manifest(self.root), definition)
 
     def test_partial_outputs_follow_completed_stages(self):
         for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):

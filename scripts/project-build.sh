@@ -7,11 +7,16 @@ evidence="$PWD/evidence"
 workspace="$PWD"
 cfg="$evidence/case.json"
 jq -e .appDefinition "$cfg" > "$evidence/app.json"
+jq -e .sdkDefinition "$cfg" > "$evidence/sdk.json"
+jq -e .compilerDefinition "$cfg" > "$evidence/compiler-definition.json"
+jq -e .linkerDefinition "$cfg" > "$evidence/linker.json"
+jq -e .profile "$cfg" > "$evidence/profile.json"
 app="$evidence/app.json"
 src=$(dependency_source "$(jq -er .sourceKey "$app")" "$(jq -er .source "$app")" "$evidence/source.json")
 test "$(jq -er .hash "$evidence/source.json")" = "$(jq -er .sourceNarHash "$app")"
 work=$(mktemp -d "$RUNNER_TEMP/project.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+stage=source
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$evidence/failure-stage.txt"; fi; rm -rf "$work"' EXIT
 cp -a "$src/$(jq -er .directory "$app")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"
@@ -34,6 +39,7 @@ scheme=$(jq -er .scheme "$app")
 configuration=$(jq -er .configuration "$app")
 # Nix resolves dependency packages from the repository, not the copied project.
 cd "$workspace"
+stage=toolchain
 if [ "$(jq -er .sdk "$cfg")" = apple ]; then
   nix eval --json --file xcode-policy.nix > "$evidence/xcode-policy.json"
   bash scripts/select-official-xcode.sh "$evidence/xcode-policy.json" iphonesimulator
@@ -78,7 +84,9 @@ else
 fi
 printf '%q ' "${cmd[@]}" > "$evidence/build-command.txt"
 cd "$work"
+stage=build
 "${cmd[@]}"
+stage=package
 test -f "$product/Info.plist"
 leaf=$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$product/Info.plist")
 test "$leaf" = "$(jq -er .leaf "$app")"
