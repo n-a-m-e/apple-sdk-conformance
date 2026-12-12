@@ -68,74 +68,92 @@ def application(case, replica):
     if not data:
         return None, outcome
     root, m = data["root"], data["manifest"]
+    stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
+    failure = None
+    if data["exit"]:
+        failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
+                   "stage": stage, "exit": data["exit"]}
     try:
-        if data["exit"] != 0:
-            stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
-            result = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
-                      "stage": stage, "exit": data["exit"]}
-            if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
-                if stage == "package" and "executable" in m:
-                    return official_application(case, root, m, result)
-                return None, result
-            products = completed_products(stage)
-            if not products:
-                return None, result
-            # Only products from completed stages are eligible; a compiler or
-            # linker may leave a truncated file when its command fails.
-            required = {"source.sha256", "compiler.sha256", "host.txt", "compile-command.txt"}
-            required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
-            require(required | set(products) <= m.keys(), "missing partial build evidence")
-            source_identity(root, m, case["appDefinition"])
-            for key in products:
-                inspect_unsigned(root / key, case["triple"], "object" if key == "main.o" else "arch")
-            if "executable" in products:
-                require({"linker.sha256", "switches.json", "link-command.txt"} <= m.keys(), "missing link evidence")
-                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
-            # Do not expose files from incomplete stages as comparable products.
-            manifest = {k: v for k, v in m.items() if k not in {"main.o", "executable", "payload.tar"} or k in products}
-            result["sha256"] = {k: m[k] for k in products}
-            return {"root": str(root), "manifest": manifest, "provenance": None}, result
         if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
-            return official_application(case, root, m)
-        required = {"main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
-                    "host.txt", "compiler.txt", "linker-version.txt", "compile-command.txt", "link-command.txt", "switches.json"}
-        required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
+            if failure and (stage != "package" or "executable" not in m):
+                return None, failure
+            return official_application(case, root, m, failure)
+        products = completed_products(stage) if failure else case["products"]
+        if not products:
+            return None, failure
+        return small_application(case, root, m, products, failure)
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
+            AttributeError, IndexError, subprocess.SubprocessError) as exc:
+        return None, {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
+
+
+def small_application(case, root, m, products, failure):
+    compile_inputs = {"source.sha256", "compiler.sha256", "compiler.txt", "host.txt", "compile-command.txt"}
+    compile_inputs |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
+    require(compile_inputs <= m.keys(), "missing compile inputs")
+    source = source_identity(root, m, case["appDefinition"])
+    inputs = compile_inputs - {"host.txt"}
+    valid, errors = {}, {}
+    for product in products:
+        try:
+            require(product in m, "missing completed product")
+            if product == "main.o":
+                inspect_unsigned(root / product, case["triple"], "object")
+            elif product == "executable":
+                link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
+                require(link_inputs <= m.keys(), "missing link inputs")
+                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
+                inputs |= link_inputs
+                inspect_unsigned(root / product, case["triple"])
+            elif product == "payload.tar":
+                require("executable" in valid, "payload has no validated executable")
+                if case["bundle"]:
+                    require("bundle-inputs.json" in m, "missing bundle inputs")
+                    inputs.add("bundle-inputs.json")
+                validate_small_payload(case, root)
+            else:
+                raise ValueError("unknown declared small application product")
+            valid[product] = m[product]
+        except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, AttributeError,
+                IndexError, subprocess.SubprocessError) as exc:
+            errors[product] = str(exc)
+    provenance = {n: m[n] for n in inputs}
+    if source is not None:
+        provenance["source"] = source
+    outcome = failure or {"status": "complete", "exit": 0}
+    if errors:
+        outcome = outcome | {"status": "invalid", "productErrors": errors}
+    outcome["sha256"] = valid
+    # Keep observed inputs but never expose a failed or unverified product.
+    manifest = {k: v for k, v in m.items() if k not in case["products"]} | valid
+    return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
+
+
+def validate_small_payload(case, root):
+    with tarfile.open(root / "payload.tar") as tar:
+        app = case["appDefinition"]
+        leaf = app["leaf"]
+        executable = leaf
+        expected = {leaf}
         if case["bundle"]:
-            required.add("bundle-inputs.json")
-        require(required <= m.keys(), "incomplete successful evidence")
-        source = source_identity(root, m, case["appDefinition"])
-        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
-        with tarfile.open(root / "payload.tar") as tar:
-            app = case["appDefinition"]
-            leaf = app["leaf"]
-            executable = leaf
-            expected = {leaf}
-            if case["bundle"]:
-                name = app["bundleName"]
-                executable = name + "/" + leaf
-                expected = {name, executable}
-                inputs = read_json(root / "bundle-inputs.json")
-                require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])}, "wrong bundle input names")
-                for relative, checksum in inputs.items():
-                    member = name + "/" + relative
-                    require(tar.getmember(member).isfile(), "invalid bundle input")
-                    require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum, "bundle input checksum mismatch")
-                    expected.add(member)
-                    for parent in Path(member).parents:
-                        if str(parent) != ".":
-                            require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
-                            expected.add(str(parent))
-            require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
-            require(tar.getmember(executable).isfile(), "nonregular executable")
-            require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
-        inspect_unsigned(root / "main.o", case["triple"], "object")
-        inspect_unsigned(root / "executable", case["triple"])
-        provenance = {n: m[n] for n in required - {"main.o", "executable", "payload.tar", "host.txt"}}
-        if source is not None:
-            provenance["source"] = source
-        return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "exit": 0, "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
-        return None, {"status": "invalid", "detail": str(exc)}
+            name = app["bundleName"]
+            executable = name + "/" + leaf
+            expected = {name, executable}
+            inputs = read_json(root / "bundle-inputs.json")
+            require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])}, "wrong bundle input names")
+            for relative, checksum in inputs.items():
+                member = name + "/" + relative
+                require(tar.getmember(member).isfile(), "invalid bundle input")
+                require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum, "bundle input checksum mismatch")
+                expected.add(member)
+                for parent in Path(member).parents:
+                    if str(parent) != ".":
+                        require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
+                        expected.add(str(parent))
+        require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
+        require(tar.getmember(executable).isfile(), "nonregular executable")
+        require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
+
 
 def official_application(case, root, m, failure=None):
     required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable"}
@@ -202,7 +220,6 @@ for c in applications:
                          "inputsEqual": provenance_equal,
                          "hostEqual": (a["manifest"].get("host.txt") == b["manifest"].get("host.txt")
                                        if a and b and "host.txt" in a["manifest"] and "host.txt" in b["manifest"] else None),
-                         "reproducible": all_matches([provenance_equal, *byte_matches.values()]),
                          "first": a, "second": b}
 
 report = Path("report")
@@ -211,8 +228,7 @@ for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     if c["reference"]:
         continue
-    fields = {k: v for k, v in {"main.o": "objectEqual", "executable": "executableEqual",
-                                "payload.tar": "payloadEqual"}.items() if k in c["products"]}
+    products = c["products"]
     project = c.get("appDefinition", {}).get("kind") == "xcode-project"
     pairs = []
     for i, a in enumerate((row["first"], row["second"]), 1):
@@ -224,11 +240,9 @@ for c in applications:
                               and c["profile"] == ref["case"]["profile"]
                               and c["appDefinition"] == ref["case"]["appDefinition"]
                           ) if a and b else None,
-                          "matches": product_matches(a, b, fields)})
+                          "matches": product_matches(a, b, products)})
     row["referenceMatches"] = pairs
-    row["referenceComparable"] = all_matches(p["inputsComparable"] for p in pairs)
-    for key, field in fields.items():
-        row[field] = all_matches(p["matches"][key] for p in pairs)
+
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.json", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
@@ -338,10 +352,8 @@ def regression(case, replica):
 regressions = []
 for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
-    reproduced = all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1]
     regressions.append({"case": case, "replicas": outcomes,
-                        "outcomeMatches": outcome_matches(*outcomes),
-                        "reproduced": reproduced})
+                        "outcomeMatches": outcome_matches(*outcomes)})
 
 def suite_products(row, replica):
     outcome = row["replicas"][replica - 1]
@@ -356,7 +368,6 @@ suite_rows = {r["case"]["id"]: r for r in regressions if r["case"]["suite"] == "
 for row in suite_rows.values():
     paths = sorted({"executables/" + p for o in row["replicas"] for p in o.get("executables", {})})
     row["independentMatches"] = product_matches(suite_products(row, 1), suite_products(row, 2), paths)
-    row["reproduced"] = row["reproduced"] and all_matches(row["independentMatches"].values()) is True
     if not row["case"]["reference"]:
         ref = suite_rows[row["case"]["ref"]]
         paths = sorted(set(paths) | {"executables/" + p for o in ref["replicas"] for p in o.get("executables", {})})
@@ -376,7 +387,10 @@ measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] == "complete" for o in r["replicas"]) for r in regressions})
 all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
-references_reproduced = all(r["reproducible"] for r in observed.values() if r["case"]["reference"])
+references_reproduced = all(
+    all(o["status"] == "complete" for o in r["replicas"])
+    and all_matches(r["independentMatches"].values()) is True
+    for r in observed.values() if r["case"]["reference"])
 # WPT-style shared comparisons: report exact byte classes for the same
 # application and target, including every validated replica and partial product.
 # This is byte equality, not a claim that all build inputs are identical.
