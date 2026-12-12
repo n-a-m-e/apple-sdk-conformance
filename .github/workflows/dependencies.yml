@@ -45,6 +45,13 @@ jobs:
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
           nix-eval-jobs: bash ${{ runner.temp }}/evaluate-dependencies
+      - name: Retain Hestia's native manifest version
+        env:
+          MANIFEST_VERSION: ${{ steps.matrix.outputs.manifest-version }}
+        run: |
+          set -euo pipefail
+          [[ "$MANIFEST_VERSION" =~ ^[0-9]+$ ]]
+          printf '%s\n' "$MANIFEST_VERSION" > "$RUNNER_TEMP/dependency-evaluation/manifest-version"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success()
         with:

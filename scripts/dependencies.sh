@@ -26,7 +26,10 @@ dependency_package() {
     drv=$(jq -er .drvPath <<< "$row") || return
     expected=$(jq -er --arg output "$output" '.outputs[$output] | strings' <<< "$row") || return
     [[ "$drv" =~ ^/nix/store/[a-z0-9]{32}-[^[:space:]]+\.drv$ && "$expected" =~ ^/nix/store/[a-z0-9]{32}-[^[:space:]]+$ ]] || return 2
-    "$HESTIA_BIN" prefetch "$drv^$output" >&2 || return
+    # Hestia 3.1.0 accepts a bare store path or ^*, not ^out/^dev.
+    if ! nix-store --check-validity "$drv" >/dev/null 2>&1; then
+      "$HESTIA_BIN" prefetch "$drv" >&2 || return
+    fi
     actual=$(dependency_build "$name" "$drv^$output") || return
     test "$actual" = "$expected" || return
     printf '%s\n' "$actual"
