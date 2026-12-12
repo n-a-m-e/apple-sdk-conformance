@@ -1,6 +1,5 @@
 { experiment ? import ./experiment.nix }:
 let
-  compatibility = import ./compatibility.nix;
   base = {
     sdks = (import ../sdks.nix).candidates;
     compilers = import ./compilers.nix;
@@ -19,22 +18,28 @@ let
   resolve = family: definition: variant:
     let
       v = if variant == null then {} else variant;
-      features = if family == "linkers" then compatibility.resolve definition (v.compatibility or (definition.compatibility or (compatibility.defaults definition))) else { names = []; paths = []; };
-      runtime = compatibility.runtime features.names (v.runtime or (if v ? compatibility then null else (definition.runtime or null)));
+      runtime = v.runtime or (definition.runtime or {});
       options = import ./build-options.nix { inherit family definition; options = (definition.buildOptions or {}) // (v.buildOptions or {}); };
-      patches = map localPatch (features.paths ++ (v.patches or []));
+      patches = map localPatch (v.patches or (definition.patches or []));
       upstreamPatches = map remotePatch (v.upstreamPatches or []);
-      synthetic = builtins.elem "synthetic-metadata" features.names;
-      result = definition // { inherit patches upstreamPatches runtime; compatibility = features.names; buildOptions = options; }
-        // (if family == "linkers" then { identity = if synthetic then "synthetic" else if definition.kind == "mold" then "genuine" else definition.identity; } else {})
+      synthetic = builtins.any (p: p.path == "patches/mold-synthetic-metadata.patch") patches;
+      result = definition // { inherit patches upstreamPatches runtime; buildOptions = options; }
+        // (if family == "linkers" then { identity = if synthetic then "synthetic" else definition.identity; } else {})
         // (if family == "sdks" then {
           baseStage = if options.retarget or (definition.stage == "retargeted") then "retargeted" else "original";
           stage = if patches != [] || upstreamPatches != [] then "patched" else if options.retarget or (definition.stage == "retargeted") then "retargeted" else "original";
         } else {});
     in
-    assert builtins.all (k: builtins.elem k [ "base" "patches" "upstreamPatches" "compatibility" "runtime" "buildOptions" ]) (builtins.attrNames v);
-    assert family == "linkers" || !(v ? compatibility || v ? runtime);
+    assert builtins.all (k: builtins.elem k [ "base" "patches" "upstreamPatches" "runtime" "buildOptions" ]) (builtins.attrNames v);
+    assert family == "linkers" || !(v ? runtime);
     assert family != "linkers" || definition.kind == "lld" || !(v ? runtime);
+    # Only project CG_* switches defined by selected local patches are accepted.
+    # No arbitrary environment variables or implicit patch dependencies.
+    assert builtins.all (key:
+      builtins.match "CG_[A-Z0-9_]+" key != null
+      && builtins.elem runtime.${key} (if key == "CG_COMPACT_LAST_UNWIND" then [ "4" "8" "16" "32" ] else [ "1" ])
+      && builtins.any (p: builtins.length (builtins.split key (builtins.readFile (../. + "/${p.path}"))) > 1) patches
+    ) (builtins.attrNames runtime);
     assert builtins.length upstreamPatches == builtins.length (builtins.attrNames (builtins.listToAttrs (map (p: { name = p.url; value = true; }) upstreamPatches)));
     assert builtins.length patches == builtins.length (builtins.attrNames (builtins.listToAttrs (map (p: { name = p.path; value = true; }) patches)));
     result;

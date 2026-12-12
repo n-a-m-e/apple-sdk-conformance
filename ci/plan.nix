@@ -30,7 +30,7 @@ let
      { inherit id app target sdk compiler linker alignment ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       identity = l.identity; sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
+       identity = l.identity; sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
   key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
   referenceFor = c: {
     inherit (c) app target;
@@ -75,7 +75,7 @@ let
       && (focused || builtins.elem t source.tests)) tests);
     assert builtins.isInt numShards && numShards >= 1 && numShards <= (if discover then 64 else builtins.length tests);
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover numShards source mode configuration; runner = "ubuntu-24.04"; suite = "upstream-macho";
-      runtime = linkers.${linker}.runtime; compatibility = linkers.${linker}.compatibility; }
+      runtime = linkers.${linker}.runtime; }
   ) regressionRequests;
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = if focused then experiment.compilerSuites or [] else [];
@@ -86,7 +86,7 @@ let
     tests = null;
     source = { inherit (s) uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
-    inherit (linkers.${s.linker}) runtime compatibility;
+    inherit (linkers.${s.linker}) runtime;
   }) compilerRequests;
   regressionCases = linkerRegressions ++ compilerCases;
   ids = cs: map (c: c.id) cs;

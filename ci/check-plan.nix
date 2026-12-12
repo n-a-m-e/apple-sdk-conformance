@@ -23,7 +23,7 @@ let
   && builtins.sort builtins.lessThan (builtins.concatMap (shard: shard.caseIds) p.shards) == builtins.sort builtins.lessThan (ids p)
 ) scopes; expected = true; };
     testFocusedSelection = { expr = sample.counts.applications == 3 && sample.counts.regressions == 0; expected = true; };
-    testFeaturePrerequisites = { expr = sampleRegistry.linkers.llvm22-unwind.compatibility == [ "runtime-includes" "compact-unwind" ]; expected = true; };
+    testExplicitPatchOrder = { expr = map (p: p.path) sampleRegistry.linkers.llvm22-unwind.patches == [ "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch" ]; expected = true; };
     testRuntimeSelection = { expr = sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; }; expected = true; };
     testRegistryContracts = { expr = builtins.deepSeq registryChecks true; expected = true; };
     testSampleName = { expr = sample.experiment.name == "llvm-unwind"; expected = true; };
@@ -142,20 +142,17 @@ let
         (map plan scopes ++ [ sample regressionOnly ]);
       expected = true;
     };
-    testUnknownPatchRejected = {
-      expr = rejects ((import ./compatibility.nix).resolve { kind = "lld"; version = "22"; } [ "nonexistent-feature" ]);
-      expected = true;
-    };
-    testRuntimeWithoutFeatureRejected = {
-      expr = rejects ((import ./compatibility.nix).runtime [] { CG_COMPACT_LAST_UNWIND = "8"; });
-      expected = true;
-    };
-    testDuplicatePatchRejected = {
-      expr = rejects ((import ./compatibility.nix).resolve { kind = "lld"; version = "22"; } [ "compact-unwind" "compact-unwind" ]);
-      expected = true;
-    };
-    testInvalidRuntimeValueRejected = {
-      expr = rejects ((import ./compatibility.nix).runtime [ "compact-unwind" ] { CG_COMPACT_LAST_UNWIND = "999"; });
+    testInvalidPatchVariants = {
+      expr = let
+        variant = extra: import ./registry.nix { experiment = {
+          schema = 1; name = "invalid-patch"; hypothesis = "Reject malformed patch inputs";
+          variants.linkers.invalid = { base = "llvm22-upstream"; } // extra;
+        }; };
+      in rejects (variant { patches = [ "patches/nonexistent.patch" ]; })
+        && rejects (variant { patches = [ "patches/llvm-22-compact-unwind.patch" "patches/llvm-22-compact-unwind.patch" ]; })
+        && rejects (variant { runtime.CG_COMPACT_LAST_UNWIND = "8"; })
+        && rejects (variant { patches = [ "patches/llvm-22-compact-unwind.patch" ]; runtime.CG_COMPACT_LAST_UNWIND = "999"; })
+        && rejects (variant { patches = [ "patches/llvm-22-compact-unwind.patch" ]; runtime.PATH = "1"; });
       expected = true;
     };
     testUpstreamControl = {

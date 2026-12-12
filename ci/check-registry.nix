@@ -1,6 +1,5 @@
 # Pure structural checks; no downloads or builds.
 let
-  compatibility = import ./compatibility.nix;
   active = import ./experiment.nix;
   narLock = import ./check-lock.nix;
   registry = import ./registry.nix {};
@@ -18,7 +17,7 @@ let
        else throw ("Unexpected patch-tree entry: " + path)
   ) (builtins.attrNames (builtins.readDir dir));
   patchFiles = unique (walk "patches" ../patches);
-  declared = unique (compatibility.paths ++ builtins.concatMap
+  declared = unique (builtins.concatMap
     (family: builtins.concatMap (d: map (p: p.path) d.patches) (builtins.attrValues registry.${family}))
     [ "sdks" "compilers" "linkers" ]);
   workflowNames = builtins.attrNames (builtins.readDir ../.github/workflows);

@@ -2,7 +2,7 @@
 
 Routine scenarios in `ci/scenarios.nix` declare fixture, target, SDK, compiler and linker groups. The planner adds required native references and rejects invalid combinations. Smoke tests basic assembly and Handmade C with native Apple and Mold/MiniDarwin; full adds classic and LLVM22 routes, additional SDKs and native Objective-C; experimental adds the remaining LLVM versions and resource fixtures. All routine cases use original link inputs (SDK retargeting remains explicitly labelled). The two synthetic/aligned smoke requirements are no longer routine requirements.
 
-On an `experiment/<topic>` branch, copy `experiment.example.nix` to `experiment.nix`. Specify an exact case list, optional local or hash-pinned upstream patches, compatibility feature selection and regression tests. Synthetic Mold and reference-derived stub alignment are focused diagnostics only. They do not establish genuine Apple equality.
+On an `experiment/<topic>` branch, copy `experiment.example.nix` to `experiment.nix`. Specify an exact case list, ordered local or hash-pinned upstream patches, explicit runtime settings and regression tests. Synthetic Mold and reference-derived stub alignment are focused diagnostics only. They do not establish genuine Apple equality.
 
 ## Upstream suites
 
@@ -45,3 +45,5 @@ Reprotest now runs the ordinary Handmade/iSim/LLVM22 worker on verified copies o
 Core source pins are edited in `flake.nix`; the corresponding Git tree identity remains in `ci/source-lock.json`. On-demand test fixture pins and fixed-output archive hashes remain in the manifest. Generate and review the native NAR lock with the dedicated lock workflow only when activation is authorised.
 
 Mold application candidates use the native Apple-modern baseline. Project-patched configurations are diagnostic for Apple-equivalence qualification, including default patch sets. Original byte comparisons are still recorded. The separate upstream Mold runtime test route is unchanged.
+
+Linker variants use ordinary ordered `patches` lists (replacing the base list when supplied), `upstreamPatches` and explicit `runtime` maps. No feature-name resolver or implicit prerequisite insertion is retained. Include every required patch in its application order. Runtime switches must occur in the selected local patches and are restricted to project CG_* controls. The existing default patch sequences and runtime values are preserved.

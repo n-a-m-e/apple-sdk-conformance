@@ -14,10 +14,10 @@
   }];
   variants.linkers.llvm22-unwind = {
     base = "llvm22-upstream";
-    compatibility = [ "compact-unwind" ];
+    patches = [ "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch" ];
     runtime.CG_COMPACT_LAST_UNWIND = "8";
     # Optional typed settings: buildOptions.doCheck = true;
-    # Optional local unified diffs: patches = [ "patches/extra.patch" ];
+    # The patches list replaces the base list, in explicit application order.
     # Optional remote patch: upstreamPatches = [{ url = "https://..."; hash = "sha256-..."; }];
   };
 }
