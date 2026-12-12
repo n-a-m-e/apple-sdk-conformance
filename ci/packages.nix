@@ -37,7 +37,9 @@ let
       source = (inputs.${key} or (sources.fetch key)).outPath;
     }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
   }) (pkgs.lib.unique (
-    [ "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]
+    [ suite.sourceKey (builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json)).source ]
+    ++ map (s: s.sourceKey) (builtins.attrValues suite.matching)
+    ++ builtins.concatMap (s: [ s.sourceKey s.litSourceKey ]) (builtins.attrValues (import ./compiler-suites.nix))
     ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
   )));
   # Select native packages directly; retain only actual custom build recipes.

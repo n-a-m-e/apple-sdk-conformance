@@ -26,6 +26,7 @@ let
     preferLocalBuild = false;
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
-  linked = if (def.baseStage or def.stage) == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
+  linked = if def.stage == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
+assert builtins.elem def.stage [ "original" "retargeted" ];
 linked

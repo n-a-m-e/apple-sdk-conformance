@@ -12,7 +12,7 @@ let
     assert builtins.match "patches/[A-Za-z0-9._/-]+[.]patch" path != null;
     assert builtins.match "(.*[/])?[.][.](/.*)?" path == null;
     { inherit path; sha256 = builtins.hashFile "sha256" (../. + "/${path}"); };
-  normalize = family: definition:
+  normalize = definition:
     let
       patches = map localPatch (definition.patches or []);
       upstreamPatches = definition.upstreamPatches or [];
@@ -22,11 +22,7 @@ let
     # Do not allow arbitrary environment variables in worker commands.
     assert builtins.all (key: builtins.match "CG_[A-Z0-9_]+" key != null
       && builtins.match "[0-9]+" runtime.${key} != null) (builtins.attrNames runtime);
-    definition // { inherit patches upstreamPatches runtime; }
-      // (if family == "sdks" then {
-        baseStage = definition.stage;
-        stage = if patches != [] || upstreamPatches != [] then "patched" else definition.stage;
-      } else {});
+    definition // { inherit patches upstreamPatches runtime; };
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
@@ -34,7 +30,7 @@ let
       && (additions.${name}.host or "linux") == "linux"
       && !(builtins.elem (additions.${name}.kind or "") [ "native" "installed" "xcrun" ]))
       (builtins.attrNames additions);
-    builtins.mapAttrs (_: normalize family) (defs // additions);
+    builtins.mapAttrs (_: normalize) (defs // additions);
 in {
   inherit (base) apps;
   sdks = merge "sdks" base.sdks;
