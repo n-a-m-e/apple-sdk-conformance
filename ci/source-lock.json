@@ -2,33 +2,21 @@
   "schema": 1,
   "git": {
     "nixpkgs": {
-      "repo": "NixOS/nixpkgs",
-      "rev": "300bae71132bafa9129482de1f63f66e7dd22543",
       "tree": "080a08830649e6992566157103a2e5eeeecd8fd3"
     },
     "handmade": {
-      "repo": "tommylau-exe/handmade-ios",
-      "rev": "b2d74e0841616519748ac29b13c789d5aaa94e10",
       "tree": "b272f42c50432c100eb4fa96a7b638e588afd575"
     },
     "mold": {
-      "repo": "rui314/mold-macho",
-      "rev": "03ee61e0954d031cea5deab3159e328b37626a98",
       "tree": "428b0db02985ce4233461418888e5c39daf3eb55"
     },
     "cctools": {
-      "repo": "tpoechtrager/cctools-port",
-      "rev": "c6fff8497ce090bd74dd1fdf71d59c02593223c9",
       "tree": "ee05405158545e1b71932b1950e8413a2b13caec"
     },
     "tapi": {
-      "repo": "tpoechtrager/apple-libtapi",
-      "rev": "2a5705470a92691520fa2ff589482ea6c4039740",
       "tree": "163f4badec8828ede98de969a01ccc6755515040"
     },
     "dispatch": {
-      "repo": "tpoechtrager/apple-libdispatch",
-      "rev": "75d416fbffb9ef05e94559d193917ffb007c6f0d",
       "tree": "5eec921cf05e930e4fec78fda8c471d86be37022"
     },
     "lit": {
@@ -62,8 +50,6 @@
       "tree": "2750be17d274751a9b7446d283f79782f35e69fb"
     },
     "nixpkgs17": {
-      "repo": "NixOS/nixpkgs",
-      "rev": "205fd4226592cc83fd4c0885a3e4c9c400efabb5",
       "tree": "914931b17da02877a482e45e3310d767bc2c2433"
     },
     "bazel": {

@@ -13,8 +13,9 @@
     let
       systems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
       eachSystem = nixpkgs.lib.genAttrs systems;
-      lock = (import ./ci/sources.nix).lock;
-      pinsMatch = builtins.all (n: inputs.${n}.rev == lock.git.${n}.rev) [ "nixpkgs" "nixpkgs17" "mold" "cctools" "tapi" "dispatch" "handmade" ];
+      sources = import ./ci/sources.nix;
+      pinsMatch = builtins.all (n: inputs.${n}.rev == sources.lock.git.${n}.rev)
+        (builtins.attrNames sources.flakeInputs);
     in assert pinsMatch; {
       lib.plan = import ./ci/plan.nix;
       packages = eachSystem (system: import ./ci/packages.nix { inherit system inputs; });

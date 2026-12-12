@@ -2,7 +2,7 @@
 # Before deliberate lock generation, report the missing lock without inventing it.
 let
   sources = import ./sources.nix;
-  expected = [ "nixpkgs" "nixpkgs17" "mold" "cctools" "tapi" "dispatch" "handmade" ];
+  expected = builtins.attrNames sources.flakeInputs;
   present = builtins.pathExists ../flake.lock;
   lock = if present then builtins.fromJSON (builtins.readFile ../flake.lock) else null;
   root = if present then lock.nodes.${lock.root}.inputs else {};
@@ -13,6 +13,6 @@ let
       && node.owner + "/" + node.repo == pin.repo
       && builtins.match "sha256-[A-Za-z0-9+/]{43}=" node.narHash != null;
 in
-assert !present || (builtins.attrNames root == builtins.sort builtins.lessThan expected
+assert !present || (builtins.attrNames root == expected
   && builtins.all valid expected);
 { narLockPresent = present; narLockedInputs = if present then builtins.length expected else 0; }

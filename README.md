@@ -19,4 +19,4 @@ Each application case is built twice on independent runners. Cache dependencies 
 
 ## Activation
 
-The branch is intentionally inactive. Only explicit dispatch or a change to `ci/start.json` activates conformance; no automatic PR or scheduled runs. Use `{"scope":"smoke"}` for initial fresh smoke after validation is authorised. Standalone dispatch may require promotion to the default branch. Do not reuse prior run-attempt artifacts. All definitions remain unqualified until fresh execution. Current source pins are explicit, but the core NAR lock and execution validation remain outstanding.
+The branch is intentionally inactive. Only explicit dispatch or a change to `ci/start.json` activates conformance; no automatic PR or scheduled runs. Use `{"scope":"smoke"}` for initial fresh smoke after validation is authorised. Standalone dispatch may require promotion to the default branch. Do not reuse prior run-attempt artifacts. All definitions remain unqualified until fresh execution. Core source revisions are declared once in flake.nix; the manifest retains tree identities and on-demand pins. The core NAR lock and execution validation remain outstanding.

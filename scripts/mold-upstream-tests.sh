@@ -9,7 +9,7 @@ jq -e --arg id "$LINKER_ID" '.profiles | index($id) != null' tests/mold-macho.js
 jq -e --arg mode "$MODE" '.modes | has($mode)' tests/mold-macho.json >/dev/null
 jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg linker "$LINKER_ID" --arg mode "$MODE" --arg replica "$REPLICA" '{commit:$commit,run:$run,attempt:$attempt,linker:$linker,mode:$mode,replica:$replica}' > "$out/identity.json"
 nix eval --impure --json --expr '(import ./ci/registry.nix {}).linkers.'"$LINKER_ID" > "$out/linker.json"
-jq '.git.mold' ci/source-lock.json > "$out/source-pin.json"
+nix eval --json --file ci/sources.nix lock.git.mold > "$out/source-pin.json"
 patched=$(nix build --impure --no-link --print-out-paths --expr 'import ./ci/mold-test-source.nix { id = builtins.getEnv "LINKER_ID"; }')
 nix hash path "$patched" > "$out/source-nar.txt"
 cp tests/mold-macho.json "$out/suite.json"
