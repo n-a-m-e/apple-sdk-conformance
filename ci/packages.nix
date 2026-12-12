@@ -17,6 +17,15 @@ let
     };
   };
   linux = system == "x86_64-linux";
+  sources = import ./sources.nix;
+  # A native Nix linkFarm exposes the pinned source as a dependency closure
+  # without copying it. Hestia can distribute that closure using its matrix.
+  sourcePackages = builtins.listToAttrs (map (key: {
+    name = "source-" + key;
+    value = (pkgs.linkFarm ("conformance-source-" + key) {
+      source = (inputs.${key} or (builtins.fetchTree (sources.uri key))).outPath;
+    }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
+  }) [ "handmade" "bazel" "uikit" "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]);
   compilerPackages = builtins.mapAttrs (id: _: import ./compiler-package.nix { inherit id system pkgs inputs; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
   linkerPackages = builtins.mapAttrs (id: _: import ./linker-package.nix { inherit id system pkgs inputs; })
@@ -79,7 +88,7 @@ in
 {
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
-} // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // lldSitePackages // {
+} // sourcePackages // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);

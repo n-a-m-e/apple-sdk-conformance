@@ -49,8 +49,7 @@ stage=source
 if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
 else
-  nix flake prefetch --json "$(jq -er .source evidence/app.json)" > evidence/source.json
-  srcroot=$(jq -er .storePath evidence/source.json)
+  srcroot=$(dependency_source "$(jq -er .sourceKey evidence/app.json)" "$(jq -er .source evidence/app.json)" evidence/source.json)
   src="$srcroot/$(jq -er .file evidence/app.json)"
   flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.flags[]' evidence/app.json)
 fi

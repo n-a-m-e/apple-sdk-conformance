@@ -4,6 +4,7 @@ let
   sources = import ./sources.nix;
   inherit (sources) lock;
   pin = version: name: {
+    sourceKey = name;
     commit = lock.git.${name}.rev;
     uri = sources.uri name;
     release = "llvmorg-" + lock.llvm.${version}.version;

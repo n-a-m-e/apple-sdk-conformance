@@ -56,14 +56,14 @@ let
     { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
-      source = { uri = (import ./sources.nix).uri classic.source; inherit (classic) release tests; inspectVersion = "22"; };
+      source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release tests; inspectVersion = "22"; };
       runtime = linkers.cctools.runtime; }
   ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
-          else { inherit (suite) commit release tests uri; inspectVersion = suite.commonVersion; };
+          else { inherit (suite) sourceKey commit release tests uri; inspectVersion = suite.commonVersion; };
         discover = r.discover or false;
         tests = if discover then null else r.tests or source.tests;
     in assert linkers.${linker}.kind == "lld";
@@ -86,7 +86,7 @@ let
     suite = "compiler-suite";
     runner = "ubuntu-24.04"; discover = true;
     tests = null;
-    source = { inherit (s) uri inspectVersion; };
+    source = { inherit (s) sourceKey uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime;
   }) compilerRequests;
@@ -117,6 +117,9 @@ let
     ++ shard "regression" regressionCases;
   dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
     ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
+      ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
+      ++ map (c: "source-" + c.source.sourceKey) regressionCases
+      ++ map (c: "source-" + c.litSourceKey) compilerCases
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases

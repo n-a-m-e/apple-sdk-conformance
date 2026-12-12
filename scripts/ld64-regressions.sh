@@ -4,8 +4,7 @@ set -euo pipefail
 source scripts/dependencies.sh
 out="$PWD/evidence"
 jq -e .source <<< "$CASE_JSON" > "$out/source.json"
-nix flake prefetch --json "$(jq -er .uri "$out/source.json")" > "$out/upstream-source.json"
-src=$(jq -er .storePath "$out/upstream-source.json")
+src=$(dependency_source "$(jq -er .sourceKey "$out/source.json")" "$(jq -er .uri "$out/source.json")" "$out/upstream-source.json")
 jq -er .hash "$out/upstream-source.json" > "$out/upstream-source.nar"
 tools=$(dependency_package classic-tools classic-test-tools)
 export PATH="$tools/bin:$PATH"

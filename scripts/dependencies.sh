@@ -24,3 +24,16 @@ dependency_package() {
   [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 2
   dependency_build "$name" --no-update-lock-file "path:$PWD#$package"
 }
+
+# Source closure is a native Nix dependency. Retain the actual source NAR hash,
+# not the linkFarm wrapper hash, and never copy the source into evidence.
+dependency_source() {
+  local key="$1" uri="$2" record="$3" root hash
+  root=$(dependency_package "source-$key" "source-$key") || return
+  root=$(realpath "$root/source") || return
+  test -d "$root" || return
+  hash=$(nix hash path "$root") || return
+  jq -n --arg storePath "$root" --arg hash "$hash" --arg uri "$uri" \
+    '{storePath:$storePath,hash:$hash,uri:$uri}' > "$record" || return
+  printf '%s\n' "$root"
+}

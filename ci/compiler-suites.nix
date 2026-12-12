@@ -4,7 +4,9 @@ let
   profile = (import ../minimal-build-profiles.nix).handmade;
 in {
   llvm-test-suite = {
+    sourceKey = "llvm-test-suite";
     uri = sources.uri "llvm-test-suite";
+    litSourceKey = (import ./lit-suite.nix).matching."22".sourceKey;
     lit = (import ./lit-suite.nix).matching."22".uri;
     sdk = "minidarwin";
     target = "device";

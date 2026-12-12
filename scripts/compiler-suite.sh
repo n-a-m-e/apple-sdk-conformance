@@ -4,11 +4,9 @@ set -euo pipefail
 source scripts/dependencies.sh
 cfg=evidence/case.json
 jq -e .source "$cfg" > evidence/source.json
-nix flake prefetch --json "$(jq -er .uri "$cfg")" > evidence/upstream-source.json
+src=$(dependency_source "$(jq -er .sourceKey "$cfg")" "$(jq -er .uri "$cfg")" evidence/upstream-source.json)
 jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
-nix flake prefetch --json "$(jq -er .lit "$cfg")" > evidence/lit-source.json
-src=$(jq -er .storePath evidence/upstream-source.json)
-lit=$(jq -er .storePath evidence/lit-source.json)
+lit=$(dependency_source "$(jq -er .litSourceKey "$cfg")" "$(jq -er .lit "$cfg")" evidence/lit-source.json)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
 sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")

@@ -155,6 +155,14 @@ let
         && both "llvm22-clang" "mold-upstream";
       expected = true;
     };
+    testSelectedSourcesAreDependencies = {
+      expr = builtins.all (scope: let p = plan scope; in
+        builtins.all (c: builtins.elem ("source-" + c.appDefinition.sourceKey) p.dependencies)
+          (builtins.filter (c: !c.reference && c.appDefinition ? sourceKey) p.cases)
+        && builtins.all (c: builtins.elem ("source-" + c.source.sourceKey) p.dependencies)
+          p.regressionCases) scopes;
+      expected = true;
+    };
     testNativePackageNamesCoverPlans = {
       expr = builtins.all (p: builtins.all (name: builtins.hasAttr name packages) p.dependencies)
         (map plan scopes ++ [ sample regressionOnly ]);

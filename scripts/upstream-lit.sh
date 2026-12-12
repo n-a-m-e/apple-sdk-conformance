@@ -9,8 +9,7 @@ printf '%s\n' "$CASE_JSON" > evidence/case.json
 jq -e .source <<< "$CASE_JSON" > evidence/source.json
 # Fetch a complete immutable upstream tree, including the harness and all fixtures.
 # Keep only source identity and fresh test results as evidence, never source copies.
-nix flake prefetch --json "$(jq -er .uri evidence/source.json)" > evidence/upstream-source.json
-src=$(jq -er .storePath evidence/upstream-source.json)
+src=$(dependency_source "$(jq -er .sourceKey evidence/source.json)" "$(jq -er .uri evidence/source.json)" evidence/upstream-source.json)
 jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
