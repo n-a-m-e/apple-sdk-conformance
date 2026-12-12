@@ -125,7 +125,7 @@ def small_application(case, root, m, products, failure):
                 if case["bundle"]:
                     require("bundle-inputs.json" in m, "missing bundle inputs")
                     inputs.add("bundle-inputs.json")
-                validate_small_payload(case, root)
+                validate_payload(case, root)
             else:
                 raise ValueError("unknown declared small application product")
             valid[product] = m[product]
@@ -144,32 +144,6 @@ def small_application(case, root, m, products, failure):
     return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
 
 
-def validate_small_payload(case, root):
-    with tarfile.open(root / "payload.tar") as tar:
-        app = case["appDefinition"]
-        leaf = app["leaf"]
-        executable = leaf
-        expected = {leaf}
-        if case["bundle"]:
-            name = app["bundleName"]
-            executable = name + "/" + leaf
-            expected = {name, executable}
-            inputs = read_json(root / "bundle-inputs.json")
-            require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])}, "wrong bundle input names")
-            for relative, checksum in inputs.items():
-                member = name + "/" + relative
-                require(tar.getmember(member).isfile(), "invalid bundle input")
-                require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum, "bundle input checksum mismatch")
-                expected.add(member)
-                for parent in Path(member).parents:
-                    if str(parent) != ".":
-                        require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
-                        expected.add(str(parent))
-        require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
-        require(tar.getmember(executable).isfile(), "nonregular executable")
-        require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
-
-
 def project_application(case, root, m, failure=None):
     required = {"source.json", "toolchain.txt", "host.txt", "dependencies.sha256", "executable"}
     require(required <= m.keys(), "incomplete native application evidence")
@@ -185,7 +159,7 @@ def project_application(case, root, m, failure=None):
         return {"root": str(root), "manifest": {k: v for k, v in m.items() if k not in case["products"]} | valid,
                 "provenance": provenance}, failure
     try:
-        validate_application_payload(case, root)
+        validate_payload(case, root)
         require(set(case["products"]) <= m.keys(), "missing declared original product")
         valid.update({k: m[k] for k in case["products"]})
         outcome = {"status": "complete", "exit": 0, "sha256": valid}
@@ -196,24 +170,50 @@ def project_application(case, root, m, failure=None):
             "provenance": provenance}, outcome
 
 
-def validate_application_payload(case, root):
+def validate_payload(case, root):
+    app = case["appDefinition"]
+    leaf = app["leaf"]
+    project = app["kind"] == "xcode-project"
     with tarfile.open(root / "payload.tar") as tar:
         names = tar.getnames()
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
-        app = Path(names[0]).parts[0]
-        require(app.endswith(".app") and all(not Path(n).is_absolute() and ".." not in Path(n).parts
-                and Path(n).parts[0] == app for n in names), "invalid application archive")
-        plist = plistlib.loads(tar.extractfile(app + "/Info.plist").read())
-        leaf = plist["CFBundleExecutable"]
-        require(isinstance(leaf, str) and Path(leaf).name == leaf, "invalid executable name")
-        require(leaf == case["leaf"], "wrong declared executable name")
-        member = tar.getmember(app + "/" + leaf)
+        require(all(n and Path(n).parts and not Path(n).is_absolute() and ".." not in Path(n).parts
+                    and Path(n).as_posix() == n for n in names), "unsafe payload path")
+        expected = {leaf}
+        executable = leaf
+        if case["bundle"]:
+            name = leaf + ".app" if project else app["bundleName"]
+            executable = name + "/" + leaf
+            expected = {name, executable}
+            require(all(Path(n).parts[0] == name for n in names), "wrong application root")
+            require(tar.getmember(name).isdir(), "invalid bundle root")
+            if project:
+                plist = tar.getmember(name + "/Info.plist")
+                require(plist.isfile(), "nonregular Info.plist")
+                require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
+                        "wrong declared executable name")
+                require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
+                                for n in names), "signed application payload")
+                inspect_bundle_members(tar, executable)
+            else:
+                inputs = read_json(root / "bundle-inputs.json")
+                require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])},
+                        "wrong bundle input names")
+                for relative, checksum in inputs.items():
+                    member = name + "/" + relative
+                    require(tar.getmember(member).isfile(), "invalid bundle input")
+                    require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum,
+                            "bundle input checksum mismatch")
+                    expected.add(member)
+                    for parent in Path(member).parents:
+                        if str(parent) != ".":
+                            require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
+                            expected.add(str(parent))
+        if not project:
+            require(set(names) == expected, "wrong payload members")
+        member = tar.getmember(executable)
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
                 "payload/executable mismatch")
-        require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision" for n in names),
-                "signed application payload")
-        inspect_bundle_members(tar, app + "/" + leaf)
-
 
 
 observed = {}
