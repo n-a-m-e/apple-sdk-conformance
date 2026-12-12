@@ -9,7 +9,8 @@ adapter=$(jq -er .adapter <<< "$CASE_JSON")
 export BUILD_ROOT=$(nix eval --raw --file ci/official-policy.nix buildRoot)
 test ! -e "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT/tmp"
-trap 'rm -rf "$BUILD_ROOT"' EXIT
+stage=setup
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$EVIDENCE/failure-stage.txt"; fi; rm -rf "$BUILD_ROOT"' EXIT
 export TMPDIR="$BUILD_ROOT/tmp" SOURCE_DIR="$BUILD_ROOT/reference"
 export GRADLE_USER_HOME="$BUILD_ROOT/gradle" KONAN_DATA_DIR="$BUILD_ROOT/konan"
 export SOURCE_DATE_EPOCH=$(jq -er .source.lastModified <<< "$CASE_JSON")
@@ -24,9 +25,11 @@ if [ "$(jq -er .toolchain <<< "$CASE_JSON")" = day ]; then
   nix eval --json --file ci/official-policy.nix dayToolchain | jq -s '.[0] * .[1] | del(.iosSDKBuild)' "$BUILD_ROOT/toolchain.json" - > "$BUILD_ROOT/day-toolchain.json"
   mv "$BUILD_ROOT/day-toolchain.json" "$BUILD_ROOT/toolchain.json"
 fi
+stage=toolchain
 bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos
 { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; uname -m; echo "$tools"; } > "$EVIDENCE/toolchain.txt"
 { sw_vers; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; } > "$EVIDENCE/host.txt"
+stage=source
 pin=$(jq -ce .source <<< "$CASE_JSON")
 uri=$(jq -r '"github:" + .owner + "/" + .repo + "/" + .rev' <<< "$pin")
 nix flake prefetch --json "$uri" > "$EVIDENCE/source.json"
@@ -34,18 +37,26 @@ test "$(jq -er .hash "$EVIDENCE/source.json")" = "$(jq -er .narHash <<< "$pin")"
 mkdir -p "$SOURCE_DIR"
 cp -R "$(jq -er .storePath "$EVIDENCE/source.json")/." "$SOURCE_DIR/"
 chmod -R u+w "$SOURCE_DIR"
+# Some upstream builds require actual Git metadata. Attach the real pinned
+# commit to the already NAR-verified snapshot and require a clean checkout.
+case "$adapter" in
+padmint|day)
+  git -C "$SOURCE_DIR" init -q
+  git -C "$SOURCE_DIR" remote add origin "https://github.com/$(jq -er .owner <<< "$pin")/$(jq -er .repo <<< "$pin").git"
+  git -C "$SOURCE_DIR" fetch --depth=1 origin "$(jq -er .rev <<< "$pin")"
+  git -C "$SOURCE_DIR" reset --mixed FETCH_HEAD
+  test "$(git -C "$SOURCE_DIR" rev-parse HEAD)" = "$(jq -er .rev <<< "$pin")"
+  test -z "$(git -C "$SOURCE_DIR" status --porcelain)"
+  git -C "$SOURCE_DIR" rev-parse HEAD > "$EVIDENCE/source-commit.txt"
+  ;;
+esac
+stage=build
 case "$adapter" in
 padmint)
 xcodegen=$(command -v xcodegen)
 xcodegen --version >> "$EVIDENCE/host.txt"
 echo "xcodegen=$xcodegen" >> "$EVIDENCE/toolchain.txt"
 cd "$SOURCE_DIR"
-# The upstream script checks git status of two generated files.
-# Nix fetches a source snapshot without .git; record the unchanged
-# snapshot locally solely for this upstream consistency check.
-git init -q
-git add ios/library.json ios/Sources/Info.plist
-git -c user.name=Conformance -c user.email=conformance@example.invalid commit -qm 'Pinned source snapshot'
 bash ios/scripts/package-release.sh "$EVIDENCE"
 test -f "$EVIDENCE/PadMint-ios-unsigned.ipa"
 APP_PATH="$SOURCE_DIR/ios/build/release/Payload/PadMint.app"
@@ -65,12 +76,6 @@ bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" workspace Peopl
 ;;
 day)
 cd "$SOURCE_DIR"
-git init -q
-pin=$(jq -ce .source "$EVIDENCE/case.json")
-git remote add origin "$(jq -r '"https://github.com/" + .owner + "/" + .repo + ".git"' <<< "$pin")"
-git fetch --depth=1 origin "$(jq -er .rev <<< "$pin")"
-git reset --mixed FETCH_HEAD
-test -z "$(git status --porcelain)"
 cp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"
 rustup target add aarch64-apple-ios
 rustc -Vv >> "$EVIDENCE/host.txt"
@@ -104,6 +109,7 @@ bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" project Referen
 ;;
 *) exit 2;;
 esac
+stage=package
 # Retain resolved dependency identities, not copies of dependency caches.
 cd "$SOURCE_DIR"
 find . -type f \( -name Cargo.lock -o -name Package.resolved -o -name gradle-wrapper.properties -o -name libs.versions.toml -o -name gradle.lockfile \) -not -path '*/build/*' -print0 | sort -z | xargs -0 sha256sum > "$EVIDENCE/dependencies.sha256"

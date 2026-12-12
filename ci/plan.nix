@@ -24,6 +24,7 @@ let
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
        sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != [] || (d.packageAttrs or {}) != {}) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
        profile = (import ../minimal-build-profiles.nix).handmade;
+       products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" "payload.tar" ];
        reference = s.host == "macos"; };
   referenceFor = c: {
     inherit (c) app target;
@@ -41,7 +42,7 @@ let
   officialCatalog = import ./official-references.nix;
   officialCases = map (app: let d = officialCatalog.${app}; in {
     id = "official-" + app; ref = "official-" + app;
-    inherit app; inherit (d) runner adapter toolchain java source;
+    inherit app; inherit (d) runner adapter toolchain java source products;
     reference = true; host = "macos"; sdk = "apple"; compiler = "apple-clang";
     linker = "apple-modern"; target = "device"; triple = targets.device;
     bundle = true; sdkStage = "original"; patched = false; official = true;

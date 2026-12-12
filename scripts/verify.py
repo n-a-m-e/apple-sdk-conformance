@@ -167,17 +167,18 @@ def official_application(case, root, m):
         inspect_bundle_members(tar, app + "/" + leaf)
     inspect_unsigned(root / "executable", case["triple"])
     provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
-    ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case.get("adapter"))
-    require(ipa is None or ipa in m, "missing original unsigned IPA")
-    products = ["executable", "payload.tar"] + ([ipa] if ipa else [])
+    if case.get("adapter") in {"padmint", "day"}:
+        require("source-commit.txt" in m and (root / "source-commit.txt").read_text().strip() == case["source"]["rev"],
+                "wrong upstream Git commit")
+    products = case["products"]
+    require(set(products) <= m.keys(), "missing declared original product")
     return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": {k: m[k] for k in products}}
 
 
 observed = {}
 for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
-    default_products = ["executable", "payload.tar"] if c.get("official") or c.get("appDefinition", {}).get("kind") == "xcode-project" else ["main.o", "executable", "payload.tar"]
-    products = (a or b or {}).get("products", default_products)
+    products = c["products"]
     byte_matches = product_matches(a, b, products)
     provenance_equal = (a["provenance"] == b["provenance"]
                         if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
@@ -194,10 +195,9 @@ for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     if c["reference"]:
         continue
-    fields = {"main.o": "objectEqual", "executable": "executableEqual", "payload.tar": "payloadEqual"}
+    fields = {k: v for k, v in {"main.o": "objectEqual", "executable": "executableEqual",
+                                "payload.tar": "payloadEqual"}.items() if k in c["products"]}
     project = c.get("appDefinition", {}).get("kind") == "xcode-project"
-    if project:
-        fields.pop("main.o")
     pairs = []
     for i, a in enumerate((row["first"], row["second"]), 1):
         for j, b in enumerate((ref["first"], ref["second"]), 1):

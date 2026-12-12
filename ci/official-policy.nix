@@ -33,12 +33,7 @@ in {
     iosSDKVersion = "27.0";
     # Record the actual SDK build and compare between replicas; exact Xcode build pinned.
   };
-  toolchain = {
-    xcodePath = "/Applications/Xcode_26.3.app/Contents/Developer";
-    xcodeVersion = "26.3";
-    xcodeBuild = "17C529";
-    iosSDKVersion = "26.2";
-    iosSDKBuild = "23C57";
+  toolchain = (import ../xcode-policy.nix) // {
     zuluKmp = "21.0.13+2";
     zuluPeople = "17.0.21+2";
     dayCli = "0.7.20";
