@@ -57,6 +57,15 @@ if [ "$appkind" = asm ]; then
 else
   nix flake prefetch --json "$(jq -er .source evidence/app.json)" > evidence/source.json
   srcroot=$(jq -er .storePath evidence/source.json)
+  # Reprotest varies the working/source path, but never the pinned input bytes.
+  # This is the ordinary build pipeline with a diagnostic fixture location.
+  if [ "${CONFORMANCE_REPROTEST:-0}" = 1 ]; then
+    test "$app" = handmade
+    test "$(jq -er .alignment <<< "$CASE_JSON")" = original
+    cmp "$srcroot/$(jq -er .file evidence/app.json)" "$PWD/upstream/$(jq -er .file evidence/app.json)"
+    cmp "$srcroot/$(jq -er .plist evidence/app.json)" "$PWD/upstream/$(jq -er .plist evidence/app.json)"
+    srcroot="$PWD/upstream"
+  fi
   src="$srcroot/$(jq -er .file evidence/app.json)"
   flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.flags[]' evidence/app.json)
 fi

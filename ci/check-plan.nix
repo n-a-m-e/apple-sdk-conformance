@@ -81,6 +81,12 @@ let
         && builtins.elem "sdk-minidarwin-device-linked" p.dependencies;
       expected = true;
     };
+    testReprotestUsesOrdinaryCase = {
+      expr = let r = import ./reprotest-plan.nix; in
+        builtins.any (c: c == r.case) (plan "full").cases
+        && map (v: v.variation) r.matrix.include == [ "build_path" "timezone" "umask" ];
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let

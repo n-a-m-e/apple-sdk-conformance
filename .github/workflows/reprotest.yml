@@ -19,12 +19,11 @@ jobs:
   variation:
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      TARGET: ${{ matrix.target }}
       VARIATION: ${{ matrix.variation }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -35,20 +34,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir evidence fixture
-          nix flake prefetch --json "$(nix eval --raw --file ci/apps.nix handmade.source)" > evidence/source.json
+          # The checkout is copied by reprotest along with the upstream fixture.
+          # Nix inputs and ordinary worker definitions remain identical.
+          git archive "$GITHUB_SHA" | tar -xf - -C fixture
+          nix eval --json --file ci/reprotest-plan.nix case > evidence/case.json
+          nix flake prefetch --json "$(jq -er .appDefinition.source evidence/case.json)" > evidence/source.json
           source=$(jq -er .storePath evidence/source.json)
-          cp "$source/main.c" fixture/
-          mkdir fixture/handmade-ios.app
-          cp "$source/handmade-ios.app/Info.plist" fixture/handmade-ios.app/
-          nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
-          root=$(nix build --impure --no-link --print-out-paths --expr '(import ./ci/sdk.nix { sdk = "isim"; target = "simulator"; }).original')
-          nix hash path "$root" > evidence/sdk-original.hash
-          echo "SYSROOT=$root" >> "$GITHUB_ENV"
-          echo "PROFILE_JSON=$PWD/evidence/profile.json" >> "$GITHUB_ENV"
-          echo "NIXPKGS=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_ENV"
+          mkdir -p fixture/upstream/handmade-ios.app
+          cp "$source/main.c" fixture/upstream/
+          cp "$source/handmade-ios.app/Info.plist" fixture/upstream/handmade-ios.app/
+          echo "CASE_JSON=$(jq -c . evidence/case.json)" >> "$GITHUB_ENV"
           printf '%s\n' "$VARIATION" > evidence/variation.txt
-          printf '%s\n' canonical-diagnostic-transport-v1 > evidence/comparison-policy.txt
-          printf '%s\n' "$TARGET" > evidence/target.txt
+          printf '%s\n' ordinary-worker-canonical-transport > evidence/comparison-policy.txt
       - name: Run one controlled environment variation
         run: |
           set -euo pipefail
@@ -56,11 +53,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y reprotest
           dpkg-query -W reprotest > evidence/reprotest-package.txt
-          packages=()
-          while read -r attr; do packages+=("$NIXPKGS#$attr"); done < <(jq -r '.llvm[]' "$PROFILE_JSON")
-          packages+=("$NIXPKGS#coreutils" "$NIXPKGS#gnutar" "$NIXPKGS#diffoscopeMinimal")
           set +e
-          nix shell "${packages[@]}" -c /usr/bin/reprotest --variations="-all,+$VARIATION" -c "bash '$GITHUB_WORKSPACE/scripts/handmade-reprotest-build.sh'" "$PWD/fixture" variation.tar -- null 2>&1 | tee evidence/reprotest.log
+          nix shell --impure --expr '(import ./ci/packages.nix {}).reprotest-tools' -c /usr/bin/reprotest \
+            --variations="-all,+$VARIATION" \
+            -c 'CONFORMANCE_REPROTEST=1 bash scripts/build.sh && tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 -cf variation.tar evidence/main.o evidence/payload.tar' \
+            "$PWD/fixture" variation.tar -- null 2>&1 | tee evidence/reprotest.log
           rc=${PIPESTATUS[0]}
           set -e
           echo "$rc" > evidence/reprotest.exit
