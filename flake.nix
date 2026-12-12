@@ -24,11 +24,7 @@
       dependencyJobs.x86_64-linux = if builtins.pathExists ./plan.json then
         let
           plan = builtins.fromJSON (builtins.readFile ./plan.json);
-          derivations = map (name: self.packages.x86_64-linux.${name}) plan.dependencies;
-        in builtins.listToAttrs (map (d: {
-          name = builtins.substring 0 32 (builtins.unsafeDiscardStringContext (builtins.baseNameOf d.drvPath)) + "-" + d.outputName;
-          value = d;
-        }) derivations)
+        in nixpkgs.lib.genAttrs plan.dependencies (name: self.packages.x86_64-linux.${name})
       else {};
       checks = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in {

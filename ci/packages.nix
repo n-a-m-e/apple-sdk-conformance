@@ -1,10 +1,10 @@
 # One native package set for flake outputs, workers and dependency matrices.
 { system ? builtins.currentSystem
 , inputs ? {}
+, registry ? import ./registry.nix {}
 , pkgs ? (inputs.nixpkgs or (builtins.getFlake (import ./sources.nix).nixpkgs)).legacyPackages.${system}
 }:
 let
-  registry = import ./registry.nix {};
   inherit (pkgs.lib) filterAttrs;
   # Native Nix environments replace repeated workflow package lists.
   commonTools = with pkgs; [ bash coreutils gnutar jq python3 findutils gnugrep gnused diffutils ];
@@ -26,13 +26,13 @@ let
       source = (inputs.${key} or (builtins.fetchTree (sources.uri key))).outPath;
     }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
   }) [ "handmade" "bazel" "uikit" "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]);
-  compilerPackages = builtins.mapAttrs (id: _: import ./compiler-package.nix { inherit id system pkgs inputs; })
+  compilerPackages = builtins.mapAttrs (id: definition: import ./compiler-package.nix { inherit id definition system pkgs inputs; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
-  linkerPackages = builtins.mapAttrs (id: _: import ./linker-package.nix { inherit id system pkgs inputs; })
+  linkerPackages = builtins.mapAttrs (id: definition: import ./linker-package.nix { inherit id definition system pkgs inputs; })
     (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:
-      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs; }; }]
+      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs; def = registry.sdks.${sdk}; }; }]
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;

@@ -1,6 +1,5 @@
-{ sdk, target, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
+{ sdk, target, def, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
-  def = (import ./registry.nix {}).sdks.${sdk};
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
   original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target; definition = def; } else import ./sdk-assembly.nix {

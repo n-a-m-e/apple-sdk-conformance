@@ -1,6 +1,6 @@
 { pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
 let
-  plan = scope: import ./plan.nix { inherit scope; };
+  plan = scope: import ./plan.nix { inherit scope; experiment = if scope == "focused" then active else null; };
   scopes = [ "smoke" "full" "experimental" ];
   sample = import ./plan.nix { scope = "focused"; experiment = import ../experiment.example.nix; };
   active = import ./experiment.nix;
@@ -11,7 +11,12 @@ let
   subset = a: b: builtins.all (id: builtins.elem id (ids b)) (ids a);
   # Exercise the exact same planner on all profiles; no package or application builds.
   inherit (pkgs) lib;
-  packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs; };
+  packagesFor = experiment: import ./packages.nix {
+    system = "x86_64-linux"; inherit pkgs inputs;
+    registry = import ./registry.nix { inherit experiment; };
+  };
+  packages = packagesFor null;
+  covers = experiment: p: builtins.all (name: builtins.hasAttr name (packagesFor experiment)) p.dependencies;
   # Nixpkgs' native test runner evaluates named tests and returns differences.
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   testCases = {
@@ -164,8 +169,9 @@ let
       expected = true;
     };
     testNativePackageNamesCoverPlans = {
-      expr = builtins.all (p: builtins.all (name: builtins.hasAttr name packages) p.dependencies)
-        (map plan scopes ++ [ sample regressionOnly ]);
+      expr = builtins.all (covers null) (map plan scopes ++ [ regressionOnly ])
+        && covers (import ../experiment.example.nix) sample
+        && (active == null || covers active (plan "focused"));
       expected = true;
     };
     testInvalidPatchVariants = {

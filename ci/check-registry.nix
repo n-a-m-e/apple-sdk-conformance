@@ -51,7 +51,9 @@ assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev 
 assert unique suite.tests == builtins.sort builtins.lessThan suite.tests;
 # Workflow definitions are the action pins; evaluating the scan rejects mutable refs.
 assert builtins.deepSeq actionPins true;
-assert patchFiles == declared;
+# Focused variants may deliberately replace permanent patch lists; definitions
+# need only reference real patch files. Registry resolution verifies their bytes.
+assert builtins.all (p: builtins.elem p patchFiles) declared;
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
 { inherit narLock; workflowCount = builtins.length workflowNames; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
