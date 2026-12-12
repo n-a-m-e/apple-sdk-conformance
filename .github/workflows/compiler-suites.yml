@@ -1,0 +1,113 @@
+name: Upstream compiler suite build-only research
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    env:
+      REPLICA: ${{ matrix.replica }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - name: Configure pinned upstream LLVM test-suite
+        run: |
+          set -euo pipefail
+          source scripts/dependencies.sh
+          mkdir evidence
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson replica "$REPLICA" '{commit:$commit,run:$run,attempt:$attempt,replica:$replica}' > evidence/identity.json
+          nix eval --json --file ci/compiler-suites.nix llvm-test-suite > evidence/suite.json
+          cfg=evidence/suite.json
+          nix flake prefetch --json "$(jq -er .uri "$cfg")" > evidence/source.json
+          nix flake prefetch --json "$(jq -er .lit "$cfg")" > evidence/lit-source.json
+          src=$(jq -er .storePath evidence/source.json)
+          lit=$(jq -er .storePath evidence/lit-source.json)
+          sdk_id=$(jq -er .sdk "$cfg")
+          target=$(jq -er .target "$cfg")
+          sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target-linked")
+          cc=$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")
+          ld=$(dependency_package suite-lld "$(jq -er .linker "$cfg")")
+          llvm=$(dependency_package suite-llvm lit-llvm-22)
+          tools=$(dependency_package suite-tools compiler-suite-tools)
+          export PATH="$tools/bin:$llvm/bin:$PATH"
+          triple=$(jq -er .triple "$cfg")
+          nix hash path "$sdk" > evidence/sdk.nar
+          sha256sum "$cc/bin/clang" "$ld/bin/ld64.lld" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
+          # Generic CMake platform avoids Apple's Xcode discovery on Linux.
+          # Explicit Clang target and public sysroot still generate iOS Mach-O.
+          # Use static-library configure probes: never execute target code.
+          cmake -S "$src" -B build -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER="$cc/bin/clang" -DCMAKE_CXX_COMPILER="$cc/bin/clang++" \
+            -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DCMAKE_AR="$llvm/bin/llvm-ar" -DCMAKE_RANLIB="$llvm/bin/llvm-ranlib" \
+            -DCMAKE_C_FLAGS="-isysroot $sdk" -DCMAKE_CXX_FLAGS="-isysroot $sdk" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=$ld/bin/ld64.lld -nostdlib -Wl,-lSystem,-no_adhoc_codesign" \
+            -DTARGET_OS=Darwin -DARCH=AArch64 -DENDIAN=little \
+            -DTEST_SUITE_SUBDIRS="$(jq -er .subdirectory "$cfg")" \
+            -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
+            -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF \
+            -DCMAKE_STRIP="$llvm/bin/llvm-strip" 2>&1 | tee evidence/configure.log
+          cmake --build build --target "$(jq -er .buildTarget "$cfg")" --parallel 2 --verbose 2>&1 | tee evidence/build.log
+          binary="build/$(jq -er .executable "$cfg")"
+          test -s "$binary"
+          "$llvm/bin/llvm-objdump" --macho --private-headers "$binary" > evidence/macho.txt
+          PATH="$llvm/bin:$PATH" bash scripts/check-unsigned-macho.sh "$triple" evidence/macho.txt arch
+          cp "$binary" evidence/executable
+          sha256sum evidence/executable | cut -d' ' -f1 > evidence/executable.sha256
+          # Native lit collects build-only observations. Do not use its
+          # normalized benchmark hash as exact binary equality evidence.
+          python3 "$lit/llvm/utils/lit/lit.py" --show-tests "build/$(jq -er .subdirectory "$cfg")" > evidence/discovered.txt
+          python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json --xunit-xml-output evidence/lit.xml "build/$(jq -er .subdirectory "$cfg")"
+          jq -e '.tests | length > 0 and all(.[]; .code == "PASS")' evidence/lit.json
+          echo complete > evidence/status.txt
+      - if: always()
+        run: |
+          if [ -d evidence ]; then
+            (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compiler-suite-${{ github.run_attempt }}-${{ matrix.replica }}
+          path: evidence/
+          if-no-files-found: warn
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: compiler-suite-${{ github.run_attempt }}-*
+          path: results
+      - name: Compare independently built original executables
+        run: |
+          set -euo pipefail
+          for replica in 1 2; do
+            dir="results/compiler-suite-$GITHUB_RUN_ATTEMPT-$replica"
+            (cd "$dir" && sha256sum --strict -c SHA256SUMS)
+            jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson replica "$replica" '. == {commit:$commit,run:$run,attempt:$attempt,replica:$replica}' "$dir/identity.json"
+            test "$(cat "$dir/status.txt")" = complete
+            test "$(sha256sum "$dir/executable" | cut -d' ' -f1)" = "$(cat "$dir/executable.sha256")"
+            jq -e '.tests | length > 0 and all(.[]; .code == "PASS")' "$dir/lit.json"
+            jq -S '[.tests[] | {name,code}] | sort_by(.name)' "$dir/lit.json" > "$dir/outcomes.json"
+          done
+          a="results/compiler-suite-$GITHUB_RUN_ATTEMPT-1"
+          b="results/compiler-suite-$GITHUB_RUN_ATTEMPT-2"
+          for file in suite.json sdk.nar tools.sha256 discovered.txt outcomes.json executable; do cmp "$a/$file" "$b/$file"; done
+          for file in source.json lit-source.json; do
+            test "$(jq -er .hash "$a/$file")" = "$(jq -er .hash "$b/$file")"
+          done
+          echo 'Independent Linux build-only upstream suite pilot reproduced. No runtime or Apple-equivalence qualification.' >> "$GITHUB_STEP_SUMMARY"

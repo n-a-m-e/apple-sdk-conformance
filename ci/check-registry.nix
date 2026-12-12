@@ -38,6 +38,7 @@ let
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = import ./lit-suite.nix;
+  compilerSuites = import ./compiler-suites.nix;
   reduction = builtins.fromJSON (builtins.readFile ../tests/reduction.json);
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   capabilitySuite = builtins.fromJSON (builtins.readFile ../tests/sdk-capabilities.json);
@@ -55,6 +56,11 @@ in
 assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
+assert builtins.all (s: permanent.sdks.${s.sdk}.host == "linux"
+  && builtins.elem s.target permanent.sdks.${s.sdk}.targets
+  && permanent.compilers.${s.compiler}.kind == "nix"
+  && permanent.linkers.${s.linker}.kind == "lld"
+  && s.triple == (import ../minimal-build-profiles.nix).handmade.targets.${s.target}) (builtins.attrValues compilerSuites);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert builtins.hasAttr suite.commonVersion lock.llvm && suite.tests != [];
 assert builtins.length suite.matchingVersions == builtins.length (unique suite.matchingVersions);

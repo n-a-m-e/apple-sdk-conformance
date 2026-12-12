@@ -52,4 +52,5 @@ in
   };
   lld-site-llvm-dev = pkgs.llvmPackages_22.llvm.dev;
   lld-site-tblgen = pkgs.llvmPackages_22.tblgen;
+  compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } else {})
