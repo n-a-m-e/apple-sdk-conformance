@@ -50,6 +50,16 @@
       "repo": "tinygo-org/macos-minimal-sdk",
       "rev": "f692f37e1f8a665cabcf876fd069ec219b158586",
       "tree": "c17720b6a258b4ac7b391474ffae5e26d8e19a51"
+    },
+    "lit22": {
+      "repo": "llvm/llvm-project",
+      "rev": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+      "tree": "1e4fdb95266974a0cbca9ec4c6f740488322f238"
+    },
+    "lit23": {
+      "repo": "llvm/llvm-project",
+      "rev": "392dfff97d29b59d77e5cac6d4b6ef2585fe7117",
+      "tree": "2750be17d274751a9b7446d283f79782f35e69fb"
     }
   },
   "llvm": {

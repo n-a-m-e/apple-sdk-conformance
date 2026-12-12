@@ -47,15 +47,22 @@ let
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
   suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  matchingVersions = builtins.filter (v: allowed linkers.${"llvm" + v}.scope) (builtins.attrNames suite.matching);
   regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
-    else map (linker: { inherit linker; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope && !(linkers.${id}.focusedOnly or false)) (builtins.attrNames linkers));
+    else (map (linker: { inherit linker; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope && !(linkers.${id}.focusedOnly or false)) (builtins.attrNames linkers)))
+      ++ builtins.concatMap (v: map (linker: { inherit linker; suite = "matching"; }) [ ("llvm" + v) ("llvm" + v + "-upstream") ]) matchingVersions;
   regressionCases = map (r:
-    let linker = r.linker; tests = r.tests or suite.tests; numShards = r.shards or 1;
+    let linker = r.linker; version = linkers.${linker}.version;
+        mode = r.suite or "cross18";
+        source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inherit (suite) support; inspectVersion = version; }
+          else { inherit (suite) commit release tests support; inspectVersion = "18"; };
+        tests = r.tests or source.tests; numShards = r.shards or 1;
     in assert linkers.${linker}.kind == "lld";
-    assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" ]) (builtins.attrNames r);
-    assert tests != [] && unique tests && builtins.all (t: builtins.elem t suite.tests) tests;
+    assert builtins.elem mode [ "cross18" "matching" ];
+    assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" "suite" ]) (builtins.attrNames r);
+    assert tests != [] && unique tests && builtins.all (t: builtins.elem t source.tests) tests;
     assert builtins.isInt numShards && numShards >= 1 && numShards <= builtins.length tests;
-    { id = "lit-" + linker; inherit linker tests numShards; runner = "ubuntu-24.04"; suite = "upstream-macho";
+    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests numShards source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; compatibility = linkers.${linker}.compatibility; }
   ) regressionRequests;
   ids = cs: map (c: c.id) cs;
@@ -86,7 +93,7 @@ let
     ((builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
-      ++ (if regressionCases == [] then [] else [ "lit-tools" ]))));
+      ++ map (c: "lit-tools-" + c.source.inspectVersion) regressionCases)));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
@@ -94,7 +101,7 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.elem cacheBackend [ "store" "hestia" "none" ];
-assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && unique (map (r: r.linker) regressionRequests));
+assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests));
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);

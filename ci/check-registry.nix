@@ -50,6 +50,7 @@ assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
+assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
 assert qualification.schema == 1 && unique qualification.mandatoryRegressionTests == unique suite.tests;
 assert builtins.length expectedKeys == builtins.length (unique expectedKeys);
 assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "issue" "test" ]

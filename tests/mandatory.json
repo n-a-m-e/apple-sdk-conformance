@@ -40,14 +40,18 @@
       "handmade-device-zig-darwin-full-llvm22-clang-cctools-original",
       "handmade-simulator-zig-darwin-full-llvm22-clang-cctools-original",
       "handmade-device-tinygo-macos-llvm22-clang-cctools-original",
-      "handmade-simulator-tinygo-macos-llvm22-clang-cctools-original"
+      "handmade-simulator-tinygo-macos-llvm22-clang-cctools-original",
+      "lit-llvm22-matching",
+      "lit-llvm22-upstream-matching"
     ],
     "experimental": [
       "lit-llvm18",
       "lit-llvm19",
       "lit-llvm20",
       "lit-llvm21",
-      "lit-llvm23"
+      "lit-llvm23",
+      "lit-llvm23-matching",
+      "lit-llvm23-upstream-matching"
     ]
   },
   "requiredMeasurement": "Every selected case must retain two current-attempt outcomes; a failed candidate is a measurement, not qualification. Missing/invalid outcomes fail completeness."

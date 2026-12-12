@@ -190,7 +190,7 @@ def regression(case, replica):
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
-        require(suite == read_json(Path("tests/upstream-macho/suite.json")), "wrong suite")
+        require(suite == case["source"], "wrong suite")
         tests = {}
         codes = []
         for shard in range(1, case["numShards"] + 1):
@@ -254,7 +254,8 @@ for row in observed.values():
 for row in regressions:
     tests = row["case"]["tests"]
     row["qualification"] = bool(row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
-                                and set(tests) == set(qualification_contract["mandatoryRegressionTests"]))
+                                and set(tests) == set(row["case"]["source"]["tests"])
+                                and set(qualification_contract["mandatoryRegressionTests"]) <= set(tests))
     row["unexpectedFailures"] = [{"test": t, "actual": outcome} for r in row["replicas"] for t, outcome in r.get("tests", {}).items()
                                  if outcome != "PASS" and ((row["case"]["id"], t) not in rules or rules[(row["case"]["id"], t)]["expected"] != outcome)]
     violations.extend({"case": row["case"]["id"], **failure} for failure in row["unexpectedFailures"])

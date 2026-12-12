@@ -21,6 +21,6 @@ in {
   schema = 1;
   fullRequired = global;
   cases = map (c: { inherit (c) app target sdk compiler linker alignment; }) selected;
-  regressions = map (c: { inherit (c) linker tests; shards = c.numShards; }) (builtins.filter affected plan.regressionCases);
+  regressions = map (c: { inherit (c) linker tests; suite = c.mode; shards = c.numShards; }) (builtins.filter affected plan.regressionCases);
   changedDerivations = builtins.filter changed (builtins.attrNames current.derivations);
 }

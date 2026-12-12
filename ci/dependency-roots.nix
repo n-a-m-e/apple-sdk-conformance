@@ -13,6 +13,5 @@ let
     // sdkRoots // {
       inspection-llvm = [ pkgs.llvmPackages_21.llvm ];
       worker-tools = with pkgs; [ coreutils gnutar jq python3 ];
-      lit-tools = [ pkgs.llvmPackages_18.llvm pkgs.python3Packages.lit ];
-    };
+    } // builtins.listToAttrs (map (c: { name = "lit-tools-" + c.source.inspectVersion; value = [ pkgs."llvmPackages_${c.source.inspectVersion}".llvm pkgs.python3Packages.lit ]; }) plan.regressionCases);
 in builtins.listToAttrs (map (id: { name = id; value = roots.${id}; }) plan.dependencies)
