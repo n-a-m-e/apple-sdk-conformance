@@ -27,7 +27,7 @@ for case in plan:
             require(abi is None or (isinstance(abi, dict) and set(abi) == set(probes_policy[name]["abi"])
                                     and all(type(value) is int for value in abi.values())), "invalid or incomplete ABI facts")
         result.pop("identity")
-        result["environment"] = {k: files[k] for k in ("compiler-environment.txt","compiled.nar","linked.nar") if k in files}
+        result["environment"] = {k: files[k] for k in ("compiler-environment.txt","compiled.nar","linked.nar","tapi.sha256","tapi-version.txt") if k in files}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {"error": str(exc)}
     rows.setdefault((sdk, target), {})[replica] = result

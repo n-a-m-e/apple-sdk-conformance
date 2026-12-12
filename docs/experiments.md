@@ -25,3 +25,5 @@ LLVM regression selections are explicit in `ci/regression-scenarios.nix` (cumula
 A new component can be registered without adding it to a routine scope. The registry reports unused definitions for review; the mandatory contract, not an old fixed case count, protects intentionally required coverage. Add or remove routine tests by editing the scenario catalogs and, when the qualification requirement itself changes, the mandatory contract.
 
 LLVM test selections name upstream test paths relative to `lld/test/MachO`. The runner fetches the full pinned tree, delegates selection and execution to that tree's lit launcher, and retains its XUnit reports; no supporting file list is required. New selected tests can use existing upstream Inputs without changes to the download or execution code.
+
+Use the upstream Scalino sysroot function and Nixpkgs' native patch builder directly. The standalone TAPI probe is independent of the libtapi dependency used to build the Linux cctools port; their different tool identities must not be conflated.

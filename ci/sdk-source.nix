@@ -13,7 +13,7 @@ let
   name = (definition.variantOf or sdk) + "-" + target;
 in
 if a.kind == "scalino" then import ./sdk-assembly.nix {
-  inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; root = "find-unistd"; }; source = scalino.sysroot;
+  inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; root = "find-unistd"; }; source = scalino;
 }
 else if a.kind == "upstream-package" then import ./sdk-assembly.nix {
   inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; inherit (a) root; }; source = package;

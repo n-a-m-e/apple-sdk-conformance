@@ -27,5 +27,7 @@ in
 {
   inspection-llvm = pkgs.llvmPackages_21.llvm;
 } // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // {
-  tapi = (import ./cctools-packages.nix { inherit pkgs inputs; }).tapi;
+  # Standalone SDK probe: consume upstream Apple TAPI from Nixpkgs directly.
+  # The cctools port retains its own linked libtapi dependency.
+  tapi = pkgs.libtapi.bin;
 } else {})

@@ -10,13 +10,15 @@ let
     source = archive;
   };
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  patchBase = pkgs.stdenvNoCC.mkDerivation {
+  compiled = if patches == [] then original else pkgs.applyPatches {
     name = "${sdk}-${target}-patched";
     src = original;
-    dontConfigure = true; dontBuild = true; dontFixup = true;
+    inherit patches;
+    # Retain cacheability for dependency-only Hestia builds.
+    allowSubstitutes = true;
+    preferLocalBuild = false;
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
-  compiled = if patches == [] then original else import ./package-overrides.nix { inherit pkgs; definition = def; base = patchBase; };
   linked = if (def.baseStage or def.stage) == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
 { inherit original compiled linked; }

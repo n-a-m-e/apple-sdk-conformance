@@ -1,6 +1,6 @@
 let
   sources = import ./ci/sources.nix;
-  pin = id: let p = sources.lock.git.${id}; in "github:${p.repo}/${p.rev}";
+  pin = sources.uri;
   control = assembly: {
     kind = "assembled"; scope = "full"; host = "linux"; stage = "retargeted";
     targets = [ "device" "simulator" ];
