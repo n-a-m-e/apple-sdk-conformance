@@ -1,13 +1,12 @@
 let
   sources = import ./sources.nix;
-  nativeObjc = {
+  objc = {
     kind = "objc"; bundle = true; flags = [ "-fobjc-arc" ];
-    targets = [ "simulator" ]; allowedHosts = [ "macos" ]; allowedLinkers = [ "apple-modern" ];
-
+    targets = [ "simulator" "simulator-arm64" "device" ];
   };
   isimSource = (builtins.fromJSON (builtins.readFile ./official-sources.json)).isim;
   resourceRoot = "test/starlark_tests/resources";
-  bazel = nativeObjc // {
+  bazel = objc // {
     sourceKey = "bazel"; source = sources.uri "bazel"; file = resourceRoot + "/main.m";
     plist = resourceRoot + "/Info.plist"; bundleName = "bazel-minimal.app"; leaf = "bazel-minimal";
     framework = "Foundation";
@@ -50,7 +49,7 @@ in {
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
   handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   bazel-minimal = bazel;
-  handmade-uikit = nativeObjc // {
+  handmade-uikit = objc // {
     sourceKey = "uikit"; source = sources.uri "uikit"; file = "main.m";
     plist = "handmade-ios.app/Info.plist"; bundleName = "handmade-ios.app"; leaf = "handmade-ios";
     framework = "UIKit";

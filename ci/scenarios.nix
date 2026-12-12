@@ -23,12 +23,21 @@ in {
     (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
     (linux [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ] both [ "llvm22" "cctools" ])
     (linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22" "llvm22-upstream" "cctools" ])
-    (native [ "bazel-minimal" "handmade-uikit" ] sim [ "apple-modern" ])
+    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
   ];
   experimental = [
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
     (linux [ "minidarwin" ] both [ "llvm17" "llvm18" "llvm19" "llvm20" "llvm21" "llvm23" ])
-    (native [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ] sim [ "apple-modern" ])
+    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
+      apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
+    })
+    # Framework/header coverage probes; unsupported SDK contents are measured failures.
+    ((linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "bazel-minimal" "handmade-uikit" ];
+    })
+    ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+      apps = [ "bazel-minimal" "handmade-uikit" ];
+    })
     # Hold the SDK and linker constant to isolate compiler differences.
   ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compiler = "llvm" + v + "-clang"; }) otherVersions
     # Hold the SDK and compiler constant for pristine and packaged controls.

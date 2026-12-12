@@ -84,16 +84,17 @@ if [ "$bundle" = true ]; then
   exe="payload/$entry/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
 source scripts/linker-environment.sh
+frameworks=()
+framework=$(jq -r '.framework // ""' evidence/app.json)
+if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
+if [ "$appkind" = objc ]; then frameworks+=(-lobjc); fi
 if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
-  frameworks=()
-  framework=$(jq -r '.framework // ""' evidence/app.json)
-  if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
-  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o ${frameworks[@]+"${frameworks[@]}"} -o "$exe")
+  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o "${frameworks[@]}" -o "$exe")
 else
   fixups=()
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
-  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign ${fixups[@]+"${fixups[@]}"} -syslibroot "$root" evidence/main.o -lSystem -o "$exe")
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 "${cmd[@]}"
