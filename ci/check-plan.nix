@@ -93,6 +93,17 @@ let
         && builtins.all (c: !c.patched) (builtins.filter (c: c.linker == "llvm22-upstream") sample.cases);
       expected = true;
     };
+    testClassicUsesCommonWorkers = {
+      expr = let p = import ./plan.nix { scope = "focused"; experiment = {
+        schema = 1; name = "classic"; hypothesis = "Run upstream classic linker tests";
+        regressions = [ { linker = "cctools"; } ];
+      }; }; row = builtins.head p.regressionCases;
+      in p.cases == [] && row.suite == "classic-ld64"
+        && builtins.length p.regressions.include == 2
+        && builtins.all (n: builtins.elem n p.dependencies && builtins.hasAttr n packages)
+          [ "cctools" "llvm22-clang" "lit-llvm-22" "classic-test-tools" ];
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let

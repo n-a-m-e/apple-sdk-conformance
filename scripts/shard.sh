@@ -17,6 +17,7 @@ while IFS= read -r id; do
     case "$(jq -er .suite <<< "$CASE_JSON")" in
       upstream-macho) entry=scripts/upstream-lit.sh;;
       compiler-suite) entry=scripts/compiler-suite.sh;;
+      classic-ld64) entry=scripts/ld64-regressions.sh;;
       *) exit 2;;
     esac
   else

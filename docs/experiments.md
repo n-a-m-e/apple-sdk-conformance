@@ -4,4 +4,4 @@ Select smoke, full or experimental scope for cumulative routine scenarios in ci/
 
 Hestia is the sole project-managed Nix dependency cache; every conformance run requires a reviewed native flake.lock. GitHub artifacts retain measured results, not dependency closures. Original payload and object equality remain independent observations.
 
-No execution until explicitly authorised. Use upstream diffoscope and C-Reduce on retained evidence when necessary, not permanent workflows. Larger application builds and classic linker regression tests remain separate pending consolidation.
+No execution until explicitly authorised. Use upstream diffoscope and C-Reduce on retained evidence when necessary, not permanent workflows. Larger application builds remain separate pending consolidation. Select the upstream classic linker tests with `regressions = [{ linker = "cctools"; }];` in a focused experiment; the shared regression workers invoke the original Makefiles.

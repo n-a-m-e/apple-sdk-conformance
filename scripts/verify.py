@@ -137,12 +137,34 @@ for pair in plan.get("comparisons", []):
     result["controlMatchesApple"] = control["payloadEqual"]
     comparisons.append(result)
 
+def classic_regression(case, data):
+    root, m = data["root"], data["manifest"]
+    require({"source.json", "upstream-source.json", "upstream-source.nar", "tools.sha256"} <= m.keys(),
+            "incomplete classic linker evidence")
+    require(read_json(root / "source.json") == case["source"], "wrong upstream source selection")
+    require((root / "upstream-source.nar").read_text().strip() == read_json(root / "upstream-source.json")["hash"],
+            "wrong upstream source identity")
+    tests = {}
+    for name in case["tests"]:
+        require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
+        status = int((root / (name + ".exit")).read_text())
+        lines = (root / (name + ".log")).read_text().splitlines()
+        tests[name] = "PASS" if status == 0 and "PASS " + name in lines and not any(
+            line == "FAIL" or line.startswith(("FAIL ", "FAIL\t")) for line in lines) else "FAIL"
+    rc = int(any(code != "PASS" for code in tests.values()))
+    require(rc == data["exit"], "classic Makefile exit mismatch")
+    return {"status": "complete", "tests": tests, "exit": rc, "tools": m["tools.sha256"],
+            "source": m["upstream-source.nar"]}
+
+
 def regression(case, replica):
     data, outcome = safe_read(case, replica)
     if not data:
         return outcome
     root, m = data["root"], data["manifest"]
     try:
+        if case["suite"] == "classic-ld64":
+            return classic_regression(case, data)
         if not ({"lit.exit", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "xml", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")

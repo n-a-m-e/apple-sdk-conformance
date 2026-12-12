@@ -46,6 +46,16 @@ let
   regressionScenarios = import ./regression-scenarios.nix;
   regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
     else builtins.concatMap (level: if allowed level then regressionScenarios.${level} else []) [ "smoke" "full" "experimental" ];
+  classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
+  classicRequests = builtins.filter (r: r.linker == "cctools") regressionRequests;
+  classicCases = map (r:
+    assert builtins.attrNames r == [ "linker" ];
+    { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
+      runner = "ubuntu-24.04"; suite = "classic-ld64"; configuration = "upstream";
+      discover = false; tests = classic.tests; target = classic.target;
+      source = { uri = (import ./sources.nix).uri classic.source; inherit (classic) release tests; inspectVersion = "22"; };
+      runtime = linkers.cctools.runtime; }
+  ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
@@ -71,7 +81,7 @@ let
     assert builtins.isInt numShards && numShards >= 1 && numShards <= (if discover then 64 else builtins.length tests);
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover numShards source mode configuration; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; }
-  ) regressionRequests;
+  ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = if focused then experiment.compilerSuites or [] else [];
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
@@ -83,7 +93,7 @@ let
     toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime;
   }) compilerRequests;
-  regressionCases = linkerRegressions ++ compilerCases;
+  regressionCases = linkerRegressions ++ classicCases ++ compilerCases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
@@ -112,6 +122,7 @@ let
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
+      ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" c.toolchain ]) compilerCases
       ++ (if builtins.any (c: c.configuration == "upstream") linkerRegressions then [ "lld-site-llvm-dev" "lld-site-tblgen" ] else []))));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
