@@ -27,6 +27,5 @@ in
 {
   inspection-llvm = pkgs.llvmPackages_21.llvm;
 } // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // {
-  lit = pkgs.python3Packages.lit;
   tapi = (import ./cctools-packages.nix { inherit pkgs inputs; }).tapi;
 } else {})

@@ -55,8 +55,8 @@ let
   regressionCases = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
-        source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inherit (suite) support; inspectVersion = version; }
-          else { inherit (suite) commit release tests support; inspectVersion = suite.commonVersion; };
+        source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
+          else { inherit (suite) commit release tests uri; inspectVersion = suite.commonVersion; };
         tests = r.tests or source.tests; numShards = r.shards or 1;
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];

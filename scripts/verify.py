@@ -190,11 +190,14 @@ def regression(case, replica):
         return outcome
     root, m = data["root"], data["manifest"]
     try:
-        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-files.sha256", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("xml", "exit")}) <= m.keys():
+        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("xml", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
         require(suite == case["source"], "wrong suite")
+        source = read_json(root / "upstream-source.json")
+        nar = (root / "upstream-source.nar").read_text().strip()
+        require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
         tests = {}
         codes = []
         for shard in range(1, case["numShards"] + 1):
@@ -207,7 +210,7 @@ def regression(case, replica):
         rc = int((root / "lit.exit").read_text())
         require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
-                "source": m["upstream-files.sha256"], "switches": m["switches.json"], "definition": m["linker.json"]}
+                "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"]}
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
         return {"status": "invalid", "detail": str(exc)}
 

@@ -10,10 +10,6 @@
     "headerpad.s",
     "weak-binding.s"
   ],
-  "support": [
-    "lit.local.cfg",
-    "Inputs/MacOSX.sdk/usr/lib/libSystem.tbd"
-  ],
   "matchingAdditional": [
     "platform-version.s",
     "dylib-version.s",

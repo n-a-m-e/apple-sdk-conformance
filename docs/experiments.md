@@ -23,3 +23,5 @@ Add official app references to the immutable source catalog and the build metada
 LLVM regression selections are explicit in `ci/regression-scenarios.nix` (cumulative scopes); adding an LLVM linker variant does not implicitly expand the suite. The suite catalog records test selections and release choices; the exact commits and release versions resolve from `ci/source-lock.json`. Mandatory tests remain an independent qualification contract.
 
 A new component can be registered without adding it to a routine scope. The registry reports unused definitions for review; the mandatory contract, not an old fixed case count, protects intentionally required coverage. Add or remove routine tests by editing the scenario catalogs and, when the qualification requirement itself changes, the mandatory contract.
+
+LLVM test selections name upstream test paths relative to `lld/test/MachO`. The runner fetches the full pinned tree, delegates selection and execution to that tree's lit launcher, and retains its XUnit reports; no supporting file list is required. New selected tests can use existing upstream Inputs without changes to the download or execution code.

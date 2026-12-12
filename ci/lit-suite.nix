@@ -1,9 +1,11 @@
 # The suite declares test selections; source identity comes only from source-lock.json.
 let
   catalog = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
-  lock = (import ./sources.nix).lock;
+  sources = import ./sources.nix;
+  inherit (sources) lock;
   pin = version: name: {
     commit = lock.git.${name}.rev;
+    uri = sources.uri name;
     release = "llvmorg-" + lock.llvm.${version}.version;
   };
 in

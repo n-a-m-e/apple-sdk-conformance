@@ -2,24 +2,31 @@
 # Fresh run of the common pinned LLVM regression subset; no historical results.
 set -euo pipefail
 source scripts/dependencies.sh
-mkdir -p evidence "$RUNNER_TEMP/macho-suite/MachO" "$RUNNER_TEMP/macho-exec"
+mkdir -p evidence
+suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
+export UPSTREAM_LIT_EXEC=$(mktemp -d "$RUNNER_TEMP/macho-exec.XXXXXX")
 printf '%s\n' "$CASE_JSON" > evidence/case.json
 printf '%s\n' "$GITHUB_SHA" > evidence/commit.txt
 printf '%s\n' "$GITHUB_RUN_ID" > evidence/run.txt
 jq -e .source <<< "$CASE_JSON" > evidence/source.json
-pin=$(jq -er .commit evidence/source.json)
-suite="$RUNNER_TEMP/macho-suite"
-while IFS= read -r file; do
-  mkdir -p "$suite/MachO/$(dirname "$file")"
-  curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/llvm/llvm-project/$pin/lld/test/MachO/$file" -o "$suite/MachO/$file"
-done < <(jq -r --argjson selected "$(jq -c .tests <<< "$CASE_JSON")" '($selected+.support)[]' evidence/source.json)
-(cd "$suite" && find MachO -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/upstream-files.sha256
+# Fetch a complete immutable upstream tree, including the harness and all fixtures.
+# Keep only source identity and fresh test results as evidence, never source copies.
+nix flake prefetch --json "$(jq -er .uri evidence/source.json)" > evidence/upstream-source.json
+src=$(jq -er .storePath evidence/upstream-source.json)
+jq -er .hash evidence/upstream-source.json > evidence/upstream-source.nar
+ln -s "$src/lld/test/MachO" "$suite/MachO"
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
+lit=(python3 "$src/llvm/utils/lit/lit.py")
+tests=()
+while IFS= read -r file; do
+  test -f "$suite/MachO/$file"
+  tests+=("$suite/MachO/$file")
+done < <(jq -er '.tests[]' <<< "$CASE_JSON")
+test "${#tests[@]}" -gt 0
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
 package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
 inspect=$(jq -er .inspectVersion evidence/source.json)
 llvm=$(dependency_package "lit-llvm-$inspect" "lit-llvm-$inspect")
-lit=$(dependency_package lit lit)/bin/lit
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
@@ -30,13 +37,12 @@ if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
 fi
 source scripts/linker-environment.sh
 registry_json linkers "$LINKER_ID" > evidence/linker.json
-export UPSTREAM_LIT_EXEC="$RUNNER_TEMP/macho-exec"
-"$lit" --show-tests "$suite" > evidence/discovered.txt
+"${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
 rc=0
 count=$(jq -er .numShards <<< "$CASE_JSON")
 for (( shard=1; shard<=count; shard++ )); do
   status=0
-  "$lit" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --xunit-xml-output "evidence/lit-$shard.xml" "$suite" >> evidence/lit.log 2>&1 || status=$?
+  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --xunit-xml-output "evidence/lit-$shard.xml" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
   printf '%s\n' "$status" > "evidence/lit-$shard.exit"
   if [ "$status" != 0 ]; then rc=1; fi
 done
