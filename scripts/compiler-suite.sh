@@ -23,39 +23,49 @@ if [ "$sdk_id" = apple ]; then
   cxx=$(xcrun --sdk "$sdkname" --find clang++)
   ld=$(xcrun --sdk "$sdkname" --find ld)
   { xcodebuild -version; xcrun --sdk "$sdkname" --show-sdk-build-version; } > evidence/apple-sdk.txt
-  # Use CMake's own cross-target variables with the installed Apple tools.
-  cat > evidence/toolchain.cmake <<EOF
+  ar=$(xcrun --sdk "$sdkname" --find ar)
+  ranlib=$(xcrun --sdk "$sdkname" --find ranlib)
+  strip=$(xcrun --sdk "$sdkname" --find strip)
+  linkflags="-Wl,-no_adhoc_codesign,-ld_new"
+else
+  sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")
+  compiler=$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")
+  cc="$compiler/bin/clang"
+  cxx="$compiler/bin/clang++"
+  ld="$(dependency_package suite-lld "$(jq -er .linker "$cfg")")/bin/ld64.lld"
+  ar="$llvm/bin/llvm-ar"
+  ranlib="$llvm/bin/llvm-ranlib"
+  strip="$llvm/bin/llvm-strip"
+  linkflags="--ld-path=$ld -Wl,-no_adhoc_codesign"
+  nix hash path "$sdk" > evidence/sdk.nar
+fi
+# One CMake toolchain configuration. Let Clang select its own runtime
+# libraries; unavailable C++/compiler runtimes are actual build failures.
+cat > evidence/toolchain.cmake <<EOF
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR "$(jq -er .processor "$cfg")")
 set(CMAKE_C_COMPILER "$cc")
 set(CMAKE_CXX_COMPILER "$cxx")
 set(CMAKE_C_COMPILER_TARGET "$triple")
 set(CMAKE_CXX_COMPILER_TARGET "$triple")
+set(CMAKE_SYSROOT "$sdk")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-set(CMAKE_C_FLAGS_INIT "-isysroot $sdk")
-set(CMAKE_CXX_FLAGS_INIT "-isysroot $sdk")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-nostdlib -Wl,-lSystem,-no_adhoc_codesign,-ld_new")
-set(CMAKE_FIND_ROOT_PATH "$sdk")
+set(CMAKE_AR "$ar")
+set(CMAKE_RANLIB "$ranlib")
+set(CMAKE_STRIP "$strip")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "$linkflags")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 EOF
-else
-  sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")
-  cc="$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")/bin/clang"
-  ld="$(dependency_package suite-lld "$(jq -er .linker "$cfg")")/bin/ld64.lld"
-  toolchain=$(dependency_package suite-toolchain "$(jq -er .toolchain "$cfg")")
-  cp "$toolchain" evidence/toolchain.cmake
-  nix hash path "$sdk" > evidence/sdk.nar
-fi
 toolchain="$PWD/evidence/toolchain.cmake"
-sha256sum "$cc" "$ld" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
+sha256sum "$cc" "$cxx" "$ld" "$ar" "$ranlib" "$strip" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
 sha256sum "$ld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
 jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
-# Use the native CMake toolchain file from Nix; upstream owns target discovery.
+# CMake owns target discovery; the toolchain is retained as measured input.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/.cmake/api/v1/query"

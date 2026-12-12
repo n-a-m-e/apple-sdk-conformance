@@ -94,11 +94,10 @@ let
     runner = "ubuntu-24.04"; discover = true; reference = false;
     tests = null;
     source = { inherit (s) sourceKey uri inspectVersion; };
-    toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime;
     linkerDefinition = linkers.${s.linker};
   }) compilerRequests;
-  compilerReferences = distinct (map (c: (builtins.removeAttrs c [ "toolchain" ]) // {
+  compilerReferences = distinct (map (c: c // {
     id = c.ref; reference = true; runner = "macos-26";
     sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern";
     runtime = {}; linkerDefinition = linkers.apple-modern;
@@ -130,7 +129,7 @@ let
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
       ++ (if classicCases == [] then [] else [ "llvm22-clang" "classic-test-tools" ])
-      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" c.toolchain ]) compilerCases
+      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) "compiler-suite-tools" ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
         [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions);
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; java = s.java or ""; }) [ 1 2 ])

@@ -55,46 +55,13 @@ let
       { name = "lld-site-llvm-dev-" + version; value = llvm.llvm.dev; }
       { name = "lld-site-tblgen-" + version; value = llvm.tblgen; }
     ]) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
-  # Native CMake toolchain files reference the very same dependency derivations
-  # as ordinary workers. Only the configuration, not measured binaries, is cached.
-  cmakeToolchains = pkgs.lib.mapAttrs' (name: s:
-    let
-      cc = compilerPackages.${s.compiler};
-      ld = linkerPackages.${s.linker};
-      sdk = sdkPackages."sdk-${s.sdk}-${s.target}";
-      llvm = llvmTools."lit-llvm-${s.inspectVersion}";
-    in pkgs.lib.nameValuePair ("cmake-toolchain-" + name) (pkgs.writeTextFile {
-      name = "conformance-" + name + "-toolchain.cmake";
-      allowSubstitutes = true;
-      preferLocalBuild = false;
-      text = ''
-        set(CMAKE_SYSTEM_NAME Generic)
-        set(CMAKE_SYSTEM_PROCESSOR "${s.processor}")
-        set(CMAKE_C_COMPILER "${cc}/bin/clang")
-        set(CMAKE_CXX_COMPILER "${cc}/bin/clang++")
-        set(CMAKE_C_COMPILER_TARGET "${s.triple}")
-        set(CMAKE_CXX_COMPILER_TARGET "${s.triple}")
-        set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-        set(CMAKE_AR "${llvm}/bin/llvm-ar")
-        set(CMAKE_RANLIB "${llvm}/bin/llvm-ranlib")
-        set(CMAKE_STRIP "${llvm}/bin/llvm-strip")
-        set(CMAKE_C_FLAGS_INIT "-isysroot ${sdk}")
-        set(CMAKE_CXX_FLAGS_INIT "-isysroot ${sdk}")
-        set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=${ld}/bin/ld64.lld -nostdlib -Wl,-lSystem,-no_adhoc_codesign")
-        set(CMAKE_FIND_ROOT_PATH "${sdk}")
-        set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-        set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-        set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-        set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-      '';
-    })
-  ) (import ./compiler-suites.nix);
+
 in
 {
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
   compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
-} // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // cmakeToolchains // lldSitePackages // {
+} // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
