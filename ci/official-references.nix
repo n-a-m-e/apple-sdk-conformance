@@ -10,7 +10,7 @@ let
     isim = { adapter = "native"; };
     omarchy-apple-dev = { adapter = "native"; };
   };
-  sources = builtins.fromJSON (builtins.readFile ./official-sources.json);
+  sources = (import ./sources.nix).official;
 in
 assert builtins.attrNames catalog == builtins.attrNames sources;
 builtins.mapAttrs (name: value: let d = defaults // value; in d // { source = sources.${name}; java = if d.java == null then "" else (import ./official-policy.nix).toolchain.${d.java}; }) catalog

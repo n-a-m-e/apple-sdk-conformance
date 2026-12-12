@@ -4,7 +4,6 @@ let
     kind = "objc"; bundle = true; flags = [ "-fobjc-arc" ];
     targets = [ "simulator" "simulator-arm64" "device" ];
   };
-  isimSource = (builtins.fromJSON (builtins.readFile ./official-sources.json)).isim;
   resourceRoot = "test/starlark_tests/resources";
   bazel = objc // {
     sourceKey = "bazel"; source = sources.uri "bazel"; file = resourceRoot + "/main.m";
@@ -21,9 +20,9 @@ let
   # Original upstream projects and workspaces, not generated projects.
   isimProject = {
     kind = "xcode-project"; bundle = true;
-    sourceKey = "isim-project";
-    source = "github:${isimSource.owner}/${isimSource.repo}/${isimSource.rev}";
-    sourceNarHash = isimSource.narHash;
+    sourceKey = "isim";
+    source = sources.uri "isim";
+    sourceNarHash = sources.official.isim.narHash;
     configuration = "Release";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];

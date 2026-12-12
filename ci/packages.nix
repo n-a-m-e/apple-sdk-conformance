@@ -20,16 +20,17 @@ let
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.
-  isimSource = (builtins.fromJSON (builtins.readFile ./official-sources.json)).isim;
   isimRelease = sources.sdkReleases.isim;
   isimAsset = isimRelease.assets.simulator;
   sourcePackages = builtins.listToAttrs (map (key: {
     name = "source-" + key;
     value = (pkgs.linkFarm ("conformance-source-" + key) {
-      source = (if key == "isim-project" then builtins.fetchTree (builtins.removeAttrs isimSource [ "lastModified" ])
-        else inputs.${key} or (builtins.fetchTree (sources.uri key))).outPath;
+      source = (inputs.${key} or (sources.fetch key)).outPath;
     }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
-  }) [ "handmade" "bazel" "uikit" "lit" "lit22" "lit23" "ld64" "llvm-test-suite" "isim-project" ]);
+  }) (pkgs.lib.unique (
+    [ "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]
+    ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
+  )));
   compilerPackages = builtins.mapAttrs (id: definition: import ./compiler-package.nix { inherit id definition system pkgs inputs; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
   linkerPackages = builtins.mapAttrs (id: definition: import ./linker-package.nix { inherit id definition system pkgs inputs; })
