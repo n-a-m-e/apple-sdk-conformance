@@ -11,8 +11,10 @@ let
   environment = name: paths: pkgs.buildEnv {
     inherit name paths;
     pathsToLink = [ "/bin" ];
-    allowSubstitutes = true;
-    preferLocalBuild = false;
+    derivationArgs = {
+      allowSubstitutes = true;
+      preferLocalBuild = false;
+    };
   };
   linux = system == "x86_64-linux";
   compilerPackages = builtins.mapAttrs (id: _: import ./compiler-package.nix { inherit id system pkgs inputs; })
