@@ -9,9 +9,6 @@ on:
         type: choice
         options: [smoke, full, experimental, focused]
         default: smoke
-      diagnostics:
-        type: boolean
-        default: false
 permissions:
   contents: read
   actions: read
@@ -83,7 +80,3 @@ jobs:
     needs: [plan, dependencies, reference, candidate, aligned, regression]
     if: ${{ always() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/verify.yml
-  diagnostics:
-    needs: [plan, verify]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.diagnostics == true }}
-    uses: ./.github/workflows/diagnostics.yml

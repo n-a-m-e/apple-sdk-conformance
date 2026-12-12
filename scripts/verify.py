@@ -111,15 +111,6 @@ for c in applications:
 
 report = Path("report")
 report.mkdir(exist_ok=True)
-diagnostic_pairs = []
-
-def diagnostic_pair(kind, control, candidate):
-    diagnostic_pairs.append({
-        "kind": kind,
-        **{side: {"root": item["root"], "sha256": item["manifest"]["payload.tar"]}
-           for side, item in (("control", control), ("candidate", candidate))}
-    })
-
 for c in applications:
     row, ref = observed[c["id"]], observed[c["ref"]]
     a, b = row["first"], ref["first"]
@@ -130,8 +121,6 @@ for c in applications:
     row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and not c.get("patched", False) and c["identity"] == "genuine" and c["sdkStage"] == "original" and c["alignment"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
     row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "synthetic-identity-diagnostic" if c["identity"] == "synthetic" else "metadata-aligned-diagnostic" if c["alignment"] == "aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
     row["runtime"] = "not-tested"
-    if compared and not row["payloadEqual"]:
-        diagnostic_pair("native-reference", b, a)
 
 comparisons = []
 for pair in plan.get("comparisons", []):
@@ -149,8 +138,6 @@ for pair in plan.get("comparisons", []):
         result[field] = exact(a, b, key) if comparable else None
     result["candidateMatchesApple"] = candidate["payloadEqual"]
     result["controlMatchesApple"] = control["payloadEqual"]
-    if comparable and not result["payloadEqual"]:
-        diagnostic_pair("focused-control", b, a)
     comparisons.append(result)
 
 def regression(case, replica):
@@ -272,12 +259,5 @@ summary = {"plan": plan, "identity": identity, "observations": list(observed.val
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced, "wholeSdkQualified": False}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
-(report / "diagnostic-pairs.json").write_text(json.dumps({"identity": identity, "pairs": diagnostic_pairs}, indent=2) + "\n")
-lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; applications: {len(applications)}; regressions: {len(regressions)}",
-         f"All selected measured: {all_measured}; references reproduced: {references_reproduced}; regressions passed: {regressions_ok}",
-         "", "| Case | State | Complete payload equality |", "|---|---|---|"]
-for id, row in observed.items():
-    lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
-(report / "summary.md").write_text("\n".join(lines) + "\n")
 if not all_measured or not references_reproduced or not regressions_ok:
     raise SystemExit("Fresh evidence, native reference or regression gate failed; inspect the report.")

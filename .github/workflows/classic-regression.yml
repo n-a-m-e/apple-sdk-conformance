@@ -58,4 +58,3 @@ jobs:
           b="results/ld64-regression-$GITHUB_RUN_ATTEMPT-2"
           cmp "$a/source-nar.txt" "$b/source-nar.txt"
           cmp "$a/tools.sha256" "$b/tools.sha256"
-          echo 'Selected upstream ld64 relocatable tests passed in both replicas.' >> "$GITHUB_STEP_SUMMARY"

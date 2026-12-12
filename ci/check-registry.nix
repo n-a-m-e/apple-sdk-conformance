@@ -38,11 +38,7 @@ let
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = import ./lit-suite.nix;
   compilerSuites = import ./compiler-suites.nix;
-  reduction = builtins.fromJSON (builtins.readFile ../tests/reduction.json);
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  capabilitySuite = builtins.fromJSON (builtins.readFile ../tests/sdk-capabilities.json);
-  capabilityPlan = import ./sdk-capability-plan.nix;
-  moldSuite = builtins.fromJSON (builtins.readFile ../tests/mold-macho.json);
   officialCatalog = import ./official-references.nix;
   officialPlan = import ./official-plan.nix { selection = builtins.toJSON (builtins.attrNames officialCatalog); };
   qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
@@ -60,25 +56,10 @@ assert builtins.all (s: permanent.sdks.${s.sdk}.host == "linux"
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert builtins.hasAttr suite.commonVersion lock.llvm && suite.tests != [];
 assert builtins.length suite.matchingVersions == builtins.length (unique suite.matchingVersions);
-assert reduction.schema == 1 && reduction.target == "simulator";
-assert builtins.elem reduction.target permanent.sdks.${reduction.sdk}.targets;
-assert permanent.linkers.${reduction.control}.kind == "lld" && permanent.linkers.${reduction.candidate}.kind == "lld";
-assert permanent.linkers.${reduction.control}.patches == [];
-assert builtins.hasAttr reduction.compiler permanent.compilers && builtins.hasAttr reduction.fixture permanent.apps;
 assert classicSuite.schema == 1 && classicSuite.source == "ld64" && lock.git ? ld64;
 assert classicSuite.tests != [] && builtins.all (n: builtins.match "[A-Za-z0-9_-]+" n != null) classicSuite.tests;
-assert capabilitySuite.schema == 1 && capabilitySuite.probes != {};
-assert builtins.all (p: p.headers != [] && p.declarations != [] && p.abi != {}) (builtins.attrValues capabilitySuite.probes);
-assert builtins.length capabilityPlan.include <= 256;
-assert moldSuite.schema == 1 && moldSuite.source == "mold";
-assert builtins.all (id: permanent.linkers.${id}.kind == "mold" && permanent.linkers.${id}.identity == "genuine") moldSuite.profiles;
-assert builtins.all (mode: let p = import ./runtime-plan.nix { inherit mode; }; in
-  builtins.length p.include == 2 * builtins.length moldSuite.profiles
-  && builtins.all (row: row.mode == mode && row.runner == moldSuite.runner) p.include
-  && moldSuite.modes.${mode}.args != []) (builtins.attrNames moldSuite.modes);
 assert builtins.length officialPlan.build.include == 2 * builtins.length (builtins.attrNames officialCatalog);
 assert builtins.length officialPlan.compare.include == builtins.length (builtins.attrNames officialCatalog);
-assert moldSuite.patterns != [] && builtins.all (p: builtins.match "[a-z0-9-]+" p != null) moldSuite.patterns;
 assert builtins.all (v: suite.matching.${v}.commit == lock.git.${"lit" + v}.rev && suite.matching.${v}.release == "llvmorg-" + lock.llvm.${v}.version) (builtins.attrNames suite.matching);
 assert qualification.schema == 1 && !qualification.wholeSdkQualification;
 assert unique suite.tests == builtins.sort builtins.lessThan suite.tests;
