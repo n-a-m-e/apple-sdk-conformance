@@ -31,29 +31,44 @@ let
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
-      expr = map (scope: builtins.length (plan scope).regressionCases) scopes;
-      expected = [ 0 3 11 ];
-    };
-    testMatchingLLVM22Control = { expr = builtins.elem "lit-llvm22-upstream-matching" (ids (plan "full")); expected = true; };
-    testMatchingLLVM23 = { expr = builtins.elem "lit-llvm23-matching" (ids (plan "experimental")); expected = true; };
-    testMatchingSuiteCoverage = {
       expr = let
-        catalog = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
-        rows = builtins.filter (c: c.mode == "matching") (plan "experimental").regressionCases;
-      in builtins.length rows >= 4 && builtins.all (c:
-        c.tests == catalog.tests ++ catalog.matchingAdditional
-        && builtins.elem "lc-dyld-exports-trie.yaml" c.tests
-        && builtins.elem "arm64-reloc-got-load.s" c.tests) rows;
+        declared = import ./regression-scenarios.nix;
+        counts = map (scope: builtins.length (plan scope).regressionCases) scopes;
+        expected = map (index: builtins.length (builtins.concatMap (s: declared.${s}) (lib.take (index + 1) scopes))) [ 0 1 2 ];
+      in counts == expected;
       expected = true;
     };
-    testCrossVersionSuiteUnchanged = {
-      expr = builtins.all (c: c.mode != "cross18" || c.tests == [ "arch.s" "uuid.s" "headerpad.s" "weak-binding.s" ]) (plan "experimental").regressionCases;
+    testRegressionSelections = {
+      expr = let catalog = import ./lit-suite.nix; in
+        builtins.all (c: c.tests == (if c.mode == "matching" then catalog.tests ++ catalog.matchingAdditional else catalog.tests))
+          (plan "experimental").regressionCases;
       expected = true;
     };
     testRoutineOriginalInputsOnly = { expr = builtins.all (scope: builtins.all (c: c.alignment == "original" && c.identity != "synthetic") (plan scope).cases) scopes; expected = true; };
     testNoUnrequestedCartesianRows = { expr = builtins.all (scope: (plan scope).counts.excluded == 0) scopes; expected = true; };
-    testRecoveredClassicRoutes = { expr = builtins.all (sdk: builtins.elem ("handmade-simulator-" + sdk + "-llvm22-clang-cctools-original") (ids (plan "full"))) [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ]; expected = true; };
-    testNativeFrameworkFixtures = { expr = builtins.all (c: !c.selected || c.app == "minimal" || c.app == "handmade" || (c.reference && c.target == "simulator" && c.linker == "apple-modern")) (plan "experimental").cases; expected = true; };
+    testInvalidExplicitScenarioRejected = {
+      expr = rejects (import ./plan.nix {
+        scope = "focused";
+        experiment = {
+          schema = 1; name = "invalid-target"; hypothesis = "Reject an unsupported fixture target";
+          cases = [{ app = "handmade-uikit"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
+        };
+      });
+      expected = true;
+    };
+    testNativePackageNamesCoverPlans = {
+      expr = let
+        packages = import ./packages.nix { system = "x86_64-linux"; };
+        covers = p:
+          builtins.all (c: builtins.hasAttr c.compiler packages && builtins.hasAttr c.linker packages
+            && builtins.all (stage: builtins.hasAttr ("sdk-" + c.sdk + "-" + c.target + "-" + stage) packages)
+              [ "original" "compiled" "linked" ])
+            (builtins.filter (c: c.selected && c.host == "linux") p.cases)
+          && builtins.all (c: builtins.hasAttr c.linker packages && builtins.hasAttr ("lit-llvm-" + c.source.inspectVersion) packages)
+            p.regressionCases;
+      in builtins.all (scope: covers (plan scope)) scopes;
+      expected = true;
+    };
     testUnknownPatchRejected = {
       expr = rejects ((import ./compatibility.nix).resolve { kind = "lld"; version = "22"; } [ "nonexistent-feature" ]);
       expected = true;

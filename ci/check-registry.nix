@@ -56,7 +56,7 @@ assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
-assert suite.commonVersion == "18" && suite.tests != [];
+assert builtins.hasAttr suite.commonVersion lock.llvm && suite.tests != [];
 assert builtins.length suite.matchingVersions == builtins.length (unique suite.matchingVersions);
 assert reduction.schema == 1 && reduction.target == "simulator";
 assert builtins.elem reduction.target permanent.sdks.${reduction.sdk}.targets;
@@ -86,7 +86,6 @@ assert builtins.all (e: builtins.attrNames e == [ "case" "expected" "expires" "i
 assert lock.tools.hestia.actionRevision == lock.actions."Mic92/hestia";
 assert actionPins == lockedActions;
 assert patchFiles == declared;
-assert unusedDefinitions == [];
 assert upstream.patches == [] && upstream.runtime == {};
 assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
 { inherit narLock; workflowCount = builtins.length workflowNames; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);

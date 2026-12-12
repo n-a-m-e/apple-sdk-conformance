@@ -18,10 +18,11 @@ let
         [ "original" "compiled" "linked" ]
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
+  suite = import ./lit-suite.nix;
   llvmTools = builtins.listToAttrs (map (version: {
     name = "lit-llvm-" + version;
     value = pkgs."llvmPackages_${version}".llvm;
-  }) [ "18" "22" "23" ]);
+  }) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
 in
 {
   inspection-llvm = pkgs.llvmPackages_21.llvm;
