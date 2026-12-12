@@ -1,4 +1,4 @@
-name: Fresh upstream lit regressions
+name: Fresh upstream test suites
 on:
   workflow_call:
     inputs:

@@ -52,7 +52,7 @@ let
   regressionScenarios = import ./regression-scenarios.nix;
   regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
     else builtins.concatMap (level: if allowed level then regressionScenarios.${level} else []) [ "smoke" "full" "experimental" ];
-  regressionCases = map (r:
+  linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
@@ -78,6 +78,17 @@ let
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover numShards source mode configuration; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; compatibility = linkers.${linker}.compatibility; }
   ) regressionRequests;
+  compilerSuites = import ./compiler-suites.nix;
+  compilerRequests = if focused then experiment.compilerSuites or [] else [];
+  compilerCases = map (name: let s = compilerSuites.${name}; in s // {
+    id = "compiler-suite-" + name;
+    suite = "compiler-suite"; configuration = "build-only";
+    runner = "ubuntu-24.04"; discover = false; numShards = 1;
+    tests = [ (s.executable + ".test") ];
+    source = { inherit (s) uri; inspectVersion = "22"; };
+    inherit (linkers.${s.linker}) runtime compatibility;
+  }) compilerRequests;
+  regressionCases = linkerRegressions ++ compilerCases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (builtins.attrNames (builtins.listToAttrs (map (x: { name = x; value = true; }) xs)));
   # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
@@ -106,7 +117,8 @@ let
     ((builtins.concatMap (c: [ c.compiler c.linker ("sdk-" + c.sdk + "-" + c.target) ]) candidates)
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
-      ++ map (c: "lit-tools-" + c.source.inspectVersion) regressionCases)));
+      ++ map (c: "lit-tools-" + c.source.inspectVersion) regressionCases
+      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" ]) compilerCases)));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];
@@ -116,7 +128,8 @@ assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.elem cacheBackend [ "hestia-matrix" "none" ];
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
-assert !focused || (requested != [] || (experiment.regressions or []) != []);
+assert unique compilerRequests;
+assert !focused || (requested != [] || regressionCases != []);
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (cases ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);

@@ -169,7 +169,22 @@ def regression(case, replica):
         require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
         if case["configuration"] == "upstream":
             require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
-        prefix = ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/"
+        compiler_suite = case["suite"] == "compiler-suite"
+        prefix = ("test-suite :: " if compiler_suite else
+                  ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/")
+        build = {}
+        if compiler_suite:
+            require({"executable", "sdk.nar", "tools.sha256", "lit-source.json"} <= m.keys(), "incomplete compiler-suite evidence")
+            require(read_json(root / "lit-source.json")["hash"].startswith("sha256-"), "invalid lit source hash")
+            with tempfile.TemporaryDirectory() as temp:
+                headers = Path(temp) / "macho.txt"
+                with headers.open("w") as stream:
+                    subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executable")],
+                                   stdout=stream, check=True, timeout=30)
+                subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
+                               check=True, timeout=30)
+            build = {"executable": m["executable"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
+                     "litSource": read_json(root / "lit-source.json")["hash"]}
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
         names = [line.strip() for line in inventory[1:] if line.strip()]
@@ -200,15 +215,19 @@ def regression(case, replica):
                 filename = f"lit-{shard}.{suffix}"
                 shutil.copyfile(root / filename, native / filename)
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
-                "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"]}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc)}
 
 regressions = []
 for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
+    reproduced = all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1]
+    if reproduced and case["suite"] == "compiler-suite":
+        roots = [safe_read(case, r)[0]["root"] for r in (1, 2)]
+        reproduced = equal(roots[0] / "executable", roots[1] / "executable")
     regressions.append({"case": case, "replicas": outcomes,
-                        "reproduced": all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1],
+                        "reproduced": reproduced,
                         "qualification": False})
 all_rows = list(observed.values()) + regressions
 # Expectations are exact case/test/outcome records, not blanket suppression.

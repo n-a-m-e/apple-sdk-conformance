@@ -64,6 +64,20 @@ let
         && rejects (focusedSuite { suite = "cross18"; });
       expected = true;
     };
+    testCompilerSuiteSharesRegressionWorkers = {
+      expr = let
+        p = import ./plan.nix { scope = "focused"; experiment = {
+          schema = 1; name = "compiler-suite"; hypothesis = "Reuse the common worker";
+          compilerSuites = [ "llvm-test-suite" ];
+        }; };
+        row = builtins.head p.regressionCases;
+      in p.cases == [] && row.suite == "compiler-suite"
+        && builtins.length p.regressions.include == 2
+        && builtins.elem row.id p.mandatory
+        && builtins.elem "compiler-suite-tools" p.dependencies
+        && builtins.elem "sdk-minidarwin-device-linked" p.dependencies;
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let

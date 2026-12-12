@@ -14,8 +14,11 @@ while IFS= read -r id; do
   CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
   if [ "$family" = regression ]; then
-    jq -e '.suite == "upstream-macho"' <<< "$CASE_JSON" >/dev/null
-    entry=scripts/upstream-lit.sh
+    case "$(jq -er .suite <<< "$CASE_JSON")" in
+      upstream-macho) entry=scripts/upstream-lit.sh;;
+      compiler-suite) entry=scripts/compiler-suite.sh;;
+      *) exit 2;;
+    esac
   else
     jq -e --arg family "$family" '(.suite == null) and (.reference == ($family == "reference"))' <<< "$CASE_JSON" >/dev/null
     entry=scripts/build.sh
