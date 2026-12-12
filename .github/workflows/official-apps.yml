@@ -46,7 +46,6 @@ jobs:
     env:
       REFERENCE: ${{ matrix.reference }}
       REPLICA: ${{ matrix.replica }}
-      PROFILE: controlled
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -103,7 +102,6 @@ jobs:
         reference: ${{ fromJSON(needs.plan.outputs.references) }}
     env:
       REFERENCE: ${{ matrix.reference }}
-      PROFILE: controlled
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

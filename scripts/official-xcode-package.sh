@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Original Archive complete unsigned payload without changing its bytes implementation; environment supplied by caller.
+# Inspect and archive the complete unsigned application without rewriting it.
 if [ -z "${APP_PATH:-}" ]; then
   products="$BUILD_ROOT/derived/Build/Products/Release-iphoneos"
   shopt -s nullglob
@@ -9,14 +9,12 @@ if [ -z "${APP_PATH:-}" ]; then
 fi
 test -d "$APP_PATH"
 test -f "$APP_PATH/Info.plist"
-if [ "$PROFILE" != baseline ]; then
   # Inspect the original output, never mutate it.
   /usr/bin/plutil -p "$APP_PATH/Info.plist" > "$EVIDENCE/generated-info-plist.txt"
   expected=$(nix eval --raw --file ci/official-policy.nix settings.MAC_OS_X_PRODUCT_BUILD_VERSION)
   actual=$(/usr/libexec/PlistBuddy -c 'Print BuildMachineOSBuild' "$APP_PATH/Info.plist")
   printf 'expected=%s\nactual=%s\n' "$expected" "$actual" | tee "$EVIDENCE/metadata-check.txt"
   test "$actual" = "$expected"
-fi
 executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_PATH/Info.plist")
 test -f "$APP_PATH/$executable"
 test ! -e "$APP_PATH/embedded.mobileprovision"

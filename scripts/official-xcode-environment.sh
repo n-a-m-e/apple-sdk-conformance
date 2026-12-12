@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Original Select official Xcode and record build environment implementation; environment supplied by caller.
-mode=strict
-if [ "$PROFILE" = baseline ]; then
-  mode=baseline
-  jq -n --arg path "$XCODE_PATH" '{xcodePath:$path}' > "$BUILD_ROOT/toolchain.json"
-fi
-bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos "$mode"
+# Select the pinned official Xcode and record actual host provenance.
+bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos
 {
   echo "reference=$REFERENCE"
   cat "$EVIDENCE/source-identity.txt"
@@ -17,7 +12,6 @@ bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos "$mo
   xcrun --sdk iphoneos --show-sdk-build-version
 } > "$EVIDENCE/environment.txt"
 cat "$EVIDENCE/environment.txt"
-if [ "$PROFILE" != baseline ]; then
   {
     xcodebuild -version
     xcrun --sdk iphoneos --show-sdk-version
@@ -40,4 +34,3 @@ if [ "$PROFILE" != baseline ]; then
       shasum -a 256 "$tool"
     done
   } > "$EVIDENCE/host-tools.txt"
-fi

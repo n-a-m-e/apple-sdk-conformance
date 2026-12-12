@@ -28,7 +28,7 @@ kind=$(jq -er .kind evidence/linker.json)
 stage=sdk
 if [ "$sdk" = apple ]; then
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
-  bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname" strict
+  bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
   original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"; compiled="$original"
   xcodebuild -version > evidence/xcode.txt
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt

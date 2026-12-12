@@ -6,7 +6,7 @@ if [ "$SDK_ID" = apple ]; then
   sdkname=iphoneos
   if [ "$SDK_TARGET" = simulator ]; then sdkname=iphonesimulator; fi
   nix eval --json --file xcode-policy.nix > capability-evidence/xcode-policy.json
-  bash scripts/select-official-xcode.sh capability-evidence/xcode-policy.json "$sdkname" strict
+  bash scripts/select-official-xcode.sh capability-evidence/xcode-policy.json "$sdkname"
   cc=$(xcrun --sdk "$sdkname" --find clang)
   compiled=$(xcrun --sdk "$sdkname" --show-sdk-path)
   linked="$compiled"

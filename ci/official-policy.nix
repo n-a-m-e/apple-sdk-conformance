@@ -3,7 +3,7 @@
 let
   sources = builtins.fromJSON (builtins.readFile ./official-sources.json);
   settings = {
-    # Canonical previously verified Apple host metadata, not the actual runner.
+    # Explicit build metadata policy, distinct from actual host provenance.
     MAC_OS_X_PRODUCT_BUILD_VERSION = "25G332";
     MAC_OS_X_VERSION_ACTUAL = "260702";
     MAC_OS_X_VERSION_MAJOR = "260000";
@@ -17,23 +17,6 @@ let
     COMPILER_INDEX_STORE_ENABLE = "NO";
     LD_DETERMINISTIC_MODE = "YES";
     LD_GENERATE_MAP_FILE = "YES";
-  };
-  # Separate profiles because these upstream flags change generated code.
-  profiles = {
-    controlled = settings;
-    day-flags = settings // {
-      OTHER_CFLAGS = "$(inherited) -fno-objc-msgsend-selector-stubs -ffile-prefix-map=/private/tmp/apple-sdk-conformance/reference=.";
-      OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -fno-objc-msgsend-selector-stubs -debug-prefix-map /private/tmp/apple-sdk-conformance/reference=.";
-      OTHER_LDFLAGS = "$(inherited) -Wl,-oso_prefix,/private/tmp/apple-sdk-conformance/reference/ -Wl,-objc_stubs_small";
-    };
-    # Isolate the suspected objc_msgSend linker instability. No C/Swift
-    # compilation flags are changed in this profile.
-    people-objc-small = settings // {
-      OTHER_LDFLAGS = "$(inherited) -Wl,-objc_stubs_small";
-    };
-    link-diagnostics = settings // {
-      OTHER_LDFLAGS = "$(inherited) -Wl,-debug_snapshot";
-    };
   };
   render = values: builtins.concatStringsSep "\n" (
     [ "// Generated from xcode-policy.nix; experimental unsigned device builds only." ]
@@ -52,8 +35,7 @@ let
     GRADLE_OPTS = "-Dorg.gradle.caching=false";
   };
 in {
-  inherit settings environment profiles;
-  configurations = builtins.mapAttrs (_: render) profiles;
+  inherit settings environment;
   utilities = [ "git" "python3" "zip" "unzip" "gnutar" "coreutils" "findutils" "diffutils" "file" "libarchive" ];
   references = builtins.attrNames sources;
   dayToolchain = {
@@ -73,7 +55,6 @@ in {
     zuluKmp = "21.0.13+2";
     zuluPeople = "17.0.21+2";
     dayCli = "0.7.20";
-    go = "1.27.0";
   };
   buildRoot = "/private/tmp/apple-sdk-conformance";
   umask = "022";

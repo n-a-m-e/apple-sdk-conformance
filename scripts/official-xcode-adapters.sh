@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Original workflow commands; preserve independent step environment and exit status.
+# Invoke upstream build systems without changing application source.
 set -e
 case "${1:?adapter step required}" in
 padmint)
 xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
 export PATH="$xcodegen/bin:$PATH"
 xcodegen --version >> "$EVIDENCE/environment.txt"
-if [ "$PROFILE" != baseline ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
+echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"
 cd "$SOURCE_DIR"
 # The upstream script checks git status of two generated files.
 # Nix fetches a source snapshot without .git; record the unchanged
@@ -16,7 +16,6 @@ git add ios/library.json ios/Sources/Info.plist
 git -c user.name=Conformance -c user.email=conformance@example.invalid commit -qm 'Pinned source snapshot'
 bash ios/scripts/package-release.sh "$EVIDENCE"
 test -f "$EVIDENCE/PadMint-ios-unsigned.ipa"
-if [ "$PROFILE" != baseline ]; then
   xcodebuild -project ios/PadMintLibrary.xcodeproj -target PadMintLibrary -configuration Release -sdk iphoneos -arch arm64 -showBuildSettings > "$BUILD_ROOT/effective-settings.txt"
   grep -E '^[[:space:]]+(MAC_OS_X_PRODUCT_BUILD_VERSION|MAC_OS_X_VERSION_ACTUAL|MAC_OS_X_VERSION_MAJOR|MAC_OS_X_VERSION_MINOR|ARCHS|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|COMPILER_INDEX_STORE_ENABLE|ONLY_ACTIVE_ARCH|LD_DETERMINISTIC_MODE|LD_GENERATE_MAP_FILE) = ' "$BUILD_ROOT/effective-settings.txt" | LC_ALL=C sort -u > "$EVIDENCE/effective-settings.txt"
   cat "$EVIDENCE/effective-settings.txt"
@@ -25,26 +24,20 @@ if [ "$PROFILE" != baseline ]; then
     grep -Eq "^[[:space:]]+$key = $expected$" "$EVIDENCE/effective-settings.txt"
   done
   cat "$EVIDENCE/effective-settings.txt" >> "$EVIDENCE/declared-inputs.txt"
-fi
 echo "APP_PATH=$SOURCE_DIR/ios/build/release/Payload/PadMint.app" >> "$GITHUB_ENV"
 ;;
 compose)
 java -version >> "$EVIDENCE/environment.txt" 2>&1
-if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
+java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1
 cd "$SOURCE_DIR"
 bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" project iosApp/iosApp.xcodeproj iosApp
 ;;
 people)
 set -euo pipefail
 java -version >> "$EVIDENCE/environment.txt" 2>&1
-if [ "$PROFILE" != baseline ]; then java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1; fi
+java -version >> "$EVIDENCE/declared-inputs.txt" 2>&1
 cd "$SOURCE_DIR"
 bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" workspace PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.xcworkspace PeopleInSpaceSwiftUI 2>&1 | tee "$BUILD_ROOT/people-xcodebuild.log"
-if [ "$PROFILE" = people-objc-small ]; then
-  # Verify the flag reaches the actual linker driver, not just the build setting.
-  grep -E "(clang|swiftc).*objc_stubs_small" "$BUILD_ROOT/people-xcodebuild.log" > "$EVIDENCE/objc-link-commands.txt"
-  test -s "$EVIDENCE/objc-link-commands.txt"
-fi
 ;;
 day)
 cd "$SOURCE_DIR"
@@ -58,12 +51,11 @@ rustup target add aarch64-apple-ios
 rustc -Vv >> "$EVIDENCE/environment.txt"
 cargo -V >> "$EVIDENCE/environment.txt"
 cargo metadata --locked --format-version 1 > /dev/null
-day_version=0.7.20
-if [ "$PROFILE" != baseline ]; then day_version=$(jq -r .dayCli "$BUILD_ROOT/toolchain.json"); fi
+day_version=$(jq -r .dayCli "$BUILD_ROOT/toolchain.json")
 cargo install day-cli --version "=$day_version" --locked --root "$BUILD_ROOT/day-cli"
 day="$BUILD_ROOT/day-cli/bin/day"
 "$day" version >> "$EVIDENCE/environment.txt"
-if [ "$PROFILE" != baseline ]; then { rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"; fi
+{ rustc -Vv; cargo -V; "$day" version; } >> "$EVIDENCE/declared-inputs.txt"
 "$day" pack --target ios-uikit --no-version-in-name --format json --no-sign
 cmp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"
 shopt -s nullglob
@@ -79,7 +71,7 @@ echo "APP_PATH=${apps[0]}" >> "$GITHUB_ENV"
 native)
 xcodegen=$(nix build --no-link --print-out-paths "$NIXPKGS#xcodegen")
 "$xcodegen/bin/xcodegen" --version >> "$EVIDENCE/environment.txt"
-if [ "$PROFILE" != baseline ]; then echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"; fi
+echo "xcodegen=$xcodegen" >> "$EVIDENCE/declared-inputs.txt"
 cd "$SOURCE_DIR"
 cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
 "$xcodegen/bin/xcodegen" generate --spec conformance-project.yml
@@ -99,9 +91,6 @@ fi
 if [ -d "$KONAN_DATA_DIR/dependencies" ]; then
   nix hash path "$KONAN_DATA_DIR/dependencies" > "$EVIDENCE/dependencies/konan-dependencies.narHash"
 fi
-if [ -f "$BUILD_ROOT/samples/go.sum" ]; then
-  (cd "$BUILD_ROOT/samples" && shasum -a 256 go.mod go.sum) > "$EVIDENCE/dependencies/go-sample.sha256"
-fi
 ;;
 intermediates)
 mkdir -p "$EVIDENCE/intermediates"
@@ -117,11 +106,6 @@ link-diagnostics)
 mkdir -p "$EVIDENCE/link-diagnostics"
 # Maps are diagnostics only. They are never inserted into the app.
 find "$BUILD_ROOT" -type f -name '*LinkMap*.txt' -not -path "$EVIDENCE/*" -print0 | tar --null -T - -cf "$EVIDENCE/link-diagnostics/maps.tar"
-if [ "$PROFILE" = link-diagnostics ]; then
-  find "$BUILD_ROOT" -type d \( -name '*.ld-snapshot' -o -name '*.ld_snapshot' \) -prune -print > "$EVIDENCE/link-diagnostics/snapshot-paths.txt"
-  # Preserve snapshots only on manual diagnostic runs. They may contain SDK inputs;
-  # do not upload them, just record paths and the linker output in CI.
-fi
 ;;
 *) echo "Unknown adapter step: $1" >&2; exit 2;;
 esac
