@@ -78,7 +78,7 @@ let
         && builtins.elem "compiler-suite-tools" p.dependencies
         && builtins.elem row.toolchain p.dependencies
         && builtins.hasAttr row.toolchain packages
-        && builtins.elem "sdk-minidarwin-device-linked" p.dependencies;
+        && builtins.elem "sdk-minidarwin-device" p.dependencies;
       expected = true;
     };
     testMoldUsesAppleReference = {

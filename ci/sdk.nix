@@ -21,4 +21,4 @@ let
   };
   linked = if (def.baseStage or def.stage) == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
-{ inherit original compiled linked; }
+linked

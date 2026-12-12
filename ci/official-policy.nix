@@ -1,9 +1,6 @@
 # Declarative reproducibility inputs. Host provenance remains separate.
-# See README: upstream Chromium, Native Aerials, Swift Build and rules_applecross.
 let
   settings = {
-    # Explicit build metadata policy, distinct from actual host provenance.
-    # Chromium's target-specific macro must not change iOS deployment targets.
     "ARCHS[sdk=iphoneos*]" = "arm64";
     ONLY_ACTIVE_ARCH = "NO";
     CODE_SIGNING_ALLOWED = "NO";

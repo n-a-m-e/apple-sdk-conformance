@@ -26,17 +26,13 @@ stage=sdk
 if [ "$sdk" = apple ]; then
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
   bash scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
-  original=$(xcrun --sdk "$sdkname" --show-sdk-path); root="$original"; compiled="$original"
+  root=$(xcrun --sdk "$sdkname" --show-sdk-path)
   xcodebuild -version > evidence/xcode.txt
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
-  original=$(dependency_package "sdk-original-$sdk-$target" "sdk-$sdk-$target-original")
-  compiled=$(dependency_package "sdk-compiled-$sdk-$target" "sdk-$sdk-$target-compiled")
-  root=$(dependency_package "sdk-linked-$sdk-$target" "sdk-$sdk-$target-linked")
-  nix hash path "$compiled" > evidence/sdk-compiled.hash
-  nix hash path "$original" > evidence/sdk-original.hash
-  nix hash path "$root" > evidence/sdk-linked.hash
+  root=$(dependency_package "sdk-$sdk-$target" "sdk-$sdk-$target")
+  nix hash path "$root" > evidence/sdk.nar
 fi
 stage=compiler
 case "$(jq -er .kind evidence/compiler-definition.json)" in
@@ -60,7 +56,7 @@ else
 fi
 sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
-"$cc" -target "$triple" -isysroot "$compiled" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
+"$cc" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
@@ -86,7 +82,7 @@ if [ "$kind" = native ]; then
   frameworks=()
   framework=$(jq -r '.framework // ""' evidence/app.json)
   if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
-  cmd=("$cc" -target "$triple" -isysroot "$original" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o ${frameworks[@]+"${frameworks[@]}"} -o "$exe")
+  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o ${frameworks[@]+"${frameworks[@]}"} -o "$exe")
 else
   fixups=()
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi

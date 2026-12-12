@@ -56,7 +56,7 @@ def application(case, replica):
             return official_application(case, root, m)
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
                     "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json" , "switches.json"}
-        required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
+        required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
         if case["bundle"]:
             required.add("bundle-inputs.json")
         require(required <= m.keys(), "incomplete successful evidence")
@@ -89,7 +89,7 @@ def application(case, replica):
         inspect_unsigned(root / "executable", case["triple"])
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable" , "payload.tar"}}
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": m["payload.tar"]}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
 def official_application(case, root, m):
@@ -113,7 +113,9 @@ def official_application(case, root, m):
                 "signed application payload")
     inspect_unsigned(root / "executable", case["triple"])
     provenance = {"source": source["hash"], **{n: m[n] for n in ("toolchain.txt", "dependencies.sha256")}}
-    products = ["executable", "payload.tar"] + sorted(n for n in m if n.endswith("-unsigned.ipa"))
+    ipa = {"padmint": "PadMint-ios-unsigned.ipa", "day": "Day-Showcase-ios-unsigned.ipa"}.get(case["adapter"])
+    require(ipa is None or ipa in m, "missing original unsigned IPA")
+    products = ["executable", "payload.tar"] + ([ipa] if ipa else [])
     return {"root": str(root), "manifest": m, "provenance": provenance, "products": products}, {"status": "complete", "sha256": m["payload.tar"]}
 
 
@@ -160,7 +162,7 @@ for pair in plan.get("comparisons", []):
                       and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
                       and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler"))
                       and a["manifest"]["compiler.sha256"] == b["manifest"]["compiler.sha256"]
-                      and all(a["manifest"][key] == b["manifest"][key] for key in ("sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash")))
+                      and a["manifest"]["sdk.nar"] == b["manifest"]["sdk.nar"])
     result = dict(pair, comparable=comparable)
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
         result[field] = exact(a, b, key) if comparable else None

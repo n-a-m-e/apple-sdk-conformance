@@ -23,9 +23,7 @@ let
     (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:
-      let stages = import ./sdk.nix { inherit sdk target pkgs; };
-      in map (stage: { name = "sdk-" + sdk + "-" + target + "-" + stage; value = stages.${stage}; })
-        [ "original" "compiled" "linked" ]
+      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs; }; }]
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;
@@ -39,7 +37,7 @@ let
     let
       cc = compilerPackages.${s.compiler};
       ld = linkerPackages.${s.linker};
-      sdk = sdkPackages."sdk-${s.sdk}-${s.target}-linked";
+      sdk = sdkPackages."sdk-${s.sdk}-${s.target}";
       llvm = llvmTools."lit-llvm-${s.inspectVersion}";
     in pkgs.lib.nameValuePair ("cmake-toolchain-" + name) (pkgs.writeTextFile {
       name = "conformance-" + name + "-toolchain.cmake";
@@ -69,7 +67,6 @@ let
   ) (import ./compiler-suites.nix);
 in
 {
-  inspection-llvm = pkgs.llvmPackages_21.llvm;
   worker-tools = environment "conformance-worker-tools" commonTools;
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm ]);
 } // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // cmakeToolchains // {
