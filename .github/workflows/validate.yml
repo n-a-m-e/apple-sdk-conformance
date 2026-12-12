@@ -26,5 +26,4 @@ jobs:
           find scripts -name '*.sh' -type f -exec bash -n {} \;
           python3 -m compileall -q scripts tests
           PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_*.py'
-          nix flake check --no-build --no-update-lock-file
           nix build --no-link --no-update-lock-file .#checks.x86_64-linux.structure

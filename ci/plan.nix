@@ -20,7 +20,9 @@ let
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != [] || (d.packageAttrs or {}) != {}) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
+       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != [] || (d.packageAttrs or {}) != {}) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
+       profile = (import ../minimal-build-profiles.nix).handmade;
+       reference = s.host == "macos"; };
   referenceFor = c: {
     inherit (c) app target;
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
@@ -77,7 +79,7 @@ let
       && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
       && (focused || builtins.elem t source.tests)) tests);
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
-      runtime = linkers.${linker}.runtime; }
+      runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker}; }
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = if focused then experiment.compilerSuites or [] else [];
@@ -89,6 +91,7 @@ let
     source = { inherit (s) sourceKey uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime;
+    linkerDefinition = linkers.${s.linker};
   }) compilerRequests;
   regressionCases = linkerRegressions ++ classicCases ++ compilerCases;
   ids = cs: map (c: c.id) cs;

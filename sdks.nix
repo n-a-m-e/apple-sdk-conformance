@@ -9,7 +9,7 @@ let
 in {
   nixpkgs = sources.nixpkgs;
   candidates = {
-    apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" ]; stage = "original"; };
+    apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; stage = "original"; };
     minidarwin = {
       kind = "release"; host = "linux"; targets = [ "device" "simulator" ]; stage = "retargeted";
       assembly = { kind = "archive"; root = "find-unistd"; };
@@ -24,6 +24,16 @@ in {
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
     scalino = control { kind = "scalino"; source = pin "scalino"; };
+    # Upstream provides hash-pinned native iOS sysroots for all three triples.
+    scalino-ios = {
+      kind = "assembled"; host = "linux"; stage = "original";
+      targets = [ "device" "simulator" "simulator-arm64" ];
+      assembly = { kind = "scalino"; source = pin "scalino"; triples = {
+        device = "aarch64-apple-ios";
+        simulator = "x86_64-apple-ios-simulator";
+        simulator-arm64 = "aarch64-apple-ios-simulator";
+      }; };
+    };
     puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-full = control { kind = "zig-darwin"; };
     tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };

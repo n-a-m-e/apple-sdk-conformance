@@ -23,7 +23,7 @@ sha256sum "$cc/bin/clang" "$ld/bin/ld64.lld" "$llvm/bin/llvm-objdump" > evidence
 sha256sum "$ld/bin/ld64.lld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
-registry_json linkers "$LINKER_ID" > evidence/linker.json
+jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
 # Use the native CMake toolchain file from Nix; upstream owns target discovery.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
 trap 'rm -rf "$build"' EXIT

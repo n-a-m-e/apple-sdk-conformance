@@ -11,13 +11,6 @@ dependency_build() {
   fi
 }
 
-# Common pinned dependency and registry evaluation for both application and lit workers.
-registry_json() {
-  local family="$1" id="$2"
-  nix eval --no-update-lock-file --json "path:$PWD#lib.registry.$family.$id"
-}
-pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }
-
 # Use exactly the locked flake packages prepared by Hestia.
 dependency_package() {
   local name="$1" package="$2"

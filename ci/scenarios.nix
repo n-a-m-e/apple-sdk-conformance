@@ -22,6 +22,7 @@ in {
     (linux [ "minidarwin" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
     (linux [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ] both [ "llvm22" "cctools" ])
+    (linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22" "llvm22-upstream" "cctools" ])
     (native [ "bazel-minimal" "handmade-uikit" ] sim [ "apple-modern" ])
   ];
   experimental = [

@@ -7,15 +7,16 @@ let
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   tools = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];
+  scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
   scalino = (builtins.getFlake (a.source + "?dir=packaging/nix")).lib.x86_64-linux.mkScalinoSysroot {
-    triple = (if target == "device" then "aarch64" else "x86_64") + "-apple-darwin";
+    triple = scalinoTriple;
   };
   upstream = builtins.getFlake a.source;
   package = pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package) (throw "missing upstream SDK package") upstream.legacyPackages.x86_64-linux;
   name = (definition.variantOf or sdk) + "-" + target;
 in
 if a.kind == "scalino" then import ./sdk-assembly.nix {
-  inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; root = "find-unistd"; }; source = scalino;
+  inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; root = scalinoTriple; }; source = scalino;
 }
 else if a.kind == "upstream-package" then import ./sdk-assembly.nix {
   inherit pkgs; name = name + "-original"; assembly = { kind = "tree"; inherit (a) root; }; source = package;

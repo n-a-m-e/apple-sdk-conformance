@@ -25,7 +25,7 @@ if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
   grep -F "LLD ${release#llvmorg-}" evidence/linker-version.txt
 fi
 source scripts/linker-environment.sh
-registry_json linkers "$LINKER_ID" > evidence/linker.json
+jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
 llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect")

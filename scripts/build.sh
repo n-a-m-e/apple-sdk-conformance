@@ -13,20 +13,20 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then
   esac
   printf "%s\n" "$stage" > evidence/failure-stage.txt
 fi' EXIT
-sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
+sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON");
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
-registry_json apps "$app" > evidence/app.json
-registry_json linkers "$linker" > evidence/linker.json
-registry_json compilers "$compiler" > evidence/compiler-definition.json
-registry_json sdks "$sdk" > evidence/sdk.json
-nix eval --json --file minimal-build-profiles.nix handmade > evidence/profile.json
+jq -e .appDefinition <<< "$CASE_JSON" > evidence/app.json
+jq -e .linkerDefinition <<< "$CASE_JSON" > evidence/linker.json
+jq -e .compilerDefinition <<< "$CASE_JSON" > evidence/compiler-definition.json
+jq -e .sdkDefinition <<< "$CASE_JSON" > evidence/sdk.json
+jq -e .profile <<< "$CASE_JSON" > evidence/profile.json
 min=$(jq -er .deploymentVersion evidence/profile.json); ver=$(jq -er .sdkVersion evidence/profile.json)
 leaf=$(jq -er .leaf evidence/app.json)
 appkind=$(jq -er .kind evidence/app.json)
 bundle=$(jq -r .bundle evidence/app.json)
 platform=ios; sdkname=iphoneos
-if [ "$target" = simulator ]; then platform=ios-simulator; sdkname=iphonesimulator; fi
+if [[ "$target" == simulator* ]]; then platform=ios-simulator; sdkname=iphonesimulator; fi
 kind=$(jq -er .kind evidence/linker.json)
 stage=sdk
 if [ "$sdk" = apple ]; then

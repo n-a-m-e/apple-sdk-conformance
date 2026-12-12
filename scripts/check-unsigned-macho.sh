@@ -5,6 +5,7 @@ target=$1 headers=$2 mode=$3
 checks="$(dirname "$0")/../tests/evidence/unsigned-macho.check"
 case "$target" in
   x86_64*simulator) platform=SIM; arch=ARCHX;;
+  arm64*simulator) platform=SIM; arch=ARCHA;;
   arm64*) platform=DEV; arch=ARCHA;;
   armv7*) platform=LEGACY; arch=ARCHV;;
   *) echo "Unsupported target $target" >&2; exit 1;;

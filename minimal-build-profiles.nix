@@ -8,6 +8,7 @@
     targets = {
       device = "arm64-apple-ios${deploymentVersion}";
       simulator = "x86_64-apple-ios${deploymentVersion}-simulator";
+      simulator-arm64 = "arm64-apple-ios${deploymentVersion}-simulator";
     };
     metadataFlags = [ "-Xclang" "-target-sdk-version=${sdkVersion}" ];
   };
