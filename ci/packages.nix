@@ -1,0 +1,31 @@
+# One native package set for flake outputs, workers and dependency matrices.
+{ system ? builtins.currentSystem
+, inputs ? {}
+, pkgs ? (inputs.nixpkgs or (builtins.getFlake (import ./sources.nix).nixpkgs)).legacyPackages.${system}
+}:
+let
+  registry = import ./registry.nix {};
+  inherit (pkgs.lib) filterAttrs;
+  linux = system == "x86_64-linux";
+  compilerPackages = builtins.mapAttrs (id: _: import ./compiler-package.nix { inherit id system pkgs inputs; })
+    (filterAttrs (_: d: d.kind == "nix") registry.compilers);
+  linkerPackages = builtins.mapAttrs (id: _: import ./linker-package.nix { inherit id system pkgs inputs; })
+    (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
+  sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
+    builtins.concatMap (target:
+      let stages = import ./sdk.nix { inherit sdk target pkgs; };
+      in map (stage: { name = "sdk-" + sdk + "-" + target + "-" + stage; value = stages.${stage}; })
+        [ "original" "compiled" "linked" ]
+    ) registry.sdks.${sdk}.targets
+  ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
+  llvmTools = builtins.listToAttrs (map (version: {
+    name = "lit-llvm-" + version;
+    value = pkgs."llvmPackages_${version}".llvm;
+  }) [ "18" "22" "23" ]);
+in
+{
+  inspection-llvm = pkgs.llvmPackages_21.llvm;
+} // (if linux then compilerPackages // linkerPackages // sdkPackages // llvmTools // {
+  lit = pkgs.python3Packages.lit;
+  tapi = (import ./cctools-packages.nix { inherit pkgs inputs; }).tapi;
+} else {})

@@ -9,12 +9,11 @@ cp tests/ld64-regressions.json "$out/suite.json"
 jq '.git.ld64' ci/source-lock.json > "$out/source-pin.json"
 src=$(nix flake prefetch --json "$(nix eval --raw --expr '(import ./ci/sources.nix).uri "ld64"')" | jq -er .storePath)
 nix hash path "$src" > "$out/source-nar.txt"
-cc="$(dependency_build clang --impure --expr 'import ./ci/compiler-package.nix { id = "llvm22-clang"; }')/bin/clang"
-package=$(dependency_build classic --impure --expr 'import ./ci/linker-package.nix { id = "cctools"; }')
+cc="$(dependency_package clang llvm22-clang)/bin/clang"
+package=$(dependency_package classic cctools)
 ld=$(find -L "$package/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
 test -x "$ld"
-pin=$(pinned_nixpkgs)
-llvm=$(dependency_build inspect "$pin#llvmPackages_22.llvm")
+llvm=$(dependency_package inspect lit-llvm-22)
 sha256sum "$cc" "$ld" "$llvm/bin/llvm-nm" | awk '{print $1}' > "$out/tools.sha256"
 work=$(mktemp -d "$RUNNER_TEMP/ld64-tests.XXXXXX")
 cp -R "$src/unit-tests" "$work/unit-tests"

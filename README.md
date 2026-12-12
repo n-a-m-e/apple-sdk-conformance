@@ -4,7 +4,7 @@ A greenfield conformance project for public Apple-compatible SDKs, compilers and
 
 ## Architecture
 
-- `flake.nix`: packages, dependency jobs and structural checks. A reviewed native lock is required for the Hestia matrix pilot; the core lock still needs generation.
+- `flake.nix` and `ci/packages.nix`: native package set, dependency jobs and structural checks. A reviewed native lock is required for the Hestia matrix pilot; the core lock still needs generation.
 - `ci/scenarios.nix`: explicit routine application scenarios. `ci/plan.nix` resolves only requested rows and their native references.
 - `sdks.nix` and `ci/{apps,compilers,linkers}.nix`: reusable definitions, with normalised SDK preparation and ordinary Nix patches.
 - `tests/`: declarative qualification contracts and selections of pinned upstream tests.

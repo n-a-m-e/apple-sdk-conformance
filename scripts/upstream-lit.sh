@@ -16,11 +16,10 @@ done < <(jq -r --argjson selected "$(jq -c .tests <<< "$CASE_JSON")" '($selected
 (cd "$suite" && find MachO -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/upstream-files.sha256
 cp tests/upstream-macho/lit.cfg.py "$suite/lit.cfg.py"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
-nixpkgs=$(pinned_nixpkgs)
-package=$(dependency_build "linker-$LINKER_ID" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
+package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
 inspect=$(jq -er .inspectVersion evidence/source.json)
-llvm=$(dependency_build "lit-llvm-$inspect" "$nixpkgs#llvmPackages_$inspect.llvm")
-lit=$(dependency_build lit "$nixpkgs#python3Packages.lit")/bin/lit
+llvm=$(dependency_package "lit-llvm-$inspect" "lit-llvm-$inspect")
+lit=$(dependency_package lit lit)/bin/lit
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256

@@ -11,25 +11,13 @@
   };
   outputs = inputs@{ self, nixpkgs, ... }:
     let
-      registry = import ./ci/registry.nix {};
       systems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
       eachSystem = nixpkgs.lib.genAttrs systems;
-      linux = system: system == "x86_64-linux";
-      select = pred: attrs: nixpkgs.lib.filterAttrs pred attrs;
       lock = (import ./ci/sources.nix).lock;
       pinsMatch = builtins.all (n: inputs.${n}.rev == lock.git.${n}.rev) [ "nixpkgs" "nixpkgs17" "mold" "cctools" "tapi" "dispatch" "handmade" ];
     in assert pinsMatch; {
       lib.plan = import ./ci/plan.nix;
-      packages = eachSystem (system:
-        let pkgs = nixpkgs.legacyPackages.${system}; in
-        if !linux system then {} else
-        (builtins.mapAttrs (id: _: import ./ci/compiler-package.nix { inherit id system pkgs inputs; })
-          (select (_: d: d.kind == "nix") registry.compilers))
-        // (builtins.mapAttrs (id: _: import ./ci/linker-package.nix { inherit id system pkgs inputs; })
-          (select (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers))
-        // builtins.listToAttrs (builtins.concatMap (sdk:
-          map (target: { name = "sdk-" + sdk + "-" + target; value = (import ./ci/sdk.nix { inherit sdk target pkgs; }).linked; })
-            registry.sdks.${sdk}.targets) (builtins.attrNames (select (_: d: d.host == "linux") registry.sdks))));
+      packages = eachSystem (system: import ./ci/packages.nix { inherit system inputs; });
       # Populated only in a resolved-plan runner. No measured application outputs.
       dependencyJobs.x86_64-linux = if builtins.pathExists ./plan.json then
         let

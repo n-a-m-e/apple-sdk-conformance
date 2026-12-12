@@ -13,12 +13,11 @@ if [ "$SDK_ID" = apple ]; then
   xcodebuild -version > capability-evidence/compiler-environment.txt
   if tapi=$(xcrun --find tapi 2>/dev/null); then export PROBE_TAPI="$tapi"; fi
 else
-  expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
-  compiled=$(dependency_build sdk-compiled --impure --expr "($expr).compiled")
-  linked=$(dependency_build sdk-linked --impure --expr "($expr).linked")
-  cc="$(dependency_build clang --impure --expr 'import ./ci/compiler-package.nix { id = "llvm22-clang"; }')/bin/clang"
-  export PROBE_LD="$(dependency_build lld --impure --expr 'import ./ci/linker-package.nix { id = "llvm22-upstream"; }')/bin/ld64.lld"
-  if tapi=$(dependency_build tapi --impure --expr '(import ./ci/cctools-packages.nix {}).tapi'); then export PROBE_TAPI="$tapi/bin/tapi"; fi
+  compiled=$(dependency_package sdk-compiled "sdk-$SDK_ID-$SDK_TARGET-compiled")
+  linked=$(dependency_package sdk-linked "sdk-$SDK_ID-$SDK_TARGET-linked")
+  cc="$(dependency_package clang llvm22-clang)/bin/clang"
+  export PROBE_LD="$(dependency_package lld llvm22-upstream)/bin/ld64.lld"
+  if tapi=$(dependency_package tapi tapi); then export PROBE_TAPI="$tapi/bin/tapi"; fi
   nix hash path "$compiled" > capability-evidence/compiled.nar
   nix hash path "$linked" > capability-evidence/linked.nar
   "$cc" --version > capability-evidence/compiler-environment.txt

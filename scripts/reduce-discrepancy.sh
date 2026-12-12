@@ -10,18 +10,16 @@ cp "$policy" "$out/policy.json"
 jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg property "$REDUCE_PROPERTY" '{commit:$commit,run:$run,attempt:$attempt,property:$property}' > "$out/identity.json"
 export SDK_ID=$(jq -er .sdk "$policy") SDK_TARGET=$(jq -er .target "$policy") COMPILER_ID=$(jq -er .compiler "$policy")
 test "$SDK_TARGET" = simulator
-expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
-compiled=$(dependency_build compiled --impure --expr "($expr).compiled")
-linked=$(dependency_build linked --impure --expr "($expr).linked")
-cc="$(dependency_build cc --impure --expr 'import ./ci/compiler-package.nix { id = builtins.getEnv "COMPILER_ID"; }')/bin/clang"
+compiled=$(dependency_package compiled "sdk-$SDK_ID-$SDK_TARGET-compiled")
+linked=$(dependency_package linked "sdk-$SDK_ID-$SDK_TARGET-linked")
+cc="$(dependency_package cc "$COMPILER_ID")/bin/clang"
 for side in control candidate; do
   export LINKER_ID=$(jq -er --arg side "$side" '.[$side]' "$policy")
   registry_json linkers "$LINKER_ID" > "$out/$side.json"
-  ld="$(dependency_build "$side" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')/bin/ld64.lld"
+  ld="$(dependency_package "$side" "$LINKER_ID")/bin/ld64.lld"
   jq -n --arg path "$ld" --slurpfile definition "$out/$side.json" '{path:$path,definition:$definition[0]}' > "$out/$side-tool.json"
 done
-pin=$(pinned_nixpkgs)
-objdump="$(dependency_build inspect "$pin#llvmPackages_22.llvm")/bin/llvm-objdump"
+objdump="$(dependency_package inspect lit-llvm-22)/bin/llvm-objdump"
 nix eval --json --file minimal-build-profiles.nix handmade > "$out/profile.json"
 registry_json apps "$(jq -er .fixture "$policy")" > "$out/app.json"
 src=$(nix flake prefetch --json "$(jq -er .source "$out/app.json")" | jq -er .storePath)

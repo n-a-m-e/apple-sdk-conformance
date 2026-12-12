@@ -12,7 +12,6 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-s
 sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON"); app=$(jq -er .app <<< "$CASE_JSON")
 compiler=$(jq -er .compiler <<< "$CASE_JSON")
 triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
-nixpkgs=$(pinned_nixpkgs)
 registry_json apps "$app" > evidence/app.json
 registry_json linkers "$linker" > evidence/linker.json
 registry_json compilers "$compiler" > evidence/compiler-definition.json
@@ -34,10 +33,9 @@ if [ "$sdk" = apple ]; then
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
-  expr='import ./ci/sdk.nix { sdk = builtins.getEnv "SDK_ID"; target = builtins.getEnv "SDK_TARGET"; }'
-  original=$(dependency_build "sdk-original-$sdk-$target" --impure --expr "($expr).original")
-  compiled=$(dependency_build "sdk-compiled-$sdk-$target" --impure --expr "($expr).compiled")
-  root=$(dependency_build "sdk-linked-$sdk-$target" --impure --expr "($expr).linked")
+  original=$(dependency_package "sdk-original-$sdk-$target" "sdk-$sdk-$target-original")
+  compiled=$(dependency_package "sdk-compiled-$sdk-$target" "sdk-$sdk-$target-compiled")
+  root=$(dependency_package "sdk-linked-$sdk-$target" "sdk-$sdk-$target-linked")
   nix hash path "$compiled" > evidence/sdk-compiled.hash
   nix hash path "$original" > evidence/sdk-original.hash
   nix hash path "$root" > evidence/sdk-linked.hash
@@ -47,7 +45,7 @@ case "$(jq -er .kind evidence/compiler-definition.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
-    cc="$(dependency_build "compiler-$compiler" --impure --expr 'import ./ci/compiler-package.nix { id = builtins.getEnv "COMPILER_ID"; }')/bin/clang"
+    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/clang"
     extra_compile=(-Xclang "-target-sdk-version=$ver");;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
@@ -69,7 +67,7 @@ stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
   export LINKER_ID="$linker"
-  package=$(dependency_build "linker-$linker" --impure --expr 'import ./ci/linker-package.nix { id = builtins.getEnv "LINKER_ID"; }')
+  package=$(dependency_package "linker-$linker" "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
   printf '%s\n' "$package" > evidence/linker-package.txt
   if [ "$kind" = mold ]; then cp -a "$package/share/mold-evidence" evidence/package-evidence; fi
@@ -129,7 +127,7 @@ printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=package
 chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
-inspect=$(dependency_build inspection-llvm "$nixpkgs#llvmPackages_21.llvm")
+inspect=$(dependency_package inspection-llvm inspection-llvm)
 "$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
 ! grep -q LC_CODE_SIGNATURE evidence/macho.txt
 if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt

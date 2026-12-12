@@ -17,3 +17,11 @@ registry_json() {
   nix eval --impure --json --expr "(import ./ci/registry.nix {}).$family.$id"
 }
 pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }
+
+# The same named native packages are exposed by flake.nix and Hestia.
+# Use the pinned package set directly until the initial reviewed flake lock exists.
+dependency_package() {
+  local name="$1" package="$2"
+  [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 2
+  dependency_build "$name" --impure --expr "(import ./ci/packages.nix {}).\"$package\""
+}
