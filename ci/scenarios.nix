@@ -80,15 +80,32 @@ in {
   macho-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
-      [ "llvm22" "llvm22-upstream" ];
+      [ "llvm22" "llvm22-upstream" "llvm22-pristine" "llvm23" "llvm23-upstream" "llvm23-pristine" ];
     compilerSuites = [];
+  };
+  macho-cross-discovery = {
+    applications = [];
+    regressions = map (linker: { inherit linker; discover = true; })
+      (map (v: "llvm" + v) versions);
+    compilerSuites = [];
+  };
+  llvm-architecture = {
+    applications = []; regressions = [];
+    compilerSuites = [ "llvm-architecture" "llvm-architecture-scalino" ];
+  };
+  llvm-more-applications = {
+    applications = []; regressions = [];
+    compilerSuites = [
+      "llvm-more-applications-c" "llvm-more-applications-c-scalino"
+      "llvm-more-applications-cxx" "llvm-more-applications-cxx-scalino"
+    ];
   };
   smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
   full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
   experimental = {
     applications = applications.experimental;
     regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
-    compilerSuites = builtins.filter (name: builtins.match "llvm-applications-.*" name == null)
+    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture).*" name == null)
       (builtins.attrNames (import ./compiler-suites.nix));
   };
 }

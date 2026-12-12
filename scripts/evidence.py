@@ -113,11 +113,11 @@ def equality_groups(entries):
     return [{"sha256": h, "members": members} for h, (_, members) in sorted(groups.items())]
 
 
-def source_identity(root, manifest, definition):
+def source_identity(root, manifest, definition, filename="source.json"):
     if "source" not in definition:
         return None
-    require("source.json" in manifest, "missing upstream source record")
-    record = read_json(root / "source.json")
+    require(filename in manifest, "missing upstream source record")
+    record = read_json(root / filename)
     require(record["uri"] == definition["source"], "wrong source URI")
     require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", record["hash"]) is not None,
             "invalid source NAR hash")

@@ -220,9 +220,7 @@ for c in applications:
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.json", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
-    source = read_json(root / "source.json")
-    require(source["uri"] == case["source"]["uri"] and source["hash"].startswith("sha256-"),
-            "wrong upstream source identity")
+    source = source_identity(root, m, {"source": case["source"]["uri"]})
     tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
@@ -233,7 +231,7 @@ def classic_regression(case, data):
     rc = int(any(code != "PASS" for code in tests.values()))
     require(rc == data["exit"], "classic Makefile exit mismatch")
     return {"status": "complete", "tests": tests, "exit": rc, "tools": m["tools.sha256"],
-            "source": source["hash"]}
+            "source": source}
 
 
 def regression(case, replica):
@@ -252,8 +250,7 @@ def regression(case, replica):
         if not {"source.json", "linker.sha256", "switches.json"} <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
-        source = read_json(root / "source.json")
-        require(source["uri"] == case["source"]["uri"] and source["hash"].startswith("sha256-"), "invalid upstream source identity")
+        source = source_identity(root, m, {"source": case["source"]["uri"]})
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
             require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
@@ -261,8 +258,7 @@ def regression(case, replica):
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
             require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
-            lit_source = read_json(root / "lit-source.json")
-            require(lit_source["uri"] == case["lit"] and lit_source["hash"].startswith("sha256-"), "invalid lit source identity")
+            lit_source = source_identity(root, m, {"source": case["lit"]}, "lit-source.json")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -286,7 +282,7 @@ def regression(case, replica):
             build = {"executables": dict.fromkeys(paths), "productErrors": {},
                      "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
-                     "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
+                     "litSource": lit_source, "toolchain": m["toolchain.cmake"]}
             if build_rc == 0:
                 for path in sorted(expected_files - retained):
                     build["productErrors"][path] = "missing successful executable"
@@ -323,7 +319,7 @@ def regression(case, replica):
         require(0 <= rc <= 255, "invalid native lit exit status")
         require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
         return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
-                "source": source["hash"], "switches": m["switches.json"], **build}
+                "source": source, "switches": m["switches.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 

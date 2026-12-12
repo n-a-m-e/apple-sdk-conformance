@@ -35,6 +35,9 @@ let
     "MultiSource/Applications/lambda-0.1.3"
     "MultiSource/Applications/minisat"
   ];
+  architecture = map (name: "SingleSource/UnitTests/" + name) [ "AArch64" "Vector" "Matrix" ];
+  moreApplications = map (name: "MultiSource/Applications/" + name) [ "Burg" "aha" "viterbi" "treecc" ];
+  moreCxx = [ "MultiSource/Applications/hexxagon" ];
 in {
   llvm-c = base // { directories = c; };
   llvm-cxx = base // { directories = cxx; };
@@ -47,6 +50,12 @@ in {
   llvm-applications-c-scalino = base // { sdk = "scalino-ios"; directories = applications; };
   llvm-applications-cxx = base // { directories = cxxApplications; };
   llvm-applications-cxx-scalino = base // { sdk = "scalino-ios"; directories = cxxApplications; };
+  llvm-architecture = base // { directories = architecture; };
+  llvm-architecture-scalino = base // { sdk = "scalino-ios"; directories = architecture; };
+  llvm-more-applications-c = base // { directories = moreApplications; };
+  llvm-more-applications-c-scalino = base // { sdk = "scalino-ios"; directories = moreApplications; };
+  llvm-more-applications-cxx = base // { directories = moreCxx; };
+  llvm-more-applications-cxx-scalino = base // { sdk = "scalino-ios"; directories = moreCxx; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
     triple = profile.targets.simulator-arm64; directories = [ float ];

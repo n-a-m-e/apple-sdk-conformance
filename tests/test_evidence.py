@@ -150,6 +150,18 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             source_identity(self.root, verify_manifest(self.root), definition)
 
+    def test_alternate_source_record(self):
+        definition = {"source": "github:owner/project/revision"}
+        record = {"uri": definition["source"], "hash": "sha256-" + "A" * 43 + "="}
+        (self.root / "lit-source.json").write_text(json.dumps(record))
+        self.manifest()
+        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition, "lit-source.json"), record["hash"])
+        record["hash"] = "sha256-invalid"
+        (self.root / "lit-source.json").write_text(json.dumps(record))
+        self.manifest()
+        with self.assertRaises(ValueError):
+            source_identity(self.root, verify_manifest(self.root), definition, "lit-source.json")
+
     def test_partial_outputs_follow_completed_stages(self):
         for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):
             self.assertEqual(completed_products(stage), ())

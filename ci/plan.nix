@@ -55,8 +55,7 @@ let
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
-  regressionRequests = lib.unique (select "regressions" ++ (if focused then
-    map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or []) else []));
+  regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: r.linker == "cctools") regressionRequests;
   classicCases = map (r:
@@ -64,16 +63,17 @@ let
     { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
-      source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release tests; inspectVersion = "22"; };
+      source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release; inspectVersion = "22"; };
       runtime = linkers.cctools.runtime; }
   ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
-        source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inspectVersion = version; }
-          else { inherit (suite) sourceKey commit release tests uri; inspectVersion = suite.commonVersion; };
+        source = if mode == "matching" then suite.matching.${version} // { inspectVersion = version; }
+          else { inherit (suite) sourceKey commit release uri; inspectVersion = suite.commonVersion; };
+        defaults = suite.tests ++ lib.optionals (mode == "matching") suite.matchingAdditional;
         discover = r.discover or false;
-        tests = if discover then null else r.tests or source.tests;
+        tests = if discover then null else r.tests or defaults;
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
     assert builtins.all (k: builtins.elem k [ "linker" "tests" "suite" "discover" ]) (builtins.attrNames r);
@@ -83,7 +83,7 @@ let
     assert discover || (tests != [] && unique tests && builtins.all (t:
       builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
       && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
-      && (focused || builtins.elem t source.tests)) tests);
+      && (focused || builtins.elem t defaults)) tests);
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker}; }
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
