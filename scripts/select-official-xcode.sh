@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Select an already installed official Xcode, never download an SDK.
-# The caller keeps its original build route and evidence filenames.
+# Source this helper: Apple tools honour DEVELOPER_DIR without changing the host.
 set -euo pipefail
 policy=$1 sdk=$2
 case "$sdk" in iphoneos|iphonesimulator) ;; *) exit 1;; esac
 path=$(jq -er .xcodePath "$policy")
 test -d "$path"
-sudo xcode-select -s "$path"
+export DEVELOPER_DIR="$path"
   version=$(xcodebuild -version)
   grep -Fx "Xcode $(jq -er .xcodeVersion "$policy")" <<< "$version"
   grep -Fx "Build version $(jq -er .xcodeBuild "$policy")" <<< "$version"

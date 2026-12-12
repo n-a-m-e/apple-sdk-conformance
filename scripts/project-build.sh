@@ -36,7 +36,7 @@ cd "$workspace"
 stage=toolchain
 if [ "$(jq -er .sdk "$cfg")" = apple ]; then
   nix eval --json --file xcode-policy.nix > "$evidence/xcode-policy.json"
-  bash scripts/select-official-xcode.sh "$evidence/xcode-policy.json" iphonesimulator
+  source scripts/select-official-xcode.sh "$evidence/xcode-policy.json" iphonesimulator
   cc=$(xcrun --sdk iphonesimulator --find clang)
   ld=$(xcrun --sdk iphonesimulator --find ld)
   { xcodebuild -version; xcrun --sdk iphonesimulator --show-sdk-build-version; } > "$evidence/toolchain.txt"

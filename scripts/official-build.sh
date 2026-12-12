@@ -25,7 +25,7 @@ if [ "$(jq -er .toolchain <<< "$CASE_JSON")" = day ]; then
   mv "$BUILD_ROOT/day-toolchain.json" "$BUILD_ROOT/toolchain.json"
 fi
 stage=toolchain
-bash scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos
+source scripts/select-official-xcode.sh "$BUILD_ROOT/toolchain.json" iphoneos
 { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; uname -m; echo "$tools"; } > "$EVIDENCE/toolchain.txt"
 { sw_vers; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; } > "$EVIDENCE/host.txt"
 stage=source

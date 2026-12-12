@@ -8,7 +8,9 @@ let
   lld = pkgs.llvmPackages_22.lld;
   tools = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];
   scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
-  scalino = (inputs.scalino or (builtins.getFlake a.source)).lib.x86_64-linux.mkScalinoSysroot {
+  scalinoInput = if a.source == (import ./sources.nix).uri "scalino"
+    then inputs.scalino or (builtins.getFlake a.source) else builtins.getFlake a.source;
+  scalino = scalinoInput.lib.x86_64-linux.mkScalinoSysroot {
     triple = scalinoTriple;
   };
   upstream = builtins.getFlake a.source;

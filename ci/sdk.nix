@@ -1,9 +1,12 @@
 { sdk, target, def, inputs ? {}, isimDistribution ? null, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
   asset = def.assets.${target};
+  pinned = (import ./sources.nix).sdkReleases.isim;
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
   original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target inputs; definition = def; }
-    else if (def.variantOf or sdk) == "isim" && isimDistribution != null then import ./sdk-assembly.nix {
+    else if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
+      && target == "simulator" && asset == pinned.assets.simulator
+      && def.assembly == { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; } then import ./sdk-assembly.nix {
       inherit pkgs; name = "isim-${target}-original";
       assembly = { kind = "tree"; root = "sdk"; };
       source = isimDistribution;
