@@ -203,26 +203,28 @@ def regression(case, replica):
     if not data:
         return outcome
     root, m = data["root"], data["manifest"]
+    build = {}
     try:
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
-        if not {"lit.exit", "lit.json", "discovered.txt", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} <= m.keys():
-            return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
+        if not {"source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} <= m.keys():
+            return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
+        require(read_json(root / "linker.json") == case["linkerDefinition"], "wrong linker definition")
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
         require(suite == case["source"], "wrong suite")
         source = read_json(root / "upstream-source.json")
         nar = (root / "upstream-source.nar").read_text().strip()
-        require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
+        require(source["uri"] == case["source"]["uri"] and nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
             require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
         prefix = "test-suite :: " if compiler_suite else "lld :: MachO/"
-        build = {}
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
             require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
-            require(read_json(root / "lit-source.json")["hash"].startswith("sha256-"), "invalid lit source hash")
+            lit_source = read_json(root / "lit-source.json")
+            require(lit_source["uri"] == case["lit"] and lit_source["hash"].startswith("sha256-"), "invalid lit source identity")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -249,6 +251,9 @@ def regression(case, replica):
                      "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
+        # Reporting is a separate observation. Missing or malformed lit output
+        # must not erase independently verified CMake/Ninja products.
+        require({"lit.exit", "lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
         names = [line.strip() for line in inventory[1:] if line.strip()]
@@ -278,7 +283,7 @@ def regression(case, replica):
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
-        return {"status": "invalid", "detail": str(exc)}
+        return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 
 regressions = []
 for case in plan["regressionCases"]:
@@ -289,7 +294,7 @@ for case in plan["regressionCases"]:
 
 def suite_products(row, replica):
     outcome = row["replicas"][replica - 1]
-    if outcome["status"] != "complete":
+    if "executables" not in outcome:
         return None
     data, _ = safe_read(row["case"], replica)
     return {"root": data["root"], "manifest": {
