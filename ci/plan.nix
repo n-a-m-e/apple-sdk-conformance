@@ -2,7 +2,7 @@
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
-  cacheBackend = if focused then experiment.cacheBackend or "store" else "store";
+  cacheBackend = if focused then experiment.cacheBackend or "none" else "none";
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
@@ -102,7 +102,7 @@ let
   mandatory = if focused then wanted ++ ids regressionCases else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert builtins.elem cacheBackend [ "store" "hestia" "hestia-matrix" "none" ];
+assert builtins.elem cacheBackend [ "hestia-matrix" "none" ];
 assert unique requested;
 assert builtins.all (c: c.selected) cases;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
@@ -117,6 +117,6 @@ assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference")
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids selected ++ ids regressionCases);
 { schema = 2; inherit scope cases regressionCases shards mandatory comparisons cacheBackend dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
-  references = matrix "reference"; builds = matrix "candidate"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
+  references = matrix "reference"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
   counts = { considered = builtins.length cases; selected = builtins.length selected; excluded = builtins.length cases - builtins.length selected; regressions = builtins.length regressionCases; };
 }

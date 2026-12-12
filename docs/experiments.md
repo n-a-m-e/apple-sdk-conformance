@@ -14,6 +14,6 @@ On an `experiment/<topic>` branch, copy `experiment.example.nix` to `experiment.
 - Reprotest: controlled path, timezone and umask variations.
 - Reduction: C-Reduce same-host differential investigation; not cross-host Apple equivalence.
 
-Dependency caching currently offers ordinary substitution, store cache, serial Hestia and an opt-in native Hestia matrix. Consolidate to the matrix after it is qualified; a reviewed core flake lock is needed. Evidence files and canonical archives use common integrity and packaging helpers. Diagnostics do not change qualification.
+Ordinary pinned Nix substitution is the routine baseline. The sole optional cache backend is the native Hestia matrix (`cacheBackend = "hestia-matrix";` in a focused experiment), requiring a reviewed core flake lock. The obsolete store and serial Hestia modes are removed. The independent matrix substitution checks still require execution validation. Evidence files and canonical archives use common integrity and packaging helpers. Diagnostics do not change qualification.
 
 Inspect the plan using `nix eval --json --file ci/plan.nix --argstr scope smoke`; run structural checks using `nix eval --json --file ci/check-plan.nix` when execution is authorised. No historical results are imported. All suites need fresh validation before any qualification claim.

@@ -9,7 +9,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:
-      backend: ${{ steps.policy.outputs.backend }}
       matrix: ${{ steps.matrix.outputs.matrix }}
       any-jobs: ${{ steps.matrix.outputs.any-jobs }}
       manifest-version: ${{ steps.matrix.outputs.manifest-version }}
@@ -24,34 +23,23 @@ jobs:
       - run: bash scripts/check-run.sh
       - id: policy
         run: |
-          echo "backend=$(jq -er .cacheBackend plan.json)" >> "$GITHUB_OUTPUT"
+          jq -e '.cacheBackend == "hestia-matrix"' plan.json
           echo "nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/dependency-cache
         with:
           mode: seed
       - name: Require reviewed lock for matrix evaluation
-        if: steps.policy.outputs.backend == 'hestia-matrix'
         run: |
           test -f flake.lock
           nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
       - id: matrix
-        if: steps.policy.outputs.backend == 'hestia-matrix'
         uses: Mic92/hestia/matrix@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
           nix-eval-jobs: nix run ${{ steps.policy.outputs.nixpkgs }}#nix-eval-jobs -- --workers 4
-      - name: Realise selected dependency closures once
-        if: steps.policy.outputs.backend != 'hestia-matrix'
-        run: bash scripts/prepare-dependencies.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && steps.policy.outputs.backend != 'hestia-matrix'
-        with:
-          name: dependency-manifest-${{ github.run_attempt }}
-          path: dependency-evidence/
-          if-no-files-found: warn
   matrix-build:
     needs: prepare
-    if: needs.prepare.outputs.backend == 'hestia-matrix' && needs.prepare.outputs.any-jobs == 'true'
+    if: needs.prepare.outputs.any-jobs == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     strategy:
@@ -83,7 +71,6 @@ jobs:
     needs: [prepare, matrix-build]
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
-      needs.prepare.outputs.backend == 'hestia-matrix' &&
       (needs.matrix-build.result == 'success' || needs.matrix-build.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -107,11 +94,7 @@ jobs:
           path: dependency-evidence/
           if-no-files-found: error
   consume:
-    needs: [prepare, matrix-proof]
-    if: >-
-      !cancelled() && needs.prepare.result == 'success' &&
-      (needs.prepare.outputs.backend == 'hestia' ||
-      (needs.prepare.outputs.backend == 'hestia-matrix' && needs.matrix-proof.result == 'success'))
+    needs: matrix-proof
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

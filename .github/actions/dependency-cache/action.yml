@@ -10,20 +10,12 @@ runs:
   - id: cache-policy
     shell: bash
     run: echo "backend=$(jq -er .cacheBackend plan.json)" >> "$GITHUB_OUTPUT"
-  - name: Nix dependency cache
-    if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'store'
-    uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
-    continue-on-error: true
-    with:
-      primary-key: conformance-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('plan.json', 'ci/**/*.nix', 'sdks.nix', 'flake.lock', 'ci/source-lock.json', 'patches/**/*.patch', 'scripts/*.sh', 'scripts/*.py') }}
-      save: ${{ inputs.mode == 'seed' }}
   - name: Hestia dependency cache
-    if: runner.os == 'Linux' && (steps.cache-policy.outputs.backend == 'hestia' || steps.cache-policy.outputs.backend == 'hestia-matrix')
+    if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'hestia-matrix'
     uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
-    continue-on-error: true
     with:
       version: v3.1.0
       upstream-cache-filter: 'true'
       drain-timeout: '600'
-      filter-drv-closures: ${{ inputs.mode == 'seed' && steps.cache-policy.outputs.backend == 'hestia-matrix' }}
+      filter-drv-closures: ${{ inputs.mode == 'seed' }}
       read-only: ${{ inputs.mode != 'seed' }}

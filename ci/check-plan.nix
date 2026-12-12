@@ -17,7 +17,6 @@ let
     testFullSubsetOfExperimental = { expr = subset (plan "full") (plan "experimental"); expected = true; };
     testScopeCoverageAndShards = { expr = builtins.all (s: let p = plan s; in
   builtins.all (m: builtins.length m.include <= 256) [ p.references p.original p.aligned p.regressions ]
-  && builtins.length p.builds.include == builtins.length p.original.include + builtins.length p.aligned.include
   && builtins.all (id: builtins.elem id (ids p)) p.mandatory
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
   && builtins.all (c: c.selected == (c.reasons == [])) p.cases
@@ -28,7 +27,7 @@ let
     testRegistryContracts = { expr = builtins.deepSeq registryChecks true; expected = true; };
     testSampleName = { expr = sample.experiment.name == "llvm-unwind"; expected = true; };
     testRegressionOnlySelection = { expr = regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1; expected = true; };
-    testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.builds.include == []; expected = true; };
+    testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.original.include == [] && regressionOnly.aligned.include == []; expected = true; };
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testMatchingLLVM22Control = { expr = builtins.elem "lit-llvm22-upstream-matching" (ids (plan "full")); expected = true; };

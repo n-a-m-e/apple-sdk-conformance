@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Seed and independent consumer use the same derivations, not imported app products.
 set -euo pipefail
-mode="${1:-seed}"
+mode="${1:?matrix-seed or consume required}"
 out="${2:-dependency-evidence}"
-case "$mode" in seed|consume|matrix-seed) ;; *) exit 2;; esac
+case "$mode" in consume|matrix-seed) ;; *) exit 2;; esac
 bash scripts/check-run.sh
 mkdir -p "$out" "$RUNNER_TEMP/dependency-roots"
 cp run.json "$out/identity.json"
@@ -26,10 +26,8 @@ if [ "$mode" = consume ]; then
   test -s "$out/absent-before.txt" # Otherwise no substitution was demonstrated.
   # Never allow an independent cache proof to silently build missing derivations.
   nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
-elif [ "$mode" = matrix-seed ]; then
-  nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
 else
-  nix build --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
+  nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
 fi
 nix path-info --json --recursive "${roots[@]}" | jq -S '
   (if type=="array" then . else to_entries|map(.value+{path:.key}) end)
@@ -48,10 +46,5 @@ done
 if [ "$mode" = consume ]; then
   for file in closure.json root-nar-hashes.txt executables.sha256; do cmp "seed/$file" "$out/$file"; done
   echo 'Independent dependency substitution: local builds disabled; root NARs, closure and executable hashes match.' >> "$GITHUB_STEP_SUMMARY"
-elif [ "$(jq -er .cacheBackend plan.json)" = hestia ]; then
-  # Existing/substituted roots may not trigger a post-build hook.
-  test -n "$HESTIA_BIN" && test -n "$HESTIA_SOCKET"
-  "$HESTIA_BIN" hook --socket "$HESTIA_SOCKET" "${roots[@]}"
-  "$HESTIA_BIN" drain --socket "$HESTIA_SOCKET" --timeout 600
 fi
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
