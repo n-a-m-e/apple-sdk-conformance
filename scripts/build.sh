@@ -41,8 +41,8 @@ case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
-    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/$(jq -r '.executable // "clang"' evidence/compiler-definition.json)"
-    mapfile -t driver < <(jq -r '.arguments // [] | .[]' evidence/compiler-definition.json)
+    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/$(jq -r '.compilerDefinition.executable // "clang"' evidence/case.json)"
+    mapfile -t driver < <(jq -r '.compilerDefinition.arguments // [] | .[]' evidence/case.json)
     if [ "$(basename "$cc")" = zig ]; then
       zig_cache=$(mktemp -d "$RUNNER_TEMP/zig-compile.XXXXXX")
       export ZIG_GLOBAL_CACHE_DIR="$zig_cache/global" ZIG_LOCAL_CACHE_DIR="$zig_cache/local"
@@ -87,7 +87,7 @@ if [ "$bundle" = true ]; then
 else entry="$leaf"; exe="payload/$leaf"; fi
 source scripts/linker-environment.sh
 frameworks=()
-framework=$(jq -r '.framework // ""' evidence/app.json)
+framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
 if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
 if [ "$appkind" = objc ]; then frameworks+=(-lobjc); fi
 if [ "$kind" = native ]; then
