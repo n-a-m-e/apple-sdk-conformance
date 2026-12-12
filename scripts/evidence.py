@@ -143,6 +143,16 @@ def all_matches(values):
     return True if values and all(value is True for value in values) else None
 
 
+def reference_reproduced(outcomes, matches):
+    """Only a measured difference establishes non-reproducibility."""
+    if all_matches(matches.values()) is False:
+        return False
+    if not all(o["status"] == "complete" and o["exit"] == 0
+               and o.get("buildExit", 0) == 0 for o in outcomes):
+        return None
+    return all_matches(matches.values())
+
+
 def complete_partitions(outcomes):
     """Validate the union of native lit partitions; never select tests here."""
     if not outcomes or any(o.get("status") != "complete" or "inventory" not in o for o in outcomes):

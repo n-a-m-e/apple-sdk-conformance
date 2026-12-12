@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions)
+                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions, reference_reproduced)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Native llvm-lipo checks the complete architecture inventory, not just
@@ -407,8 +407,7 @@ measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed"
 all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
                 and all(all(replicas) for replicas in partition_coverage.values()))
 references_reproduced = all_matches(
-    all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0 for o in r["replicas"])
-    and all_matches(r["independentMatches"].values()) is True
+    reference_reproduced(r["replicas"], r["independentMatches"])
     for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])
 # WPT-style shared comparisons: report exact byte classes for the same
 # application and target, including every validated replica and partial product.

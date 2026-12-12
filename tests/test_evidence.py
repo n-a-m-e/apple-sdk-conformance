@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions, reference_reproduced
 
 
 class EvidenceTests(unittest.TestCase):
@@ -178,6 +178,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(complete_partitions([a, a, b]))
         self.assertFalse(complete_partitions([a, b | {"inventory": ["b"]}]))
         self.assertFalse(complete_partitions([a, b | {"status": "missing"}]))
+
+    def test_reference_reproduction_requires_measured_bytes(self):
+        passed = {"status": "complete", "exit": 0}
+        missing = {"status": "missing"}
+        failed = {"status": "build-failed", "exit": 1}
+        self.assertIs(reference_reproduced([passed, passed], {"exe": True}), True)
+        self.assertIs(reference_reproduced([passed, missing], {"exe": None}), None)
+        self.assertIs(reference_reproduced([failed, failed], {}), None)
+        self.assertIs(reference_reproduced([passed, passed], {"exe": None}), None)
+        self.assertIs(reference_reproduced([passed, failed], {"object": False}), False)
 
     def test_comparison_summary_preserves_unknowns(self):
         self.assertIs(all_matches([True, True]), True)
