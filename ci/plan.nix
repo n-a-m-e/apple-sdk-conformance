@@ -85,7 +85,8 @@ let
     suite = "compiler-suite"; configuration = "build-only";
     runner = "ubuntu-24.04"; discover = false; numShards = 1;
     tests = [ (s.executable + ".test") ];
-    source = { inherit (s) uri; inspectVersion = "22"; };
+    source = { inherit (s) uri inspectVersion; };
+    toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime compatibility;
   }) compilerRequests;
   regressionCases = linkerRegressions ++ compilerCases;
@@ -118,7 +119,7 @@ let
       ++ map (c: c.linker) regressionCases
       ++ (if candidates == [] && regressionCases == [] then [] else [ "inspection-llvm" "worker-tools" ])
       ++ map (c: "lit-tools-" + c.source.inspectVersion) regressionCases
-      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" ]) compilerCases)));
+      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target + "-linked") "compiler-suite-tools" c.toolchain ]) compilerCases)));
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
   comparisons = if focused then map (pair: { candidate = key pair.candidate; control = key pair.control; }) (experiment.comparisons or []) else [];

@@ -75,6 +75,8 @@ let
         && builtins.length p.regressions.include == 2
         && builtins.elem row.id p.mandatory
         && builtins.elem "compiler-suite-tools" p.dependencies
+        && builtins.elem row.toolchain p.dependencies
+        && builtins.hasAttr row.toolchain (import ./packages.nix { system = "x86_64-linux"; })
         && builtins.elem "sdk-minidarwin-device-linked" p.dependencies;
       expected = true;
     };

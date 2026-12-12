@@ -14,7 +14,9 @@ target=$(jq -er .target "$cfg")
 sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target-linked")
 cc=$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")
 ld=$(dependency_package suite-lld "$(jq -er .linker "$cfg")")
-llvm=$(dependency_package suite-llvm lit-llvm-22)
+llvm=$(dependency_package suite-llvm "lit-llvm-$(jq -er .inspectVersion "$cfg")")
+toolchain=$(dependency_package suite-toolchain "$(jq -er .toolchain "$cfg")")
+cp "$toolchain" evidence/toolchain.cmake
 tools=$(dependency_package suite-tools compiler-suite-tools)
 export PATH="$tools/bin:$llvm/bin:$PATH"
 triple=$(jq -er .triple "$cfg")
@@ -24,24 +26,14 @@ sha256sum "$ld/bin/ld64.lld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
 source scripts/linker-environment.sh
 registry_json linkers "$LINKER_ID" > evidence/linker.json
-# Generic CMake platform avoids Apple's Xcode discovery on Linux.
-# Explicit Clang target and public sysroot still generate iOS Mach-O.
-# Use static-library configure probes: never execute target code.
+# Use the native CMake toolchain file from Nix; upstream owns target discovery.
 build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
 trap 'rm -rf "$build"' EXIT
-cmake -S "$src" -B "$build" -G Ninja \
-  -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-  -DCMAKE_C_COMPILER="$cc/bin/clang" -DCMAKE_CXX_COMPILER="$cc/bin/clang++" \
-  -DCMAKE_C_COMPILER_TARGET="$triple" -DCMAKE_CXX_COMPILER_TARGET="$triple" \
-  -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-  -DCMAKE_AR="$llvm/bin/llvm-ar" -DCMAKE_RANLIB="$llvm/bin/llvm-ranlib" \
-  -DCMAKE_C_FLAGS="-isysroot $sdk" -DCMAKE_CXX_FLAGS="-isysroot $sdk" \
-  -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=$ld/bin/ld64.lld -nostdlib -Wl,-lSystem,-no_adhoc_codesign" \
-  -DTARGET_OS=Darwin -DARCH=AArch64 -DENDIAN=little \
+cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
+  -DTARGET_OS=Darwin -DARCH="$(jq -er .architecture "$cfg")" -DENDIAN="$(jq -er .endian "$cfg")" \
   -DTEST_SUITE_SUBDIRS="$(jq -er .subdirectory "$cfg")" \
   -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
-  -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF \
-  -DCMAKE_STRIP="$llvm/bin/llvm-strip" 2>&1 | tee evidence/configure.log
+  -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF 2>&1 | tee evidence/configure.log
 cmake --build "$build" --target "$(jq -er .buildTarget "$cfg")" --parallel 2 --verbose 2>&1 | tee evidence/build.log
 binary="$build/$(jq -er .executable "$cfg")"
 test -s "$binary"

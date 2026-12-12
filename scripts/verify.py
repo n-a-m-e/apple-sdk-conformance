@@ -174,7 +174,7 @@ def regression(case, replica):
                   ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/")
         build = {}
         if compiler_suite:
-            require({"executable", "sdk.nar", "tools.sha256", "lit-source.json"} <= m.keys(), "incomplete compiler-suite evidence")
+            require({"executable", "sdk.nar", "tools.sha256", "lit-source.json", "toolchain.cmake"} <= m.keys(), "incomplete compiler-suite evidence")
             require(read_json(root / "lit-source.json")["hash"].startswith("sha256-"), "invalid lit source hash")
             with tempfile.TemporaryDirectory() as temp:
                 headers = Path(temp) / "macho.txt"
@@ -184,7 +184,7 @@ def regression(case, replica):
                 subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
                                check=True, timeout=30)
             build = {"executable": m["executable"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
-                     "litSource": read_json(root / "lit-source.json")["hash"]}
+                     "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
         names = [line.strip() for line in inventory[1:] if line.strip()]

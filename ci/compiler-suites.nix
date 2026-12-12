@@ -9,6 +9,10 @@ in {
     sdk = "minidarwin";
     target = "device";
     triple = profile.targets.device;
+    processor = "aarch64";
+    architecture = "AArch64";
+    endian = "little";
+    inspectVersion = "22";
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
     subdirectory = "SingleSource/UnitTests/Float";
