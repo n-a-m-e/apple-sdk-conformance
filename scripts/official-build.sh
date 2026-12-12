@@ -4,7 +4,6 @@ set -euo pipefail
 umask 022
 source scripts/dependencies.sh
 export EVIDENCE="$PWD/evidence"
-export REFERENCE=$(jq -er .app <<< "$CASE_JSON")
 adapter=$(jq -er .adapter <<< "$CASE_JSON")
 export BUILD_ROOT=$(nix eval --raw --file ci/official-policy.nix buildRoot)
 test ! -e "$BUILD_ROOT"
@@ -97,15 +96,6 @@ unzip -q "$EVIDENCE/Day-Showcase-ios-unsigned.ipa" -d "$BUILD_ROOT/day-payload"
 apps=("$BUILD_ROOT/day-payload/Payload/"*.app)
 test "${#apps[@]}" -eq 1
 APP_PATH="${apps[0]}"
-;;
-native)
-xcodegen=$(command -v xcodegen)
-"$xcodegen" --version >> "$EVIDENCE/host.txt"
-echo "xcodegen=$xcodegen" >> "$EVIDENCE/toolchain.txt"
-cd "$SOURCE_DIR"
-cp "$GITHUB_WORKSPACE/references/$REFERENCE.yml" conformance-project.yml
-"$xcodegen" generate --spec conformance-project.yml
-bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" project Reference.xcodeproj Reference
 ;;
 *) exit 2;;
 esac

@@ -31,14 +31,6 @@
     "rev": "a7c1d151061435bb2f0e359787dd9d67330c2705",
     "type": "github"
   },
-  "omarchy-apple-dev": {
-    "lastModified": 1796775850,
-    "narHash": "sha256-RukOftSyOV2EFQBr7Hp1NLLD2BoshD8dGdFDvbCLdcU=",
-    "owner": "joshuaswarren",
-    "repo": "omarchy-apple-dev",
-    "rev": "acc1ece48ca05a67d2e185b0114cce2d060056f4",
-    "type": "github"
-  },
   "isim": {
     "lastModified": 1794314056,
     "narHash": "sha256-x0Fp09Rq+z7a2ijjfIoDGWehC4R7vXq0e2uw46PwFs4=",

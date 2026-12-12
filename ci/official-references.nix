@@ -7,7 +7,6 @@ let
     kmp-app-template = { adapter = "compose"; java = "zuluKmp"; };
     people-in-space = { adapter = "people"; java = "zuluPeople"; };
     day-showcase = { adapter = "day"; runner = "xcode-27"; toolchain = "day"; products = defaults.products ++ [ "Day-Showcase-ios-unsigned.ipa" ]; };
-    omarchy-apple-dev = { adapter = "native"; };
   };
   sources = (import ./sources.nix).official;
 in
