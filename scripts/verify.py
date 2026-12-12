@@ -133,6 +133,8 @@ def application(case, replica):
         if errors:
             outcome = outcome | {"status": "invalid", "productErrors": errors}
         outcome["sha256"] = valid
+        outcome["inputs"] = provenance
+        outcome["host"] = m["host.txt"]
         manifest = {k: v for k, v in m.items() if k not in case["products"]} | valid
         return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -190,13 +192,8 @@ for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
     products = c["products"]
     byte_matches = product_matches(a, b, products)
-    provenance_equal = (a["provenance"] == b["provenance"]
-                        if a and b and a["provenance"] is not None and b["provenance"] is not None else None)
-    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "outcomeMatches": outcome_matches(ra, rb), "independentMatches": byte_matches,
-                         "inputsEqual": provenance_equal,
-                         "hostEqual": (a["manifest"].get("host.txt") == b["manifest"].get("host.txt")
-                                       if a and b and "host.txt" in a["manifest"] and "host.txt" in b["manifest"] else None),
-                         "first": a, "second": b}
+    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "outcomeMatches": outcome_matches(ra, rb),
+                         "independentMatches": byte_matches, "first": a, "second": b}
 
 report = Path("report")
 report.mkdir(exist_ok=True)
@@ -213,6 +210,7 @@ for c in applications:
                           "inputsComparable": (
                               all(a["provenance"][k] == b["provenance"][k] for k in ("source", "dependencies.sha256"))
                               if project else a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
+                              and a["provenance"].get("source") == b["provenance"].get("source")
                               and c["profile"] == ref["case"]["profile"]
                               and c["appDefinition"] == ref["case"]["appDefinition"]
                           ) if a and b else None,
@@ -358,19 +356,17 @@ for row in suite_rows.values():
              "matches": product_matches(suite_products(row, i), suite_products(ref, j), paths)}
             for i in (1, 2) for j in (1, 2)
         ]
-for row in regressions:
-    # Native runner exit status is authoritative. Preserve individual native
-    # codes and replica equality separately; never reinterpret XFAIL as FAIL.
-    row["testsPassed"] = all(r["status"] == "complete" and r["exit"] == 0
-                             and r.get("buildExit", 0) == 0 for r in row["replicas"])
-regressions_ok = all(row["testsPassed"] for row in regressions)
+# Native runner exit status is authoritative. The workflow gate is not
+# an additional classification of each native test or suite.
+regressions_ok = all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0
+                     for row in regressions for o in row["replicas"])
 
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
 all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
 references_reproduced = all(
-    all(o["status"] == "complete" for o in r["replicas"])
+    all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0 for o in r["replicas"])
     and all_matches(r["independentMatches"].values()) is True
     for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])
 # WPT-style shared comparisons: report exact byte classes for the same
@@ -398,8 +394,12 @@ cross_implementation = [
     {"app": app, "target": target, "product": product, "groups": equality_groups(entries)}
     for (app, target, product), entries in sorted(cohorts.items())
 ]
-summary = {"plan": plan, "identity": identity, "crossImplementation": cross_implementation, "observations": [{k: v for k, v in row.items() if k not in ("first", "second")} for row in observed.values()],
-           "upstreamRegressions": regressions,
+# The resolved plan is already included once; reference its case IDs.
+summary = {"plan": plan, "identity": identity, "crossImplementation": cross_implementation,
+           "observations": {cid: {k: v for k, v in row.items() if k not in ("case", "first", "second")}
+                            for cid, row in observed.items()},
+           "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}
+                                   for row in regressions},
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
