@@ -4,11 +4,22 @@ let
   zig = version: headers: control {
     kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
   };
-  openRelease = name: {
-    kind = "release"; host = "linux"; stage = "retargeted";
-    targets = [ "device" "simulator" ];
-    assembly = { kind = "archive"; root = "MacOSX26.5.sdk"; };
-  } // sources.sdkReleases.${name};
+  open = sources.sdkReleases.osxcross-open;
+  openReleases = builtins.listToAttrs (builtins.concatMap (version:
+    map (variant: {
+      name = "osxcross-open-" + (if version == "26.5" then "" else builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
+      value = {
+        inherit (open) repo tag;
+        kind = "release"; host = "linux"; stage = "retargeted";
+        targets = if builtins.substring 0 3 version == "10." then [ "simulator" ] else [ "device" "simulator" ];
+        assembly = { kind = "archive"; root = "MacOSX" + version + ".sdk"; };
+        asset = {
+          name = "MacOSX" + version + "-open" + (if variant == "core" then "-core" else "") + "-sdk-" + open.tag + ".tar.xz";
+          sha256 = open.variants.${version}.${variant};
+        };
+      };
+    }) (builtins.attrNames open.variants.${version})
+  ) (builtins.attrNames open.variants));
   control = assembly: {
     kind = "assembled"; host = "linux"; stage = "retargeted";
     targets = [ "device" "simulator" ];
@@ -48,8 +59,6 @@ in {
     zig-darwin-015 = zig "15" "any-macos-any";
     zig-darwin-016 = zig "16" "any-darwin-any";
     zig-darwin-full = zig "17" "any-darwin-any";
-    osxcross-open-core = openRelease "osxcross-open-core";
-    osxcross-open-full = openRelease "osxcross-open-full";
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = (control { kind = "bitten"; source = pin "bitten"; }) // {
       targets = [ "simulator" ];
@@ -62,5 +71,5 @@ in {
       assembly = { kind = "source-tree"; sourceKey = "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
-  };
+  } // openReleases;
 }

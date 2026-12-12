@@ -4,10 +4,11 @@
 let
   sources = import ./sources.nix;
   a = def.assembly;
-  name = "${def.variantOf or sdk}-${target}-original";
+  # Architecture-independent release archives share the extraction derivation.
+  name = "${def.variantOf or sdk}" + (if def ? asset then "" else "-${target}") + "-original";
   assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
   tree = root: assemble { kind = "tree"; inherit root; };
-  asset = def.assets.${target};
+  asset = def.asset or def.assets.${target};
   pinned = sources.sdkReleases.isim;
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
   arch = if target == "device" then "arm64" else "x86_64";

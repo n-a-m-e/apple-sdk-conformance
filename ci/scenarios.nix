@@ -64,6 +64,12 @@ in {
     ];
     regressions = []; compilerSuites = [];
   };
+  osxcross-releases = {
+    applications = let sdks = (import ../sdks.nix).candidates; in map
+      (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])
+      (builtins.filter (name: builtins.match "osxcross-open-.*" name != null) (builtins.attrNames sdks));
+    regressions = []; compilerSuites = [];
+  };
   zig-sdks = {
     applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-full" ] both [ "llvm22-upstream" "cctools" ]) ];
     regressions = []; compilerSuites = [];
