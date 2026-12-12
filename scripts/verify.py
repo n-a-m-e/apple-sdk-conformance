@@ -64,6 +64,11 @@ identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
+replay_of = None
+if identity["attempt"] != "1":
+    replay_of = read_json(Path("replay.json"))
+    require(replay_of == identity | {"attempt": "1"},
+            "replay does not match the original run and exact plan")
 applications = plan["cases"]
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
@@ -441,6 +446,11 @@ summary = {"plan": plan, "identity": identity, "crossImplementation": cross_impl
            "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}
                                    for row in regressions},
            "litPartitionCoverage": partition_coverage,
+           "testInventoriesMatch": all_matches(
+               row["outcomeMatches"].get("inventoryEqual") for row in regressions),
+           "selectedTestsMatch": all_matches(
+               row["outcomeMatches"].get("selectedTestsEqual") for row in regressions),
+           "replayOf": replay_of,
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")

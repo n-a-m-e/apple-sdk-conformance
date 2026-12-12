@@ -122,6 +122,23 @@ class EvidenceTests(unittest.TestCase):
         second = passed | {"tests": {"a": "FAIL", "c": "PASS"}}
         self.assertEqual(outcome_matches(first, second)["testsEqual"],
                          {"a": False, "b": None, "c": None})
+        self.assertIs(outcome_matches(first, second)["inventoryEqual"], False)
+        self.assertIs(outcome_matches(first, second)["selectedTestsEqual"], False)
+
+    def test_discovered_and_selected_inventories_are_independent(self):
+        first = {"status": "complete", "exit": 0, "inventory": ["a", "b"],
+                 "tests": {"a": "PASS"}}
+        second = first | {"inventory": ["b", "a"], "tests": {"b": "PASS"}}
+        result = outcome_matches(first, second)
+        self.assertIs(result["inventoryEqual"], True)
+        self.assertIs(result["selectedTestsEqual"], False)
+        different = first | {"inventory": ["a", "c"]}
+        self.assertIs(outcome_matches(first, different)["inventoryEqual"], False)
+        self.assertIs(outcome_matches(first, different)["selectedTestsEqual"], True)
+        missing = {"status": "missing"}
+        self.assertIsNone(outcome_matches(first, missing)["inventoryEqual"])
+        self.assertIsNone(outcome_matches(first, missing)["selectedTestsEqual"])
+        self.assertIs(outcome_matches(first, first)["selectedTestsEqual"], True)
 
     def test_cross_implementation_groups(self):
         other = self.root.parent / "other"

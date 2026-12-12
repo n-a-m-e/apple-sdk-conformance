@@ -90,6 +90,15 @@ def outcome_matches(a, b):
     }
     if "tests" in a or "tests" in b:
         first, second = a.get("tests", {}), b.get("tests", {})
+        # Unpartitioned reports already prove discovery == executed inventory.
+        # Partitioned reports additionally carry the full discovery inventory.
+        inventories_known = (a["status"] == b["status"] == "complete"
+                             and "tests" in a and "tests" in b)
+        result["inventoryEqual"] = (
+            set(a.get("inventory", first)) == set(b.get("inventory", second))
+            if inventories_known else None)
+        result["selectedTestsEqual"] = (
+            first.keys() == second.keys() if inventories_known else None)
         result["testsEqual"] = {
             t: first[t] == second[t] if t in first and t in second else None
             for t in sorted(first.keys() | second.keys())
