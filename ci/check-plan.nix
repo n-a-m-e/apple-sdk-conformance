@@ -72,6 +72,7 @@ let
         }; };
         row = builtins.head p.regressionCases;
       in p.cases == [] && row.suite == "compiler-suite"
+        && row.discover && row.tests == null && !(row ? executable) && !(row ? buildTarget)
         && builtins.length p.regressions.include == 2
         && builtins.elem row.id p.mandatory
         && builtins.elem "compiler-suite-tools" p.dependencies

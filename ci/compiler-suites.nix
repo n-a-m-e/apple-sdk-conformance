@@ -16,7 +16,5 @@ in {
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
     subdirectory = "SingleSource/UnitTests/Float";
-    buildTarget = "classify";
-    executable = "SingleSource/UnitTests/Float/classify";
   };
 }

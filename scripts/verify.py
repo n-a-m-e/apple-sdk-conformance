@@ -174,16 +174,27 @@ def regression(case, replica):
                   ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/")
         build = {}
         if compiler_suite:
-            require({"executable", "sdk.nar", "tools.sha256", "lit-source.json", "toolchain.cmake"} <= m.keys(), "incomplete compiler-suite evidence")
+            require({"artifacts.json", "sdk.nar", "tools.sha256", "lit-source.json", "toolchain.cmake"} <= m.keys(), "incomplete compiler-suite evidence")
             require(read_json(root / "lit-source.json")["hash"].startswith("sha256-"), "invalid lit source hash")
+            artifacts = read_json(root / "artifacts.json")
+            require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
+            paths = [a["path"] for a in artifacts]
+            names = [a["name"] for a in artifacts]
+            require(len(set(names)) == len(names) and len(set(paths)) == len(paths), "duplicate CMake artifact")
+            require(all(p.startswith(case["subdirectory"] + "/") and not Path(p).is_absolute()
+                        and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
+            expected_files = {"executables/" + p for p in paths}
+            require(expected_files == {p for p in m if p.startswith("executables/")}, "wrong retained executable inventory")
             with tempfile.TemporaryDirectory() as temp:
                 headers = Path(temp) / "macho.txt"
-                with headers.open("w") as stream:
-                    subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executable")],
-                                   stdout=stream, check=True, timeout=30)
-                subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
-                               check=True, timeout=30)
-            build = {"executable": m["executable"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
+                for path in paths:
+                    with headers.open("w") as stream:
+                        subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executables" / path)],
+                                       stdout=stream, check=True, timeout=30)
+                    subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
+                                   check=True, timeout=30)
+            build = {"executables": {p: m["executables/" + p] for p in paths},
+                     "artifactInventory": m["artifacts.json"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
                      "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
@@ -192,7 +203,9 @@ def regression(case, replica):
         discovered = {name.removeprefix(prefix) for name in names}
         require(len(discovered) == len(names), "duplicate discovered test")
         require(case["numShards"] <= len(discovered), "too many shards for discovered tests")
-        if not case["discover"]:
+        if compiler_suite:
+            require(discovered == {p + ".test" for p in paths}, "CMake artifacts and lit inventory disagree")
+        elif not case["discover"]:
             require(discovered == set(case["tests"]), "wrong explicit lit inventory")
         tests = {}
         codes = []
@@ -225,7 +238,8 @@ for case in plan["regressionCases"]:
     reproduced = all(r["status"] == "complete" for r in outcomes) and outcomes[0] == outcomes[1]
     if reproduced and case["suite"] == "compiler-suite":
         roots = [safe_read(case, r)[0]["root"] for r in (1, 2)]
-        reproduced = equal(roots[0] / "executable", roots[1] / "executable")
+        reproduced = all(equal(roots[0] / "executables" / p, roots[1] / "executables" / p)
+                         for p in outcomes[0]["executables"])
     regressions.append({"case": case, "replicas": outcomes,
                         "reproduced": reproduced,
                         "qualification": False})

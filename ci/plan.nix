@@ -83,8 +83,8 @@ let
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
     suite = "compiler-suite"; configuration = "build-only";
-    runner = "ubuntu-24.04"; discover = false; numShards = 1;
-    tests = [ (s.executable + ".test") ];
+    runner = "ubuntu-24.04"; discover = true; numShards = 1;
+    tests = null;
     source = { inherit (s) uri inspectVersion; };
     toolchain = "cmake-toolchain-" + name;
     inherit (linkers.${s.linker}) runtime compatibility;
