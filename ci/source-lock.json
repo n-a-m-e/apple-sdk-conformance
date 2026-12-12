@@ -1,49 +1,11 @@
 {
   "schema": 1,
   "git": {
-    "lit": {
-      "repo": "llvm/llvm-project",
-      "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"
-    },
     "puredarwin": {
       "repo": "PureDarwin/PureDarwin",
       "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3"
     },
-    "tinygo": {
-      "repo": "tinygo-org/macos-minimal-sdk",
-      "rev": "f692f37e1f8a665cabcf876fd069ec219b158586"
-    },
-    "lit22": {
-      "repo": "llvm/llvm-project",
-      "rev": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1"
-    },
-    "lit23": {
-      "repo": "llvm/llvm-project",
-      "rev": "392dfff97d29b59d77e5cac6d4b6ef2585fe7117"
-    },
-    "bazel": {
-      "repo": "bazelbuild/rules_apple",
-      "rev": "22c1f07e15300a04d593d6d17ee9f2791c172dd9"
-    },
-    "uikit": {
-      "repo": "tommylau-exe/handmade-ios",
-      "rev": "7b086608f9aa0e2e953c7da7c341267e24fc662c"
-    },
-    "ld64": {
-      "repo": "apple-oss-distributions/ld64",
-      "rev": "1a4389663d65d6630e4b3e31ace2a86b6183b452"
-    },
-    "llvm-test-suite": {
-      "repo": "llvm/llvm-test-suite",
-      "rev": "28d2f36a29e8bb5de329a828f07729de66df0a9c"
-    },
-    "zig-fixtures": {
-      "repo": "ziglang/zig",
-      "rev": "18ce961fca33704095d3d09ddbc34703164812d0"
-    },
     "isim": {
-      "repo": "kolabs-dev/isim",
-      "rev": "a9d8a1b82ef570e925c3d950706c8e8447f59a91",
       "narHash": "sha256-x0Fp09Rq+z7a2ijjfIoDGWehC4R7vXq0e2uw46PwFs4="
     }
   },

@@ -34,7 +34,7 @@ let
   sourcePackages = builtins.listToAttrs (map (key: {
     name = "source-" + key;
     value = (pkgs.linkFarm ("conformance-source-" + key) {
-      source = (inputs.${key} or (sources.fetch key)).outPath;
+      source = inputs.${key}.outPath;
     }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
   }) (pkgs.lib.unique (
     [ suite.sourceKey (builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json)).source ]
@@ -54,7 +54,7 @@ let
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
   mold = import ./mold-package.nix {
     inherit pkgs system;
-    source = inputs.mold or (sources.fetch "mold");
+    source = inputs.mold;
   };
   classic = (import ./cctools-packages.nix { inherit pkgs inputs; }).classic;
   linkerPackages = builtins.mapAttrs (_: definition:

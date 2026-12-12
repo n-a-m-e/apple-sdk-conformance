@@ -2,9 +2,7 @@
 # points. No SDK, reference object or application output enters these derivations.
 { pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux, inputs ? {} }:
 let
-  definitions = (import ./sources.nix).cctools;
-  inherit (pkgs) lib;
-  source = name: (inputs.${name} or (builtins.fetchTree definitions.${if name == "cctools" then "classic" else name})).outPath;
+  source = name: inputs.${name}.outPath;
   common = {
     nativeBuildInputs = with pkgs; [
       llvmPackages_21.clang cmake ninja gnumake python3 pkg-config

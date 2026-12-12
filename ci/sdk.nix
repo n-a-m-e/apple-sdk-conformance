@@ -15,7 +15,8 @@ let
   lld = pkgs.llvmPackages_22.lld;
   scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
   scalinoInput = if a.source == sources.uri "scalino"
-    then inputs.scalino or (builtins.getFlake a.source) else builtins.getFlake a.source;
+    then inputs.scalino else builtins.getFlake a.source;
+  tinygoSource = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
   original =
     if def.kind == "release" then
       if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
@@ -40,7 +41,7 @@ let
     ''
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
       inherit name;
-      src = (builtins.fetchTree a.source).outPath;
+      src = tinygoSource;
       nativeBuildInputs = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];
       dontConfigure = true;
       dontFixup = true; # preserve upstream stub bytes
@@ -66,4 +67,5 @@ in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem def.stage [ "original" "retargeted" ];
 if def.stage == "original" then compiled else import ./sdk-retarget.nix {
   inherit pkgs sdk target compiled; definition = def;
+  source = if a.kind == "tinygo" then tinygoSource else null;
 }

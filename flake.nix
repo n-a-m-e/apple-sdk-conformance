@@ -8,6 +8,17 @@
     tapi = { url = "github:tpoechtrager/apple-libtapi/2a5705470a92691520fa2ff589482ea6c4039740"; flake = false;  };
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
+    # Source-only inputs: Nix owns their revision and NAR lock.
+    lit = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
+    tinygo = { url = "github:tinygo-org/macos-minimal-sdk/f692f37e1f8a665cabcf876fd069ec219b158586"; flake = false; };
+    lit22 = { url = "github:llvm/llvm-project/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1"; flake = false; };
+    lit23 = { url = "github:llvm/llvm-project/392dfff97d29b59d77e5cac6d4b6ef2585fe7117"; flake = false; };
+    bazel = { url = "github:bazelbuild/rules_apple/22c1f07e15300a04d593d6d17ee9f2791c172dd9"; flake = false; };
+    uikit = { url = "github:tommylau-exe/handmade-ios/7b086608f9aa0e2e953c7da7c341267e24fc662c"; flake = false; };
+    ld64 = { url = "github:apple-oss-distributions/ld64/1a4389663d65d6630e4b3e31ace2a86b6183b452"; flake = false; };
+    llvm-test-suite = { url = "github:llvm/llvm-test-suite/28d2f36a29e8bb5de329a828f07729de66df0a9c"; flake = false; };
+    zig-fixtures = { url = "github:ziglang/zig/18ce961fca33704095d3d09ddbc34703164812d0"; flake = false; };
+    isim = { url = "github:kolabs-dev/isim/a9d8a1b82ef570e925c3d950706c8e8447f59a91"; flake = false; };
     # Consume the original upstream flake and its transitive lock graph.
     scalino.url = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2?dir=packaging/nix";
   };
@@ -15,10 +26,7 @@
     let
       systems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
       eachSystem = nixpkgs.lib.genAttrs systems;
-      sources = import ./ci/sources.nix;
-      pinsMatch = builtins.all (n: inputs.${n}.rev == sources.lock.git.${n}.rev)
-        (builtins.attrNames sources.flakeInputs);
-    in assert pinsMatch; {
+    in {
       lib.plan = args: import ./ci/plan.nix (args // { inherit (nixpkgs) lib; });
       lib.registry = import ./ci/registry.nix {};
       packages = eachSystem (system: import ./ci/packages.nix { inherit system inputs; });

@@ -1,10 +1,9 @@
 # Retarget only the upstream's own library declarations or original stub assembly.
-{ pkgs, sdk, target, definition, compiled }:
+{ pkgs, sdk, target, definition, compiled, source }:
 let
   a = definition.assembly;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   tinygo = a.kind == "tinygo";
-  source = if tinygo then (builtins.fetchTree a.source).outPath else null;
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
 in pkgs.runCommand "${sdk}-${target}-retargeted" {
