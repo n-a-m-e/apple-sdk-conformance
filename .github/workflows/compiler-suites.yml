@@ -70,7 +70,12 @@ jobs:
           # normalized benchmark hash as exact binary equality evidence.
           python3 "$lit/llvm/utils/lit/lit.py" --show-tests "build/$(jq -er .subdirectory "$cfg")" > evidence/discovered.txt
           python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json --xunit-xml-output evidence/lit.xml "build/$(jq -er .subdirectory "$cfg")"
-          jq -e '.tests | length > 0 and all(.[]; .code == "PASS")' evidence/lit.json
+          # The selected directory currently contains one upstream test. Require
+          # the full discovered inventory, not merely a nonempty passing subset.
+          expected="test-suite :: $(jq -er .executable "$cfg").test"
+          printf '%s\n' '-- Available Tests --' "  $expected" > expected-tests.txt
+          cmp expected-tests.txt evidence/discovered.txt
+          jq -e --arg expected "$expected" '.tests | length == 1 and .[0].name == $expected and .[0].code == "PASS"' evidence/lit.json
           echo complete > evidence/status.txt
       - if: always()
         run: |
@@ -101,7 +106,9 @@ jobs:
             jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson replica "$replica" '. == {commit:$commit,run:$run,attempt:$attempt,replica:$replica}' "$dir/identity.json"
             test "$(cat "$dir/status.txt")" = complete
             test "$(sha256sum "$dir/executable" | cut -d' ' -f1)" = "$(cat "$dir/executable.sha256")"
-            jq -e '.tests | length > 0 and all(.[]; .code == "PASS")' "$dir/lit.json"
+            expected="test-suite :: $(jq -er .executable "$dir/suite.json").test"
+            printf '%s\n' '-- Available Tests --' "  $expected" | cmp - "$dir/discovered.txt"
+            jq -e --arg expected "$expected" '.tests | length == 1 and .[0].name == $expected and .[0].code == "PASS"' "$dir/lit.json"
             jq -S '[.tests[] | {name,code}] | sort_by(.name)' "$dir/lit.json" > "$dir/outcomes.json"
           done
           a="results/compiler-suite-$GITHUB_RUN_ATTEMPT-1"
