@@ -3,6 +3,7 @@ let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
   cacheBackend = if focused then experiment.cacheBackend or "none" else "none";
+  cacheProof = if focused then experiment.cacheProof or false else false;
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
@@ -127,6 +128,7 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.elem cacheBackend [ "hestia-matrix" "none" ];
+assert builtins.isBool cacheProof && (!cacheProof || (cacheBackend == "hestia-matrix" && dependencies != []));
 assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
@@ -139,7 +141,7 @@ assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (id: builtins.elem id (ids cases ++ ids regressionCases)) mandatory;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate-original") (matrix "candidate-aligned") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 3; inherit scope cases regressionCases shards mandatory comparisons cacheBackend dependencies;
+{ schema = 3; inherit scope cases regressionCases shards mandatory comparisons cacheBackend cacheProof dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };

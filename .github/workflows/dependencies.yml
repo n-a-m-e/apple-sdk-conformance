@@ -12,6 +12,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       any-jobs: ${{ steps.matrix.outputs.any-jobs }}
       manifest-version: ${{ steps.matrix.outputs.manifest-version }}
+      prove: ${{ steps.policy.outputs.prove }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -23,7 +24,8 @@ jobs:
       - run: bash scripts/check-run.sh
       - id: policy
         run: |
-          jq -e '.cacheBackend == "hestia-matrix"' plan.json
+          jq -e '.cacheBackend == "hestia-matrix" and (.cacheProof | type == "boolean")' plan.json
+          echo "prove=$(jq -r .cacheProof plan.json)" >> "$GITHUB_OUTPUT"
           echo "nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/dependency-cache
         with:
@@ -67,10 +69,11 @@ jobs:
           "$HESTIA_BIN" prefetch "${items[@]}"
           nix build -L --out-link "$RUNNER_TEMP/matrix-root" "${items[@]}"
           "$HESTIA_BIN" drain --socket "$HESTIA_SOCKET" --timeout 600
+  # Optional infrastructure qualification; not part of ordinary cache preparation.
   matrix-proof:
     needs: [prepare, matrix-build]
     if: >-
-      !cancelled() && needs.prepare.result == 'success' &&
+      !cancelled() && needs.prepare.outputs.prove == 'true' && needs.prepare.result == 'success' &&
       (needs.matrix-build.result == 'success' || needs.matrix-build.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 60

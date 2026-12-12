@@ -23,5 +23,9 @@ pinned_nixpkgs() { nix eval --raw --file sdks.nix nixpkgs; }
 dependency_package() {
   local name="$1" package="$2"
   [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 2
-  dependency_build "$name" --impure --expr "(import ./ci/packages.nix {}).\"$package\""
+  if [ "${CONFORMANCE_LOCKED_PACKAGES:-0}" = 1 ]; then
+    dependency_build "$name" --no-update-lock-file "path:$PWD#$package"
+  else
+    dependency_build "$name" --impure --expr "(import ./ci/packages.nix {}).\"$package\""
+  fi
 }

@@ -32,7 +32,14 @@ runs:
         WORKER_FAMILY: ${{ inputs.family }}
       run: |
         set -euo pipefail
-        nix shell --impure --expr '(import ./ci/packages.nix {}).worker-tools' -c bash scripts/shard.sh "$WORKER_FAMILY"
+        if [ "$RUNNER_OS" = Linux ] && jq -e '.cacheBackend == "hestia-matrix"' plan.json >/dev/null; then
+          test -f flake.lock
+          nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
+          export CONFORMANCE_LOCKED_PACKAGES=1
+          nix shell --no-update-lock-file "path:$PWD#worker-tools" -c bash scripts/shard.sh "$WORKER_FAMILY"
+        else
+          nix shell --impure --expr '(import ./ci/packages.nix {}).worker-tools' -c bash scripts/shard.sh "$WORKER_FAMILY"
+        fi
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:

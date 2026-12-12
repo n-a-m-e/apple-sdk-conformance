@@ -7,8 +7,10 @@ case "$mode" in consume|matrix-seed) ;; *) exit 2;; esac
 bash scripts/check-run.sh
 mkdir -p "$out" "$RUNNER_TEMP/dependency-roots"
 cp run.json "$out/identity.json"
-expr='import ./ci/dependency-roots.nix { plan = builtins.fromJSON (builtins.readFile ./plan.json); }'
-nix eval --impure --json --expr "builtins.mapAttrs (_: ds: map (d: { inherit (d) drvPath outputName outPath; }) ds) ($expr)" | jq -S . > "$out/derivations.json"
+# Consume precisely the same native flake output evaluated by Hestia.
+nix eval --no-update-lock-file --json "path:$PWD#dependencyJobs.x86_64-linux" \
+  --apply 'builtins.mapAttrs (_: d: [{ inherit (d) drvPath outputName outPath; }])' \
+  | jq -S . > "$out/derivations.json"
 jq -r '[.[][] | .drvPath + "^" + .outputName] | unique[]' "$out/derivations.json" > "$out/drv-paths.txt"
 jq -r '[.[][] | .outPath] | unique[]' "$out/derivations.json" > "$out/roots.txt"
 mapfile -t drvs < "$out/drv-paths.txt"
@@ -24,11 +26,9 @@ if [ "$mode" = consume ]; then
     else printf '%s\n' "$root" >> "$out/absent-before.txt"; fi
   done
   test -s "$out/absent-before.txt" # Otherwise no substitution was demonstrated.
-  # Never allow an independent cache proof to silently build missing derivations.
-  nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
-else
-  nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
 fi
+# Never allow a cache proof to silently build missing derivations.
+nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
 nix path-info --json --recursive "${roots[@]}" | jq -S '
   (if type=="array" then . else to_entries|map(.value+{path:.key}) end)
   | map({path,narHash,narSize,references:(.references|sort)}) | sort_by(.path)
