@@ -103,7 +103,7 @@ let
   mandatory = if focused then wanted ++ ids regressionCases else builtins.concatMap (level: if allowed level then contract.requiredCases.${level} else []) (builtins.attrNames levels);
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert builtins.elem cacheBackend [ "store" "hestia" "none" ];
+assert builtins.elem cacheBackend [ "store" "hestia" "hestia-matrix" "none" ];
 assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests));
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;

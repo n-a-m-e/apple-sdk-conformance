@@ -43,7 +43,7 @@
           };
           derivations = builtins.concatLists (builtins.attrValues roots);
         in builtins.listToAttrs (map (d: {
-          name = builtins.baseNameOf d.drvPath + "-" + d.outputName;
+          name = builtins.substring 0 32 (builtins.unsafeDiscardStringContext (builtins.baseNameOf d.drvPath)) + "-" + d.outputName;
           value = d;
         }) derivations)
       else {};

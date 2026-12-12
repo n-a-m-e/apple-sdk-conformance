@@ -18,11 +18,12 @@ runs:
       primary-key: conformance-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('plan.json', 'ci/**/*.nix', 'sdks.nix', 'flake.lock', 'ci/source-lock.json', 'patches/**/*.patch', 'scripts/*.sh', 'scripts/*.py') }}
       save: ${{ inputs.mode == 'seed' }}
   - name: Hestia dependency cache
-    if: runner.os == 'Linux' && steps.cache-policy.outputs.backend == 'hestia'
+    if: runner.os == 'Linux' && (steps.cache-policy.outputs.backend == 'hestia' || steps.cache-policy.outputs.backend == 'hestia-matrix')
     uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
     continue-on-error: true
     with:
       version: v3.1.0
       upstream-cache-filter: 'true'
       drain-timeout: '600'
+      filter-drv-closures: ${{ inputs.mode == 'seed' && steps.cache-policy.outputs.backend == 'hestia-matrix' }}
       read-only: ${{ inputs.mode != 'seed' }}

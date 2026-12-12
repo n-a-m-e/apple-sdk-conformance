@@ -3,7 +3,7 @@
 set -euo pipefail
 mode="${1:-seed}"
 out="${2:-dependency-evidence}"
-case "$mode" in seed|consume) ;; *) exit 2;; esac
+case "$mode" in seed|consume|matrix-seed) ;; *) exit 2;; esac
 bash scripts/check-run.sh
 mkdir -p "$out" "$RUNNER_TEMP/dependency-roots"
 cp run.json "$out/identity.json"
@@ -25,6 +25,8 @@ if [ "$mode" = consume ]; then
   done
   test -s "$out/absent-before.txt" # Otherwise no substitution was demonstrated.
   # Never allow an independent cache proof to silently build missing derivations.
+  nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
+elif [ "$mode" = matrix-seed ]; then
   nix build --option max-jobs 0 --option builders "" --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
 else
   nix build --out-link "$RUNNER_TEMP/dependency-roots/root" "${drvs[@]}"
