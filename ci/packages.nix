@@ -75,19 +75,20 @@ let
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;
+  llvmFor = version: (packageSet (sources.llvmNixpkgs version))."llvmPackages_${version}";
   llvmTools = builtins.listToAttrs (map (version: {
     name = "lit-llvm-" + version;
-    value = pkgs."llvmPackages_${version}".llvm;
+    value = (llvmFor version).llvm;
   }) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
   # Version-matched LLVM development outputs configure upstream's own test site.
   lldSitePackages = builtins.listToAttrs (builtins.concatMap (version:
-    let llvm = pkgs."llvmPackages_${version}"; in [
+    let llvm = llvmFor version; tblgen = llvm.tblgen or llvm.llvm; in [
       { name = "lld-site-shell-" + version; value = pkgs.mkShell {
           inputsFrom = [ llvm.lld ];
-          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev llvm.tblgen ];
+          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ];
         }; }
       { name = "lld-site-llvm-dev-" + version; value = llvm.llvm.dev; }
-      { name = "lld-site-tblgen-" + version; value = llvm.tblgen; }
+      { name = "lld-site-tblgen-" + version; value = tblgen; }
     ]) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
 
 in

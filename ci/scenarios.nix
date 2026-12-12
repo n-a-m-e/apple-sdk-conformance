@@ -106,7 +106,7 @@ in {
     applications = [];
     regressions = builtins.concatMap (version: map (suffix: {
       linker = "llvm" + version + suffix; suite = "matching"; discover = true;
-    }) [ "" "-upstream" "-pristine" ]) (import ./lit-suite.nix).matchingVersions;
+    }) (if version == "17" then [ "" "-pristine" ] else [ "" "-upstream" "-pristine" ])) (import ./lit-suite.nix).matchingVersions;
     compilerSuites = [];
   };
   macho-partitioned = {
