@@ -3,7 +3,6 @@
 let
   a = definition.assembly;
   arch = if target == "device" then "arm64" else "x86_64";
-  triple = if target == "device" then "arm64-apple-ios17.0" else "x86_64-apple-ios17.0-simulator";
   source = if a ? source then (import ./fetch-source.nix a.source).outPath else null;
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;

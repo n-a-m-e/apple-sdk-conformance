@@ -24,4 +24,5 @@ runs:
     with:
       version: v3.1.0
       upstream-cache-filter: 'true'
+      drain-timeout: '600'
       read-only: ${{ inputs.mode != 'seed' }}

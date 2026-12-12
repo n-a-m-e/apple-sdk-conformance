@@ -22,9 +22,10 @@ in pkgs.runCommand "${sdk}-${target}-retargeted" {
       ${source}/src/x86_64/libSystem.s -o "$out/usr/lib/libSystem.B.dylib"
     ln -s libSystem.B.dylib "$out/usr/lib/libSystem.dylib"
   '' else ''
-    bash ${../scripts/retarget-sdk-stubs.sh} "$out/usr/lib"
-    ${pkgs.lib.optionalString (a.kind == "zig-darwin") ''
+    ${if a.kind == "zig-darwin" then ''
       python3 ${../scripts/retarget-zig-targets.py} "$out/usr/lib/libSystem.tbd"
+    '' else ''
+      bash ${../scripts/retarget-sdk-stubs.sh} "$out/usr/lib"
     ''}
   ''}
 ''
