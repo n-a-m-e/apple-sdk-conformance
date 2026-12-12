@@ -26,7 +26,15 @@ jobs:
       - id: plan
         env:
           MODE: ${{ inputs.mode }}
-        run: echo "matrix=$(nix eval --json --file ci/runtime-plan.nix --argstr mode "$MODE" | jq -c .)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          nix eval --json --file ci/runtime-plan.nix --argstr mode "$MODE" > runtime-plan.json
+          echo "matrix=$(jq -c . runtime-plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime-plan-${{ github.run_attempt }}
+          path: runtime-plan.json
+          if-no-files-found: error
   test:
     needs: plan
     runs-on: ${{ matrix.runner }}

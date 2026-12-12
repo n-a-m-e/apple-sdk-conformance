@@ -30,6 +30,10 @@ let
     testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.original.include == [] && regressionOnly.aligned.include == []; expected = true; };
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
+    testDeclaredRegressionScopes = {
+      expr = map (scope: builtins.length (plan scope).regressionCases) scopes;
+      expected = [ 0 3 11 ];
+    };
     testMatchingLLVM22Control = { expr = builtins.elem "lit-llvm22-upstream-matching" (ids (plan "full")); expected = true; };
     testMatchingLLVM23 = { expr = builtins.elem "lit-llvm23-matching" (ids (plan "experimental")); expected = true; };
     testMatchingSuiteCoverage = {

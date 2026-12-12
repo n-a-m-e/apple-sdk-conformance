@@ -37,7 +37,7 @@ let
     in map (n: family + "/" + n) (builtins.filter (n: !(permanent.${family}.${n}.focusedOnly or false)
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
-  suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  suite = import ./lit-suite.nix;
   reduction = builtins.fromJSON (builtins.readFile ../tests/reduction.json);
   classicSuite = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   capabilitySuite = builtins.fromJSON (builtins.readFile ../tests/sdk-capabilities.json);
@@ -56,7 +56,8 @@ assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
-assert suite.commit == lock.git.lit.rev;
+assert suite.commonVersion == "18" && suite.tests != [];
+assert builtins.length suite.matchingVersions == builtins.length (unique suite.matchingVersions);
 assert reduction.schema == 1 && reduction.target == "simulator";
 assert builtins.elem reduction.target permanent.sdks.${reduction.sdk}.targets;
 assert permanent.linkers.${reduction.control}.kind == "lld" && permanent.linkers.${reduction.candidate}.kind == "lld";

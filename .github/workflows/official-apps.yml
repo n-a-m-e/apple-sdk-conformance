@@ -32,6 +32,11 @@ jobs:
           nix eval --json --file ci/official-plan.nix --argstr selection "$SELECTION" > official-plan.json
           echo "build=$(jq -c .build official-plan.json)" >> "$GITHUB_OUTPUT"
           echo "compare=$(jq -c .compare official-plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: official-plan-${{ github.run_attempt }}
+          path: official-plan.json
+          if-no-files-found: error
   build:
     needs: plan
     runs-on: ${{ matrix.runner }}

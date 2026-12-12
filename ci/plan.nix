@@ -48,16 +48,15 @@ let
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
-  suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
-  matchingVersions = builtins.filter (v: allowed linkers.${"llvm" + v}.scope) (builtins.attrNames suite.matching);
+  suite = import ./lit-suite.nix;
+  regressionScenarios = import ./regression-scenarios.nix;
   regressionRequests = if focused then map (r: if builtins.isString r then { linker = r; } else r) (experiment.regressions or [])
-    else (map (linker: { inherit linker; }) (builtins.filter (id: linkers.${id}.kind == "lld" && allowed linkers.${id}.scope && !(linkers.${id}.focusedOnly or false)) (builtins.attrNames linkers)))
-      ++ builtins.concatMap (v: map (linker: { inherit linker; suite = "matching"; }) [ ("llvm" + v) ("llvm" + v + "-upstream") ]) matchingVersions;
+    else builtins.concatMap (level: if allowed level then regressionScenarios.${level} else []) [ "smoke" "full" "experimental" ];
   regressionCases = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { tests = suite.tests ++ suite.matchingAdditional; inherit (suite) support; inspectVersion = version; }
-          else { inherit (suite) commit release tests support; inspectVersion = "18"; };
+          else { inherit (suite) commit release tests support; inspectVersion = suite.commonVersion; };
         tests = r.tests or source.tests; numShards = r.shards or 1;
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
