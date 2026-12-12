@@ -68,6 +68,13 @@ in {
     }) ];
     regressions = []; compilerSuites = [];
   };
+  # Full native directory discovery, not another maintained test inventory.
+  macho-discovery = {
+    applications = [];
+    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
+      [ "llvm22" "llvm22-upstream" ];
+    compilerSuites = [];
+  };
   smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
   full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
   experimental = {

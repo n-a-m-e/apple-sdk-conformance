@@ -46,3 +46,5 @@ For an exact repeat of an existing GitHub workflow run after deliberate activati
 Native test-runner exit status, original test codes, inventory coverage and replica/product equality are independent observations. The verifier no longer replaces lit's failure semantics with a second local result-code table or treats reproducibility as a prerequisite for native test execution success.
 
 The generated Omarchy native-only reference is retired. The remaining optional native-only references are PadMint, KMP-App-Template, PeopleInSpace and Day Showcase; they do not establish Linux equivalence.
+
+Focused `scenarios = [ "macho-discovery" ];` runs the entire original LLVM 22 Mach-O lit directory against the patched and packaged-upstream LLVM 22 linkers, with two independent replicas and native discovery. This uses the existing runner and original test inventory, without copying any tests or adding a workflow. Unsupported and expected failures remain native outcomes. This potentially much larger selection stays outside routine scopes until qualified.

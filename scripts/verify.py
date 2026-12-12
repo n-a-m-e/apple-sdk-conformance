@@ -59,9 +59,12 @@ require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == so
         "duplicate or missing planned cases")
 shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
 
+def evidence_root(case, replica):
+    return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
+
+
 def safe_read(case, replica):
-    root = Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
-    return read_worker_evidence(root, case, replica, identity)
+    return read_worker_evidence(evidence_root(case, replica), case, replica, identity)
 
 def application(case, replica):
     data, outcome = safe_read(case, replica)
@@ -175,7 +178,8 @@ def official_application(case, root, m, failure=None):
     valid = {"executable": m["executable"]}
     if failure is not None:
         failure["sha256"] = valid
-        return {"root": str(root), "manifest": valid, "provenance": provenance}, failure
+        return {"root": str(root), "manifest": {k: v for k, v in m.items() if k not in case["products"]} | valid,
+                "provenance": provenance}, failure
     try:
         validate_application_payload(case, root)
         require(set(case["products"]) <= m.keys(), "missing declared original product")
@@ -184,7 +188,7 @@ def official_application(case, root, m, failure=None):
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
             AttributeError, IndexError, subprocess.SubprocessError) as exc:
         outcome = {"status": "invalid", "detail": str(exc), "sha256": valid}
-    return {"root": str(root), "manifest": (m if outcome["status"] == "complete" else valid),
+    return {"root": str(root), "manifest": {k: v for k, v in m.items() if k not in case["products"]} | valid,
             "provenance": provenance}, outcome
 
 
@@ -359,8 +363,10 @@ def suite_products(row, replica):
     outcome = row["replicas"][replica - 1]
     if "executables" not in outcome:
         return None
-    data, _ = safe_read(row["case"], replica)
-    return {"root": data["root"], "manifest": {
+    # regression() already checked the entire evidence manifest and each
+    # product. Reuse those validated hashes, rather than rehashing the suite
+    # for every replica pair and cross-implementation cohort.
+    return {"root": evidence_root(row["case"], replica), "manifest": {
         "executables/" + p: h for p, h in outcome["executables"].items() if h is not None
     }}
 

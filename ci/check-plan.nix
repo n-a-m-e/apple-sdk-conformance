@@ -10,7 +10,7 @@ let
     ++ map (scenario: let e = {
       name = scenario; hypothesis = "Structural check of focused selection";
       scenarios = [ scenario ];
-    }; in { experiment = e; plan = resolve "focused" e; }) [ "zig" "zig-fixtures" "optimisation" ]
+    }; in { experiment = e; plan = resolve "focused" e; }) [ "zig" "zig-fixtures" "optimisation" "macho-discovery" ]
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
   validate = entry:
     let
