@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity)
+                      safe_read as read_worker_evidence, completed_products, check_component_records, source_identity, equality_groups)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Independently inspect original bytes using the same native assertion file.
@@ -362,7 +362,32 @@ measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for
 measured.update({r["case"]["id"]: all(o["status"] == "complete" for o in r["replicas"]) for r in regressions})
 all_measured = set(measured) == set(planned_ids) and all(measured.values())
 references_reproduced = all(r["reproducible"] for r in observed.values() if r["case"]["reference"])
-summary = {"plan": plan, "identity": identity, "observations": [{k: v for k, v in row.items() if k not in ("first", "second")} for row in observed.values()],
+# WPT-style shared comparisons: report exact byte classes for the same
+# application and target, including every validated replica and partial product.
+# This is byte equality, not a claim that all build inputs are identical.
+cohorts = {}
+for row in observed.values():
+    case = row["case"]
+    for product in case["products"]:
+        key = (case["app"], case["target"], product)
+        for replica, name in enumerate(("first", "second"), 1):
+            cohorts.setdefault(key, []).append(
+                ({"case": case["id"], "replica": replica}, row[name], product))
+for row in suite_rows.values():
+    case = row["case"]
+    for replica in (1, 2):
+        artifact = suite_products(row, replica)
+        if artifact is None:
+            continue
+        for product in artifact["manifest"]:
+            key = ("llvm-test-suite", case["target"], product)
+            cohorts.setdefault(key, []).append(
+                ({"case": case["id"], "replica": replica}, artifact, product))
+cross_implementation = [
+    {"app": app, "target": target, "product": product, "groups": equality_groups(entries)}
+    for (app, target, product), entries in sorted(cohorts.items())
+]
+summary = {"plan": plan, "identity": identity, "crossImplementation": cross_implementation, "observations": [{k: v for k, v in row.items() if k not in ("first", "second")} for row in observed.values()],
            "upstreamRegressions": regressions,
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced}
