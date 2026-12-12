@@ -105,16 +105,35 @@ for c in selected:
 
 diagnostic_budget = 12
 
+def section_diagnostics(control, candidate, output):
+    # Optional upstream inspection tools, never a qualification decision.
+    commands = [
+        ("bloaty", ["-d", "sections", "--csv", str(candidate), "--", str(control)], ".sections.csv"),
+        ("llvm-readobj", ["--file-headers", "--sections", "--symbols", str(control)], ".control.readobj.txt"),
+        ("llvm-readobj", ["--file-headers", "--sections", "--symbols", str(candidate)], ".candidate.readobj.txt"),
+    ]
+    for tool, args, suffix in commands:
+        executable = shutil.which(tool)
+        if executable is None:
+            continue
+        try:
+            with output.with_suffix(suffix).open("w") as out:
+                subprocess.run([executable, *args], stdout=out, stderr=subprocess.STDOUT, timeout=30, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def diffoscope(control, candidate, output):
     global diagnostic_budget
     if diagnostic_budget <= 0:
         return "budget-exhausted"
     if os.environ.get("CONFORMANCE_DIAGNOSTICS") != "1":
         return "disabled"
+    diagnostic_budget -= 1
+    section_diagnostics(control, candidate, output)
     tool = shutil.which("diffoscope")
     if tool is None:
         return "unavailable"
-    diagnostic_budget -= 1
     try:
         with output.open("w") as out:
             result = subprocess.run([tool, "--text", "-", "--max-report-size", "100000", str(control), str(candidate)],

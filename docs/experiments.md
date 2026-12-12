@@ -90,3 +90,5 @@ The pinned public ld64-956.6 source includes original Makefile regression tests.
 ### Automated discrepancy reduction
 
 `reduce.yml` uses pinned Nixpkgs C-Reduce on public Handmade C. The initial policy compares upstream and compatibility-patched LLVM22 on Linux using the same compiler, SDK and object. Both links must succeed and the selected byte, UUID or LC_BUILD_VERSION difference must persist. The reducer is bounded and the final predicate is rechecked. Missing discrepancy is distinct from failed measurement. This is compile/link-only, same-host diagnostic evidence, not Apple equivalence or semantic correctness; reduced sources may change program behaviour. No historical artifacts are consumed. Execution remains pending.
+
+Optional diagnostics also use the pinned Bloaty package for section-level CSV comparisons and llvm-readobj for object headers, sections and symbols. Each invocation is bounded; exact bytes remain the authority. LIEF is not yet integrated. No diagnostic tool becomes a mandatory build or qualification dependency.
