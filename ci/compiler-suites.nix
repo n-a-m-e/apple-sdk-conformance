@@ -17,25 +17,24 @@ let
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
   };
-  directories = {
-    llvm-test-suite = "SingleSource/UnitTests/Float";
-    llvm-signless = "SingleSource/UnitTests/SignlessTypes";
-    llvm-integer = "SingleSource/UnitTests/Integer";
-    llvm-setjmp = "SingleSource/UnitTests/SetjmpLongjmp";
-    llvm-eh = "SingleSource/UnitTests/EH";
-    llvm-cxx11 = "SingleSource/UnitTests/C++11";
-    llvm-dhrystone = "SingleSource/Benchmarks/Dhrystone";
-    llvm-bitbench = "MultiSource/Benchmarks/BitBench";
-    llvm-linpack = "SingleSource/Benchmarks/Linpack";
-    llvm-prolangs-c = "MultiSource/Benchmarks/Prolangs-C";
-  };
-in builtins.mapAttrs (_: subdirectory: base // { inherit subdirectory; }) directories // {
-  llvm-float-scalino = base // { sdk = "scalino-ios"; subdirectory = directories.llvm-test-suite; };
-  llvm-cxx11-scalino = base // { sdk = "scalino-ios"; subdirectory = directories.llvm-cxx11; };
-  llvm-float-llvm21 = base // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; subdirectory = directories.llvm-test-suite; };
-  llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; subdirectory = directories.llvm-test-suite; };
+  float = "SingleSource/UnitTests/Float";
+  cxx = [ "SingleSource/UnitTests/C++11" "SingleSource/UnitTests/EH" ];
+  c = [
+    float "SingleSource/UnitTests/SignlessTypes" "SingleSource/UnitTests/Integer"
+    "SingleSource/UnitTests/SetjmpLongjmp" "SingleSource/Benchmarks/Dhrystone"
+    "MultiSource/Benchmarks/BitBench" "SingleSource/Benchmarks/Linpack"
+    "MultiSource/Benchmarks/Prolangs-C"
+  ];
+in {
+  llvm-c = base // { directories = c; };
+  llvm-cxx = base // { directories = cxx; };
+  llvm-float = base // { directories = [ float ]; };
+  llvm-float-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; };
+  llvm-cxx-scalino = base // { sdk = "scalino-ios"; directories = cxx; };
+  llvm-float-llvm21 = base // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; directories = [ float ]; };
+  llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; directories = [ float ]; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
-    triple = profile.targets.simulator-arm64; subdirectory = directories.llvm-test-suite;
+    triple = profile.targets.simulator-arm64; directories = [ float ];
   };
 }

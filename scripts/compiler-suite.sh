@@ -72,7 +72,7 @@ mkdir -p "$build/.cmake/api/v1/query"
 touch "$build/.cmake/api/v1/query/codemodel-v2"
 cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
   -DTARGET_OS=Darwin -DARCH="$(jq -er .architecture "$cfg")" -DENDIAN="$(jq -er .endian "$cfg")" \
-  -DTEST_SUITE_SUBDIRS="$(jq -er .subdirectory "$cfg")" \
+  -DTEST_SUITE_SUBDIRS="$(jq -er '.directories | join(";")' "$cfg")" \
   -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
   -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF 2>&1 | tee evidence/configure.log
 # Consume CMake's own codemodel, not a second build-target registry.
@@ -82,13 +82,13 @@ test "${#index[@]}" = 1
 model=$(jq -er '.reply["codemodel-v2"].jsonFile' "${index[0]}")
 jq -er '.configurations | if length == 1 then .[0].targets[].jsonFile else error("expected one configuration") end' "$reply/$model" > "$build/target-files"
 mapfile -t target_files < "$build/target-files"
-subdir=$(jq -er .subdirectory "$cfg")
-jq -es --arg subdir "$subdir" '
-  [ .[] | select(.type == "EXECUTABLE" and (.paths.source == $subdir or (.paths.source | startswith($subdir + "/"))))
+jq -es --argjson dirs "$(jq -ce .directories "$cfg")" '
+  def selected($p): any($dirs[]; . as $d | $p == $d or ($p | startswith($d + "/")));
+  [ .[] | select(.type == "EXECUTABLE" and selected(.paths.source))
     | {name, path: (if (.artifacts | length) == 1 then .artifacts[0].path else error("expected one executable artifact") end)} ]
   | sort_by(.path)
   | if length > 0 and (map(.name) | unique | length) == length and (map(.path) | unique | length) == length
-      and all(.[]; (.name | test("^[A-Za-z0-9_+.-]+$")) and (.path | startswith($subdir + "/"))
+      and all(.[]; (.name | test("^[A-Za-z0-9_+.-]+$")) and selected(.path)
         and (.path | test("^([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+$"))
         and (.path | split("/") | all(. != "." and . != "..")))
     then . else error("invalid or empty artifact inventory") end
@@ -112,9 +112,10 @@ if [ -f "$build/.ninja_log" ]; then
 fi
 # Native lit collects build-only observations. Do not use its
 # normalized benchmark hash as exact binary equality evidence.
-python3 "$lit/llvm/utils/lit/lit.py" --show-tests "$build/$(jq -er .subdirectory "$cfg")" > evidence/discovered.txt
+mapfile -t dirs < <(jq -er '.directories[]' "$cfg")
+python3 "$lit/llvm/utils/lit/lit.py" --show-tests "${dirs[@]/#/$build/}" > evidence/discovered.txt
 rc=0
-python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "$build/$(jq -er .subdirectory "$cfg")" || rc=$?
+python3 "$lit/llvm/utils/lit/lit.py" -v -j 2 --output evidence/lit.json "${dirs[@]/#/$build/}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
 if [ "$build_rc" != 0 ]; then exit "$build_rc"; fi
 exit "$rc"

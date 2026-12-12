@@ -89,7 +89,7 @@ let
     else if scope == "experimental" then builtins.attrNames compilerSuites else [];
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
-    ref = "compiler-suite-apple-" + s.target + "-" + builtins.replaceStrings [ "/" "+" ] [ "-" "x" ] s.subdirectory;
+    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON s.directories));
     suite = "compiler-suite";
     runner = "ubuntu-24.04"; discover = true; reference = false;
     tests = null;

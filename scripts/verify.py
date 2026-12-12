@@ -263,7 +263,7 @@ def regression(case, replica):
             paths = [a["path"] for a in artifacts]
             names = [a["name"] for a in artifacts]
             require(len(set(names)) == len(names) and len(set(paths)) == len(paths), "duplicate CMake artifact")
-            require(all(p.startswith(case["subdirectory"] + "/") and not Path(p).is_absolute()
+            require(all(any(p.startswith(d + "/") for d in case["directories"]) and not Path(p).is_absolute()
                         and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
             expected_files = {"executables/" + p for p in paths}
             retained = {p for p in m if p.startswith("executables/")}

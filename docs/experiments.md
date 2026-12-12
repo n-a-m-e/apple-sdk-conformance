@@ -27,3 +27,5 @@ The generated native-only iSim sample is retired; select the original paired iSi
 The compiler-suite catalog now includes Integer, SetjmpLongjmp, EH, Linpack and Prolangs-C from the pinned upstream tree, plus Scalino C++ and LLVM 21/23 Float controls. Apple references are deduplicated by target and directory. No new test runner or scheduler is added.
 
 The experimental scope includes the original classic ld64 SDK-independent relocatable tests (weak_import-r, commons-alignment, unexported_symbols_list-r). The additional upstream Makefile needs only Clang, ld and nm, and retains its original PASS/FAIL assertion. Other inspected tests requiring Apple's objectdump, SDK-linked executables, or architecture-specific no-op branches were not added to this SDK-independent selection.
+
+Compiler suites now select `llvm-c`, `llvm-cxx`, `llvm-float` and the named SDK/compiler controls in ci/compiler-suites.nix. The C group includes eight original upstream directories and the C++ group two. Each group uses a single CMake configuration and lit execution per replica; Float also remains a separate controlled comparison. The old directory-per-case names are intentionally retired.
