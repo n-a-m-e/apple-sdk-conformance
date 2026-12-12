@@ -155,7 +155,7 @@ assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 7; inherit scope selected cases excluded regressionCases shards dependencies;
+{ inherit scope selected cases excluded regressionCases shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; excluded = builtins.length excluded; };

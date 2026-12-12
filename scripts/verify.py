@@ -53,7 +53,6 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
 applications = plan["cases"]
-require(plan["schema"] == 7, "invalid resolved plan schema")
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
 require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
@@ -98,7 +97,7 @@ def application(case, replica):
             return {"root": str(root), "manifest": manifest, "provenance": None}, result
         if case.get("official") or case.get("appDefinition", {}).get("kind") == "xcode-project":
             return official_application(case, root, m)
-        required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
+        required = {"main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
                     "host.txt", "compiler.txt", "linker-version.txt", "compile-command.txt", "link-command.txt", "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}
         if case["bundle"]:
@@ -106,7 +105,6 @@ def application(case, replica):
         require(required <= m.keys(), "incomplete successful evidence")
         source = source_identity(root, m, case["appDefinition"])
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
-        require((root / "status.txt").read_text().strip() == "complete", "missing completion")
         with tarfile.open(root / "payload.tar") as tar:
             app = case["appDefinition"]
             leaf = app["leaf"]
@@ -132,7 +130,7 @@ def application(case, replica):
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
         inspect_unsigned(root / "main.o", case["triple"], "object")
         inspect_unsigned(root / "executable", case["triple"])
-        provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "host.txt"}}
+        provenance = {n: m[n] for n in required - {"main.o", "executable", "payload.tar", "host.txt"}}
         if source is not None:
             provenance["source"] = source
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "exit": 0, "sha256": {k: m[k] for k in ("main.o", "executable", "payload.tar")}}

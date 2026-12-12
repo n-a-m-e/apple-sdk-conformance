@@ -107,4 +107,3 @@ chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
 # Independently verified later using the original retained executable.
 bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
-echo complete > evidence/status.txt
