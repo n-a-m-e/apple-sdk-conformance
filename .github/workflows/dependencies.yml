@@ -82,6 +82,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: resolved-plan-${{ github.run_attempt }}
+      - run: bash scripts/check-run.sh
       - uses: ./.github/actions/dependency-cache
         with:
           mode: consume
@@ -109,6 +110,7 @@ jobs:
         with:
           name: dependency-manifest-${{ github.run_attempt }}
           path: seed
+      - run: bash scripts/check-run.sh
       - uses: ./.github/actions/dependency-cache
         with:
           mode: consume

@@ -1,0 +1,42 @@
+name: Execute a fresh conformance shard
+description: Common pinned runner setup, immutable plan input and current-attempt evidence
+inputs:
+  family:
+    description: reference, candidate or regression
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: resolved-plan-${{ github.run_attempt }}
+    - name: Validate current-attempt plan before cache access
+      if: inputs.family != 'reference'
+      shell: bash
+      run: bash scripts/check-run.sh
+    - uses: ./.github/actions/dependency-cache
+      if: inputs.family != 'reference'
+      with:
+        mode: consume
+    - name: Retrieve current-attempt alignment references only
+      if: inputs.family == 'candidate' && startsWith(env.SHARD, 'candidate-aligned-')
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      continue-on-error: true
+      with:
+        pattern: shard-${{ github.run_attempt }}-reference-*
+        path: references
+    - name: Execute planned cases
+      shell: bash
+      env:
+        WORKER_FAMILY: ${{ inputs.family }}
+      run: |
+        set -euo pipefail
+        nixpkgs=$(nix eval --raw --file sdks.nix nixpkgs)
+        nix shell "$nixpkgs#coreutils" "$nixpkgs#gnutar" "$nixpkgs#jq" "$nixpkgs#python3" -c bash scripts/shard.sh "$WORKER_FAMILY"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: shard-${{ github.run_attempt }}-${{ env.SHARD }}-${{ env.REPLICA }}
+        path: shard-evidence/
+        if-no-files-found: warn

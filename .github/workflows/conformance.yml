@@ -41,7 +41,7 @@ jobs:
       runner: ${{ matrix.runner }}
   candidate:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-original == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-original == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -53,7 +53,7 @@ jobs:
       runner: ${{ matrix.runner }}
   aligned:
     needs: [plan, dependencies, reference]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-aligned == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-aligned == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -65,7 +65,7 @@ jobs:
       runner: ${{ matrix.runner }}
   regression:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-regressions == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-regressions == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 2
