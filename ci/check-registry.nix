@@ -55,7 +55,7 @@ assert builtins.deepSeq actionPins true;
 # need only reference real patch files. Registry resolution verifies their bytes.
 assert builtins.all (p: builtins.elem p patchFiles) declared;
 assert upstream.patches == [] && upstream.runtime == {};
-assert pristine.patches == [] && pristine.runtime == {} && pristine.buildOptions.packagingPatches == false;
+assert pristine.patches == [] && pristine.runtime == {} && pristine.packagingPatches == false;
 { inherit narLock; workflowCount = builtins.length workflowNames; patches = builtins.length patchFiles; lockedGitSources = builtins.length (builtins.attrNames lock.git);
   lockedActions = builtins.length actionPins;
   activeExperiment = if active == null then null else active.name;

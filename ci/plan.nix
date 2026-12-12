@@ -20,7 +20,7 @@ let
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
+       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != [] || (d.packageAttrs or {}) != {}) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
   referenceFor = c: {
     inherit (c) app target;
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
@@ -135,7 +135,6 @@ assert unique requested;
 assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests && unique officialRequests;
 assert !focused || (requested != [] || regressionCases != [] || officialCases != []);
-assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (cases ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];

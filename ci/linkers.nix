@@ -33,7 +33,7 @@ let
   upstream = v: (llvm v) // {
     patches = []; runtime = {};
   };
-  pristine = v: (upstream v) // { buildOptions.packagingPatches = false; };
+  pristine = v: (upstream v) // { packagingPatches = false; };
   named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; };
