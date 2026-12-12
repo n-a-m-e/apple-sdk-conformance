@@ -25,6 +25,16 @@ let
     "MultiSource/Benchmarks/BitBench" "SingleSource/Benchmarks/Linpack"
     "MultiSource/Benchmarks/Prolangs-C"
   ];
+  applications = [
+    "MultiSource/Applications/sgefa"
+    "MultiSource/Applications/oggenc"
+    "MultiSource/Applications/spiff"
+    "MultiSource/Applications/lemon"
+  ];
+  cxxApplications = [
+    "MultiSource/Applications/lambda-0.1.3"
+    "MultiSource/Applications/minisat"
+  ];
 in {
   llvm-c = base // { directories = c; };
   llvm-cxx = base // { directories = cxx; };
@@ -33,6 +43,10 @@ in {
   llvm-cxx-scalino = base // { sdk = "scalino-ios"; directories = cxx; };
   llvm-float-llvm21 = base // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; directories = [ float ]; };
   llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; directories = [ float ]; };
+  llvm-applications-c = base // { directories = applications; };
+  llvm-applications-c-scalino = base // { sdk = "scalino-ios"; directories = applications; };
+  llvm-applications-cxx = base // { directories = cxxApplications; };
+  llvm-applications-cxx-scalino = base // { sdk = "scalino-ios"; directories = cxxApplications; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
     triple = profile.targets.simulator-arm64; directories = [ float ];

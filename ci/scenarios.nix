@@ -68,6 +68,14 @@ in {
     }) ];
     regressions = []; compilerSuites = [];
   };
+  # Larger original applications use the same upstream CMake and lit route.
+  llvm-applications = {
+    applications = []; regressions = [];
+    compilerSuites = [
+      "llvm-applications-c" "llvm-applications-c-scalino"
+      "llvm-applications-cxx" "llvm-applications-cxx-scalino"
+    ];
+  };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
     applications = [];
@@ -80,6 +88,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
-    compilerSuites = builtins.attrNames (import ./compiler-suites.nix);
+    compilerSuites = builtins.filter (name: builtins.match "llvm-applications-.*" name == null)
+      (builtins.attrNames (import ./compiler-suites.nix));
   };
 }
