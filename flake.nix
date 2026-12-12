@@ -8,6 +8,8 @@
     tapi = { url = "github:tpoechtrager/apple-libtapi/2a5705470a92691520fa2ff589482ea6c4039740"; flake = false;  };
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
+    # Consume the original upstream flake and its transitive lock graph.
+    scalino.url = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2?dir=packaging/nix";
   };
   outputs = inputs@{ self, nixpkgs, ... }:
     let

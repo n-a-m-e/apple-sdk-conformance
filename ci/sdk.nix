@@ -1,8 +1,13 @@
-{ sdk, target, def, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
+{ sdk, target, def, inputs ? {}, isimDistribution ? null, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
   asset = def.assets.${target};
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
-  original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target; definition = def; } else import ./sdk-assembly.nix {
+  original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target inputs; definition = def; }
+    else if (def.variantOf or sdk) == "isim" && isimDistribution != null then import ./sdk-assembly.nix {
+      inherit pkgs; name = "isim-${target}-original";
+      assembly = { kind = "tree"; root = "sdk"; };
+      source = isimDistribution;
+    } else import ./sdk-assembly.nix {
     inherit pkgs;
     name = "${def.variantOf or sdk}-${target}-original";
     assembly = def.assembly;

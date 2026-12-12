@@ -11,6 +11,7 @@ let
         pin = sources.lock.git.${name};
     in node.type == "github" && node.rev == pin.rev
       && node.owner + "/" + node.repo == pin.repo
+      && (node.dir or "") == (pin.dir or "")
       && builtins.match "sha256-[A-Za-z0-9+/]{43}=" node.narHash != null;
 in
 assert !present || (builtins.attrNames root == expected

@@ -22,6 +22,15 @@ let
   # without copying it. Hestia can distribute that closure using its matrix.
   isimRelease = sources.sdkReleases.isim;
   isimAsset = isimRelease.assets.simulator;
+  isimDistribution = import ./sdk-assembly.nix {
+    inherit pkgs;
+    name = "isim-distribution";
+    assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64"; };
+    source = pkgs.fetchurl {
+      url = "https://github.com/${isimRelease.repo}/releases/download/${isimRelease.tag}/${isimAsset.name}";
+      inherit (isimAsset) sha256;
+    };
+  };
   sourcePackages = builtins.listToAttrs (map (key: {
     name = "source-" + key;
     value = (pkgs.linkFarm ("conformance-source-" + key) {
@@ -60,7 +69,7 @@ let
     (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:
-      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs; def = registry.sdks.${sdk}; }; }]
+      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs isimDistribution; def = registry.sdks.${sdk}; }; }]
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;
@@ -91,14 +100,6 @@ in
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;
     in assert pkgs.lib.getVersion swift == "6.2.4"; swift;
   # The pinned upstream release contains its own builder and SDK; no local builder.
-  isim-distribution = import ./sdk-assembly.nix {
-    inherit pkgs;
-    name = "isim-distribution";
-    assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64"; };
-    source = pkgs.fetchurl {
-      url = "https://github.com/${isimRelease.repo}/releases/download/${isimRelease.tag}/${isimAsset.name}";
-      inherit (isimAsset) sha256;
-    };
-  };
+  isim-distribution = isimDistribution;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
 } else { official-tools = environment "conformance-official-tools" (commonTools ++ (with pkgs; [ git zip unzip file libarchive xcodegen ])); })

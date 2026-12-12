@@ -5,9 +5,10 @@ let
   official = builtins.fromJSON (builtins.readFile ./official-sources.json);
   flakeInputs = (import ../flake.nix).inputs;
   corePins = builtins.mapAttrs (name: input:
-    let parts = builtins.match "github:([^/]+/[^/]+)/([0-9a-f]{40})" input.url;
+    let parts = builtins.match "github:([^/]+/[^/]+)/([0-9a-f]{40})([?]dir=(.*))?" input.url;
     in assert parts != null;
     { repo = builtins.elemAt parts 0; rev = builtins.elemAt parts 1; }
+      // (if builtins.elemAt parts 3 == null then {} else { dir = builtins.elemAt parts 3; })
   ) flakeInputs;
   lock = manifest // { git = manifest.git // corePins; };
   uri = name: if builtins.hasAttr name flakeInputs then flakeInputs.${name}.url

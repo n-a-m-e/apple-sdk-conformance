@@ -5,10 +5,6 @@
       "repo": "llvm/llvm-project",
       "rev": "3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"
     },
-    "scalino": {
-      "repo": "lolgab/scalino",
-      "rev": "a39c81b21c42ac3a8e14d50f835b989db36a90e2"
-    },
     "puredarwin": {
       "repo": "PureDarwin/PureDarwin",
       "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3"
