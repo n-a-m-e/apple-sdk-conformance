@@ -5,11 +5,27 @@
     "mold-upstream",
     "mold"
   ],
-  "modes": [
-    "native",
-    "host",
-    "ios-arm64-simulator"
-  ],
+  "modes": {
+    "native": {
+      "args": [
+        "--native"
+      ],
+      "rosetta": false
+    },
+    "host": {
+      "args": [
+        "--host"
+      ],
+      "rosetta": true
+    },
+    "ios-arm64-simulator": {
+      "args": [
+        "--triple",
+        "arm64-apple-ios-simulator"
+      ],
+      "rosetta": false
+    }
+  },
   "patterns": [
     "uuid",
     "headerpad",
@@ -22,5 +38,6 @@
     "indirect-symtab",
     "load-command-order"
   ],
-  "timeoutSeconds": 120
+  "timeoutSeconds": 120,
+  "runner": "macos-26"
 }

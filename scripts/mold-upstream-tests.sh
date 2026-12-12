@@ -6,7 +6,7 @@ root="$PWD"
 mkdir -p runtime-evidence
 out="$root/runtime-evidence"
 jq -e --arg id "$LINKER_ID" '.profiles | index($id) != null' tests/mold-macho.json >/dev/null
-jq -e --arg mode "$MODE" '.modes | index($mode) != null' tests/mold-macho.json >/dev/null
+jq -e --arg mode "$MODE" '.modes | has($mode)' tests/mold-macho.json >/dev/null
 jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg linker "$LINKER_ID" --arg mode "$MODE" --arg replica "$REPLICA" '{commit:$commit,run:$run,attempt:$attempt,linker:$linker,mode:$mode,replica:$replica}' > "$out/identity.json"
 nix eval --impure --json --expr '(import ./ci/registry.nix {}).linkers.'"$LINKER_ID" > "$out/linker.json"
 jq '.git.mold' ci/source-lock.json > "$out/source-pin.json"
@@ -24,11 +24,7 @@ rustc --version > "$out/rustc.txt"
 cargo --version > "$out/cargo.txt"
 sha256sum Cargo.lock | awk '{print $1}' > "$out/cargo-lock.sha256"
 mode_args=()
-case "$MODE" in
-  native) mode_args=(--native);;
-  host) mode_args=(--host);;
-  ios-arm64-simulator) mode_args=(--triple arm64-apple-ios-simulator);;
-esac
+while IFS= read -r arg; do mode_args+=("$arg"); done < <(jq -er --arg mode "$MODE" '.modes[$mode].args[]' "$out/suite.json")
 patterns=()
 while IFS= read -r pattern; do patterns+=("$pattern"); done < <(jq -er '.patterns[]' "$out/suite.json")
 timeout=$(jq -er .timeoutSeconds "$out/suite.json")

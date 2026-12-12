@@ -8,7 +8,7 @@ echo "EVIDENCE=$root/evidence" >> "$GITHUB_ENV"
 echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
 nix eval --raw --file ci/official-policy.nix xcconfig > "$root/reproducible.xcconfig"
 nix eval --json --file ci/official-policy.nix toolchain > "$root/toolchain.json"
-if [ "$REFERENCE" = day-showcase ]; then
+if [ "$REFERENCE_TOOLCHAIN" = day ]; then
   nix eval --json --file ci/official-policy.nix dayToolchain | jq -s '.[0] * (.[1] | del(.iosSDKBuild)) | del(.iosSDKBuild)' "$root/toolchain.json" - > "$root/day-toolchain.json"
   mv "$root/day-toolchain.json" "$root/toolchain.json"
 fi

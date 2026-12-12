@@ -1,7 +1,7 @@
 # Declarative reproducibility inputs. Host provenance remains separate.
 # See README: upstream Chromium, Native Aerials, Swift Build and rules_applecross.
 let
-  sources = builtins.fromJSON (builtins.readFile ./official-sources.json);
+  sources = import ./official-references.nix;
   settings = {
     # Explicit build metadata policy, distinct from actual host provenance.
     MAC_OS_X_PRODUCT_BUILD_VERSION = "25G332";

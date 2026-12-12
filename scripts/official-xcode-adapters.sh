@@ -42,8 +42,9 @@ bash "$GITHUB_WORKSPACE/scripts/build-official-xcode-project.sh" workspace Peopl
 day)
 cd "$SOURCE_DIR"
 git init -q
-git remote add origin https://github.com/daybrite/Day-Showcase.git
-git fetch --depth=1 origin a7c1d151061435bb2f0e359787dd9d67330c2705
+pin=$(jq -ce --arg ref "$REFERENCE" '.[$ref]' "$GITHUB_WORKSPACE/ci/official-sources.json")
+git remote add origin "$(jq -r '"https://github.com/" + .owner + "/" + .repo + ".git"' <<< "$pin")"
+git fetch --depth=1 origin "$(jq -er .rev <<< "$pin")"
 git reset --mixed FETCH_HEAD
 test -z "$(git status --porcelain)"
 cp Cargo.lock "$BUILD_ROOT/day-Cargo.lock"

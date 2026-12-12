@@ -8,31 +8,43 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        type: choice
-        options: [native, host, ios-arm64-simulator]
+        type: string
+        description: Mode from tests/mold-macho.json
         default: native
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode }}
+        run: echo "matrix=$(nix eval --json --file ci/runtime-plan.nix --argstr mode "$MODE" | jq -c .)" >> "$GITHUB_OUTPUT"
   test:
-    runs-on: macos-26
+    needs: plan
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix:
-        linker: [mold-upstream, mold]
-        replica: [1, 2]
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       LINKER_ID: ${{ matrix.linker }}
       REPLICA: ${{ matrix.replica }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Install Rosetta for dual-architecture host tests
-        if: inputs.mode == 'host'
+        if: matrix.rosetta
         run: |
           if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             sudo softwareupdate --install-rosetta --agree-to-license

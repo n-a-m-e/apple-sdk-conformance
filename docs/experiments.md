@@ -17,3 +17,5 @@ On an `experiment/<topic>` branch, copy `experiment.example.nix` to `experiment.
 Ordinary pinned Nix substitution is the routine baseline. The sole optional cache backend is the native Hestia matrix (`cacheBackend = "hestia-matrix";` in a focused experiment), requiring a reviewed core flake lock. The obsolete store and serial Hestia modes are removed. The independent matrix substitution checks still require execution validation. Evidence files and canonical archives use common integrity and packaging helpers. Diagnostics do not change qualification.
 
 Inspect the plan using `nix eval --json --file ci/plan.nix --argstr scope smoke`; run structural checks using `nix eval --json --file ci/check-plan.nix` when execution is authorised. No historical results are imported. All suites need fresh validation before any qualification claim.
+
+Add official app references to the immutable source catalog and the build metadata catalog, reusing an existing adapter when possible. Add Mold harness modes and profile selections to its suite catalog; its workflow consumes the generated matrix. No new workflow is needed for either change.
