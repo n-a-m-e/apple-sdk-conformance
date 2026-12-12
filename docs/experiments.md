@@ -27,3 +27,5 @@ A new component can be registered without adding it to a routine scope. The regi
 LLVM test selections name upstream test paths relative to `lld/test/MachO`. The runner fetches the full pinned tree, delegates selection and execution to that tree's lit launcher, and retains its XUnit reports; no supporting file list is required. New selected tests can use existing upstream Inputs without changes to the download or execution code.
 
 Use the upstream Scalino sysroot function and Nixpkgs' native patch builder directly. The standalone TAPI probe is independent of the libtapi dependency used to build the Linux cctools port; their different tool identities must not be conflated.
+
+For focused LLVM research, set `regressions = [{ linker = "llvm22"; tests = [ "platform-version.s" ]; }];` directly. The path must exist in the selected pinned upstream source. The permanent list remains the qualification contract; additional focused tests do not change routine coverage. Native lit JSON codes are preserved and native XUnit reports are copied without rewriting them. Expectations use the actual lit result code, not a lossy JUnit translation.

@@ -10,7 +10,6 @@ import subprocess
 import struct
 import shutil
 import tarfile
-import xml.etree.ElementTree as ET
 
 from evidence import read_json, digest, require, safe_read as read_worker_evidence
 from junit_report import write_junit
@@ -190,7 +189,7 @@ def regression(case, replica):
         return outcome
     root, m = data["root"], data["manifest"]
     try:
-        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("xml", "exit")}) <= m.keys():
+        if not ({"lit.exit", "source.json", "linker.sha256", "upstream-source.json", "upstream-source.nar", "switches.json", "linker.json"} | {f"lit-{i}.{suffix}" for i in range(1, case["numShards"] + 1) for suffix in ("json", "xml", "exit")}) <= m.keys():
             return {"status": "build-failed", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing lit evidence"}
         require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         suite = read_json(root / "source.json")
@@ -202,16 +201,26 @@ def regression(case, replica):
         codes = []
         for shard in range(1, case["numShards"] + 1):
             codes.append(int((root / f"lit-{shard}.exit").read_text()))
-            for t in ET.parse(root / f"lit-{shard}.xml").iter("testcase"):
-                name = t.attrib["name"].rsplit("/", 1)[-1]
+            for t in read_json(root / f"lit-{shard}.json")["tests"]:
+                prefix = "LLVM upstream Mach-O regression :: MachO/"
+                require(t["name"].startswith(prefix), "unexpected upstream suite name")
+                name = t["name"].removeprefix(prefix)
                 require(name not in tests, "duplicate test across shards")
-                tests[name] = "FAIL" if t.find("failure") is not None else "ERROR" if t.find("error") is not None else "SKIPPED" if t.find("skipped") is not None else "PASS"
+                require(t["code"] in {"PASS", "FLAKYPASS", "XFAIL", "XPASS", "FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT"}, "unknown lit result")
+                tests[name] = t["code"]
         require(set(tests) == set(case["tests"]), "incomplete selected lit suite")
         rc = int((root / "lit.exit").read_text())
         require(rc == data["exit"] == int(any(codes)), "lit exit mismatch")
+        # Retain native reports unchanged; only the cross-replica gate is ours.
+        native = report / "upstream" / case["id"] / str(replica)
+        native.mkdir(parents=True, exist_ok=True)
+        for shard in range(1, case["numShards"] + 1):
+            for suffix in ("json", "xml"):
+                filename = f"lit-{shard}.{suffix}"
+                shutil.copyfile(root / filename, native / filename)
         return {"status": "complete", "tests": tests, "exit": rc, "linker": m["linker.sha256"],
                 "source": m["upstream-source.nar"], "switches": m["switches.json"], "definition": m["linker.json"]}
-    except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return {"status": "invalid", "detail": str(exc)}
 
 regressions = []
@@ -227,7 +236,7 @@ from datetime import date
 rules = {}
 for rule in expectations:
     require(set(rule) == {"case", "test", "expected", "issue", "expires"}, "invalid expectation fields")
-    require(rule["expected"] in ("FAIL", "SKIPPED", "ERROR", "repeated-failure"), "unsupported expectation")
+    require(rule["expected"] in ("FAIL", "UNSUPPORTED", "UNRESOLVED", "TIMEOUT", "XFAIL", "FLAKYPASS", "repeated-failure"), "unsupported expectation")
     require(isinstance(rule["issue"], str) and bool(rule["issue"]), "expectation needs issue")
     require(date.fromisoformat(rule["expires"]) >= date.today(), "expired expectation")
     key = (rule["case"], rule["test"])
@@ -288,6 +297,6 @@ lines = ["# Fresh conformance", "", f"Scope: {plan['scope']}; selected: {len(sel
 for id, row in observed.items():
     lines.append(f"| {id} | {row['state']} | {row['payloadEqual']} |")
 (report / "summary.md").write_text("\n".join(lines) + "\n")
-write_junit(report / "junit.xml", observed, regressions, rules, violations)
+write_junit(report / "junit.xml", observed, regressions, violations)
 if not mandatory_complete or not all(measured.values()) or not references_reproduced or not expectations_ok:
     raise SystemExit("Fresh evidence, native reference or expectation gate failed; inspect the report.")

@@ -61,7 +61,12 @@ let
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
     assert builtins.all (k: builtins.elem k [ "linker" "tests" "shards" "suite" ]) (builtins.attrNames r);
-    assert tests != [] && unique tests && builtins.all (t: builtins.elem t source.tests) tests;
+    # Focused experiments may select any real upstream test path without editing
+    # the permanent qualification catalog. The worker checks file existence.
+    assert tests != [] && unique tests && builtins.all (t:
+      builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
+      && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
+      && (focused || builtins.elem t source.tests)) tests;
     assert builtins.isInt numShards && numShards >= 1 && numShards <= builtins.length tests;
     { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests numShards source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; compatibility = linkers.${linker}.compatibility; }

@@ -3,7 +3,7 @@ import json
 import xml.etree.ElementTree as ET
 
 
-def write_junit(path, observed, regressions, rules, violations):
+def write_junit(path, observed, regressions, violations):
     suite = ET.Element("testsuite", name="fresh-conformance")
 
     def case(group, name, status, detail=None):
@@ -35,13 +35,7 @@ def write_junit(path, observed, regressions, rules, violations):
                 ET.SubElement(node, "skipped", message="no comparable reproduced payloads")
     for row in regressions:
         identifier = row["case"]["id"]
-        for replica, outcome in enumerate(row["replicas"], 1):
-            for test in row["case"]["tests"]:
-                actual = outcome.get("tests", {}).get(test)
-                rule = rules.get((identifier, test))
-                code = ("error" if actual is None else "skip" if rule and actual == rule["expected"]
-                        else "pass" if actual == "PASS" and not rule else "fail")
-                case(identifier, f"{test}-replica-{replica}", code, actual or outcome["status"])
+        # Per-test results are the original upstream XUnit files in report/upstream.
         case(identifier, "independent-regression-reproduction",
              "pass" if row["reproduced"] else "fail", "different or incomplete replica evidence")
     for index, violation in enumerate(violations, 1):

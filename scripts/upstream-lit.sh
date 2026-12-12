@@ -42,7 +42,7 @@ rc=0
 count=$(jq -er .numShards <<< "$CASE_JSON")
 for (( shard=1; shard<=count; shard++ )); do
   status=0
-  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --xunit-xml-output "evidence/lit-$shard.xml" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
+  "${lit[@]}" -v -j 2 --order=lexical --num-shards "$count" --run-shard "$shard" --output "evidence/lit-$shard.json" --xunit-xml-output "evidence/lit-$shard.xml" "${tests[@]}" >> evidence/lit.log 2>&1 || status=$?
   printf '%s\n' "$status" > "evidence/lit-$shard.exit"
   if [ "$status" != 0 ]; then rc=1; fi
 done

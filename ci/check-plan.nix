@@ -29,6 +29,17 @@ let
     testRegressionOnlySelection = { expr = regressionOnly.counts.selected == 0 && regressionOnly.counts.regressions == 1; expected = true; };
     testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.original.include == [] && regressionOnly.aligned.include == []; expected = true; };
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
+    testFocusedUpstreamSelection = {
+      expr = let
+        focusedSuite = tests: import ./plan.nix { scope = "focused"; experiment = {
+          schema = 1; name = "upstream-selection"; hypothesis = "Select pinned upstream tests directly";
+          cases = []; regressions = [{ linker = "llvm22"; inherit tests; }];
+        }; };
+      in (builtins.head (focusedSuite [ "platform-version.s" ]).regressionCases).tests == [ "platform-version.s" ]
+        && rejects (focusedSuite [ "../outside.s" ])
+        && rejects (focusedSuite [ "Inputs/fixture.s" ]);
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let
