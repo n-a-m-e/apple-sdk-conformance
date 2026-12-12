@@ -103,6 +103,10 @@ in
     inputsFrom = [ (llvmFor "22").llvm ];
     packages = commonTools ++ [ pkgs.cmake pkgs.ninja ];
   };
+  clang-site-shell-22 = pkgs.mkShell {
+    inputsFrom = [ (llvmFor "22").llvm (llvmFor "22").clang-unwrapped ];
+    packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl ];
+  };
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;

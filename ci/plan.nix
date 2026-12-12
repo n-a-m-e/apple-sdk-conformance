@@ -100,16 +100,18 @@ let
   # Start with the packaged LLVM 22 control and original upstream site.
   llvmRegressions = map (r:
     let version = r.llvm; inherit (r) directory;
+        project = r.project or "llvm";
         tests = r.tests or null;
     in assert focused && version == "22";
-    assert builtins.all (k: builtins.elem k [ "llvm" "directory" "tests" ]) (builtins.attrNames r);
-    assert builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ];
+    assert builtins.all (k: builtins.elem k [ "llvm" "project" "directory" "tests" ]) (builtins.attrNames r);
+    assert (project == "llvm" && builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ])
+      || (project == "clang" && builtins.elem directory [ "CodeGen" "CodeGenObjC" "Driver" ] && tests != null);
     assert tests == null || (tests != [] && unique tests && builtins.all (t:
-      builtins.match "[A-Za-z0-9_+.-]+[.]ll" t != null) tests);
+      builtins.match "[A-Za-z0-9_+.-]+[.](ll|c|m)" t != null) tests);
     {
-      id = "lit-llvm" + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
+      id = "lit-" + project + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
       suite = "upstream-llvm"; runner = "ubuntu-24.04";
-      inherit directory tests; discover = tests == null;
+      inherit project directory tests; discover = tests == null;
       source = suite.matching.${version} // { inspectVersion = version; };
     }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
@@ -160,7 +162,8 @@ let
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
         [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("llvm-site-shell-" + v) ]) llvmRegressions);
+        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) (c.project + "-site-shell-" + v) ]
+        ++ lib.optional (c.project == "clang") ("llvm" + v + "-clang")) llvmRegressions);
   matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
 in
@@ -168,7 +171,7 @@ assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios) selected;
 assert unique requested;
 assert builtins.all (r: (r ? linker) != (r ? llvm)) regressionRequests;
-assert unique (map (r: if r ? llvm then "llvm:" + r.llvm + ":" + r.directory
+assert unique (map (r: if r ? llvm then (r.project or "llvm") + ":" + r.llvm + ":" + r.directory
   else r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
 assert !focused || (requested != [] || regressionCases != []);

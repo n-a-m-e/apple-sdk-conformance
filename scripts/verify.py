@@ -293,8 +293,16 @@ def regression(case, replica):
                     "wrong packaged LLVM version")
             build = {"tools": m["llvm-tools.nar"], "llvmConfig": m["llvm-config.txt"],
                      "cmakeCache": m["CMakeCache.txt"]}
+            if case["project"] == "clang":
+                require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
+                        "missing packaged Clang identity")
+                require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
+                        in (root / "clang-version.txt").read_text(), "wrong Clang version")
+                build["clangVersion"] = m["clang-version.txt"]
+                build["clangResourceDir"] = m["clang-resource-dir.txt"]
         prefix = ("test-suite :: " if compiler_suite else
-                  "LLVM :: " + case["directory"] + "/" if llvm_suite else "lld :: MachO/")
+                  {"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
+                  if llvm_suite else "lld :: MachO/")
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
             require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")

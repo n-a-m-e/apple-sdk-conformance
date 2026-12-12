@@ -157,6 +157,20 @@ in {
       { llvm = "22"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
     ];
   };
+  clang-regressions = {
+    applications = []; compilerSuites = [];
+    regressions = [
+      { llvm = "22"; project = "clang"; directory = "CodeGen"; tests = [
+        "darwin-sdk-version.c" "darwin-target-variant.c"
+      ]; }
+      { llvm = "22"; project = "clang"; directory = "CodeGenObjC"; tests = [
+        "optimized-setter-ios-device.m"
+      ]; }
+      { llvm = "22"; project = "clang"; directory = "Driver"; tests = [
+        "apple-os-triples.c" "darwin-invalid-os-versions.c"
+      ]; }
+    ];
+  };
   macho-cross-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; discover = true; })

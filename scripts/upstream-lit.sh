@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fresh original LLVM/LLD lit tests; no historical results or new toolchain build.
+# Fresh original LLVM/Clang/LLD lit tests; no historical results or new toolchain build.
 set -euo pipefail
 source scripts/dependencies.sh
 mkdir -p evidence
@@ -16,8 +16,18 @@ tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect
 test -x "$tblgen/bin/llvm-tblgen"
 build="$suite/build"
 if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
-  project=llvm
+  project=$(jq -er .project <<< "$CASE_JSON")
   directory=$(jq -er .directory <<< "$CASE_JSON")
+  case "$project" in llvm|clang) ;; *) exit 2;; esac
+  projects=()
+  site_root="$build/test"
+  if [ "$project" = clang ]; then
+    clang=$(dependency_package "llvm$inspect-clang" "llvm$inspect-clang")
+    "$clang/bin/clang" --version > evidence/clang-version.txt
+    grep -F "clang version $(jq -er '.source.release | sub("^llvmorg-";"")' evidence/case.json)" evidence/clang-version.txt
+    projects=(-DLLVM_ENABLE_PROJECTS=clang -DCLANG_INCLUDE_TESTS=ON)
+    site_root="$build/tools/clang/test"
+  fi
   llvm_config="$llvm_dev/bin/llvm-config"
   test -x "$llvm_config"
   release=$(jq -er .source.release evidence/case.json)
@@ -31,15 +41,17 @@ if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
   [[ "$shared" = shared || "$shared" = static ]]
   { printf 'version=%s\ntargets=%s\nassertions=%s\nbuild=%s\nhost=%s\nshared=%s\n' \
       "${release#llvmorg-}" "$targets" "$assertions" "$build_mode" "$host" "$shared"; } > evidence/llvm-config.txt
-  for path in "$llvm" "$llvm_dev" "$tblgen"; do
+  tool_paths=("$llvm" "$llvm_dev" "$tblgen")
+  if [ "$project" = clang ]; then tool_paths+=("$clang"); fi
+  for path in "${tool_paths[@]}"; do
     printf '%s %s\n' "$path" "$(nix hash path "$path")"
   done > evidence/llvm-tools.nar
   # Generate the original LLVM test site with its actual target/assertion inputs.
   # Do not invoke a build target: only installed package tools execute tests.
   stage=configure
   dylib=OFF; if [ "$shared" = shared ]; then dylib=ON; fi
-  nix develop --no-update-lock-file "path:$PWD#llvm-site-shell-$inspect" -c \
-    cmake -G Ninja -S "$src/llvm" -B "$build" \
+  nix develop --no-update-lock-file "path:$PWD#$project-site-shell-$inspect" -c \
+    cmake -G Ninja -S "$src/llvm" -B "$build" "${projects[@]}" \
       -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
       -DLLVM_ENABLE_ASSERTIONS="$assertions" -DLLVM_TARGETS_TO_BUILD="${targets// /;}" \
       -DLLVM_HOST_TRIPLE="$host" -DLLVM_DEFAULT_TARGET_TRIPLE="$host" \
@@ -55,12 +67,22 @@ if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
   for tool in llvm-mc llc llvm-objdump llvm-readobj FileCheck not count split-file; do
     test -x "$build/bin/$tool"
   done
+  if [ "$project" = clang ]; then
+    for tool in "$clang"/bin/*; do
+      if [ ! -e "$build/bin/${tool##*/}" ]; then ln -s "$tool" "$build/bin/"; fi
+    done
+    test "$(readlink -f "$build/bin/clang")" = "$(readlink -f "$clang/bin/clang")"
+    resource=$("$build/bin/clang" -print-resource-dir)
+    test -f "$resource/include/stddef.h"
+    printf '%s\n' "$resource" > evidence/clang-resource-dir.txt
+  fi
   cp "$build/CMakeCache.txt" evidence/CMakeCache.txt
-  cp "$build/test/lit.site.cfg.py" evidence/lit.site.cfg.py
+  cp "$site_root/lit.site.cfg.py" evidence/lit.site.cfg.py
   export PATH="$build/bin:$PATH"
 else
   project=lld
   directory=MachO
+  site_root="$build/test"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
 package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
 export PATH="$package/bin:$llvm/bin:$PATH"
@@ -100,7 +122,7 @@ for tool in ld.lld lld-link ld64.lld wasm-ld; do
 done
 test "$(readlink -f "$build/bin/ld64.lld")" = "$(readlink -f "$package/bin/ld64.lld")"
 fi
-test_root="$build/test/$directory"
+test_root="$site_root/$directory"
 mkdir -p "$test_root"
 tests=()
 if jq -e .discover <<< "$CASE_JSON" >/dev/null; then

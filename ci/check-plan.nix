@@ -48,6 +48,7 @@ assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-partitioned").counts.regressions == 8;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
 assert (focusedPlan "llvm-codegen-regressions").counts.regressions == 2;
+assert (focusedPlan "clang-regressions").counts.regressions == 3;
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
