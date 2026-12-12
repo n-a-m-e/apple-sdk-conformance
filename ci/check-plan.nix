@@ -28,11 +28,17 @@ let
     && builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) p.regressionCases) p.regressionCases;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
+  excludedSample = resolve "focused" (example // { cases = example.cases ++ [
+    { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+  ]; });
   sampleRegistry = import ./registry.nix { experiment = example; };
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
 assert sample.counts.applications == 3;
+assert excludedSample.counts.applications == sample.counts.applications;
+assert excludedSample.counts.excluded == 1;
+assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
 assert map (p: p.path) sampleRegistry.linkers.llvm22-unwind.patches == [
   "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch"
 ];

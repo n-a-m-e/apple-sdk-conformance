@@ -17,7 +17,7 @@ let
       ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else []);
     id = builtins.concatStringsSep "-" [ app target sdk compiler linker ];
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
-  in if reasons != [] then throw ("Invalid case " + id + ": " + builtins.concatStringsSep ", " reasons) else
+  in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
@@ -40,6 +40,16 @@ let
   routine = builtins.concatMap expand (select "applications");
   requestedRows = map makeCase (lib.unique (routine ++ (if focused then experiment.cases or [] else [])));
   requested = map (c: c.id) requestedRows;
+  # Keep structural exclusions, but never exclude a suspected build failure.
+  # A candidate is executable only when its matching reference is also valid.
+  paired = map (c: if c ? reasons then c else
+    let ref = makeCase (referenceFor c); in
+    if ref ? reasons then {
+      inherit (c) id app target sdk compiler linker;
+      reasons = map (r: "reference-" + r) ref.reasons;
+    } else c) requestedRows;
+  excluded = builtins.filter (c: c ? reasons) paired;
+  eligible = builtins.filter (c: !(c ? reasons)) paired;
   officialRequests = if focused then experiment.officialApps or [] else [];
   officialCatalog = import ./official-references.nix;
   officialCases = map (app: let d = officialCatalog.${app}; in {
@@ -49,7 +59,7 @@ let
     linker = "apple-modern"; target = "device"; triple = targets.device;
     bundle = true; sdkStage = "original"; patched = false; official = true;
   }) officialRequests;
-  cases = distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows) ++ officialCases;
+  cases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible) ++ officialCases;
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
@@ -145,8 +155,8 @@ assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 7; inherit scope selected cases regressionCases shards dependencies;
+{ schema = 7; inherit scope selected cases excluded regressionCases shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
-  counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };
+  counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; excluded = builtins.length excluded; };
 }

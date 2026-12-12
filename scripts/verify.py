@@ -360,7 +360,7 @@ regressions_ok = all(row["testsPassed"] for row in regressions)
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] == "complete" for o in r["replicas"]) for r in regressions})
-all_measured = set(measured) == set(planned_ids) and all(measured.values())
+all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
 references_reproduced = all(r["reproducible"] for r in observed.values() if r["case"]["reference"])
 # WPT-style shared comparisons: report exact byte classes for the same
 # application and target, including every validated replica and partial product.
