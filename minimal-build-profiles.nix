@@ -3,7 +3,7 @@
 {
   handmade = rec {
     flags = [ "-O0" "-g0" "-fstack-protector-strong" ];
-    sdkVersion = "26.2";
+    sdkVersion = (import ./xcode-policy.nix).iosSDKVersion;
     deploymentVersion = "17.0";
     targets = {
       device = "arm64-apple-ios${deploymentVersion}";

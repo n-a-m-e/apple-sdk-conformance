@@ -2,7 +2,8 @@
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
   focused = scope == "focused";
-  targets = (import ../minimal-build-profiles.nix).handmade.targets;
+  profile = (import ../minimal-build-profiles.nix).handmade;
+  inherit (profile) targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
   makeCase = { app, target, sdk, compiler, linker }:
   let
@@ -22,7 +23,7 @@ let
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
        runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
-       profile = (import ../minimal-build-profiles.nix).handmade;
+       inherit profile;
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" "payload.tar" ];
        reference = s.host == "macos"; };
   referenceFor = c: {

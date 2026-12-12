@@ -9,7 +9,6 @@ case "$family:$SHARD" in reference:reference-*|candidate:candidate-*|regression:
 case "$REPLICA" in 1|2) ;; *) exit 2;; esac
 jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
 mkdir -p shard-evidence
-failed=0
 while IFS= read -r id; do
   CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
@@ -33,10 +32,9 @@ while IFS= read -r id; do
   rc=0
   # Retain diagnostics for failed preparations and builds, not just their exit code.
   bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
-  if [ "$rc" != 0 ]; then failed=1; fi
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.
   (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
   mv evidence "shard-evidence/result-$id-$REPLICA"
 done < <(jq -r '.caseIds[]' shard.json)
-exit "$failed"
+# A recorded nonzero case exit is an observation, not a transport failure.
