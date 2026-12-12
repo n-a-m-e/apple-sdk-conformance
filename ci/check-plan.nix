@@ -47,7 +47,8 @@ let
       expr = builtins.all (c: c.mode != "cross18" || c.tests == [ "arch.s" "uuid.s" "headerpad.s" "weak-binding.s" ]) (plan "experimental").regressionCases;
       expected = true;
     };
-    testTinyGoAlignmentExcluded = { expr = builtins.length (builtins.filter (c: c.selected && c.sdk == "tinygo-macos" && c.alignment == "aligned") (plan "full").cases) == 0; expected = true; };
+    testRoutineOriginalInputsOnly = { expr = builtins.all (scope: builtins.all (c: c.alignment == "original" && c.identity != "synthetic") (plan scope).cases) scopes; expected = true; };
+    testNoUnrequestedCartesianRows = { expr = builtins.all (scope: (plan scope).counts.excluded == 0) scopes; expected = true; };
     testRecoveredClassicRoutes = { expr = builtins.all (sdk: builtins.elem ("handmade-simulator-" + sdk + "-llvm22-clang-cctools-original") (ids (plan "full"))) [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ]; expected = true; };
     testNativeFrameworkFixtures = { expr = builtins.all (c: !c.selected || c.app == "minimal" || c.app == "handmade" || (c.reference && c.target == "simulator" && c.linker == "apple-modern")) (plan "experimental").cases; expected = true; };
     testUnknownPatchRejected = {

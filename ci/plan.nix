@@ -7,7 +7,6 @@ let
   contract = builtins.fromJSON (builtins.readFile ../tests/mandatory.json);
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: focused || levels.${level} <= levels.${scope};
-  activeIds = defs: builtins.filter (id: focused || !(defs.${id}.focusedOnly or false)) (builtins.attrNames defs);
   makeCase = { app, target, sdk, compiler, linker, alignment ? "original" }:
     assert builtins.elem alignment [ "original" "aligned" ];
   let
@@ -37,15 +36,15 @@ let
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline; alignment = "original";
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
-  requestedRows = if focused then map makeCase (experiment.cases or []) else [];
+  scenarios = import ./scenarios.nix;
+  expand = s: builtins.concatMap (app: builtins.concatMap (target:
+    builtins.concatMap (sdk: map (linker: { inherit app target sdk linker; inherit (s) compiler; }) s.linkers) s.sdks
+  ) s.targets) s.apps;
+  routine = builtins.concatMap (level: if allowed level then builtins.concatMap expand scenarios.${level} else []) [ "smoke" "full" "experimental" ];
+  requestedRows = map makeCase (if focused then experiment.cases or [] else routine);
   requested = map (c: c.id) requestedRows;
-  wanted = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; }) (requested ++ map (c: c.ref) requestedRows)));
-  cases = if focused then distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows)
-    else builtins.concatMap (app: builtins.concatMap (target:
-      builtins.concatMap (sdk: builtins.concatMap (compiler: builtins.concatMap (linker:
-        map (alignment: makeCase { inherit app target sdk compiler linker alignment; }) [ "original" "aligned" ]
-      ) (activeIds linkers)) (activeIds compilers)) (activeIds sdks)
-    ) (builtins.attrNames targets)) (builtins.attrNames apps);
+  cases = distinct (requestedRows ++ map (c: makeCase (referenceFor c)) requestedRows);
+  wanted = map (c: c.id) cases;
   selected = builtins.filter (c: c.selected) cases;
   native = builtins.filter (c: c.reference) selected;
   candidates = builtins.filter (c: !c.reference) selected;
@@ -104,7 +103,10 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.elem cacheBackend [ "store" "hestia" "hestia-matrix" "none" ];
-assert !focused || ((requested != [] || (experiment.regressions or []) != []) && unique requested && builtins.all (c: c.selected) cases && unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests));
+assert unique requested;
+assert builtins.all (c: c.selected) cases;
+assert unique (map (r: r.linker + ":" + (r.suite or "cross18")) regressionRequests);
+assert !focused || (requested != [] || (experiment.regressions or []) != []);
 assert !focused || builtins.all (family: builtins.all (name: builtins.any (c: (c.${family} or null) == name) (selected ++ regressionCases)) (builtins.attrNames ((experiment.variants or {}).${if family == "sdk" then "sdks" else family + "s"} or {}))) [ "sdk" "compiler" "linker" ];
 assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.candidate (ids candidates) && builtins.elem pair.control (ids candidates)) comparisons;
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);

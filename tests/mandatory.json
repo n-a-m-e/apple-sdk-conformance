@@ -23,9 +23,7 @@
       "handmade-device-apple-apple-clang-apple-modern-original",
       "handmade-simulator-apple-apple-clang-apple-modern-original",
       "handmade-device-minidarwin-llvm22-clang-mold-original",
-      "handmade-simulator-minidarwin-llvm22-clang-mold-original",
-      "handmade-device-minidarwin-llvm22-clang-mold-compat-aligned",
-      "handmade-simulator-minidarwin-llvm22-clang-mold-compat-aligned"
+      "handmade-simulator-minidarwin-llvm22-clang-mold-original"
     ],
     "full": [
       "handmade-device-apple-apple-clang-apple-classic-original",

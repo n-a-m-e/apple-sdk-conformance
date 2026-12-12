@@ -16,7 +16,7 @@ in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; scope = "smoke"; identity = "genuine"; };
   apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; scope = "full"; identity = "genuine"; };
   mold = { kind = "mold"; profile = "handmade"; hosts = both; baseline = "mold"; scope = "smoke"; identity = "genuine"; };
-  mold-compat = { kind = "mold"; profile = "synthetic"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "smoke"; identity = "synthetic"; alignmentScope = "smoke"; };
+  mold-compat = { kind = "mold"; profile = "synthetic"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "smoke"; identity = "synthetic"; focusedOnly = true; };
   mold-upstream = { kind = "mold"; profile = "upstream"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "experimental"; identity = "genuine"; compatibility = []; runtime = {}; focusedOnly = true; };
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; scope = "full"; identity = "genuine"; };
 } // named patchedVersions "" llvm // named patchedVersions "-upstream" upstream // named versions "-pristine" pristine

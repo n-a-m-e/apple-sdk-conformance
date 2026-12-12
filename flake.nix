@@ -19,10 +19,7 @@
       lock = (import ./ci/sources.nix).lock;
       pinsMatch = builtins.all (n: inputs.${n}.rev == lock.git.${n}.rev) [ "nixpkgs" "nixpkgs17" "mold" "cctools" "tapi" "dispatch" "handmade" ];
     in assert pinsMatch; {
-      lib = (import ./default.nix) // {
-        dependencySnapshot = import ./ci/dependency-snapshot.nix { inherit inputs; packages = self.packages.x86_64-linux; };
-        affected = import ./ci/affected.nix;
-      };
+      lib.plan = import ./ci/plan.nix;
       packages = eachSystem (system:
         let pkgs = nixpkgs.legacyPackages.${system}; in
         if !linux system then {} else
