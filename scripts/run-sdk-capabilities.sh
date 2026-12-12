@@ -18,7 +18,7 @@ else
   linked=$(dependency_build sdk-linked --impure --expr "($expr).linked")
   cc="$(dependency_build clang --impure --expr 'import ./ci/compiler-package.nix { id = "llvm22-clang"; }')/bin/clang"
   export PROBE_LD="$(dependency_build lld --impure --expr 'import ./ci/linker-package.nix { id = "llvm22-upstream"; }')/bin/ld64.lld"
-  export PROBE_TAPI="$(dependency_build tapi --impure --expr '(import ./ci/cctools-packages.nix {}).tapi')/bin/tapi"
+  if tapi=$(dependency_build tapi --impure --expr '(import ./ci/cctools-packages.nix {}).tapi'); then export PROBE_TAPI="$tapi/bin/tapi"; fi
   nix hash path "$compiled" > capability-evidence/compiled.nar
   nix hash path "$linked" > capability-evidence/linked.nar
   "$cc" --version > capability-evidence/compiler-environment.txt

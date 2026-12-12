@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "source": "ld64",
+  "release": "ld64-956.6",
+  "target": "x86_64-apple-macos11.0",
+  "tests": [
+    "weak_import-r",
+    "commons-alignment"
+  ],
+  "description": "SDK-independent relocatable object tests; upstream Makefiles and PASS/FAIL helpers are authoritative."
+}

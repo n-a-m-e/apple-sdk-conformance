@@ -19,7 +19,8 @@ base = [cc, "-target", triple, "-isysroot", compiled, "-std=c11", "-D_DARWIN_C_S
 
 def invoke(name, args, source=None):
     process = subprocess.run(args, input=source, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
-    (out / (name + ".log")).write_text(process.stderr)
+    if sdk != "apple":
+        (out / (name + ".log")).write_text(process.stderr)
     return process
 
 for name, probe in policy["probes"].items():
@@ -37,7 +38,7 @@ for name, probe in policy["probes"].items():
 # Link the declared public symbols with a single fixed source. This is not a runtime test.
 src = "extern long write(int,const void*,unsigned long); extern long read(int,void*,unsigned long); extern int close(int); extern void _exit(int); int main(void){char c=0; read(0,&c,1);write(1,&c,1);close(0);_exit(0);return 0;}"
 linker = os.environ.get("PROBE_LD")
-cmd = [cc, "-target", triple, "-isysroot", linked, "-x", "c", "-", "-o", str(out / "probe-executable"), "-Wl,-no_adhoc_codesign"]
+cmd = [cc, "-target", triple, "-isysroot", linked, "-x", "c", "-", "-o", str(out / "probe-executable"), "-Wl,-no_adhoc_codesign", "-nostdlib", "-fno-stack-protector", "-Wl,-lSystem"]
 if linker:
     cmd.append("--ld-path=" + linker)
 link = invoke("symbols", cmd, src)
