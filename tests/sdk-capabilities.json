@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "probes": {
+    "posix": {
+      "headers": [
+        "unistd.h",
+        "sys/types.h"
+      ],
+      "declarations": [
+        "(void)&write",
+        "(void)&read",
+        "(void)&close",
+        "(void)&_exit"
+      ],
+      "abi": {
+        "size_t": "sizeof(size_t)",
+        "ssize_t": "sizeof(ssize_t)",
+        "off_t": "sizeof(off_t)",
+        "pid_t": "sizeof(pid_t)",
+        "pointer": "sizeof(void *)"
+      }
+    },
+    "stat": {
+      "headers": [
+        "sys/stat.h",
+        "stddef.h"
+      ],
+      "declarations": [
+        "(void)&stat",
+        "(void)&fstat"
+      ],
+      "abi": {
+        "stat_size": "sizeof(struct stat)",
+        "stat_align": "_Alignof(struct stat)",
+        "mode": "offsetof(struct stat, st_mode)",
+        "size": "offsetof(struct stat, st_size)",
+        "mtime": "offsetof(struct stat, st_mtimespec)"
+      }
+    },
+    "time": {
+      "headers": [
+        "time.h",
+        "stddef.h"
+      ],
+      "declarations": [
+        "(void)&clock_gettime"
+      ],
+      "abi": {
+        "time_t": "sizeof(time_t)",
+        "timespec_size": "sizeof(struct timespec)",
+        "timespec_align": "_Alignof(struct timespec)",
+        "tv_nsec": "offsetof(struct timespec, tv_nsec)"
+      }
+    },
+    "stdio": {
+      "headers": [
+        "stdio.h"
+      ],
+      "declarations": [
+        "(void)&printf",
+        "(void)&fopen",
+        "(void)&fclose"
+      ],
+      "abi": {
+        "eof": "EOF",
+        "seek_set": "SEEK_SET",
+        "seek_end": "SEEK_END"
+      }
+    },
+    "pthread": {
+      "headers": [
+        "pthread.h"
+      ],
+      "declarations": [
+        "(void)&pthread_create",
+        "(void)&pthread_join",
+        "(void)&pthread_mutex_lock"
+      ],
+      "abi": {
+        "thread_size": "sizeof(pthread_t)",
+        "mutex_size": "sizeof(pthread_mutex_t)",
+        "mutex_align": "_Alignof(pthread_mutex_t)",
+        "cond_size": "sizeof(pthread_cond_t)"
+      }
+    }
+  },
+  "symbols": [
+    "write",
+    "read",
+    "close",
+    "_exit"
+  ],
+  "stubPaths": [
+    "usr/lib/libSystem.tbd",
+    "usr/lib/libSystem.B.tbd",
+    "lib/libSystem.tbd"
+  ]
+}

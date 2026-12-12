@@ -38,6 +38,8 @@ let
       && !(builtins.any (c: (c.${field} or null) == n) measured)) (builtins.attrNames permanent.${family}))
   ) [ "apps" "sdks" "compilers" "linkers" ];
   suite = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+  capabilitySuite = builtins.fromJSON (builtins.readFile ../tests/sdk-capabilities.json);
+  capabilityPlan = import ./sdk-capability-plan.nix;
   moldSuite = builtins.fromJSON (builtins.readFile ../tests/mold-macho.json);
   qualification = builtins.fromJSON (builtins.readFile ../tests/qualification.json);
   expectations = (builtins.fromJSON (builtins.readFile ../tests/expectations.json)).expectations;
@@ -51,6 +53,8 @@ assert builtins.deepSeq narLock true;
 assert lock.schema == 1;
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null && builtins.match "[0-9a-f]{40}" p.tree != null) (builtins.attrValues lock.git);
 assert suite.commit == lock.git.lit.rev;
+assert capabilitySuite.schema == 1 && capabilitySuite.probes != {};
+assert builtins.length capabilityPlan.include <= 256;
 assert moldSuite.schema == 1 && moldSuite.source == "mold";
 assert builtins.all (id: permanent.linkers.${id}.kind == "mold" && permanent.linkers.${id}.identity == "genuine") moldSuite.profiles;
 assert moldSuite.patterns != [] && builtins.all (p: builtins.match "[a-z0-9-]+" p != null) moldSuite.patterns;
