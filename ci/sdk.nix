@@ -1,32 +1,69 @@
+# SDK preparation: use upstream source assembly or a pinned release, then
+# apply the explicitly selected local changes through native derivations.
 { sdk, target, def, inputs ? {}, isimDistribution ? null, pkgs ? (builtins.getFlake (import ./sources.nix).nixpkgs).legacyPackages.x86_64-linux }:
 let
+  sources = import ./sources.nix;
+  a = def.assembly;
+  name = "${def.variantOf or sdk}-${target}-original";
+  assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
+  tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.assets.${target};
-  pinned = (import ./sources.nix).sdkReleases.isim;
+  pinned = sources.sdkReleases.isim;
   archive = pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${asset.name}"; inherit (asset) sha256; };
-  original = if def.kind == "assembled" then import ./sdk-source.nix { inherit pkgs sdk target inputs; definition = def; }
-    else if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
-      && target == "simulator" && asset == pinned.assets.simulator
-      && def.assembly == { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; } then import ./sdk-assembly.nix {
-      inherit pkgs; name = "isim-${target}-original";
-      assembly = { kind = "tree"; root = "sdk"; };
-      source = isimDistribution;
-    } else import ./sdk-assembly.nix {
-    inherit pkgs;
-    name = "${def.variantOf or sdk}-${target}-original";
-    assembly = def.assembly;
-    source = archive;
-  };
+  arch = if target == "device" then "arm64" else "x86_64";
+  clang = pkgs.llvmPackages_22.clang-unwrapped;
+  lld = pkgs.llvmPackages_22.lld;
+  scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
+  scalinoInput = if a.source == sources.uri "scalino"
+    then inputs.scalino or (builtins.getFlake a.source) else builtins.getFlake a.source;
+  original =
+    if def.kind == "release" then
+      if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
+        && target == "simulator" && asset == pinned.assets.simulator
+        && a == { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; }
+      then tree "sdk" isimDistribution
+      else assemble a archive
+    else if def.kind != "assembled" then throw ("unknown SDK kind " + def.kind)
+    else if a.kind == "scalino" then tree scalinoTriple
+      (scalinoInput.lib.x86_64-linux.mkScalinoSysroot { triple = scalinoTriple; })
+    else if a.kind == "upstream-package" then tree a.root
+      (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package) (throw "missing upstream SDK package")
+        (builtins.getFlake a.source).legacyPackages.x86_64-linux)
+    else if a.kind == "zig-darwin" then pkgs.runCommand name { nativeBuildInputs = [ pkgs.findutils pkgs.coreutils ]; } ''
+      mapfile -t headers < <(find -L ${pkgs.zig} -path '*/any-darwin-any/unistd.h' -print | LC_ALL=C sort)
+      mapfile -t stubs < <(find -L ${pkgs.zig} -path '*/libc/darwin/libSystem.tbd' -print | LC_ALL=C sort)
+      test "''${#headers[@]}" = 1
+      test "''${#stubs[@]}" = 1
+      mkdir -p "$out/usr/include" "$out/usr/lib"
+      cp -a "$(dirname "''${headers[0]}")/." "$out/usr/include/"
+      cp -L "''${stubs[0]}" "$out/usr/lib/libSystem.tbd"
+    ''
+    else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
+      inherit name;
+      src = (builtins.fetchTree a.source).outPath;
+      nativeBuildInputs = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];
+      dontConfigure = true;
+      dontFixup = true; # preserve upstream stub bytes
+      makeFlags = [ "CLANG=${clang}/bin/clang" ];
+      buildFlags = [ "sysroot-macos-${arch}" ];
+      installPhase = ''
+        runHook preInstall
+        cp -a "sysroot-macos-${arch}" "$out"
+        runHook postInstall
+      '';
+    }
+    else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
   compiled = if patches == [] then original else pkgs.applyPatches {
     name = "${sdk}-${target}-patched";
     src = original;
     inherit patches;
-    # Retain cacheability for dependency-only Hestia builds.
     allowSubstitutes = true;
     preferLocalBuild = false;
     installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
-  linked = if def.stage == "original" then compiled else import ./sdk-retarget.nix { inherit pkgs sdk target compiled; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem def.stage [ "original" "retargeted" ];
-linked
+if def.stage == "original" then compiled else import ./sdk-retarget.nix {
+  inherit pkgs sdk target compiled; definition = def;
+}
