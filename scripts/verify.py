@@ -17,6 +17,16 @@ def equal(a, b):
     require(rc in (0, 1), f"cmp failed: {rc}")
     return rc == 0
 
+def inspect_unsigned(executable, triple):
+    # Independently inspect original bytes using the same native assertion file.
+    with tempfile.TemporaryDirectory() as temp:
+        headers = Path(temp) / "macho.txt"
+        with headers.open("w") as stream:
+            subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(executable)],
+                           stdout=stream, check=True, timeout=30)
+        subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), "arch"],
+                       check=True, timeout=30)
+
 plan = read_json(Path("plan.json"))
 identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
@@ -77,15 +87,7 @@ def application(case, replica):
             require(set(tar.getnames()) == expected and len(tar.getnames()) == len(expected), "wrong payload members")
             require(tar.getmember(executable).isfile(), "nonregular executable")
             require(tar.extractfile(executable).read() == (root / "executable").read_bytes(), "payload/executable mismatch")
-        # Inspect the actual retained executable independently with upstream LLVM,
-        # rather than trusting the worker's text or implementing a Mach-O parser.
-        with tempfile.TemporaryDirectory() as temp:
-            headers = Path(temp) / "macho.txt"
-            with headers.open("w") as stream:
-                subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executable")],
-                               stdout=stream, check=True, timeout=30)
-            subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
-                           check=True, timeout=30)
+        inspect_unsigned(root / "executable", case["triple"])
         provenance = {n: m[n] for n in required - {"status.txt", "main.o", "executable", "payload.tar", "macho.txt"}}
         return {"root": str(root), "manifest": m, "provenance": provenance}, {"status": "complete", "sha256": m["payload.tar"]}
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError) as exc:
@@ -185,14 +187,8 @@ def regression(case, replica):
                         and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
             expected_files = {"executables/" + p for p in paths}
             require(expected_files == {p for p in m if p.startswith("executables/")}, "wrong retained executable inventory")
-            with tempfile.TemporaryDirectory() as temp:
-                headers = Path(temp) / "macho.txt"
-                for path in paths:
-                    with headers.open("w") as stream:
-                        subprocess.run(["llvm-objdump", "--macho", "--private-headers", str(root / "executables" / path)],
-                                       stdout=stream, check=True, timeout=30)
-                    subprocess.run(["bash", "scripts/check-unsigned-macho.sh", case["triple"], str(headers), "arch"],
-                                   check=True, timeout=30)
+            for path in paths:
+                inspect_unsigned(root / "executables" / path, case["triple"])
             build = {"executables": {p: m["executables/" + p] for p in paths},
                      "artifactInventory": m["artifacts.json"], "sdk": m["sdk.nar"], "tools": m["tools.sha256"],
                      "litSource": read_json(root / "lit-source.json")["hash"], "toolchain": m["toolchain.cmake"]}

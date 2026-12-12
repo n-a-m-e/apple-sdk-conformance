@@ -138,9 +138,7 @@ chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
 inspect=$(dependency_package inspection-llvm inspection-llvm)
 "$inspect/bin/llvm-objdump" --macho --private-headers "$exe" > evidence/macho.txt
-! grep -q LC_CODE_SIGNATURE evidence/macho.txt
-if [ "$target" = simulator ]; then grep -Eiq 'IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7' evidence/macho.txt
-else grep -Eiq 'platform[[:space:]]+(IOS|2)([[:space:]]|$)' evidence/macho.txt; fi
+PATH="$inspect/bin:$PATH" bash scripts/check-unsigned-macho.sh "$triple" evidence/macho.txt arch
 bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
 cp "$exe" evidence/executable
 echo complete > evidence/status.txt
