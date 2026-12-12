@@ -33,6 +33,20 @@ let
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testMatchingLLVM22Control = { expr = builtins.elem "lit-llvm22-upstream-matching" (ids (plan "full")); expected = true; };
     testMatchingLLVM23 = { expr = builtins.elem "lit-llvm23-matching" (ids (plan "experimental")); expected = true; };
+    testMatchingSuiteCoverage = {
+      expr = let
+        catalog = builtins.fromJSON (builtins.readFile ../tests/upstream-macho/suite.json);
+        rows = builtins.filter (c: c.mode == "matching") (plan "experimental").regressionCases;
+      in builtins.length rows >= 4 && builtins.all (c:
+        c.tests == catalog.tests ++ catalog.matchingAdditional
+        && builtins.elem "lc-dyld-exports-trie.yaml" c.tests
+        && builtins.elem "arm64-reloc-got-load.s" c.tests) rows;
+      expected = true;
+    };
+    testCrossVersionSuiteUnchanged = {
+      expr = builtins.all (c: c.mode != "cross18" || c.tests == [ "arch.s" "uuid.s" "headerpad.s" "weak-binding.s" ]) (plan "experimental").regressionCases;
+      expected = true;
+    };
     testTinyGoAlignmentExcluded = { expr = builtins.length (builtins.filter (c: c.selected && c.sdk == "tinygo-macos" && c.alignment == "aligned") (plan "full").cases) == 0; expected = true; };
     testRecoveredClassicRoutes = { expr = builtins.all (sdk: builtins.elem ("handmade-simulator-" + sdk + "-llvm22-clang-cctools-original") (ids (plan "full"))) [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ]; expected = true; };
     testNativeFrameworkFixtures = { expr = builtins.all (c: !c.selected || c.app == "minimal" || c.app == "handmade" || (c.reference && c.target == "simulator" && c.linker == "apple-modern")) (plan "experimental").cases; expected = true; };

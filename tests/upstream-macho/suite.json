@@ -24,6 +24,22 @@
   "matchingAdditional": [
     "platform-version.s",
     "dylib-version.s",
-    "load-commands.s"
+    "load-commands.s",
+    "entry-symbol.s",
+    "lc-build-version.s",
+    "load-command-sequence.s",
+    "chained-fixups-empty.s",
+    "chained-fixups-addend.s",
+    "export-trie.s",
+    "sectalign.s",
+    "section-order.s",
+    "abs-symbols.s",
+    "compact-unwind-foldings.s",
+    "compact-unwind-stack-ind.s",
+    "lc-dyld-exports-trie.yaml",
+    "dylib-stub.yaml",
+    "arm64-reloc-got-load.s",
+    "arm64-thunk-for-alignment.s",
+    "arm64-reloc-tlv-load.s"
   ]
 }
