@@ -31,9 +31,32 @@ let
     [ "lit" "lit22" "lit23" "ld64" "llvm-test-suite" ]
     ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
   )));
-  compilerPackages = builtins.mapAttrs (id: definition: import ./compiler-package.nix { inherit id definition system pkgs inputs; })
+  # Select native packages directly; retain only actual custom build recipes.
+  packageSet = uri: if uri == sources.nixpkgs then pkgs
+    else (if uri == sources.llvmNixpkgs "17"
+      then inputs.nixpkgs17 or (builtins.getFlake uri)
+      else builtins.getFlake uri).legacyPackages.${system};
+  compilerPackages = builtins.mapAttrs (_: definition:
+    let selected = packageSet definition.nixpkgs;
+        base = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package) selected;
+    in import ./package-overrides.nix { pkgs = selected; inherit definition base; })
     (filterAttrs (_: d: d.kind == "nix") registry.compilers);
-  linkerPackages = builtins.mapAttrs (id: definition: import ./linker-package.nix { inherit id definition system pkgs inputs; })
+  mold = import ./mold-package.nix {
+    inherit pkgs system;
+    source = inputs.mold or (sources.fetch "mold");
+  };
+  classic = (import ./cctools-packages.nix { inherit pkgs inputs; }).classic;
+  linkerPackages = builtins.mapAttrs (_: definition:
+    let
+      version = definition.version;
+      selected = packageSet (sources.llvmNixpkgs version);
+      lld = selected."llvmPackages_${version}".lld;
+      base = if definition.kind == "lld" then
+        assert lld.version == sources.llvmReleases.${version}; lld
+        else if definition.kind == "mold" then mold
+        else if definition.kind == "cctools" then classic
+        else throw "Native Apple toolchains are installed, never patched here";
+    in import ./package-overrides.nix { inherit pkgs definition base; })
     (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:

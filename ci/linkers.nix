@@ -38,8 +38,8 @@ let
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; };
   apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; };
-  mold = { patches = moldPatches; kind = "mold"; profile = "handmade"; hosts = [ "linux" ]; baseline = "apple-modern"; };
-  mold-upstream = { kind = "mold"; profile = "upstream"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {}; };
+  mold = { patches = moldPatches; kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; };
+  mold-upstream = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {}; };
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; };
 } // named patchedVersions "" llvm // named patchedVersions "-upstream" upstream // named versions "-pristine" pristine
   // { llvm17 = upstream "17"; }
