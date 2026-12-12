@@ -52,6 +52,18 @@ let
         && rejects (focusedSuite { shards = 65; });
       expected = true;
     };
+    testUpstreamCMakeSite = {
+      expr = let
+        focusedSuite = extra: import ./plan.nix { scope = "focused"; experiment = {
+          schema = 1; name = "native-site"; hypothesis = "Configure LLD with its own CMake test site";
+          cases = []; regressions = [{ linker = "llvm22-upstream"; suite = "matching"; configuration = "upstream"; tests = [ "arch.s" "uuid.s" ]; } // extra];
+        }; };
+        row = builtins.head (focusedSuite {}).regressionCases;
+      in row.configuration == "upstream" && row.mode == "matching"
+        && rejects (focusedSuite { linker = "llvm22"; })
+        && rejects (focusedSuite { suite = "cross18"; });
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let

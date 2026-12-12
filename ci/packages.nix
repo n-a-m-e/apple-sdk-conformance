@@ -44,4 +44,11 @@ in
   tapi = pkgs.libtapi.bin;
   classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
   reduction-tools = environment "conformance-reduction-tools" (commonTools ++ [ pkgs.creduce ]);
+  # Inherit the actual Nixpkgs LLD build dependencies for upstream CMake.
+  # This is a configuration-only development shell, not a second linker build.
+  lld-site-shell = pkgs.mkShell {
+    inputsFrom = [ pkgs.llvmPackages_22.lld ];
+    packages = commonTools ++ [ pkgs.python3 pkgs.cmake pkgs.ninja ];
+  };
+  lld-site-llvm-dev = pkgs.llvmPackages_22.llvm.dev;
 } else {})

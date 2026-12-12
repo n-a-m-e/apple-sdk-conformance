@@ -167,7 +167,9 @@ def regression(case, replica):
         source = read_json(root / "upstream-source.json")
         nar = (root / "upstream-source.nar").read_text().strip()
         require(nar == source["hash"] and nar.startswith("sha256-"), "invalid upstream source identity")
-        prefix = "LLVM upstream Mach-O regression :: MachO/"
+        if case["configuration"] == "upstream":
+            require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
+        prefix = ("lld" if case["configuration"] == "upstream" else "LLVM upstream Mach-O regression") + " :: MachO/"
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
         names = [line.strip() for line in inventory[1:] if line.strip()]
@@ -248,7 +250,7 @@ for row in observed.values():
     row["expectedFailure"] = row["state"] == "repeated-failure" and (case["id"], None) in rules
 for row in regressions:
     tests = row["case"]["tests"] or []
-    row["qualification"] = bool(not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
+    row["qualification"] = bool(row["case"]["configuration"] == "standalone" and not row["case"]["discover"] and row["reproduced"] and all(r["tests"][t] == "PASS" for r in row["replicas"] for t in tests)
                                 and set(tests) == set(row["case"]["source"]["tests"])
                                 and set(qualification_contract["mandatoryRegressionTests"]) <= set(tests))
     row["unexpectedFailures"] = [{"test": t, "actual": outcome} for r in row["replicas"] for t, outcome in r.get("tests", {}).items()
