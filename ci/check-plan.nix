@@ -10,7 +10,7 @@ let
     ++ map (scenario: let e = {
       name = scenario; hypothesis = "Structural check of focused selection";
       scenarios = [ scenario ];
-    }; in { experiment = e; plan = resolve "focused" e; }) [ "zig" "zig-fixtures" "optimisation" "macho-discovery" "llvm-applications" ]
+    }; in { experiment = e; plan = resolve "focused" e; }) (lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix)))
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
   validate = entry:
     let
