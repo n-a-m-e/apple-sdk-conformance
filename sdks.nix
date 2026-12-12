@@ -28,6 +28,6 @@ in {
     scalino = control { kind = "scalino"; source = pin "scalino"; };
     puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-full = control { kind = "zig-darwin"; };
-    tinygo-macos = (control { kind = "tinygo"; source = pin "tinygo"; }) // { alignmentSupported = false; };
+    tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };
   };
 }

@@ -22,9 +22,7 @@ let
       options = import ./build-options.nix { inherit family definition; options = (definition.buildOptions or {}) // (v.buildOptions or {}); };
       patches = map localPatch (v.patches or (definition.patches or []));
       upstreamPatches = map remotePatch (v.upstreamPatches or []);
-      synthetic = builtins.any (p: p.path == "patches/mold-synthetic-metadata.patch") patches;
       result = definition // { inherit patches upstreamPatches runtime; buildOptions = options; }
-        // (if family == "linkers" then { identity = if synthetic then "synthetic" else definition.identity; } else {})
         // (if family == "sdks" then {
           baseStage = if options.retarget or (definition.stage == "retargeted") then "retargeted" else "original";
           stage = if patches != [] || upstreamPatches != [] then "patched" else if options.retarget or (definition.stage == "retargeted") then "retargeted" else "original";

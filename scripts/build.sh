@@ -70,37 +70,9 @@ else
   package=$(dependency_package "linker-$linker" "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
   printf '%s\n' "$package" > evidence/linker-package.txt
-  if [ "$kind" = mold ]; then cp -a "$package/share/mold-evidence" evidence/package-evidence; fi
 fi
 { "$ld" --version || "$ld" -v || true; } > evidence/linker-version.txt 2>&1
 sha256sum "$ld" | awk '{print $1}' > evidence/linker.sha256
-stage=alignment
-extra_link=()
-if [ "$(jq -r .alignment <<< "$CASE_JSON")" = aligned ]; then
-  ref=$(jq -er .ref <<< "$CASE_JSON")
-  for r in 1 2; do
-    shard=$(jq -er --arg id "$ref" '.shards[] | select(.caseIds | index($id)) | .id' plan.json)
-    d="references/shard-$GITHUB_RUN_ATTEMPT-$shard-$r/result-$ref-$r"
-    test "$(cat "$d/status.txt")" = complete
-    test "$(cat "$d/worker.exit")" = 0
-    cmp "$d/identity.json" run.json
-    (cd "$d" && sha256sum --strict -c SHA256SUMS)
-    if [ "$r" = 1 ]; then first="$d"; else second="$d"; fi
-  done
-  cmp "$first/payload.tar" "$second/payload.tar"
-  macho="$first/macho.txt"
-  current=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /current version/{print $NF;exit}' "$macho")
-  compat=$(awk '/name \/usr\/lib\/libSystem.B.dylib /{found=1;next} found && /compatibility version/{print $NF;exit}' "$macho")
-  stub=""
-  for path in "$root/usr/lib/libSystem.tbd" "$root/usr/lib/libSystem.B.tbd" "$root/lib/libSystem.tbd"; do
-    if [ -f "$path" ]; then stub="$path"; break; fi
-  done
-  test -n "$stub"
-  mkdir -p evidence/library
-  python3 scripts/align-libsystem-version.py "$stub" evidence/library/libSystem.tbd "$current" "$compat"
-  sha256sum evidence/library/libSystem.tbd | awk '{print $1}' > evidence/aligned-stub.sha256
-  extra_link=(-L "$PWD/evidence/library")
-fi
 stage=link
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload
@@ -120,7 +92,7 @@ if [ "$kind" = native ]; then
 else
   fixups=()
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
-  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign ${fixups[@]+"${fixups[@]}"} -syslibroot "$root" ${extra_link[@]+"${extra_link[@]}"} evidence/main.o -lSystem -o "$exe")
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign ${fixups[@]+"${fixups[@]}"} -syslibroot "$root" evidence/main.o -lSystem -o "$exe")
 fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 "${cmd[@]}"

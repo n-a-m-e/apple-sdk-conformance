@@ -18,7 +18,7 @@ let
     testSmokeSubsetOfFull = { expr = subset (plan "smoke") (plan "full"); expected = true; };
     testFullSubsetOfExperimental = { expr = subset (plan "full") (plan "experimental"); expected = true; };
     testScopeCoverageAndShards = { expr = builtins.all (s: let p = plan s; in
-  builtins.all (m: builtins.length m.include <= 256) [ p.references p.original p.aligned p.regressions ]
+  builtins.all (m: builtins.length m.include <= 256) [ p.references p.candidates p.regressions ]
   && builtins.all (shard: builtins.length shard.caseIds > 0) p.shards
   && builtins.sort builtins.lessThan (builtins.concatMap (shard: shard.caseIds) p.shards) == builtins.sort builtins.lessThan (ids p)
 ) scopes; expected = true; };
@@ -28,7 +28,7 @@ let
     testRegistryContracts = { expr = builtins.deepSeq registryChecks true; expected = true; };
     testSampleName = { expr = sample.experiment.name == "llvm-unwind"; expected = true; };
     testRegressionOnlySelection = { expr = regressionOnly.counts.applications == 0 && regressionOnly.counts.regressions == 1; expected = true; };
-    testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.original.include == [] && regressionOnly.aligned.include == []; expected = true; };
+    testRegressionOnlyHasNoApplications = { expr = regressionOnly.references.include == [] && regressionOnly.candidates.include == []; expected = true; };
     testRegressionReplicaCount = { expr = builtins.length regressionOnly.regressions.include == 2; expected = true; };
     testFocusedUpstreamSelection = {
       expr = let
@@ -108,7 +108,6 @@ let
           (plan "experimental").regressionCases;
       expected = true;
     };
-    testRoutineOriginalInputsOnly = { expr = builtins.all (scope: builtins.all (c: c.alignment == "original" && c.identity != "synthetic") (plan scope).cases) scopes; expected = true; };
     testInvalidExplicitScenarioRejected = {
       expr = rejects (import ./plan.nix {
         scope = "focused";

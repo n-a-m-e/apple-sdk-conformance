@@ -5,8 +5,7 @@ let
   targets = (import ../minimal-build-profiles.nix).handmade.targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
   allowed = level: focused || levels.${level} <= levels.${scope};
-  makeCase = { app, target, sdk, compiler, linker, alignment ? "original" }:
-    assert builtins.elem alignment [ "original" "aligned" ];
+  makeCase = { app, target, sdk, compiler, linker }:
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = (if !focused && ((s.focusedOnly or false) || (l.focusedOnly or false) || (cc.focusedOnly or false)) then [ "experiment-only-variant" ] else [])
@@ -19,20 +18,18 @@ let
       ++ (if !(builtins.elem (l.variantOf or linker) (s.allowedLinkers or (builtins.attrNames linkers))) then [ "unsupported-sdk-linker-route" ] else [])
       ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else [])
       ++ (if !(builtins.all (c: builtins.elem c s.capabilities) a.capabilities) then [ "missing-fixture-capability" ] else [])
-      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else [])
-      ++ (if alignment == "aligned" && (s.host != "linux" || !a.bundle || !(s.alignmentSupported or true)) then [ "alignment-not-applicable" ] else [])
-      ++ (if alignment == "aligned" && !allowed (l.alignmentScope or "full") then [ "outside-alignment-scope" ] else []);
-    id = builtins.concatStringsSep "-" [ app target sdk compiler linker alignment ];
-    ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline "original" ];
+      ++ (if !(builtins.all (c: builtins.elem c s.capabilities) (l.requiredSdkCapabilities or [])) then [ "missing-linker-sdk-capability" ] else []);
+    id = builtins.concatStringsSep "-" [ app target sdk compiler linker ];
+    ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
   in if reasons != [] then throw ("Invalid case " + id + ": " + builtins.concatStringsSep ", " reasons) else
-     { inherit id app target sdk compiler linker alignment ref;
+     { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       identity = l.identity; sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
-  key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
+       sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
+  key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker ];
   referenceFor = c: {
     inherit (c) app target;
-    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline; alignment = "original";
+    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
@@ -108,8 +105,7 @@ let
       groupsOut = builtins.concatMap byRunner runners;
     in groupsOut;
   shards = shard "reference" native
-    ++ shard "candidate-original" (builtins.filter (c: c.alignment == "original") candidates)
-    ++ shard "candidate-aligned" (builtins.filter (c: c.alignment == "aligned") candidates)
+    ++ shard "candidate" candidates
     ++ shard "regression" regressionCases;
   dependencies = builtins.attrNames (builtins.listToAttrs (map (id: { name = id; value = true; })
     ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker ] ++ map (stage: "sdk-" + c.sdk + "-" + c.target + "-" + stage) [ "original" "compiled" "linked" ]) candidates)
@@ -132,10 +128,10 @@ assert builtins.all (pair: pair.candidate != pair.control && builtins.elem pair.
 assert unique (map (pair: pair.candidate + ":" + pair.control) comparisons);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
-assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate-original") (matrix "candidate-aligned") (matrix "regression") ];
+assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ schema = 4; inherit scope cases regressionCases shards comparisons dependencies;
+{ schema = 5; inherit scope cases regressionCases shards comparisons dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
-  references = matrix "reference"; original = matrix "candidate-original"; aligned = matrix "candidate-aligned"; regressions = matrix "regression";
+  references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; };
 }

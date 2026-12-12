@@ -21,13 +21,6 @@ runs:
         version: v3.1.0
         upstream-cache-filter: 'true'
         read-only: 'true'
-    - name: Retrieve current-attempt alignment references only
-      if: inputs.family == 'candidate' && startsWith(env.SHARD, 'candidate-aligned-')
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      continue-on-error: true
-      with:
-        pattern: shard-${{ github.run_attempt }}-reference-*
-        path: references
     - name: Execute planned cases
       shell: bash
       env:

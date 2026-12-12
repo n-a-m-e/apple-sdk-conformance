@@ -32,7 +32,7 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
         "resolved plan belongs to another run attempt")
 qualification_contract = read_json(Path("tests/qualification.json"))
 applications = plan["cases"]
-require(plan["schema"] == 4, "invalid resolved plan schema")
+require(plan["schema"] == 5, "invalid resolved plan schema")
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
 require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
@@ -55,8 +55,6 @@ def application(case, replica):
         required = {"status.txt", "main.o", "executable", "payload.tar", "source.sha256", "compiler.sha256", "linker.sha256",
                     "sdk.json", "linker.json", "compiler-definition.json", "profile.json", "host.txt", "compiler.txt", "linker-version.txt", "app.json", "macho.txt", "switches.json"}
         required |= {"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"}
-        if case["alignment"] == "aligned":
-            required |= {"aligned-stub.sha256"}
         if case["bundle"]:
             required.add("bundle-inputs.json")
         require(required <= m.keys(), "incomplete successful evidence")
@@ -118,8 +116,8 @@ for c in applications:
     row["referenceComparable"] = compared
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
         row[field] = exact(a, b, key) if compared else None
-    row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and not c.get("patched", False) and c["identity"] == "genuine" and c["sdkStage"] == "original" and c["alignment"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern-original"))
-    row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "synthetic-identity-diagnostic" if c["identity"] == "synthetic" else "metadata-aligned-diagnostic" if c["alignment"] == "aligned" else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
+    row["officialEquality"] = bool(not c["reference"] and compared and row["payloadEqual"] and not c.get("patched", False) and c["sdkStage"] == "original" and c["bundle"] and c["ref"].endswith("apple-modern"))
+    row["classification"] = "experimental-patch-diagnostic" if c.get("patched", False) else "retargeted-sdk-diagnostic" if c["sdkStage"] == "retargeted" else "original-input"
     row["runtime"] = "not-tested"
 
 comparisons = []
@@ -129,10 +127,9 @@ for pair in plan.get("comparisons", []):
     comparable = bool(candidate["independentEqual"] and control["independentEqual"]
                       and a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
                       and a["manifest"]["profile.json"] == b["manifest"]["profile.json"]
-                      and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler", "alignment"))
+                      and all(candidate["case"][key] == control["case"][key] for key in ("app", "target", "sdk", "compiler"))
                       and a["manifest"]["compiler.sha256"] == b["manifest"]["compiler.sha256"]
-                      and all(a["manifest"][key] == b["manifest"][key] for key in ("sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash"))
-                      and a["manifest"].get("aligned-stub.sha256") == b["manifest"].get("aligned-stub.sha256"))
+                      and all(a["manifest"][key] == b["manifest"][key] for key in ("sdk-original.hash", "sdk-compiled.hash", "sdk-linked.hash")))
     result = dict(pair, comparable=comparable)
     for key, field in (("main.o", "objectEqual"), ("executable", "executableEqual"), ("payload.tar", "payloadEqual")):
         result[field] = exact(a, b, key) if comparable else None
@@ -232,7 +229,7 @@ for case in plan["regressionCases"]:
 for row in observed.values():
     case = row["case"]
     complete = [r["status"] == "complete" for r in row["replicas"]]
-    source_pass = all(r["status"] == "complete" or (r["status"] == "build-failed" and r.get("stage") in ("linker", "alignment", "link", "package")) for r in row["replicas"])
+    source_pass = all(r["status"] == "complete" or (r["status"] == "build-failed" and r.get("stage") in ("linker", "link", "package")) for r in row["replicas"])
     link_pass = all(complete)
     row["qualification"] = {"source": source_pass, "link": link_pass, "reproducible": row["independentEqual"],
                             "appleEquivalent": row["officialEquality"], "runtime": None}

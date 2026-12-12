@@ -39,24 +39,11 @@ jobs:
       runner: ${{ matrix.runner }}
   candidate:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-original == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-candidates == 'true' }}
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix: ${{ fromJSON(needs.plan.outputs.original) }}
-    uses: ./.github/workflows/worker.yml
-    with:
-      family: candidate
-      shard: ${{ matrix.shard }}
-      replica: ${{ matrix.replica }}
-      runner: ${{ matrix.runner }}
-  aligned:
-    needs: [plan, dependencies, reference]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') && needs.plan.outputs.has-aligned == 'true' }}
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix: ${{ fromJSON(needs.plan.outputs.aligned) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.candidates) }}
     uses: ./.github/workflows/worker.yml
     with:
       family: candidate
@@ -77,6 +64,6 @@ jobs:
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
   verify:
-    needs: [plan, dependencies, reference, candidate, aligned, regression]
+    needs: [plan, dependencies, reference, candidate, regression]
     if: ${{ always() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/verify.yml
