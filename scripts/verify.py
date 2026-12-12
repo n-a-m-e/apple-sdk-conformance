@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches)
+                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Native llvm-lipo checks the complete architecture inventory, not just
@@ -314,7 +314,11 @@ def regression(case, replica):
             require(name not in tests, "duplicate test")
             require(isinstance(t["code"], str) and t["code"], "missing native result code")
             tests[name] = t["code"]
-        require(set(tests) == discovered, "incomplete discovered lit suite")
+        if "litPartition" in case:
+            require(set(tests) <= discovered, "unexpected partition test")
+            build["inventory"] = sorted(discovered)
+        else:
+            require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
         require(0 <= rc <= 255, "invalid native lit exit status")
         require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
@@ -328,6 +332,18 @@ for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
     regressions.append({"case": case, "replicas": outcomes,
                         "outcomeMatches": outcome_matches(*outcomes)})
+
+# Verify full coverage separately for each independent replica. No local
+# partition algorithm: lit owns selection; the verifier checks the union.
+partition_groups = {}
+for row in regressions:
+    part = row["case"].get("litPartition")
+    if part:
+        partition_groups.setdefault(part["group"], []).append(row)
+partition_coverage = {
+    group: [complete_partitions([row["replicas"][i] for row in rows]) for i in (0, 1)]
+    for group, rows in partition_groups.items()
+}
 
 def suite_products(row, replica):
     outcome = row["replicas"][replica - 1]
@@ -360,7 +376,8 @@ regressions_ok = all(o["status"] == "complete" and o["exit"] == 0 and o.get("bui
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
-all_measured = bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
+all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
+                and all(all(replicas) for replicas in partition_coverage.values()))
 references_reproduced = all(
     all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0 for o in r["replicas"])
     and all_matches(r["independentMatches"].values()) is True
@@ -396,6 +413,7 @@ summary = {"plan": plan, "identity": identity, "crossImplementation": cross_impl
                             for cid, row in observed.items()},
            "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}
                                    for row in regressions},
+           "litPartitionCoverage": partition_coverage,
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")

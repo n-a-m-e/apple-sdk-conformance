@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, outcome_matches
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions
 
 
 class EvidenceTests(unittest.TestCase):
@@ -169,6 +169,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(completed_products("link"), ("main.o",))
         self.assertEqual(completed_products("prepare-bundle"), ("main.o",))
         self.assertEqual(completed_products("package"), ("main.o", "executable"))
+
+    def test_native_partition_coverage(self):
+        a = {"status": "complete", "inventory": ["a", "b"], "tests": {"a": "FAIL"}}
+        b = a | {"tests": {"b": "PASS"}}
+        self.assertTrue(complete_partitions([a, b]))
+        self.assertFalse(complete_partitions([a]))
+        self.assertFalse(complete_partitions([a, a, b]))
+        self.assertFalse(complete_partitions([a, b | {"inventory": ["b"]}]))
+        self.assertFalse(complete_partitions([a, b | {"status": "missing"}]))
 
     def test_comparison_summary_preserves_unknowns(self):
         self.assertIs(all_matches([True, True]), True)

@@ -65,9 +65,13 @@ else
 fi
 test "${#tests[@]}" -gt 0
 "${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
-# Native lit owns scheduling and emits one original JSON report per replica.
+# Keep the full discovery inventory; native lit selects the partition.
+partition=()
+if jq -e '.litPartition != null' <<< "$CASE_JSON" >/dev/null; then
+  partition=(--num-shards "$(jq -er .litPartition.count <<< "$CASE_JSON")" --run-shard "$(jq -er .litPartition.index <<< "$CASE_JSON")")
+fi
 stage=test
 rc=0
-"${lit[@]}" -v -j 2 --order=lexical --output evidence/lit.json "${tests[@]}" || rc=$?
+"${lit[@]}" -v -j 2 --order=lexical "${partition[@]}" --output evidence/lit.json "${tests[@]}" || rc=$?
 printf '%s\n' "$rc" > evidence/lit.exit
 exit "$rc"

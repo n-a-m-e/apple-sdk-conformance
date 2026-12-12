@@ -10,16 +10,8 @@ on:
         value: ${{ jobs.plan.outputs.references }}
       regressions:
         value: ${{ jobs.plan.outputs.regressions }}
-      has-regressions:
-        value: ${{ jobs.plan.outputs.has-regressions }}
-      has-references:
-        value: ${{ jobs.plan.outputs.has-references }}
       candidates:
         value: ${{ jobs.plan.outputs.candidates }}
-      has-candidates:
-        value: ${{ jobs.plan.outputs.has-candidates }}
-      has-dependencies:
-        value: ${{ jobs.plan.outputs.has-dependencies }}
 permissions:
   contents: read
   actions: read
@@ -28,12 +20,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       candidates: ${{ steps.plan.outputs.candidates }}
-      has-candidates: ${{ steps.plan.outputs.has-candidates }}
-      has-dependencies: ${{ steps.plan.outputs.has-dependencies }}
       references: ${{ steps.plan.outputs.references }}
       regressions: ${{ steps.plan.outputs.regressions }}
-      has-regressions: ${{ steps.plan.outputs.has-regressions }}
-      has-references: ${{ steps.plan.outputs.has-references }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -55,11 +43,7 @@ jobs:
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
           echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
           echo "candidates=$(jq -c .candidates plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-candidates=$(jq -r '.candidates.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-dependencies=$(jq -r '.dependencies | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
           echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-regressions=$(jq -r '.regressionCases | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
-          echo "has-references=$(jq -r '.references.include | length > 0' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan-${{ github.run_attempt }}

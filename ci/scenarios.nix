@@ -95,6 +95,12 @@ in {
       [ "llvm22" "llvm22-upstream" "llvm22-pristine" "llvm23" "llvm23-upstream" "llvm23-pristine" ];
     compilerSuites = [];
   };
+  macho-partitioned = {
+    applications = [];
+    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; partitions = 4; })
+      [ "llvm22" "llvm22-upstream" ];
+    compilerSuites = [];
+  };
   macho-cross-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; discover = true; })

@@ -141,3 +141,17 @@ def all_matches(values):
     if False in values:
         return False
     return True if values and all(value is True for value in values) else None
+
+
+def complete_partitions(outcomes):
+    """Validate the union of native lit partitions; never select tests here."""
+    if not outcomes or any(o.get("status") != "complete" or "inventory" not in o for o in outcomes):
+        return False
+    inventory = set(outcomes[0]["inventory"])
+    seen = set()
+    for outcome in outcomes:
+        tests = set(outcome["tests"])
+        if set(outcome["inventory"]) != inventory or not tests or seen & tests:
+            return False
+        seen.update(tests)
+    return bool(inventory) and seen == inventory

@@ -22,11 +22,10 @@ jobs:
       scope: ${{ inputs.scope || '' }}
   dependencies:
     needs: plan
-    if: needs.plan.outputs.has-dependencies == 'true'
     uses: ./.github/workflows/dependencies.yml
   reference:
     needs: plan
-    if: ${{ needs.plan.outputs.has-references == 'true' }}
+    if: ${{ needs.plan.outputs.references != '{"include":[]}' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -39,7 +38,7 @@ jobs:
       runner: ${{ matrix.runner }}
   candidate:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-candidates == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.candidates != '{"include":[]}' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -52,7 +51,7 @@ jobs:
       runner: ${{ matrix.runner }}
   regression:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has-regressions == 'true' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.regressions != '{"include":[]}' }}
     strategy:
       fail-fast: false
       max-parallel: 2

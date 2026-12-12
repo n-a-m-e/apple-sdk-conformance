@@ -66,7 +66,7 @@ let
       source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release; inspectVersion = "22"; };
       runtime = linkers.cctools.runtime; }
   ) classicRequests;
-  linkerRegressions = map (r:
+  linkerRegressions = builtins.concatMap (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { inspectVersion = version; }
@@ -74,18 +74,27 @@ let
         defaults = suite.tests ++ lib.optionals (mode == "matching") suite.matchingAdditional;
         discover = r.discover or false;
         tests = if discover then null else r.tests or defaults;
+        partitions = r.partitions or 1;
+        baseId = "lit-" + linker + (if mode == "matching" then "-matching" else "");
     in assert linkers.${linker}.kind == "lld";
     assert builtins.elem mode [ "cross18" "matching" ];
-    assert builtins.all (k: builtins.elem k [ "linker" "tests" "suite" "discover" ]) (builtins.attrNames r);
+    assert builtins.all (k: builtins.elem k [ "linker" "tests" "suite" "discover" "partitions" ]) (builtins.attrNames r);
     # Focused experiments may select any real upstream test path without editing
     # the permanent qualification catalog. The worker checks file existence.
     assert builtins.isBool discover && (!discover || (focused && !(r ? tests)));
+    assert builtins.isInt partitions && partitions >= 1 && partitions <= 16;
+    assert partitions == 1 || (discover && mode == "matching");
     assert discover || (tests != [] && unique tests && builtins.all (t:
       builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
       && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
       && (focused || builtins.elem t defaults)) tests);
-    { id = "lit-" + linker + (if mode == "matching" then "-matching" else ""); inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
-      runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker}; }
+    builtins.genList (i: {
+      id = baseId + (if partitions == 1 then "" else "-part-" + toString (i + 1));
+      inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
+      runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker};
+    } // lib.optionalAttrs (partitions > 1) {
+      litPartition = { group = baseId; index = i + 1; count = partitions; };
+    }) partitions
   ) (builtins.filter (r: r.linker != "cctools") regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
