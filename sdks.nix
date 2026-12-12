@@ -1,6 +1,9 @@
 let
   sources = import ./ci/sources.nix;
   pin = sources.uri;
+  zig = version: headers: control {
+    kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
+  };
   control = assembly: {
     kind = "assembled"; host = "linux"; stage = "retargeted";
     targets = [ "device" "simulator" ];
@@ -36,7 +39,10 @@ in {
       }; };
     };
     puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
-    zig-darwin-full = control { kind = "zig-darwin"; };
+    zig-darwin-014 = zig "14" "any-macos-any";
+    zig-darwin-015 = zig "15" "any-macos-any";
+    zig-darwin-016 = zig "16" "any-darwin-any";
+    zig-darwin-full = zig "17" "any-darwin-any";
     tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
     llvm22-simulator-fixture = {

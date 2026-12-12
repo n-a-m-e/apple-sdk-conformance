@@ -32,8 +32,8 @@ let
         (builtins.getFlake a.source).legacyPackages.x86_64-linux)
     else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
     else if a.kind == "zig-darwin" then pkgs.runCommand name { nativeBuildInputs = [ pkgs.findutils pkgs.coreutils ]; } ''
-      mapfile -t headers < <(find -L ${pkgs.zig} -path '*/any-darwin-any/unistd.h' -print | LC_ALL=C sort)
-      mapfile -t stubs < <(find -L ${pkgs.zig} -path '*/libc/darwin/libSystem.tbd' -print | LC_ALL=C sort)
+      mapfile -t headers < <(find -L ${pkgs.${a.package}} -path '*/${a.headers}/unistd.h' -print | LC_ALL=C sort)
+      mapfile -t stubs < <(find -L ${pkgs.${a.package}} -path '*/libc/darwin/libSystem.tbd' -print | LC_ALL=C sort)
       test "''${#headers[@]}" = 1
       test "''${#stubs[@]}" = 1
       mkdir -p "$out/usr/include" "$out/usr/lib"

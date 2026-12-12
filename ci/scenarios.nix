@@ -56,6 +56,17 @@ in {
     }) [ "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
+  # Isolate SDK versions from compiler versions; no full Cartesian product.
+  zig-sdks = {
+    applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-full" ] both [ "llvm22-upstream" "cctools" ]) ];
+    regressions = []; compilerSuites = [];
+  };
+  zig-compilers = {
+    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "zig-c" ]; inherit compiler;
+    }) [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
+    regressions = []; compilerSuites = [];
+  };
   zig-fixtures = {
     applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
       apps = [ "zig-c" ]; inherit compiler;
