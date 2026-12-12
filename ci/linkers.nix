@@ -1,5 +1,4 @@
 let
-  both = [ "linux" "macos" ];
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
   patchedVersions = builtins.filter (v: v != "17") versions;
   llvm = v: {
@@ -15,7 +14,7 @@ let
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; scope = "smoke"; identity = "genuine"; };
   apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; scope = "full"; identity = "genuine"; };
-  mold = { kind = "mold"; profile = "handmade"; hosts = both; baseline = "mold"; scope = "smoke"; identity = "genuine"; };
+  mold = { kind = "mold"; profile = "handmade"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "smoke"; identity = "genuine"; };
   mold-compat = { kind = "mold"; profile = "synthetic"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "smoke"; identity = "synthetic"; focusedOnly = true; };
   mold-upstream = { kind = "mold"; profile = "upstream"; hosts = [ "linux" ]; baseline = "apple-modern"; scope = "experimental"; identity = "genuine"; compatibility = []; runtime = {}; focusedOnly = true; };
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; scope = "full"; identity = "genuine"; };

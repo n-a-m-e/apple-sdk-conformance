@@ -101,6 +101,18 @@ let
         && rejects (focused { cacheProof = true; });
       expected = true;
     };
+    testMoldUsesAppleReference = {
+      expr = let p = plan "smoke"; mold = builtins.filter (c: c.linker == "mold") p.cases;
+      in mold != [] && builtins.all (c: c.host == "linux" && c.patched
+        && builtins.any (n: n.id == c.ref && n.linker == "apple-modern" && n.reference && !n.patched) p.cases) mold;
+      expected = true;
+    };
+    testDefaultProjectPatchesAreDiagnostic = {
+      expr = let p = plan "full"; patched = builtins.filter (c: c.linker == "llvm22") p.cases;
+      in patched != [] && builtins.all (c: c.patched) patched
+        && builtins.all (c: !c.patched) (builtins.filter (c: c.linker == "llvm22-upstream") sample.cases);
+      expected = true;
+    };
     testNativeLitShards = { expr = (builtins.head regressionOnly.regressionCases).numShards == 2; expected = true; };
     testDeclaredRegressionScopes = {
       expr = let

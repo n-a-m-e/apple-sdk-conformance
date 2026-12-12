@@ -31,7 +31,7 @@ let
      { inherit id app target sdk compiler linker alignment ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       identity = l.identity; sdkStage = s.stage; patched = s ? variantOf || l ? variantOf || cc ? variantOf; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
+       identity = l.identity; sdkStage = s.stage; patched = builtins.any (d: d ? variantOf || d.patches != [] || d.upstreamPatches != []) [ s l cc ]; runtime = l.runtime; compatibility = l.compatibility; bundle = a.bundle; leaf = a.leaf; appDefinition = a; reference = s.host == "macos"; };
   key = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker (c.alignment or "original") ];
   referenceFor = c: {
     inherit (c) app target;

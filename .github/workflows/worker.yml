@@ -1,7 +1,10 @@
-name: Fresh upstream test suites
+name: Fresh independent conformance worker
 on:
   workflow_call:
     inputs:
+      family:
+        required: true
+        type: string
       shard:
         required: true
         type: string
@@ -30,4 +33,4 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/run-shard
         with:
-          family: regression
+          family: ${{ inputs.family }}

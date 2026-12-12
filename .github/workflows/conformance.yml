@@ -34,8 +34,9 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.references) }}
-    uses: ./.github/workflows/reference.yml
+    uses: ./.github/workflows/worker.yml
     with:
+      family: reference
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
@@ -46,8 +47,9 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.original) }}
-    uses: ./.github/workflows/candidate.yml
+    uses: ./.github/workflows/worker.yml
     with:
+      family: candidate
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
@@ -58,8 +60,9 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.aligned) }}
-    uses: ./.github/workflows/candidate.yml
+    uses: ./.github/workflows/worker.yml
     with:
+      family: candidate
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
@@ -70,8 +73,9 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.regressions) }}
-    uses: ./.github/workflows/regression.yml
+    uses: ./.github/workflows/worker.yml
     with:
+      family: regression
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}

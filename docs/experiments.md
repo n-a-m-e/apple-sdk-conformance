@@ -43,3 +43,5 @@ CMake-based compiler suites consume the native `cmake-toolchain-<suite>` package
 Reprotest now runs the ordinary Handmade/iSim/LLVM22 worker on verified copies of the upstream source in its varied working directories. The build path, timezone and umask variations remain diagnostic-only; the normal build's fixed umask is intentionally retained. The old separate Handmade-specific build script is removed.
 
 Core source pins are edited in `flake.nix`; the corresponding Git tree identity remains in `ci/source-lock.json`. On-demand test fixture pins and fixed-output archive hashes remain in the manifest. Generate and review the native NAR lock with the dedicated lock workflow only when activation is authorised.
+
+Mold application candidates use the native Apple-modern baseline. Project-patched configurations are diagnostic for Apple-equivalence qualification, including default patch sets. Original byte comparisons are still recorded. The separate upstream Mold runtime test route is unchanged.
