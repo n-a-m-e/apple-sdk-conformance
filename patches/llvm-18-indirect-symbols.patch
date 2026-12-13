@@ -5,7 +5,7 @@ diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
  }
  
  void IndirectSymtabSection::finalizeContents() {
-+  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
++  if (config->emitChainedFixups) {
 +    in.stubs->reserved1 = 0;
 +    in.got->reserved1 = in.stubs->getEntries().size();
 +    in.tlvPointers->reserved1 = in.got->reserved1 + in.got->getEntries().size();
@@ -18,7 +18,7 @@ diff --git a/MachO/SyntheticSections.cpp b/MachO/SyntheticSections.cpp
  
  void IndirectSymtabSection::writeTo(uint8_t *buf) const {
    uint32_t off = 0;
-+  if (config->emitChainedFixups && std::getenv("CG_STUBS_FIRST")) {
++  if (config->emitChainedFixups) {
 +    for (const Symbol *sym : in.stubs->getEntries())
 +      write32le(buf + off++ * sizeof(uint32_t), indirectValue(sym));
 +    for (const Symbol *sym : in.got->getEntries())

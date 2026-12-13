@@ -12,17 +12,12 @@ let
       "18-export-trie" "18-stub-binder" ];
   llvmRuntime = {
     CG_COMPACT_LAST_UNWIND = "8";
-    CG_PAGE_LINKEDIT = "1";
-    CG_STUBS_FIRST = "1";
     CG_MODERN_COMMAND_ORDER = "1";
     CG_SOURCE_VERSION = "1";
     CG_LOCAL_SINGLETON_ENCODINGS = "1";
     CG_ALIGN_UNWIND_PAGE = "1";
     CG_SORT_SYMBOL_STRINGS = "1";
-    CG_CHAINED_EMPTY_STRING = "1";
     CG_POSTORDER_TRIE = "1";
-    CG_BIND_ONLY_OFFSET_POINTERS = "1";
-    CG_MODERN_DYLIB_TIMESTAMP = "1";
   };
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
