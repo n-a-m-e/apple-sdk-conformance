@@ -157,3 +157,70 @@ A missing definition or observation remains null (not selected or absent), not a
 Focused `scenarios = [ "darling-control" ];` selects the original upstream Darling SDK via its revision-pinned Darling Nix flake and existing package/tree adapter. Minimal assembly and Handmade C, Intel simulator and LLVM 22 upstream LLD or cctools yield four Linux configurations and eight independent Linux executions. The native upstream SDK output is produced by the complete Darling derivation, so preparation may be too expensive for the hosted runner budget; no new substitute trust or local rebuild recipe is added. The original macOS dylibs are not relabelled as iOS; linker rejection is a legitimate probe result if the selected SDK and compiler inputs were established. No ARM64 Darling target is selected. Archive/SDK contents, copied symlink resolution and package build remain unqualified. Xenolith remains a research candidate until its source checkout graph (including Swift Foundation), include_libc layout and iOS platform selection can be pinned and consumed offline using its original Makefile.
 
 Focused iSim project experiments can select registered LLVM Clang and LLD versions 21 or newer (including patched and pristine variants), consistent with the pinned upstream README and its `isim cc` tool selection. Routine scenarios retain their original explicit controls. This is structural eligibility, not build qualification. The iSim SDK and Intel simulator restrictions remain, and the worker still verifies the selected linker is not displaced by a sibling or PATH tool.
+
+## LLVM patch retirement: native layout options
+
+Source audit, 2026-12-13: compare the 15 local LLVM patches with [pinned LLVM 23.1.5](https://github.com/llvm/llvm-project/tree/392dfff97d29b59d77e5cac6d4b6ef2585fe7117/lld/MachO) and [LLVM main at a8d64261](https://github.com/llvm/llvm-project/tree/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO). Neither source inspection nor a passing upstream regression proves Apple byte parity. Do not remove a patch merely because its code has moved.
+
+Two LLVM 22-only patches can plausibly be replaced by native arguments in the small executable fixture experiments:
+
+- `llvm-22-header-reservation.patch`: the default header pad is 32 bytes. The patch sets a floor of 32, adds 32 for x86-64 and 16 for the iOS simulator. Native `-headerpad` accepts hexadecimal values; for the existing device, Intel simulator and ARM64 simulator targets use 20, 50 and 30 respectively. See the pinned [Driver.cpp](https://github.com/llvm/llvm-project/blob/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1/lld/MachO/Driver.cpp#L1900-L1903) and [headerpad.s](https://github.com/llvm/llvm-project/blob/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1/lld/test/MachO/headerpad.s). This is not equivalent for arbitrary explicit padding, install-name expansion, or non-executable links.
+- `llvm-22-stub-alignment.patch`: x86-64 stubs use two-byte alignment instead of four. Native `-sectalign __TEXT __stubs 2` overrides alignment in [OutputSegment::addOutputSection](https://github.com/llvm/llvm-project/blob/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1/lld/MachO/OutputSegment.cpp#L66-L75), including synthetic sections added by [Writer.cpp](https://github.com/llvm/llvm-project/blob/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1/lld/MachO/Writer.cpp#L1079-L1094). ARM64 already uses four. See [sectalign.s](https://github.com/llvm/llvm-project/blob/ca7933e47d3a3451d81e72ac174dcb5aa28b59d1/lld/test/MachO/sectalign.s).
+
+Remaining source differences at the audited upstream main commit:
+
+| Local patch suffix (LLVM prefix omitted) | Source finding |
+| --- | --- |
+| 18-bind-only-offset | [Driver.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Driver.cpp#L1342-L1362) now selects arm64e formats; ordinary arm64 and x86-64 still use DYLD_CHAINED_PTR_64, not the local bind-only offset format. |
+| 18/22-chained-empty-string | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L2895-L2911) still starts the import string table at offset zero, without the extra initial NUL. |
+| 18/22-compact-unwind | [UnwindInfoSection.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L540-L568) retains singleton common encodings and [allocates full second-level pages](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L628-L634). |
+| 18-dylib-timestamp | [Writer.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Writer.cpp#L340-L346) still emits zero rather than two for ordinary LC_LOAD_DYLIB. |
+| 18-export-trie | [ExportTrie.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/ExportTrie.cpp#L304-L317) still iterates node offsets to convergence, not the local postorder serialization. |
+| 18-indirect-symbols | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L1821-L1858) still places GOT entries before stubs. New arm64e handling means this patch needs review before any future port. |
+| 18-load-commands | [Writer.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Writer.cpp#L915-L922) still places encryption info early and has no LC_SOURCE_VERSION emission. The hidden source_version option in Options.td is not evidence of implementation. |
+| 18-page-linkedit | [Writer.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Writer.cpp#L1288-L1291) still records the final segment's unrounded size. |
+| 18-stub-binder | [Driver.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Driver.cpp#L1689-L1704) still opportunistically references dyld_stub_binder without a chained-fixups guard. |
+| 18-symbol-strings | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L1625-L1706) still inserts names on encounter rather than sorting external and undefined symbols first. |
+| 18-runtime-includes | Non-behavioural include support for the remaining getenv/strtoul patches; do not remove until its consumers are gone. |
+
+The two compact-unwind files and the two chained-string files are version-specific variants of the same two behaviours, not four independent changes. There is no source-level justification yet for deleting the other behavioural patches across all registered versions.
+
+### Focused native layout ablation
+
+Use the existing focused experiment mechanism on a deliberately selected experiment branch. The following is an experiment.nix definition, not an active experiment or a new permanent component. It preserves the existing patched LLVM 22 control and removes only the two layout patches in three otherwise identical variants. The selected small-fixture route already passes linkFlags directly; project builders and native lit invocations do not consume these flags uniformly, so do not extrapolate the result to those routes.
+
+```nix
+let
+  flags = {
+    device = [ "-headerpad" "20" ];
+    simulator = [ "-headerpad" "50" "-sectalign" "__TEXT" "__stubs" "2" ];
+    simulator-arm64 = [ "-headerpad" "30" ];
+  };
+  variant = target: "llvm22-native-layout-" + target;
+  removed = [
+    "patches/llvm-22-header-reservation.patch"
+    "patches/llvm-22-stub-alignment.patch"
+  ];
+in {
+  name = "llvm-native-layout";
+  hypothesis = "Native LLD options reproduce the two LLVM 22 layout patches";
+  applications = map (target: {
+    apps = [ "minimal" "handmade" ];
+    targets = [ target ];
+    sdks = [ "scalino-ios" ];
+    compilers = [ "llvm22-clang" ];
+    linkers = [ "llvm22" (variant target) ];
+  }) (builtins.attrNames flags);
+  components = base: {
+    linkers = builtins.listToAttrs (map (target: {
+      name = variant target;
+      value = base.linkers.llvm22 // {
+        patches = builtins.filter (p: !(builtins.elem p removed)) base.linkers.llvm22.patches;
+        linkFlags = base.linkers.llvm22.linkFlags ++ flags.${target};
+      };
+    }) (builtins.attrNames flags));
+  };
+}
+```
+
+Expected selection: 12 Linux cases and six Apple references, two independent replicas each (36 executions). After approval and successful evidence collection, compare each original patched product directly with each native-option product using cmp, not merely their equality against Apple. Compare the unchanged objects as an input control, executable and payload bytes, both replicas and the native Apple references. A mismatch calls for separate one-patch ablations and existing upstream diagnostics. Before global retirement, qualify affected native regression tests and any broader builder routes with their actual link arguments; a per-target flag is not a general replacement for a globally patched linker. No CI activation, lock generation, upstream version bump or change to routine experiments is part of this audit.
