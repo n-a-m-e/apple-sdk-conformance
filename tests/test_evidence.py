@@ -10,6 +10,26 @@ from unittest.mock import patch
 from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity, validate_payload
 
 
+def cmake_reply(reply):
+    """Representative native codemodel with a byproduct and unrelated target."""
+    reply.mkdir(parents=True)
+    targets = []
+    for name, kind, paths in (
+        ("a", "EXECUTABLE", ["suite/a", "suite/a.byproduct"]),
+        ("b", "EXECUTABLE", ["suite/b"]),
+        ("helper", "EXECUTABLE", ["tools/helper"]),
+        ("lib", "STATIC_LIBRARY", ["suite/lib.a"]),
+    ):
+        filename = "target-" + name + ".json"
+        targets.append({"id": name, "jsonFile": filename})
+        (reply / filename).write_text(json.dumps({"id": name, "type": kind,
+            "nameOnDisk": name, "artifacts": [{"path": path} for path in paths]}))
+    (reply / "codemodel.json").write_text(json.dumps({"kind": "codemodel",
+        "version": {"major": 2, "minor": 0}, "configurations": [{"targets": targets}]}))
+    (reply / "index-test.json").write_text(json.dumps({"reply": {
+        "codemodel-v2": {"jsonFile": "codemodel.json"}}}))
+
+
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -156,14 +176,9 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(product_matches(a, {"object": b["object"]}, ("object", "executable")),
                          {"object": False, "executable": None})
 
-    def test_native_ninja_inventory_excludes_byproducts_and_unselected_targets(self):
+    def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
-        (self.root / "ninja-targets.txt").write_text(
-            "suite/a: C_EXECUTABLE_LINKER__a_\n"
-            "suite/a.byproduct: C_EXECUTABLE_LINKER__a_\n"
-            "suite/b: CXX_EXECUTABLE_LINKER__b_\n"
-            "tools/helper: C_EXECUTABLE_LINKER__helper_\n"
-            "suite/phony: phony\n")
+        cmake_reply(self.root / "cmake-reply")
         (self.root / "ninja.log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
         (self.root / "executables/suite").mkdir(parents=True)
         (self.root / "executables/suite/a").write_bytes(b"completed")

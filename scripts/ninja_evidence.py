@@ -1,21 +1,43 @@
-"""Interpret native CMake/Ninja evidence without a second inventory format."""
+"""Read native CMake File API and Ninja completion evidence."""
+import json
+from pathlib import Path
 import re
 
 
-def executable_paths(inventory, directories):
-    # CMake emits the primary output before byproducts for each link rule.
-    primary = {}
-    for line in inventory.read_text().splitlines():
-        path, _, rule = line.partition(": ")
-        if re.fullmatch(r"[A-Za-z0-9_]+_EXECUTABLE_LINKER__\S+", rule):
-            primary.setdefault(rule, path)
-    paths = sorted(p for p in primary.values() if any(p.startswith(d + "/") for d in directories))
+def executable_paths(reply, directories):
+    def read(name):
+        if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]json", name):
+            raise ValueError("unsafe CMake reply filename")
+        return json.loads((reply / name).read_text())
+
+    indexes = sorted(reply.glob("index-*.json"))
+    if len(indexes) != 1:
+        raise ValueError("expected one fresh CMake reply index")
+    index = read(indexes[0].name)
+    model = read(index["reply"]["codemodel-v2"]["jsonFile"])
+    if model["kind"] != "codemodel" or model["version"]["major"] != 2:
+        raise ValueError("wrong CMake codemodel version")
+    config, = model["configurations"]
+    paths = []
+    for entry in config["targets"]:
+        target = read(entry["jsonFile"])
+        if target["id"] != entry["id"]:
+            raise ValueError("wrong CMake target identity")
+        if target["type"] != "EXECUTABLE":
+            continue
+        primary = [a["path"] for a in target["artifacts"]
+                   if Path(a["path"]).name == target["nameOnDisk"]]
+        if len(primary) != 1:
+            raise ValueError("ambiguous CMake primary executable")
+        path = primary[0]
+        if any(path.startswith(d + "/") for d in directories):
+            paths.append(path)
     if not paths or len(paths) != len(set(paths)) or not all(
         re.fullmatch(r"([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+", p)
         and not {".", ".."} & set(p.split("/")) for p in paths
     ):
-        raise ValueError("invalid Ninja executable inventory")
-    return paths
+        raise ValueError("invalid CMake executable inventory")
+    return sorted(paths)
 
 
 def completed_paths(log):

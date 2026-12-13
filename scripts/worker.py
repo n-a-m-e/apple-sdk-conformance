@@ -272,6 +272,10 @@ def execute(case, work, log):
             toolchain.write_text("".join(f'set(CMAKE_{k} "{v}")\n' for k, v in settings.items()))
             run("sha256sum", cc, cxx, ld, ar, ranlib, strip, output=evidence / "tools.sha256")
             stage = "configure"
+            api = work / ".cmake/api/v1"
+            query = api / "query"
+            query.mkdir(parents=True)
+            (query / "codemodel-v2").touch()
             run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
                 "-DARCH=" + case["architecture"], "-DENDIAN=" + case["endian"],
                 "-DTEST_SUITE_SUBDIRS=" + ";".join(case["directories"]),
@@ -281,9 +285,9 @@ def execute(case, work, log):
                 "-DTEST_SUITE_RUN_BENCHMARKS=OFF", "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
                 "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF")
             stage = "inventory"
-            inventory = evidence / "ninja-targets.txt"
-            run("ninja", "-t", "targets", "all", cwd=work, output=inventory)
-            paths = executable_paths(inventory, case["directories"])
+            reply = evidence / "cmake-reply"
+            shutil.copytree(api / "reply", reply)
+            paths = executable_paths(reply, case["directories"])
             stage = "build"
             rc = run("ninja", "-j", "2", "-v", "-k", "0", *paths, cwd=work, check=False)
             stage = "collect"

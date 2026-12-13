@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from worker import execute, write_manifest
 from verify import verify_manifest
+from test_evidence import cmake_reply
 
 
 class WorkerTests(unittest.TestCase):
@@ -64,13 +65,8 @@ class WorkerTests(unittest.TestCase):
             Path(args[args.index("-o") + 1]).write_bytes(b"executable")
             rc = int(self.fail_stage == "link")
         elif args[0] == "cmake" and "-S" in args:
-            pass
-        elif args == ["ninja", "-t", "targets", "all"]:
-            out = (b"suite/a: C_EXECUTABLE_LINKER__a_\n"
-                   b"suite/a.byproduct: C_EXECUTABLE_LINKER__a_\n"
-                   b"suite/b: CXX_EXECUTABLE_LINKER__b_\n"
-                   b"tools/helper: C_EXECUTABLE_LINKER__helper_\n"
-                   b"suite/phony: phony\n")
+            self.assertTrue((self.work / ".cmake/api/v1/query/codemodel-v2").is_file())
+            cmake_reply(self.work / ".cmake/api/v1/reply")
         elif args[:2] == ["ninja", "-j"]:
             self.assertEqual(args, ["ninja", "-j", "2", "-v", "-k", "0", "suite/a", "suite/b"])
             self.assertEqual(kwargs["cwd"], self.work)
@@ -139,7 +135,7 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
-        self.assertIn("suite/a.byproduct", Path("evidence/ninja-targets.txt").read_text())
+        self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
 
     def test_apple_compiler_suite_uses_only_native_tools(self):

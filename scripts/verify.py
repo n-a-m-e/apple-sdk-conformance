@@ -246,8 +246,8 @@ def regression(case, data):
     if compiler_suite:
         if data["exit"] and stage == "configure":
             return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
-        require("ninja-targets.txt" in m, "missing native Ninja target inventory")
-        paths = executable_paths(root / "ninja-targets.txt", case["directories"])
+        require(any(p.startswith("cmake-reply/index-") for p in m), "missing native CMake target inventory")
+        paths = executable_paths(root / "cmake-reply", case["directories"])
         expected_files = {"executables/" + p for p in paths}
         retained = {p for p in m if p.startswith("executables/")}
         require(retained <= expected_files, "wrong retained executable inventory")
