@@ -38,8 +38,8 @@ in {
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
-      assembly = { kind = "distribution"; root = "sdk"; };
-    } // sources.sdkReleases.isim;
+      assembly = { kind = "package-tree"; package = "isim-distribution"; root = "sdk"; };
+    };
     ravynos = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "stubs";
       assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };

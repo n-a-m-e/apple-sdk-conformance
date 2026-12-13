@@ -1,6 +1,6 @@
 # SDK preparation: use upstream source assembly or a pinned release, then
 # apply the explicitly selected local changes through native derivations.
-{ sdk, target, def, inputs, isimDistribution, pkgs }:
+{ sdk, target, def, inputs, distributionPackages, pkgs }:
 let
   sources = import ./sources.nix;
   a = def.assembly;
@@ -25,7 +25,7 @@ let
             --artifact ${archive} --extract-to "$out"
           test -f "$out/usr/include/unistd.h"
         ''
-    else if a.kind == "distribution" then tree a.root (isimDistribution def)
+    else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
     else if a.kind == "archive" then assemble a archive
     else if a.kind == "scalino" then tree a.triples.${target}
       (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })

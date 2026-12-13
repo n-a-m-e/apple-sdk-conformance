@@ -16,6 +16,8 @@ assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
   && (d.retargetMethod != "build" || (d ? assembly && d.assembly ? upstreamTriples
     && builtins.attrNames d.assembly.upstreamTriples == builtins.sort builtins.lessThan d.targets)))
   (builtins.attrValues registry.sdks);
+assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "package-tree"
+  || builtins.hasAttr d.assembly.package sources.distributions) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (name: let d = permanent.linkers.${name}; in
   d.patches == [] && d.runtime == {}

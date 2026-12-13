@@ -20,14 +20,13 @@ let
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.
-  # The SDK and original project builder consume the same release derivation.
-  isimDistribution = release: let asset = release.assets.simulator; in
+  # A distribution can supply tools and an SDK from the same extraction.
+  distributionPackages = builtins.mapAttrs (name: release:
     import ./sdk-assembly.nix {
-      inherit pkgs;
-      name = "isim-distribution";
-      assembly = { kind = "archive"; root = release.distributionRoot; };
-      source = sources.releaseAsset pkgs release asset;
-    };
+      inherit pkgs name;
+      assembly = { kind = "archive"; inherit (release) root; };
+      source = sources.releaseAsset pkgs release release.asset;
+    }) sources.distributions;
   sourcePackages = pkgs.lib.mapAttrs' (key: _:
     pkgs.lib.nameValuePair ("source-" + key)
       ((pkgs.linkFarm ("conformance-source-" + key) {
@@ -61,7 +60,7 @@ let
     (filterAttrs (_: d: builtins.elem "linux" d.hosts && d.kind != "native") registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:
-      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs isimDistribution; def = registry.sdks.${sdk}; }; }]
+      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }]
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;
@@ -92,12 +91,10 @@ in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
-} // sourcePackages // (if linux then llvmTools // compilerPackages // linkerPackages // sdkPackages // sitePackages // {
+} // sourcePackages // (if linux then llvmTools // compilerPackages // linkerPackages // sdkPackages // sitePackages // distributionPackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
   swift-624 = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;
     in assert pkgs.lib.getVersion swift == "6.2.4"; swift;
-  # The pinned upstream release contains its own builder and SDK; no local builder.
-  isim-distribution = isimDistribution sources.sdkReleases.isim;
 } else {})

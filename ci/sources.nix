@@ -16,4 +16,5 @@ in {
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs or "nixpkgs";
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   sdkReleases = lock.sdk;
+  distributions = lock.distributions;
 }

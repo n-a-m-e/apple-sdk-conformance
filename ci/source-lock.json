@@ -29,6 +29,17 @@
       "version": "23.1.5"
     }
   },
+  "distributions": {
+    "isim-distribution": {
+      "repo": "kolabs-dev/isim",
+      "tag": "v0.36.0",
+      "root": "isim-0.36.0-linux-x86_64",
+      "asset": {
+        "name": "isim-0.36.0-linux-x86_64.tar.gz",
+        "sha256": "d8c53a24daa9eddbad0bc8e51efe93d3854c9f2d868f3d7f452102aa34746520"
+      }
+    }
+  },
   "sdk": {
     "minidarwin": {
       "repo": "microlift/minidarwin",
@@ -122,17 +133,7 @@
         }
       }
     },
-    "isim": {
-      "repo": "kolabs-dev/isim",
-      "tag": "v0.36.0",
-      "distributionRoot": "isim-0.36.0-linux-x86_64",
-      "assets": {
-        "simulator": {
-          "name": "isim-0.36.0-linux-x86_64.tar.gz",
-          "sha256": "d8c53a24daa9eddbad0bc8e51efe93d3854c9f2d868f3d7f452102aa34746520"
-        }
-      }
-    },
+
     "ravynos": {
       "repo": "ravynsoft/ravynos",
       "tag": "SDK_0.7.0.1",

@@ -72,9 +72,8 @@ let
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
-assert let sdks = (import ./registry.nix { experiment = null; }).sdks; in
-  sdks.isim.assembly == { kind = "distribution"; root = "sdk"; }
-  && sdks.isim.distributionRoot == (import ./sources.nix).sdkReleases.isim.distributionRoot;
+assert let registry = import ./registry.nix { experiment = null; }; in
+  registry.sdks.isim.assembly.package == registry.apps.isim-pods.builderPackage;
 assert let sdks = import ../sdks.nix; in
   builtins.all (name: let a = sdks.${name}.assembly; in
     a.kind != "scalino" || builtins.attrNames a.triples == lib.sort builtins.lessThan sdks.${name}.targets)
