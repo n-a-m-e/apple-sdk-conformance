@@ -8,11 +8,9 @@ let
   # manufacture different store paths for identical SDK inputs.
   name = sdk + "-original";
   assemble = assembly: source: import ./sdk-assembly.nix {
-    inherit pkgs assembly source;
-    name = if needsPatch then patchedName else name;
-    patchArgs = pkgs.lib.optionalAttrs needsPatch patchArgs;
+    inherit pkgs name assembly source;
   };
-  tree = root: source: if root == "" then finish source
+  tree = root: source: if root == "" then source
     else assemble { kind = "tree"; inherit root; } source;
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
@@ -23,12 +21,12 @@ let
   upstream = inputs.${a.sourceKey};
   inherit (def) retargetMethod;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
-  finish = original: if !needsPatch then original else pkgs.applyPatches (patchArgs // {
-    src = original;
-  });
-  prepared =
+  # Assemble the original inputs first. All selected SDK modifications use
+  # the same native patch phase on the resulting tree.
+  original =
     if a.kind == "verified-minidarwin" then
-      pkgs.applyPatches (patchArgs // {
+      pkgs.applyPatches {
+        inherit name;
         src = archive;
         sourceRoot = "sdk";
         nativeBuildInputs = [ pkgs.python3 ];
@@ -39,7 +37,7 @@ let
             --artifact "$curSrc" --extract-to sdk || exit 1
           test -f sdk/usr/include/unistd.h || exit 1
         '';
-      })
+      }
     else if a.kind == "archive" then assemble a archive
     else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
     else if a.kind == "scalino" then tree a.triples.${target}
@@ -49,21 +47,16 @@ let
       in tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "source-layout" then
-      assert !needsPatch;
       pkgs.linkFarm name (builtins.mapAttrs (_: path: "${upstream.outPath}/${path}") a.layout)
     else if a.kind == "zig-darwin" then
       let package = inputs.${a.nixpkgs}.legacyPackages.${pkgs.system}.${a.package}; libc = "${package}/lib/zig/libc";
       in assert package.version == a.release;
-      pkgs.applyPatches (patchArgs // {
-        src = package;
-        sourceRoot = "sdk";
-        unpackCmd = ''
-          test -f ${libc}/include/${a.headers}/unistd.h &&
-          mkdir -p sdk/usr/include sdk/usr/lib &&
-          cp -a ${libc}/include/${a.headers}/. sdk/usr/include/ &&
-          cp -L ${libc}/darwin/libSystem.tbd sdk/usr/lib/libSystem.tbd || exit 1
-        '';
-      })
+      pkgs.runCommand name {} ''
+        test -f ${libc}/include/${a.headers}/unistd.h
+        mkdir -p "$out/usr/include" "$out/usr/lib"
+        cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"
+        cp -L ${libc}/darwin/libSystem.tbd "$out/usr/lib/libSystem.tbd"
+      ''
     else if a.kind == "padmint" then
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.
@@ -85,8 +78,7 @@ let
               source = pkgs.fetchurl { inherit (asset) url sha256; };
             };
           }) sdkTools);
-      in assert !needsPatch;
-      pkgs.runCommand name (sdkInputs // {
+      in pkgs.runCommand name (sdkInputs // {
         nativeBuildInputs = [ pkgs.python3 ];
         PYTHONPATH = upstream.outPath;
       }) ''
@@ -94,7 +86,7 @@ let
         mv sdk "$out"
       ''
     else if a.kind == "bitten" then pkgs.stdenv.mkDerivation (generatedArgs // {
-      nativeBuildInputs = patchArgs.nativeBuildInputs ++ [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
+      nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
       makeFlags = [ "CC=gcc" "CLANG=clang" ];
       # Both targets are defined in the original Makefile.
       buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
@@ -110,7 +102,7 @@ let
       '';
     })
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation (generatedArgs // {
-      nativeBuildInputs = patchArgs.nativeBuildInputs ++ [ clang lld pkgs.gnumake ];
+      nativeBuildInputs = [ clang lld pkgs.gnumake ];
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
       preBuild = pkgs.lib.optionalString (retargetMethod == "build") ''
         substituteInPlace Makefile \
@@ -130,33 +122,28 @@ let
   retargetStubs = retargetMethod == "stubs";
   needsPatch = patches != [] || retargetStubs;
   patchedName = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
-  patchArgs = {
-    name = if needsPatch || retargetMethod == "build" then patchedName else name;
-    dontMakeSourcesWritable = !needsPatch;
-    inherit patches;
+  # Native derivations for generators build their upstream recipe without
+  # patching the generator source. The same SDK patch phase follows assembly.
+  generatedArgs = {
+    name = if retargetMethod == "build" then patchedName else name;
+    src = upstream.outPath;
+    dontConfigure = true;
+    dontFixup = true;
     allowSubstitutes = true;
     preferLocalBuild = false;
-    nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
-    postPatch = pkgs.lib.optionalString retargetStubs ''
-      python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
-    '';
-  };
-  # Generated SDKs have no tree to patch until their upstream build completes.
-  # Apply SDK patches to the installed tree, never to the generator sources.
-  generatedArgs = patchArgs // {
-    src = upstream.outPath;
-    dontMakeSourcesWritable = false;
-    dontConfigure = true;
-    dontPatch = true;
-    dontFixup = true;
-    postInstall = pkgs.lib.optionalString needsPatch ''
-      (
-        cd "$out"
-        chmod -R u+w .
-        patchPhase
-      )
-    '';
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
-prepared
+# Layout controls intentionally contain source symlinks, not writable SDK trees.
+assert a.kind != "source-layout" || !needsPatch;
+if !needsPatch then original else pkgs.applyPatches {
+  name = patchedName;
+  src = original;
+  inherit patches;
+  allowSubstitutes = true;
+  preferLocalBuild = false;
+  nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
+  postPatch = pkgs.lib.optionalString retargetStubs ''
+    python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
+  '';
+}
