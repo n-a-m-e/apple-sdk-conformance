@@ -2,7 +2,15 @@
 let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
+  native = package: executable: {
+    hosts = [ "linux" ]; baseline = "apple-clang";
+    nixpkgs = "nixpkgs"; inherit package executable; arguments = [];
+  };
 in {
+  tinycc = native "tcc" "tcc";
+  cproc = native "cproc" "cproc";
+  nasm = native "nasm" "nasm";
+  yasm = native "yasm" "yasm";
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
