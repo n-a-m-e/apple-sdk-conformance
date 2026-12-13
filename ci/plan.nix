@@ -97,7 +97,7 @@ let
   validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
   regressionRequests = uniqueRequests (select "regressions");
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
+  regressionGroups = builtins.partition (r: r ? llvm) regressionRequests;
   classicCases = map (r:
     let inherit (r) compiler linker; cc = compilers.${compiler}; in
     assert builtins.attrNames r == [ "compiler" "linker" ];
@@ -111,7 +111,7 @@ let
         inspectVersion = compilers.${compiler}.version; };
       linkerDefinition = linkers.${r.linker};
       compilerDefinition = compilers.${compiler}; }
-  ) classicRequests;
+  ) regressionGroups.wrong;
   # Every lit request names its upstream source release, project, directory and
   # selection. A null test list delegates discovery to lit itself.
   litRequests = map (r:
@@ -140,7 +140,7 @@ let
       inherit compiler;
       compilerDefinition = compilers.${compiler};
     }
-  ) (builtins.filter (r: r ? llvm) regressionRequests);
+  ) regressionGroups.right;
   # One measurement per upstream directory and toolchain. Native discovery
   # covers explicit selections; otherwise take the union of requested files.
   litCases = lib.mapAttrsToList (_: rows: let
@@ -207,9 +207,4 @@ assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards
 { inherit scope selected cases excluded shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   inherit linux macos;
-  counts = {
-    applications = builtins.length (builtins.filter (c: c ? ref) cases);
-    regressions = builtins.length (builtins.filter (c: !(c ? ref)) cases);
-    excluded = builtins.length excluded;
-  };
 }

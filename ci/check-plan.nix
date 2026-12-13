@@ -73,8 +73,6 @@ let
     builtins.deepSeq p true
     && regressionCoverage entry
     && applicationCoverage entry registry
-    && p.counts.applications + p.counts.regressions == builtins.length p.cases
-    && p.counts.excluded == builtins.length p.excluded
     && builtins.all (row: row.reasons != []) p.excluded
     && (p.cases ++ p.excluded) != []
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
@@ -316,10 +314,10 @@ in patched.patches == first.patches && patched.patches != []
 ) versions
   && linkers.mold-upstream == unpatched linkers.mold
   && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; executable = "ld64.mold"; });
-assert excludedSample.counts.applications == sample.counts.applications;
-assert excludedSample.counts.excluded == 1;
+assert excludedSample.cases == sample.cases;
+assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
 {
   inherit registryChecks;
-  scopes = map (entry: { inherit (entry.plan) scope counts; }) plans;
+  scopes = map (entry: entry.plan.scope) plans;
 }
