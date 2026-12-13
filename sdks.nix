@@ -33,7 +33,37 @@ let
     inherit assembly;
   };
   targeted = assembly: control assembly // { targets = builtins.attrNames assembly.triples; };
+  # Partial controls retain original headers and exports without completion or retargeting.
+  partial = sourceKey: targets: layout: {
+    host = "linux"; retargetMethod = "none"; inherit targets;
+    assembly = { kind = "source-layout"; inherit sourceKey layout; };
+  };
 in {
+    gamepack-mini = partial "gamepack-mini" [ "device" "simulator" ] { "usr/include" = "tools/winbuild/darwin-stubs/include"; };
+    refract-own-sdk = partial "refract-ios" [ "device" ] { "usr/include" = "tools/ios-minimal-sdk/include"; "usr/lib" = "tools/ios-minimal-sdk/lib"; };
+    mine-darwin = partial "mine-darwin" [ "device" "simulator" ] { "usr/include" = "sdk/include"; };
+    scion-darwin = partial "scion-darwin" [ "device" "simulator" ] { "usr/include" = "sdk/darwin/usr/include"; };
+    finch-headers = partial "finch" [ "device" ] { "usr/include" = "userland/sdk/include"; };
+    apple-oss-libc = partial "apple-oss-libc" [ "device" "simulator" ] { "usr/include" = "include"; };
+    apple-oss-xnu = partial "apple-oss-xnu" [ "device" "simulator" ] { "usr/include" = "bsd"; };
+    darling-libc = partial "darling-libc" [ "device" "simulator" ] { "usr/include" = "include"; };
+    apple-oss-libpthread = partial "apple-oss-libpthread" [ "device" "simulator" ] { "usr/include" = "include"; };
+    apple-oss-libmalloc = partial "apple-oss-libmalloc" [ "device" "simulator" ] { "usr/include" = "include"; };
+    apple-oss-libplatform = partial "apple-oss-libplatform" [ "device" "simulator" ] { "usr/include" = "include"; };
+    apple-oss-libdispatch = partial "apple-oss-libdispatch" [ "device" "simulator" ] { "usr/include/dispatch" = "dispatch"; "usr/include/os" = "os"; };
+    swift-corelibs-dispatch = partial "swift-corelibs-dispatch" [ "device" "simulator" ] { "usr/include/dispatch" = "dispatch"; "usr/include/os" = "os"; };
+    pli-darwin = partial "pli-darwin" [ "device" "simulator" ] { "usr/lib/libSystem.tbd" = "platform/darwin-sdk/usr/lib/libSystem.tbd"; };
+    zero-csharp-darwin = partial "zero-csharp-darwin" [ "simulator-arm64" ] { "usr/lib/libSystem.tbd" = "mac/libSystem.tbd"; };
+    darwinator = partial "darwinator" [ "simulator" ] { "usr/lib/libSystem.tbd" = "tests/macho-toolchain/timer/libSystem.tbd"; };
+    xnuwin = partial "xnuwin" [ "simulator" ] { "usr/lib/libSystem.tbd" = "test/libSystem.tbd"; };
+    rocosmo-darwin = partial "rocosmo-darwin" [ "device" "simulator" ] { "usr/lib/libSystem.tbd" = "probes/p2_native_targets/macos-sysroot/usr/lib/libSystem.tbd"; };
+    wintosh-darwin = partial "wintosh-darwin" [ "simulator" ] { "usr/lib/libSystem.tbd" = "wintosh-windows/tests/fixtures/hello/libSystem.tbd"; };
+    dyn-ios = partial "dyn-ios" [ "device" "simulator" "simulator-arm64" ] { "usr/lib/libSystem.tbd" = "runtime/libSystem.tbd"; };
+    neverd-ios = partial "neverd-ios" [ "device" "simulator" ] { "usr/lib/libSystem.tbd" = "unittests/emulation/fixtures/darwin_libsystem.tbd"; };
+    poopterm-tcc = partial "poopterm-tcc" [ "device" ] { "usr/include" = "ios/packages/tcc/include"; };
+    morpheus-headers = partial "morpheus" [ "device" "simulator" ] { "usr/include" = "darwin-libs/libmorpheussys/include/sdk"; };
+    gnustep-libobjc2 = partial "gnustep-libobjc2" [ "device" "simulator" ] { "usr/include/objc" = "objc"; };
+    gnustep-base = partial "gnustep-base" [ "device" "simulator" ] { "usr/include" = "Headers"; };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";

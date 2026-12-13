@@ -48,6 +48,9 @@ let
       let package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
       in tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
+    else if a.kind == "source-layout" then
+      assert !needsPatch;
+      pkgs.linkFarm name (builtins.mapAttrs (_: path: "${upstream.outPath}/${path}") a.layout)
     else if a.kind == "zig-darwin" then
       let package = pkgs.${a.package}; libc = "${package}/lib/zig/libc";
       in assert package.version == a.release;

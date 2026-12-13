@@ -31,7 +31,7 @@ let
       ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
       ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
     id = caseId { inherit app target sdk compiler linker; };
-    ref = caseId (referenceFor { inherit app target compiler linker; });
+    ref = caseId (referenceFor { inherit target compiler linker; } // { inherit app; });
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      (toolchain { inherit sdk target compiler linker; }) // {
        inherit id app ref;

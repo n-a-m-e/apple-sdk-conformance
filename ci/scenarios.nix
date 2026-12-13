@@ -95,6 +95,15 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
+  partial-sdk-controls = {
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout"))
+      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
+  };
+  alternative-compilers = {
+    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" "nasm" "yasm" ];
+    }) ];
+  };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
     applications = [
