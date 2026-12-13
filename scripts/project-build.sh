@@ -26,11 +26,11 @@ stage=toolchain
 if [ "$(jq -er .sdk "$cfg")" = apple ]; then
   cc=$(xcrun --sdk iphonesimulator --find clang)
   ld=$(xcrun --sdk iphonesimulator --find ld)
-  sha256sum "$cc" "$ld" | awk '{print $1}' > "$evidence/toolchain.txt"
+  sha256sum "$cc" "$ld" > "$evidence/toolchain.txt"
   if [ "$swift" = true ]; then
     swiftc=$(xcrun --sdk iphonesimulator --find swiftc)
     "$swiftc" --version >> "$evidence/toolchain.txt"
-    sha256sum "$swiftc" | awk '{print $1}' >> "$evidence/toolchain.txt"
+    sha256sum "$swiftc" >> "$evidence/toolchain.txt"
   fi
   cmd=(xcodebuild "${container[@]}" -scheme "$scheme" -configuration "$configuration"
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/derived"
@@ -48,7 +48,7 @@ else
   if [ -x "$sibling" ]; then test "$(realpath "$sibling")" = "$(realpath "$ld")"; fi
   test "$(realpath "$(command -v ld64.lld)")" = "$(realpath "$ld")"
   { printf 'iSim release NAR: '; nix hash path "$dist"; printf 'SDK NAR: '; nix hash path "$ISIM_SDK";
-    "$cc" --version; "$ld" --version; sha256sum "$cc" "$ld" | awk '{print $1}'; } > "$evidence/toolchain.txt"
+    "$cc" --version; "$ld" --version; sha256sum "$cc" "$ld"; } > "$evidence/toolchain.txt"
   if [ "$swift" = true ]; then
     export ISIM_SWIFT_TOOLCHAIN
     ISIM_SWIFT_TOOLCHAIN=$(dependency_package isim-swift)

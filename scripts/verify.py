@@ -21,10 +21,9 @@ def inspect_unsigned(executable, triple, mode="arch"):
     prefixes = ["OBJECT" if mode == "object" else "EXEC"]
     if mode != "object":
         prefixes.append("SIM" if triple.endswith("-simulator") else "DEV")
-    for prefix in prefixes:
-        subprocess.run(["FileCheck", "tests/evidence/unsigned-macho.check", "--ignore-case",
-                        "--implicit-check-not=LC_CODE_SIGNATURE", "--check-prefix=" + prefix],
-                       input=headers, check=True, timeout=30)
+    subprocess.run(["FileCheck", "tests/evidence/unsigned-macho.check", "--ignore-case",
+                    "--implicit-check-not=LC_CODE_SIGNATURE", "--check-prefixes=" + ",".join(prefixes)],
+                   input=headers, check=True, timeout=30)
 
 # Recognize the standard Mach-O/fat magic bytes only; LLVM parses all slices.
 # Never extract an untrusted archive path onto disk.
@@ -194,7 +193,7 @@ def regression(case, data):
     if data["exit"] and stage == "configure" and not compiler_suite:
         return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
     if compiler_suite:
-        required = {"linker.sha256", "tools.sha256", "toolchain.cmake"}
+        required = {"tools.sha256", "toolchain.cmake"}
         required |= apple_inputs if case.get("reference") else {"sdk.nar"}
     else:
         required = {"lit.site.cfg.py"} | (

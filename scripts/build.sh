@@ -34,7 +34,7 @@ case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
 esac
 "$cc" "${driver[@]}" --version > evidence/compiler.txt
 if [ "$(basename "$cc")" = zig ]; then "$cc" version >> evidence/compiler.txt; fi
-sha256sum "$cc" | awk '{print $1}' > evidence/compiler.sha256
+sha256sum "$cc" > evidence/compiler.sha256
 stage=source
 if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
@@ -58,10 +58,9 @@ else
   export LINKER_ID="$linker"
   package=$(dependency_package "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
-  printf '%s\n' "$package" > evidence/linker-package.txt
 fi
 { "$ld" --version || "$ld" -v || true; } > evidence/linker-version.txt 2>&1
-sha256sum "$ld" | awk '{print $1}' > evidence/linker.sha256
+sha256sum "$ld" > evidence/linker.sha256
 stage=prepare-bundle
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload

@@ -9,7 +9,7 @@ package=$(dependency_package cctools)
 ld=$(find -L "$package/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
 test -x "$ld"
 llvm=$(dependency_package lit-llvm-22)
-sha256sum "$cc" "$ld" "$llvm/bin/llvm-nm" | awk '{print $1}' > "$out/tools.sha256"
+sha256sum "$cc" "$ld" "$llvm/bin/llvm-nm" > "$out/tools.sha256"
 work="$CASE_TMP"
 cp -R "$src/unit-tests" "$work/unit-tests"
 chmod -R u+w "$work"

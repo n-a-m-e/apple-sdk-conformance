@@ -75,7 +75,7 @@ export LINKER_ID=$(jq -er .linker evidence/case.json)
 package=$(dependency_package "$LINKER_ID")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
-sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
+sha256sum "$package/bin/ld64.lld" > evidence/linker.sha256
 ld64.lld --version > evidence/linker-version.txt
 if [ "$(jq -r .mode evidence/case.json)" = matching ]; then
   release=$(jq -er .source.release evidence/case.json)
