@@ -50,9 +50,9 @@ if [ "$(jq -er .sdk "$cfg")" = apple ]; then
     'OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign' -disableAutomaticPackageResolution build)
   product="$work/derived/Build/Products/$configuration-iphonesimulator/$leaf.app"
 else
-  dist=$(dependency_package isim-distribution isim-distribution)
-  cc=$(dependency_package project-clang "$(jq -er .compiler "$cfg")")/bin/clang
-  ld=$(dependency_package project-linker "$(jq -er .linker "$cfg")")/bin/ld64.lld
+  dist=$(dependency_package isim-distribution)
+  cc=$(dependency_package "$(jq -er .compiler "$cfg")")/bin/clang
+  ld=$(dependency_package "$(jq -er .linker "$cfg")")/bin/ld64.lld
   export PATH="$(dirname "$ld"):$(dirname "$cc"):$PATH"
   export CLANG="$cc" ISIM_SDK="$dist/sdk" ISIM_BUILD_VERBOSE=1
   # Upstream prefers a sibling linker to PATH. Refuse an unintended sibling.
@@ -63,7 +63,7 @@ else
     "$cc" --version; "$ld" --version; sha256sum "$cc" "$ld" | awk '{print $1}'; } > "$evidence/toolchain.txt"
   if [ "$swift" = true ]; then
     export ISIM_SWIFT_TOOLCHAIN
-    ISIM_SWIFT_TOOLCHAIN=$(dependency_package project-swift isim-swift)
+    ISIM_SWIFT_TOOLCHAIN=$(dependency_package isim-swift)
     { printf 'Swift compiler NAR: '; nix hash path "$ISIM_SWIFT_TOOLCHAIN";
       "$ISIM_SWIFT_TOOLCHAIN/bin/swift-frontend" --version; } >> "$evidence/toolchain.txt"
     # Keep upstream's exact version/ABI check; never modify the reported version.

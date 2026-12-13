@@ -49,6 +49,7 @@ jobs:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
+      manifest-version: ${{ needs.dependencies.outputs.manifest-version || '0' }}
   regression:
     needs: [plan, dependencies]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.regressions != '{"include":[]}' }}
@@ -62,6 +63,7 @@ jobs:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
+      manifest-version: ${{ needs.dependencies.outputs.manifest-version || '0' }}
   verify:
     needs: [plan, dependencies, reference, candidate, regression]
     if: ${{ always() && needs.plan.result == 'success' }}

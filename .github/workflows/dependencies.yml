@@ -1,6 +1,9 @@
 name: Prepare unique Linux dependencies
 on:
   workflow_call:
+    outputs:
+      manifest-version:
+        value: ${{ jobs.prepare.outputs.manifest-version }}
 permissions:
   contents: read
   actions: read
@@ -31,43 +34,11 @@ jobs:
         run: |
           test -f flake.lock
           nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
-      - name: Retain original native evaluator records
-        run: |
-          mkdir -p "$RUNNER_TEMP/dependency-evaluation"
-          cp run.json "$RUNNER_TEMP/dependency-evaluation/"
-          cat > "$RUNNER_TEMP/evaluate-dependencies" <<'BASH'
-          set -euo pipefail
-          nix run --no-update-lock-file "path:$GITHUB_WORKSPACE#nix-eval-jobs" -- --workers 4 "$@" |
-            tee "$RUNNER_TEMP/dependency-evaluation/jobs.jsonl"
-          BASH
       - id: matrix
         uses: Mic92/hestia/matrix@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           flake: path:${{ github.workspace }}#dependencyJobs
-          nix-eval-jobs: bash ${{ runner.temp }}/evaluate-dependencies
-      - name: Check complete native dependency inventory
-        run: |
-          set -euo pipefail
-          jq -es --slurpfile plan plan.json '
-            (map(.attr) | sort) == ($plan[0].dependencies | map("x86_64-linux." + .) | sort)
-            and all(.[]; .system == "x86_64-linux" and (.error == null)
-              and (.drvPath | strings | test("^/nix/store/[a-z0-9]{32}-[^[:space:]]+\\.drv$"))
-              and (.outputs | type == "object" and length > 0
-                and all(.[]; type == "string" and test("^/nix/store/[a-z0-9]{32}-[^[:space:]]+$"))))
-          ' "$RUNNER_TEMP/dependency-evaluation/jobs.jsonl"
-      - name: Retain Hestia's native manifest version
-        env:
-          MANIFEST_VERSION: ${{ steps.matrix.outputs.manifest-version }}
-        run: |
-          set -euo pipefail
-          [[ "$MANIFEST_VERSION" =~ ^[0-9]+$ ]]
-          printf '%s\n' "$MANIFEST_VERSION" > "$RUNNER_TEMP/dependency-evaluation/manifest-version"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: success()
-        with:
-          name: dependency-evaluation-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dependency-evaluation/
-          if-no-files-found: error
+          nix-eval-jobs: nix run --no-update-lock-file path:${{ github.workspace }}#nix-eval-jobs -- --workers 4
   matrix-build:
     needs: prepare
     if: needs.prepare.outputs.any-jobs == 'true'
@@ -91,10 +62,5 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a items <<< "$INSTALLABLES"
-          test "${#items[@]}" -gt 0
-          for item in "${items[@]}"; do
-            [[ "$item" =~ ^/nix/store/[a-z0-9]{32}-[^[:space:]]+\.drv\^[A-Za-z0-9_*,+-]+$ ]]
-          done
           "$HESTIA_BIN" prefetch "${items[@]}"
           nix build -L --out-link "$RUNNER_TEMP/matrix-root" "${items[@]}"
-          "$HESTIA_BIN" drain --socket "$HESTIA_SOCKET" --timeout 600

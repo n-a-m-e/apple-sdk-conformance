@@ -16,8 +16,8 @@ deployment=${deployment%-simulator}
 sdkname=iphoneos
 sdkdir=iPhoneOS.sdk
 if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; sdkdir=iPhoneSimulator.sdk; fi
-llvm=$(dependency_package suite-llvm "lit-llvm-$(jq -er .inspectVersion "$cfg")")
-tools=$(dependency_package suite-tools compiler-suite-tools)
+llvm=$(dependency_package "lit-llvm-$(jq -er .inspectVersion "$cfg")")
+tools=$(dependency_package compiler-suite-tools)
 export PATH="$tools/bin:$llvm/bin:$PATH"
 if [ "$sdk_id" = apple ]; then
   nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
@@ -32,11 +32,11 @@ if [ "$sdk_id" = apple ]; then
   strip=$(xcrun --sdk "$sdkname" --find strip)
   linkflags="-Wl,-no_adhoc_codesign,-ld_new"
 else
-  sdk=$(dependency_package suite-sdk "sdk-$sdk_id-$target")
-  compiler=$(dependency_package suite-clang "$(jq -er .compiler "$cfg")")
+  sdk=$(dependency_package "sdk-$sdk_id-$target")
+  compiler=$(dependency_package "$(jq -er .compiler "$cfg")")
   cc="$compiler/bin/clang"
   cxx="$compiler/bin/clang++"
-  ld="$(dependency_package suite-lld "$(jq -er .linker "$cfg")")/bin/ld64.lld"
+  ld="$(dependency_package "$(jq -er .linker "$cfg")")/bin/ld64.lld"
   ar="$llvm/bin/llvm-ar"
   ranlib="$llvm/bin/llvm-ranlib"
   strip="$llvm/bin/llvm-strip"

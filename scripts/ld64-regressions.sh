@@ -4,13 +4,13 @@ set -euo pipefail
 source scripts/dependencies.sh
 out="$PWD/evidence"
 src=$(dependency_source "$(jq -er .source.sourceKey <<< "$CASE_JSON")" "$(jq -er .source.uri <<< "$CASE_JSON")" "$out/source.json")
-tools=$(dependency_package classic-tools classic-test-tools)
+tools=$(dependency_package classic-test-tools)
 export PATH="$tools/bin:$PATH"
-cc="$(dependency_package clang llvm22-clang)/bin/clang"
-package=$(dependency_package classic cctools)
+cc="$(dependency_package llvm22-clang)/bin/clang"
+package=$(dependency_package cctools)
 ld=$(find -L "$package/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)
 test -x "$ld"
-llvm=$(dependency_package inspect lit-llvm-22)
+llvm=$(dependency_package lit-llvm-22)
 sha256sum "$cc" "$ld" "$llvm/bin/llvm-nm" | awk '{print $1}' > "$out/tools.sha256"
 work=$(mktemp -d "$RUNNER_TEMP/ld64-tests.XXXXXX")
 trap 'rm -rf "$work"' EXIT

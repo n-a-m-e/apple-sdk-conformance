@@ -10,9 +10,9 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-s
 src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$(jq -er .source.uri evidence/case.json)" evidence/source.json)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 inspect=$(jq -er .source.inspectVersion evidence/case.json)
-llvm=$(dependency_package "lit-llvm-$inspect" "lit-llvm-$inspect")
-llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" "lld-site-llvm-dev-$inspect" dev)
-tblgen=$(dependency_package "lld-site-tblgen-$inspect" "lld-site-tblgen-$inspect")
+llvm=$(dependency_package "lit-llvm-$inspect")
+llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" dev)
+tblgen=$(dependency_package "lld-site-tblgen-$inspect")
 test -x "$tblgen/bin/llvm-tblgen"
 build="$suite/build"
 if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
@@ -22,7 +22,7 @@ if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
   projects=()
   site_root="$build/test"
   if [ "$project" = clang ]; then
-    clang=$(dependency_package "llvm$inspect-clang" "llvm$inspect-clang")
+    clang=$(dependency_package "llvm$inspect-clang")
     "$clang/bin/clang" --version > evidence/clang-version.txt
     grep -F "clang version $(jq -er '.source.release | sub("^llvmorg-";"")' evidence/case.json)" evidence/clang-version.txt
     projects=(-DLLVM_ENABLE_PROJECTS=clang -DCLANG_INCLUDE_TESTS=ON)
@@ -84,7 +84,7 @@ else
   directory=MachO
   site_root="$build/test"
 export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
-package=$(dependency_package "linker-$LINKER_ID" "$LINKER_ID")
+package=$(dependency_package "$LINKER_ID")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256

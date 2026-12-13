@@ -30,7 +30,7 @@ if [ "$sdk" = apple ]; then
   xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
-  root=$(dependency_package "sdk-$sdk-$target" "sdk-$sdk-$target")
+  root=$(dependency_package "sdk-$sdk-$target")
   nix hash path "$root" > evidence/sdk.nar
 fi
 stage=compiler
@@ -39,7 +39,7 @@ case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
     export COMPILER_ID="$compiler"
-    cc="$(dependency_package "compiler-$compiler" "$compiler")/bin/$(jq -r '.compilerDefinition.executable // "clang"' evidence/case.json)"
+    cc="$(dependency_package "$compiler")/bin/$(jq -r '.compilerDefinition.executable // "clang"' evidence/case.json)"
     mapfile -t driver < <(jq -r '.compilerDefinition.arguments // [] | .[]' evidence/case.json)
     if [ "$(basename "$cc")" = zig ]; then
       zig_cache=$(mktemp -d "$RUNNER_TEMP/zig-compile.XXXXXX")
@@ -73,7 +73,7 @@ stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
   export LINKER_ID="$linker"
-  package=$(dependency_package "linker-$linker" "$linker")
+  package=$(dependency_package "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
   printf '%s\n' "$package" > evidence/linker-package.txt
 fi
@@ -100,7 +100,7 @@ if [ "$bundle" = true ]; then
   while IFS=$'\t' read -r from to; do
     resource=$(realpath "$srcroot/$from")
     [[ "$resource" == "$srcroot/"* ]]
-    test "$to" != "$leaf" && test ! -e "$dest/$to"
+    [[ "$to" != /* && "/$to/" != */../* && "$to" != "$leaf" && ! -e "$dest/$to" ]]
     install -D -m 644 "$resource" "$dest/$to"
   done < <(jq -r '.appDefinition.resources // [] | .[] | [.source,.destination] | @tsv' evidence/case.json)
   (cd "$dest" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/bundle-inputs.sha256
