@@ -18,7 +18,7 @@ def inspect_unsigned(executable, triple, mode="arch"):
     require(archs == [arch], "wrong Mach-O architecture inventory")
     headers = subprocess.check_output(
         ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)], timeout=30)
-    prefixes = ["OBJECT" if mode == "object" else "EXEC", {"x86_64": "ARCHX", "arm64": "ARCHA"}[arch]]
+    prefixes = ["OBJECT" if mode == "object" else "EXEC"]
     if mode != "object":
         prefixes.append("SIM" if triple.endswith("-simulator") else "DEV")
     for prefix in prefixes:
@@ -76,6 +76,32 @@ def evidence_root(case, replica):
     return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
 
 
+# A single original-product validator for small fixtures, projects and CMake suites.
+LINK_INPUTS = {"linker.sha256", "linker-version.txt", "link-command.txt"}
+
+
+def validate_products(case, data, products):
+    root, m = data["root"], data["manifest"]
+    valid, errors = {}, {}
+    for product in products:
+        try:
+            require(product in m, "missing completed product")
+            if product == "payload.tar":
+                require("executable" in valid, "payload has no validated executable")
+                validate_payload(case, root)
+            else:
+                require(product in ("main.o", "executable") or product.startswith("executables/"),
+                        "unknown declared application product")
+                if product == "executable" and case["appDefinition"]["kind"] != "xcode-project":
+                    require(LINK_INPUTS <= m.keys(), "missing link inputs")
+                inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
+            valid[product] = m[product]
+        except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
+                AttributeError, IndexError, subprocess.SubprocessError) as exc:
+            errors[product] = str(exc)
+    return valid, errors
+
+
 def application(case, data):
     root, m = data["root"], data["manifest"]
     stage = data["stage"]
@@ -98,31 +124,9 @@ def application(case, data):
         if case["sdk"] == "apple":
             inputs |= apple_inputs
         require(inputs <= m.keys(), "missing application inputs")
-        valid, errors = {}, {}
-        link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
-        if not project and stage == "link" and data["exit"]:
-            try:
-                require(link_inputs <= m.keys(), "missing failed link inputs")
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                errors["link-inputs"] = str(exc)
-        for product in products:
-            try:
-                require(product in m, "missing completed product")
-                if product == "main.o":
-                    inspect_unsigned(root / product, case["triple"], "object")
-                elif product == "executable":
-                    if not project:
-                        require(link_inputs <= m.keys(), "missing link inputs")
-                    inspect_unsigned(root / product, case["triple"])
-                elif product == "payload.tar":
-                    require("executable" in valid, "payload has no validated executable")
-                    validate_payload(case, root)
-                else:
-                    raise ValueError("unknown declared application product")
-                valid[product] = m[product]
-            except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
-                    AttributeError, IndexError, subprocess.SubprocessError) as exc:
-                errors[product] = str(exc)
+        valid, errors = validate_products(case, data, products)
+        if not project and stage == "link" and not LINK_INPUTS <= m.keys():
+            errors["link-inputs"] = "missing failed link inputs"
         outcome = failure or {"status": "complete", "exit": 0}
         if errors:
             outcome = outcome | {"status": "invalid", "productErrors": errors}
@@ -227,21 +231,12 @@ def regression(case, data):
                     if len(fields) == 5:
                         completed.add(fields[3])
             require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
-            build = {"sha256": dict.fromkeys(sorted(expected_files)), "productErrors": {}}
-            # A successful Ninja edge must have an original retained product,
-            # even when other independent targets failed.
+            # A successful Ninja edge must retain its product, even after other targets fail.
             successful_files = expected_files if build_rc == 0 else (
                 expected_files & {"executables/" + p for p in completed})
-            for path in sorted(successful_files - retained):
-                build["productErrors"][path] = "missing successful executable"
-            for path in sorted(retained):
-                try:
-                    inspect_unsigned(root / path, case["triple"])
-                    build["sha256"][path] = m[path]
-                except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                    build["productErrors"][path] = str(exc)
-            return {"status": "invalid" if build["productErrors"] else "complete",
-                    "exit": build_rc, **build}
+            valid, errors = validate_products(case, data, sorted(successful_files))
+            return {"status": "invalid" if errors else "complete", "exit": build_rc,
+                    "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
         if llvm_suite:
             config = (root / "llvm-config.txt").read_text().splitlines()
             require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),

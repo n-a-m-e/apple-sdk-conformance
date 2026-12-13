@@ -3,5 +3,3 @@
 # OBJECT: {{MH_OBJECT|[[:space:]]OBJECT[[:space:]]}}
 # SIM: {{IOSSIMULATOR|iOS Simulator|platform[[:space:]]+7}}
 # DEV: {{platform[[:space:]]+(IOS|2)([[:space:]]|$)}}
-# ARCHX: X86_64
-# ARCHA: ARM64
