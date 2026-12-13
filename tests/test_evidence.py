@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity, validate_payload
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity, validate_payload, main
 
 
 def cmake_reply(reply):
@@ -161,6 +161,24 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
         self.invalid()
 
+
+    def test_invalid_plan_inventory_rejected_before_reading_evidence(self):
+        for cases, assigned in (
+            (["a", "a"], ["a"]),
+            (["a"], ["a", "a"]),
+            (["a", "b"], ["a"]),
+            (["a"], ["a", "b"]),
+            (["a"], ["b"]),
+        ):
+            with self.subTest(cases=cases, assigned=assigned):
+                plan = {"cases": [{"id": cid} for cid in cases],
+                        "shards": [{"id": str(i), "caseIds": [cid]} for i, cid in enumerate(assigned)]}
+                with patch("verify.check_run", return_value=self.identity), \
+                     patch("verify.read_json", side_effect=[{}, plan]), \
+                     patch("verify.read_evidence") as read:
+                    with self.assertRaisesRegex(ValueError, "duplicate or missing planned cases"):
+                        main()
+                    read.assert_not_called()
 
     def test_independent_product_equality(self):
         other = self.root.parent / "other"

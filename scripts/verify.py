@@ -331,11 +331,11 @@ def main():
     lock = read_json(Path("flake.lock"))
     plan = read_json(Path("plan.json"))
     cases = plan["cases"]
-    planned_ids = [c["id"] for c in cases]
-    assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
-    require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
-            "duplicate or missing planned cases")
+    definitions = {case["id"]: case for case in cases}
     shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
+    require(len(definitions) == len(cases)
+            and len(shards) == sum(len(s["caseIds"]) for s in plan["shards"])
+            and shards.keys() == definitions.keys(), "duplicate or missing planned cases")
 
     def evidence_root(case, replica):
         return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
@@ -359,8 +359,8 @@ def main():
         return outcome
 
 
-    observations = {case["id"]: {"replicas": [measure(case, r) for r in (1, 2)]} for case in cases}
-    definitions = {case["id"]: case for case in cases}
+    observations = {cid: {"replicas": [measure(case, r) for r in (1, 2)]}
+                    for cid, case in definitions.items()}
 
 
     def products(case, replica):
