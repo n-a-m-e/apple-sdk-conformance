@@ -37,7 +37,7 @@ class WorkerTests(unittest.TestCase):
             "appDefinition": {"kind": "direct", "leaf": "minimal",
                               "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
-            "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
+            "sdk": "public", "host": "linux", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"executable": "clang", "arguments": []},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
             "profile": {"metadataFlags": [], "sdkVersion": "26.2"},
@@ -208,7 +208,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
-        case.update(sdk="native-reference", reference=True, compiler="apple-clang", linker="apple-modern",
+        case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
@@ -251,7 +251,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_apple_project_uses_native_fresh_package_controls(self):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
-        case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
@@ -279,7 +279,7 @@ class WorkerTests(unittest.TestCase):
         source.mkdir(parents=True)
         (source / "a.s").touch()
         case = {k: v for k, v in self.case.items() if k in ("linker", "linkerDefinition")}
-        case.update(suite="lit", project="lld", directory="MachO", tests=None,
+        case.update(host="linux", suite="lit", project="lld", directory="MachO", tests=None,
                     source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
         self.assertEqual(self.measure(case), (None, 0))
         tools = self.work / "build/bin"
@@ -316,7 +316,7 @@ class WorkerTests(unittest.TestCase):
         source.mkdir(parents=True)
         (source / "a.c").touch()
         case = {k: v for k, v in self.case.items() if k in ("compiler", "compilerDefinition")}
-        case.update(suite="lit", project="clang", directory="CodeGen", tests=None,
+        case.update(host="linux", suite="lit", project="clang", directory="CodeGen", tests=None,
                     source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
         self.assertEqual(self.measure(case), (None, 0))
         tools = self.work / "build/bin"

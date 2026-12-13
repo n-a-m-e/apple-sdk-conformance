@@ -119,7 +119,7 @@ def inspect_bundle_members(tar, main):
 
 
 def sdk_inputs(case):
-    if case["reference"]:
+    if case["host"] == "macos":
         return {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
     app = case.get("appDefinition", {})
     return {"sdk.nar"} | {name + ".nar" for name in ("builder", "swift") if name + "Package" in app}
@@ -370,7 +370,7 @@ def main():
             continue
         names = product_names(case)
         row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names))
-        if not case["reference"]:
+        if case["host"] == "linux":
             ref = definitions[case["ref"]]
             names = sorted(names | product_names(ref))
             row["referenceMatches"] = [

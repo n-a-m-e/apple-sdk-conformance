@@ -6,12 +6,11 @@ let
   profile = (import ../minimal-build-profiles.nix).handmade;
   inherit (profile) targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
+  runners = { linux = "ubuntu-24.04"; macos = "macos-26"; };
   toolchain = { sdk, target, compiler, linker }: {
     inherit sdk target compiler linker;
     triple = targets.${target};
     host = sdks.${sdk}.host;
-    runner = { linux = "ubuntu-24.04"; macos = "macos-26"; }.${sdks.${sdk}.host};
-    reference = sdks.${sdk}.host == "macos";
     sdkDefinition = sdks.${sdk};
     compilerDefinition = compilers.${compiler};
     linkerDefinition = linkers.${linker};
@@ -91,7 +90,7 @@ let
     assert builtins.attrNames r == [ "compiler" "linker" ] && linkers.${linker}.kind == "cctools";
     assert cc.executable == "clang" && cc ? version && builtins.elem "linux" cc.hosts;
     { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;
-      runner = "ubuntu-24.04"; suite = "classic-ld64";
+      host = "linux"; suite = "classic-ld64";
       tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;
         inspectVersion = compilers.${compiler}.version; };
@@ -114,7 +113,7 @@ let
     {
       id = "lit-" + project + "-" + llvm + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory
         + lib.optionalString lld ("-" + r.linker);
-      suite = "lit"; runner = "ubuntu-24.04";
+      suite = "lit"; host = "linux";
       inherit project directory tests;
       source = suite.matching.${llvm};
     } // lib.optionalAttrs lld {
@@ -164,16 +163,17 @@ let
   unique = xs: builtins.length xs == builtins.length (lib.uniqueStrings xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
   # only shard coordinates; workers read full definitions from the archived plan.
-  shards = lib.concatLists (lib.mapAttrsToList (runner: rows:
-    let n = builtins.length rows;
+  shards = lib.concatLists (lib.mapAttrsToList (host: rows:
+    let runner = runners.${host};
+        n = builtins.length rows;
         size = builtins.div (n + 127) 128;
     in builtins.genList (i: {
       id = runner + "-" + toString i;
       inherit runner;
       caseIds = ids (lib.sublist (i * size) size rows);
     }) (builtins.div (n + size - 1) size)
-  ) (builtins.groupBy (c: c.runner) cases));
-  linuxCases = builtins.filter (c: c.runner == "ubuntu-24.04") cases;
+  ) (builtins.groupBy (c: c.host) cases));
+  linuxCases = builtins.filter (c: c.host == "linux") cases;
   dependencies = lib.unique ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
     ++ builtins.concatMap (c:
       let
@@ -191,8 +191,8 @@ let
     ) linuxCases);
   matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: s.runner == runner) shards); };
-  linux = matrix "ubuntu-24.04";
-  macos = matrix "macos-26";
+  linux = matrix runners.linux;
+  macos = matrix runners.macos;
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios
@@ -204,7 +204,7 @@ assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
 assert builtins.all (c: builtins.elem c.id (ids applicationCases)) eligible;
 assert !focused || (requested != [] || cases != []);
 assert unique (ids cases);
-assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) cases) cases;
+assert builtins.all (c: !(c ? ref) || builtins.any (r: r.host == "macos" && r.id == c.ref) cases) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
 { inherit scope selected cases excluded shards dependencies;

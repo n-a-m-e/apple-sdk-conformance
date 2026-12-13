@@ -83,7 +83,7 @@ def execute(case, work, log):
     def tool(role):
         definition = case[role + "Definition"]
         executable = definition["executable"]
-        if case.get("reference", False):
+        if case["host"] == "macos":
             return Path(xcrun(executable))
         return package(case[role]) / "bin" / executable
 
@@ -115,7 +115,7 @@ def execute(case, work, log):
         if sdk is not None:
             arch, deployment = triple.split("-apple-ios", 1)
             deployment = deployment.removesuffix("-simulator")
-        reference = sdk is not None and case["reference"]
+        reference = case["host"] == "macos"
         if reference:
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
             env["DEVELOPER_DIR"] = policy["xcodePath"]

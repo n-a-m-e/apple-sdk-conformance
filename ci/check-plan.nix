@@ -28,7 +28,7 @@ let
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     # Check the actual dependency contract for every resolved case, not
     # individual named scenarios. Reference-only plans need no Linux roots.
-    && (builtins.elem "worker-tools" p.dependencies) == builtins.any (c: !(c.reference or false)) p.cases
+    && (builtins.elem "worker-tools" p.dependencies) == builtins.any (c: c.host == "linux") p.cases
     && builtins.elem "verify-tools" p.dependencies
     && builtins.all (c: let
       app = c.appDefinition or {};
@@ -41,8 +41,8 @@ let
         ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (v != null) ("lit-llvm-" + v)
         ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) (c.project + "-site-shell-" + v) ];
-    in (c.reference or false) || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
-    && (builtins.any (c: !(c.reference or false)) p.cases || p.dependencies == [ "verify-tools" ])
+    in c.host == "macos" || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
+    && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
@@ -56,23 +56,28 @@ let
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
       && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
       (builtins.filter (c: c ? appDefinition) p.cases)
-    && builtins.all (c: !(c ? sdk) || c.reference == (registry.sdks.${c.sdk}.host == "macos")) p.cases
+    && builtins.all (c: builtins.elem c.host [ "linux" "macos" ]
+      && !(c ? reference) && !(c ? runner)
+      && (!(c ? sdk) || c.host == registry.sdks.${c.sdk}.host)
+      && (c ? sdk || c.host == "linux")) p.cases
     && builtins.all (c: !(c ? appDefinition && c.appDefinition ? builderPackage)
-      || c.reference || !(c.sdkDefinition.assembly ? package)
+      || c.host == "macos" || !(c.sdkDefinition.assembly ? package)
       || c.sdkDefinition.assembly.package == c.appDefinition.builderPackage) p.cases
     && builtins.all (c: (!(c ? compiler) || (c.compilerDefinition == registry.compilers.${c.compiler}
       && !(c.compilerDefinition ? kind)
-      && builtins.elem (if c.reference or false then "macos" else "linux") c.compilerDefinition.hosts))
+      && builtins.elem c.host c.compilerDefinition.hosts))
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
-      && builtins.elem (if c.reference or false then "macos" else "linux") c.linkerDefinition.hosts))) p.cases
+      && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
       (!(c ? endian) && !(c ? architecture)
        && (if lib.hasPrefix "arm64-" c.triple then c.processor == "aarch64"
            else lib.hasPrefix "x86_64-" c.triple && c.processor == "x86_64")
-       && (if c.reference then !(c.source ? inspectVersion)
+       && (if c.host == "macos" then !(c.source ? inspectVersion)
            else c.source.inspectVersion == c.compilerDefinition.version))) p.cases
     && builtins.all (s:
-      lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
+      builtins.all (c: !(builtins.elem c.id s.caseIds)
+        || s.runner == { linux = "ubuntu-24.04"; macos = "macos-26"; }.${c.host}) p.cases
+      && lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
@@ -127,7 +132,7 @@ let
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
       && e.plan.experiment.name == scenario) plans)).plan;
-  candidateCount = scenario: builtins.length (builtins.filter (c: c ? ref && !c.reference) (focusedPlan scenario).cases);
+  candidateCount = scenario: builtins.length (builtins.filter (c: c ? ref && c.host == "linux") (focusedPlan scenario).cases);
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
@@ -148,8 +153,8 @@ in builtins.all (sdk:
 ) (builtins.attrNames shared);
 assert sample.counts.applications == 30;
 assert sample.counts.excluded == 0;
-assert builtins.length (builtins.filter (c: c.reference) sample.cases) == 6;
-assert builtins.length (builtins.filter (c: !c.reference) sample.cases) == 24;
+assert builtins.length (builtins.filter (c: c.host == "macos") sample.cases) == 6;
+assert builtins.length (builtins.filter (c: c.host == "linux") sample.cases) == 24;
 assert projectToolchains.counts.applications == 5;
 assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
@@ -180,7 +185,7 @@ in builtins.length p.cases == 2 * builtins.length suite.versions
   && validate { experiment = null; plan = p; };
 assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
-assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;
+assert builtins.length (builtins.filter (c: c.host == "macos") matrixPlan.cases) == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-target" ]) matrixPlan.excluded;
 assert let
   sdks = builtins.filter (d: d.host == "linux") (builtins.attrValues (import ../sdks.nix));
