@@ -6,21 +6,38 @@ let
     && !(builtins.elem ".." (pkgs.lib.splitString "/" path))
     && !(pkgs.lib.hasPrefix "/" path);
   quote = pkgs.lib.escapeShellArg;
+  cacheable = { allowSubstitutes = true; preferLocalBuild = false; };
+  installLayout = root:
+    assert assembly.layout != {};
+    assert builtins.all (path: path != "" && path != "." && safePath path) (builtins.attrNames assembly.layout);
+    assert builtins.all (path: path != "" && safePath path) (builtins.attrValues assembly.layout);
+    ''
+      mkdir -p "$out"
+    '' + pkgs.lib.concatStringsSep "\n" (pkgs.lib.mapAttrsToList (dest: path: ''
+      mkdir -p "$out"/${quote (builtins.dirOf dest)}
+      cp -aH ${quote "${root}/${path}"} "$out"/${quote dest}
+    '') assembly.layout);
 in
-assert builtins.elem kind [ "archive" "tree" "layout" ];
-if kind == "layout" then
-  assert assembly.layout != {};
-  assert builtins.all (path: path != "" && path != "." && safePath path) (builtins.attrNames assembly.layout);
-  assert builtins.all (path: path != "" && safePath path) (builtins.attrValues assembly.layout);
-  pkgs.runCommand name { allowSubstitutes = true; preferLocalBuild = false; } (''
-    mkdir -p "$out"
-  '' + pkgs.lib.concatStringsSep "\n" (pkgs.lib.mapAttrsToList (dest: path: ''
-    mkdir -p "$out"/${quote (builtins.dirOf dest)}
-    cp -aH ${quote "${source}/${path}"} "$out"/${quote dest}
-  '') assembly.layout))
+assert builtins.elem kind [ "archive" "tree" "layout" "make" ];
+if kind == "make" then
+  pkgs.stdenv.mkDerivation (cacheable // {
+    inherit name;
+    src = source;
+    inherit (assembly) nativeBuildInputs makeFlags buildFlags;
+    dontConfigure = true;
+    dontFixup = true;
+    enableParallelBuilding = true;
+    installPhase = ''
+      runHook preInstall
+      ${installLayout "."}
+      runHook postInstall
+    '';
+  })
+else if kind == "layout" then
+  pkgs.runCommand name cacheable (installLayout source)
 else
   assert safePath assembly.root;
-  if kind == "tree" then pkgs.runCommand name {} ''
+  if kind == "tree" then pkgs.runCommand name cacheable ''
     cp -a ${source}/${assembly.root}/. "$out"
   '' else pkgs.applyPatches {
     inherit name;

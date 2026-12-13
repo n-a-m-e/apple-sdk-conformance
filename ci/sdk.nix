@@ -15,8 +15,6 @@ let
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
   archive = fetchAsset asset;
-  clang = pkgs.llvmPackages_22.clang-unwrapped;
-  lld = pkgs.llvmPackages_22.lld;
   upstream = inputs.${a.sourceKey};
   # Source identity is independent of whether a tree or selected paths are staged.
   treeSource =
@@ -33,6 +31,8 @@ let
         inherit name;
         src = archive;
         sourceRoot = "sdk";
+        allowSubstitutes = true;
+        preferLocalBuild = false;
         nativeBuildInputs = [ pkgs.python3 ];
         # Never fall back to unverified native archive extraction.
         unpackCmd = ''
@@ -76,46 +76,16 @@ let
         python3 -c 'from pathlib import Path; from padmint.ios_module import assemble, source_roots; assemble(Path("sdk"), source_roots())'
         mv sdk "$out"
       ''
-    else if a.kind == "bitten" then pkgs.stdenv.mkDerivation (generatedArgs // {
-      nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
-      makeFlags = [ "CC=gcc" "CLANG=clang" ];
-      # Both targets are defined in the original Makefile.
-      buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
-      enableParallelBuilding = true;
-      installPhase = ''
-        runHook preInstall
-        test -f build/MacOSX.sdk/.stamp
-        test -s build/sdk/libSystem.tbd
-        mkdir -p "$out/usr/lib"
-        cp -a build/MacOSX.sdk/usr/include "$out/usr/"
-        cp build/sdk/libSystem.tbd "$out/usr/lib/"
-        runHook postInstall
-      '';
-    })
-    else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation (generatedArgs // {
-      nativeBuildInputs = [ clang lld pkgs.gnumake ];
-      # Build the upstream macOS library as-is. Its platform identity is
-      # evidence, not something the SDK preparation step should rewrite.
-      makeFlags = [ "CLANG=${clang}/bin/clang" ];
-      buildFlags = [ a.roots.${target} ];
-      installPhase = ''
-        runHook preInstall
-        cp -a "${a.roots.${target}}" "$out"
-        runHook postInstall
-      '';
-    })
+    else if a.kind == "make" then
+      assemble {
+        kind = "make";
+        inherit (a.builds.${target}) layout buildFlags;
+        inherit (a) makeFlags;
+        nativeBuildInputs = map (package:
+          sources.packageFrom pkgs inputs { nixpkgs = "nixpkgs"; inherit package; }) a.tools;
+      } upstream.outPath
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  # Native derivations for generators build their upstream recipe without
-  # patching the generator source. The same SDK patch phase follows assembly.
-  generatedArgs = {
-    inherit name;
-    src = upstream.outPath;
-    dontConfigure = true;
-    dontFixup = true;
-    allowSubstitutes = true;
-    preferLocalBuild = false;
-  };
 in assert def.host == "linux" && builtins.elem target def.targets;
 if patches == [] then original else pkgs.applyPatches {
   name = sdk + "-patched";

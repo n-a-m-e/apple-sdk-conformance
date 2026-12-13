@@ -168,16 +168,33 @@ in {
     };
     puredarwin = control { kind = "tree"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     # The upstream loader generates x86_64 macOS exports only.
-    bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
-      targets = [ "simulator" ];
+    bitten-darwin = {
+      host = "linux"; targets = [ "simulator" ];
+      assembly = {
+        kind = "make"; sourceKey = "bitten";
+        tools = [ "llvmPackages_22.clang" "gnumake" ];
+        makeFlags = [ "CC=gcc" "CLANG=clang" ];
+        builds.simulator = {
+          buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
+          layout = {
+            "usr/include" = "build/MacOSX.sdk/usr/include";
+            "usr/lib/libSystem.tbd" = "build/sdk/libSystem.tbd";
+          };
+        };
+      };
     };
     # Original macOS libraries are a cross-platform negative control.
     tinygo-macos = {
       host = "linux"; 
       targets = [ "device" "simulator" ];
       assembly = {
-        kind = "tinygo"; sourceKey = "tinygo";
-        roots = { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
+        kind = "make"; sourceKey = "tinygo";
+        tools = [ "llvmPackages_22.clang-unwrapped" "llvmPackages_22.lld" "gnumake" ];
+        makeFlags = [ "CLANG=clang" ];
+        builds = builtins.mapAttrs (_: root: {
+          buildFlags = [ root ];
+          layout.usr = root + "/usr";
+        }) { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
       };
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.

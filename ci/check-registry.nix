@@ -13,8 +13,11 @@ assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
   && (!(d ? assets) || builtins.attrNames d.assets == builtins.sort builtins.lessThan d.targets)
   && (!(d ? assembly && d.assembly ? triples)
     || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets)
-  && (!(d ? assembly && d.assembly ? roots)
-    || builtins.attrNames d.assembly.roots == builtins.sort builtins.lessThan d.targets))
+  && (!(d ? assembly && d.assembly.kind == "make")
+    || (builtins.attrNames d.assembly.builds == builtins.sort builtins.lessThan d.targets
+      && d.assembly.tools != []
+      && builtins.all (b: b.buildFlags != [] && b.layout != {})
+        (builtins.attrValues d.assembly.builds))))
   (builtins.attrValues registry.sdks);
 assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "tree"
   || d.assembly ? sourceKey || d.assembly ? nixpkgs
