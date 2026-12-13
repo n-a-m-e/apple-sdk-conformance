@@ -25,7 +25,7 @@ let
     "-pristine" = { packagingPatches = false; };
   };
   mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
-    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
+    executable = "mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
   independent = sourceKey: executable: {
     kind = "external"; inherit sourceKey executable;
     hosts = [ "linux" ]; baseline = "apple-modern"; linkFlags = [];
@@ -46,7 +46,7 @@ in {
     executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
   mold = mold // { patches = moldPatches; };
   mold-upstream = mold;
-  mold-main-upstream = mold // { sourceKey = "mold-main"; };
+  mold-main-upstream = mold // { sourceKey = "mold-main"; executable = "ld64.mold"; };
   bald = independent "bald" "bald-macho";
   wild = independent "wild" "wild";
   mold-cpp-historical = independent "mold-cpp-historical" "ld64.mold";

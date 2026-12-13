@@ -45,11 +45,22 @@ let
       "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     ];
   };
-  cargoLinker = name: version: attrs: pkgs.rustPlatform.buildRustPackage ({
+  cargoTool = name: version: attrs: pkgs.rustPlatform.buildRustPackage ({
     pname = name; inherit version;
     src = inputs.${name}.outPath;
     cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
   } // attrs);
+  # Both Rust Mold revisions use the common Cargo builder. The merged
+  # executable requires its documented ld64 name to select Mach-O.
+  moldCargo = name: crate: attrs: cargoTool name
+    (builtins.substring 0 12 inputs.${name}.rev) ({
+      nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
+      cargoBuildFlags = [ "-p" crate "--bin" "mold" ];
+      cargoInstallFlags = [ "-p" crate "--bin" "mold" ];
+      buildNoDefaultFeatures = true;
+      buildFeatures = [ "macho-arm64" "macho-x86_64" ];
+      doCheck = false;
+    } // attrs);
   # Old standalone Zig linkers use their native build system with the original
   # package cache entries from each upstream build.zig.zon. No network in builds.
   zigLinker = name: version: dependencies:
@@ -104,9 +115,13 @@ let
   ];
   # Every selected package uses one override path.
   customTools = {
-    mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
-    mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
-    cctools = import ./cctools-packages.nix { inherit pkgs inputs; };
+    mold = moldCargo "mold" "mold-macho-cli" {};
+    mold-main = moldCargo "mold-main" "mold" {
+      postInstall = ''mv "$out/bin/mold" "$out/bin/ld64.mold"'';
+    };
+    cctools = import ./cctools-packages.nix {
+      inherit pkgs inputs; sourceKey = "cctools"; version = "956.6";
+    };
     cctools-current = import ./cctools-packages.nix {
       inherit pkgs inputs; sourceKey = "cctools-current"; version = "957.1";
     };
@@ -140,9 +155,9 @@ let
     cproc-qbe12 = cprocPipeline "cproc-qbe12" "cproc12" pkgs.qbe;
     cproc-qbe13 = cprocPipeline "cproc-qbe13" "cproc13" qbe13;
     cproc-qbego = cprocPipeline "cproc-qbego" "cproc13" qbeGo;
-    xold = cargoLinker "xold" "0.0.1" {};
-    qld = cargoLinker "qld" "0.1.1" {};
-    wild = cargoLinker "wild" "0.11.0" {
+    xold = cargoTool "xold" "0.0.1" {};
+    qld = cargoTool "qld" "0.1.1" {};
+    wild = cargoTool "wild" "0.11.0" {
       cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];
       cargoInstallFlags = [ "-p" "wild-linker" "--bin" "wild" ];
       buildNoDefaultFeatures = true;

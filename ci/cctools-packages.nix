@@ -1,6 +1,6 @@
 # Linux-host tools only. Reuse the original upstream revisions and build entry
 # points. No SDK, reference object or application output enters these derivations.
-{ pkgs, inputs, sourceKey ? "cctools", version ? "956.6" }:
+{ pkgs, inputs, sourceKey, version }:
 let
   source = name: inputs.${name}.outPath;
   clang = pkgs.llvmPackages_21.clang;

@@ -235,7 +235,7 @@ in patched.patches == first.patches && patched.patches != []
   && linkers."llvm${version}-pristine" == (upstream // { packagingPatches = false; })
 ) versions
   && linkers.mold-upstream == unpatched linkers.mold
-  && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; });
+  && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; executable = "ld64.mold"; });
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regression-versions").cases);
