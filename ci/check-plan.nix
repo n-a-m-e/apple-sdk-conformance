@@ -42,6 +42,14 @@ let
       compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
   };
   matrixPlan = resolve "focused" matrixExample;
+  nativeOnly = resolve "focused" {
+    name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
+    cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
+  };
+  nativeDiscovery = resolve "focused" {
+    name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
+    regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; }];
+  };
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
@@ -59,6 +67,10 @@ assert let sdks = import ../sdks.nix; in
     (builtins.filter (name: sdks.${name} ? assembly) (builtins.attrNames sdks));
 assert sample.counts.applications == 3;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
+assert nativeOnly.dependencies == [ "verify-tools" ];
+assert (builtins.head nativeDiscovery.regressionCases).discover;
+assert builtins.elem "clang-site-shell-22" nativeDiscovery.dependencies
+  && builtins.elem "llvm22-clang" nativeDiscovery.dependencies;
 assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
 assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;

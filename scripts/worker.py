@@ -309,11 +309,17 @@ def execute(case, work, log):
             tblgen = package("lld-site-tblgen-" + inspect)
             build = work / "build"
             lit = src / "llvm/utils/lit/lit.py"
-            project = case.get("project", "lld")
-            directory = case.get("directory", "MachO")
+            project, directory = case["project"], case["directory"]
+            original_tests = src / project / "test" / directory
+            require(original_tests.is_dir() and original_tests.resolve().is_relative_to(src),
+                    "missing or unsafe upstream test directory")
+            if not case["discover"]:
+                require(all((original_tests / name).is_file()
+                            and (original_tests / name).resolve().is_relative_to(original_tests)
+                            for name in case["tests"]), "missing or unsafe upstream test path")
             site_root = build / ("tools/clang/test" if project == "clang" else "test")
             if kind == "upstream-llvm":
-                clang = package("llvm" + inspect + "-clang") if project == "clang" else None
+                clang = package(case["compiler"]) if project == "clang" else None
                 if clang:
                     run(clang / "bin/clang", "--version", output=evidence / "clang-version.txt")
                 llvm_config = dev / "bin/llvm-config"

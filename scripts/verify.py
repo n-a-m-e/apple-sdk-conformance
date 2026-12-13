@@ -280,8 +280,7 @@ def regression(case, data):
     if not llvm_suite and case["mode"] == "matching":
         require("LLD " + case["source"]["release"].removeprefix("llvmorg-")
                 in (root / "linker-version.txt").read_text(), "wrong packaged LLD version")
-    prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
-              if llvm_suite else "lld :: MachO/")
+    prefix = {"llvm": "LLVM", "clang": "Clang", "lld": "lld"}[case["project"]] + " :: " + case["directory"] + "/"
     # Only actual upstream regression suites need native lit results.
     require("lit.json" in m, "missing native lit report")
     require(not data["exit"] or stage == "test", "incomplete lit execution")

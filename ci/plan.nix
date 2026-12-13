@@ -62,6 +62,10 @@ let
   native = builtins.filter (c: c.reference) cases;
   candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
+  # lit owns test formats and discovery; only constrain paths to the source tree.
+  safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
+    && !(builtins.elem "Inputs" (lib.splitString "/" path));
+  validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
   regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: r ? linker && linkers.${r.linker}.kind == "cctools") regressionRequests;
@@ -88,13 +92,11 @@ let
     # Focused experiments may select any real upstream test path without editing
     # the permanent qualification catalog. The worker checks file existence.
     assert builtins.isBool discover && (!discover || (focused && !(r ? tests)));
-    assert discover || (tests != [] && unique tests && builtins.all (t:
-      builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*[.](s|yaml|ll|test|objtxt)" t != null
-      && !(builtins.elem "Inputs" (builtins.filter builtins.isString (builtins.split "/" t)))
-      && (focused || builtins.elem t defaults)) tests);
+    assert discover || (validTests tests && (focused || builtins.all (t: builtins.elem t defaults) tests));
     {
       id = baseId;
       inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
+      project = "lld"; directory = "MachO";
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker};
     }
   ) (builtins.filter (r: r ? linker && linkers.${r.linker}.kind != "cctools") regressionRequests);
@@ -106,16 +108,14 @@ let
         tests = r.tests or null;
     in assert focused && builtins.elem version suite.compilerSiteVersions;
     assert builtins.all (k: builtins.elem k [ "llvm" "project" "directory" "tests" ]) (builtins.attrNames r);
-    assert (project == "llvm" && builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ])
-      || (project == "clang" && builtins.elem directory [ "CodeGen" "CodeGenObjC" "Driver" ] && tests != null);
-    assert tests == null || (tests != [] && unique tests && builtins.all (t:
-      builtins.match "[A-Za-z0-9_+.-]+[.](ll|c|m)" t != null) tests);
+    assert builtins.elem project [ "llvm" "clang" ] && safeTestPath directory;
+    assert tests == null || validTests tests;
     {
       id = "lit-" + project + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
       suite = "upstream-llvm"; runner = "ubuntu-24.04";
       inherit project directory tests; discover = tests == null;
       source = suite.matching.${version} // { inspectVersion = version; };
-    }
+    } // lib.optionalAttrs (project == "clang") { compiler = "llvm" + version + "-clang"; }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
@@ -157,20 +157,22 @@ let
       caseIds = ids (lib.sublist (i * size) size rows);
     }) (builtins.div (n + size - 1) size)
   ) (builtins.groupBy (c: c.runner) (cases ++ regressionCases)));
-  dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker (if c.appDefinition.kind == "xcode-project" then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target) ]) candidates)
-      ++ lib.optional (builtins.any (c: c.appDefinition.swift or false) candidates) "isim-swift"
-      ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
-      ++ map (c: "source-" + c.source.sourceKey) regressionCases
-      ++ map (c: c.linker) (builtins.filter (c: c ? linker && !(c.reference or false)) regressionCases)
-      ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
-      ++ map (c: "lit-llvm-" + c.source.inspectVersion) (builtins.filter (c: !(c.reference or false)) regressionCases)
-      ++ (if classicCases == [] then [] else [ "llvm22-clang" ])
-      ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) ]) compilerCases
-      ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions
-      ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-tblgen-" + v) (c.project + "-site-shell-" + v) ]
-        ++ lib.optional (c.project == "clang") ("llvm" + v + "-clang")) llvmRegressions);
+  linuxCases = builtins.filter (c: c.runner == "ubuntu-24.04") (cases ++ regressionCases);
+  dependencies = lib.unique ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
+    ++ builtins.concatMap (c:
+      let
+        app = c.appDefinition or {};
+        source = c.appDefinition or c.source;
+        projectBuild = (app.kind or "") == "xcode-project";
+        version = source.inspectVersion or null;
+      in lib.optional (source ? sourceKey) ("source-" + source.sourceKey)
+        ++ lib.optional (c ? compiler) c.compiler
+        ++ lib.optional (c ? linker) c.linker
+        ++ lib.optional (c ? sdk) (if projectBuild then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target)
+        ++ lib.optional (app.swift or false) "isim-swift"
+        ++ lib.optional (version != null) ("lit-llvm-" + version)
+        ++ lib.optionals (c ? project) [ ("lld-site-tblgen-" + version) (c.project + "-site-shell-" + version) ]
+    ) linuxCases);
   matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: s.runner == runner) shards); };
   linux = matrix "ubuntu-24.04";
