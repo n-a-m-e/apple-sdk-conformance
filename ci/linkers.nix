@@ -4,21 +4,12 @@ let
   versions = builtins.attrNames releases;
   # One ordered patch series for every registered LLVM version.
   llvmPatches = map (name: "patches/llvm-" + name + ".patch")
-    [ "18-runtime-includes" "compact-unwind"
+    [ "compact-unwind"
       "18-dylib-timestamp" "18-load-commands" "18-page-linkedit"
       "22-header-reservation" "22-stub-alignment"
       "18-symbol-strings" "18-indirect-symbols" "18-bind-only-offset"
       "chained-empty-string"
       "18-export-trie" "18-stub-binder" ];
-  llvmRuntime = {
-    CG_COMPACT_LAST_UNWIND = "8";
-    CG_MODERN_COMMAND_ORDER = "1";
-    CG_SOURCE_VERSION = "1";
-    CG_LOCAL_SINGLETON_ENCODINGS = "1";
-    CG_ALIGN_UNWIND_PAGE = "1";
-    CG_SORT_SYMBOL_STRINGS = "1";
-    CG_POSTORDER_TRIE = "1";
-  };
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: {
@@ -26,14 +17,14 @@ let
     nixpkgs = sources.llvmNixpkgs v;
     package = "llvmPackages_" + v + ".lld";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
-    patches = []; runtime = {};
+    patches = [];
   };
   llvm = v: (upstream v) // {
-    patches = llvmPatches; runtime = llvmRuntime;
+    patches = llvmPatches;
   };
   pristine = v: (upstream v) // { packagingPatches = false; };
   mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
-    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; runtime = {}; };
+    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
   moldWithoutStubAlignment = mold // {
     patches = builtins.filter (p: p != "patches/mold-modern-stub-alignment.patch") moldPatches;
   };

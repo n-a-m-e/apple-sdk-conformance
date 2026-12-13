@@ -1,16 +1,15 @@
 diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
 --- a/MachO/Writer.cpp
 +++ b/MachO/Writer.cpp
-@@ -793,7 +793,7 @@
+@@ -793,7 +793,5 @@
        make<LCDysymtab>(symtabSection, indirectSymtabSection));
    if (!config->umbrella.empty())
      in.header->addLoadCommand(make<LCSubFramework>(config->umbrella));
 -  if (config->emitEncryptionInfo)
-+  if (config->emitEncryptionInfo && !std::getenv("CG_MODERN_COMMAND_ORDER"))
-     in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());
+-    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());
    for (StringRef path : config->runtimePaths)
      in.header->addLoadCommand(make<LCRPath>(path));
-@@ -828,9 +828,23 @@
+@@ -828,9 +826,23 @@
          make<LCBuildVersion>(*config->secondaryPlatformInfo));
    }
  
@@ -26,11 +25,11 @@ diff --git a/MachO/Writer.cpp b/MachO/Writer.cpp
 +      c->version = 0;
 +    }
 +  };
-+  if (config->outputType == MH_EXECUTE && std::getenv("CG_SOURCE_VERSION"))
++  if (config->outputType == MH_EXECUTE)
 +    in.header->addLoadCommand(make<LCZeroSourceVersion>());
    if (config->outputType == MH_EXECUTE)
      in.header->addLoadCommand(make<LCMain>());
-+  if (config->emitEncryptionInfo && std::getenv("CG_MODERN_COMMAND_ORDER"))
++  if (config->emitEncryptionInfo)
 +    in.header->addLoadCommand(make<LCEncryptionInfo<LP>>());
  
    // See ld64's OutputFile::buildDylibOrdinalMapping for the corresponding

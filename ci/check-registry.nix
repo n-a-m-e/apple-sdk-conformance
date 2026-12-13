@@ -30,6 +30,6 @@ assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? s
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
 assert builtins.all (name: let d = permanent.linkers.${name}; in
-  d.patches == [] && d.runtime == {}
+  d.patches == [] && d.upstreamPatches == []
   && (builtins.match ".+-pristine" name == null || d.packagingPatches == false)) controls;
 { inherit narLock; }

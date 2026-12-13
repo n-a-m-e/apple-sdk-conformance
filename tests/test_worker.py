@@ -22,7 +22,7 @@ class WorkerTests(unittest.TestCase):
         self.work = self.root / "scratch"
         for path in ("scratch", "evidence", "payload", "store"):
             Path(path).mkdir()
-        env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "CG_STALE": "9", "RC_UUID_SALT": "stale",
+        env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "RC_UUID_SALT": "stale",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
                                      "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift"})
@@ -39,7 +39,7 @@ class WorkerTests(unittest.TestCase):
             "source": {},
             "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"executable": "clang", "arguments": []},
-            "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"], "runtime": {"CG_SELECTED": "1"}},
+            "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
             "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
         }
 
@@ -135,8 +135,6 @@ class WorkerTests(unittest.TestCase):
         compile_args, compile_env, _ = next(c for c in self.commands if "-c" in c[0] and c[0][0].endswith("/clang"))
         self.assertEqual(compile_args[1:], ["-target", self.case["triple"], "-isysroot",
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
-        self.assertEqual(compile_env["CG_SELECTED"], "1")
-        self.assertNotIn("CG_STALE", compile_env)
         self.assertNotIn("RC_UUID_SALT", compile_env)
         self.assertFalse(any(k.startswith("LIT_") or k == "FILECHECK_OPTS" for k in compile_env))
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
@@ -197,7 +195,7 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", reference=True, compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"executable": "clang", "arguments": []},
-                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
+                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
@@ -205,7 +203,7 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
                              for args, _, _ in self.commands))
-        self.assertTrue(all("CG_SELECTED" not in env and "CG_STALE" not in env
+        self.assertTrue(all("RC_UUID_SALT" not in env
                             for _, env, _ in self.commands))
         hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
         self.assertEqual(hashes[1:], ["/native/bin/" + name for name in
@@ -241,7 +239,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"executable": "clang", "arguments": []},
-                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
+                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
@@ -275,7 +273,7 @@ class WorkerTests(unittest.TestCase):
         effective = Path("evidence/lit.site.cfg.py").read_text()
         compile(effective, "lit.site.cfg.py", "exec")
         self.assertIn(f"config.llvm_tools_dir = {str(tools)!r}", effective)
-        self.assertIn('k.startswith("CG_")', effective)
+        self.assertNotIn("config.environment.update", effective)
         self.assertFalse((self.work / "build/test/MachO").exists())
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/test/MachO")
                             for args, _, _ in self.commands))

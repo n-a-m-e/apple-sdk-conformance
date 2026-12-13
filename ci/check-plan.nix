@@ -44,7 +44,7 @@ let
     in (c.reference or false) || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
     && (builtins.any (c: !(c.reference or false)) p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: c ? source && !(c ? sourceKey)
-      && !(c ? inspectVersion) && !(c ? runtime) && !(c ? appDefinition && c.appDefinition ? sourceKey))
+      && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "deploymentVersion" "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
@@ -150,7 +150,6 @@ assert sample.counts.applications == 30;
 assert sample.counts.excluded == 0;
 assert builtins.length (builtins.filter (c: c.reference) sample.cases) == 6;
 assert builtins.length (builtins.filter (c: !c.reference) sample.cases) == 24;
-assert builtins.all (c: c.reference || c.linkerDefinition.runtime == sampleRegistry.linkers.llvm22.runtime) sample.cases;
 assert projectToolchains.counts.applications == 5;
 assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
@@ -218,8 +217,7 @@ assert let
 in builtins.all (version:
   builtins.all (suffix: builtins.hasAttr ("llvm" + version + suffix) linkers)
     [ "" "-upstream" "-pristine" ]
-  && linkers."llvm${version}".patches == first.patches
-  && linkers."llvm${version}".runtime == first.runtime) versions;
+  && linkers."llvm${version}".patches == first.patches) versions;
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);

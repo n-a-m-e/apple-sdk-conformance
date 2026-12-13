@@ -16,13 +16,9 @@ let
     let
       patches = map localPatch (definition.patches or []);
       upstreamPatches = definition.upstreamPatches or [];
-      runtime = definition.runtime or {};
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
-    # Do not allow arbitrary environment variables in worker commands.
-    assert builtins.all (key: builtins.match "CG_[A-Z0-9_]+" key != null
-      && builtins.match "[0-9]+" runtime.${key} != null) (builtins.attrNames runtime);
-    { packageAttrs = {}; packagingPatches = true; } // definition // { inherit patches upstreamPatches runtime; };
+    { packageAttrs = {}; packagingPatches = true; } // definition // { inherit patches upstreamPatches; };
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null

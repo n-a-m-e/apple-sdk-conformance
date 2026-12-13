@@ -47,12 +47,11 @@ def execute(case, work, log):
     # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
     # through the environment. Do not let these override the archived plan.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CG_", "LIT_", "ISIM_"))
+           if not k.startswith(("LIT_", "ISIM_"))
            and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS")}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
-    runtime = case["linkerDefinition"]["runtime"] if "linkerDefinition" in case else {}
     stage = "setup"
 
     def run(*args, cwd=None, output=None, capture=False, check=True):
@@ -107,9 +106,6 @@ def execute(case, work, log):
             (payload / "payload.tar").replace(evidence / "payload.tar")
 
     try:
-        require(all(re.fullmatch(r"CG_[A-Z0-9_]+", k) and isinstance(v, str) and re.fullmatch(r"[0-9]+", v)
-                    for k, v in runtime.items()), "invalid runtime controls")
-        env.update(runtime)
         app = case.get("appDefinition", {})
         kind = case.get("suite", app.get("kind"))
         sdk, target = case.get("sdk"), case.get("target", "")
@@ -380,8 +376,6 @@ def execute(case, work, log):
                 config, count = re.subn(r"(?m)^config\.llvm_tools_dir = .*",
                                         lambda _: f"config.llvm_tools_dir = {str(bin_dir)!r}", site.read_text())
                 require(count == 1, "unexpected upstream LLD tools directory configuration")
-                if runtime:
-                    config += '\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n'
                 site.write_text(config)
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
