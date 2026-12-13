@@ -115,3 +115,33 @@ reprotest --variations=-all,+build_path,+timezone,+umask \\
 Replace the placeholder with real commands (not a cached Nix application derivation or a replay of measured outputs); make sure both named products are generated in the fixture copy. Retain the original command, selected variations, reprotest output and all original products. No privilege-changing variations are requested in this example. This optional investigation is not a locked conformance measurement, and no reprotest execution or package installation has been performed. It complements, not replaces, independent hosted runner comparisons.
 
 Focused `llvm-benchmarks` selects original Stanford and Shootout C benchmarks plus Adobe-C++ and SmallPT C++ benchmarks from the pinned LLVM test-suite, using MiniDarwin and Scalino iOS device sysroots. Four Linux suite cases and two deduplicated Apple reference cases use the existing CMake/Ninja/lit route. No benchmark execution on iOS is claimed. `isim-samples` now also selects HelloCoreMLModels and HelloCustomIntents, using their original project definitions and existing Swift toolchain route. These are five candidate projects, not five confirmed successful builds; scheme resolution, resources and framework support remain unqualified. `optimisation-scalino` compares the same six Handmade C optimisation profiles on Scalino's device, Intel simulator and ARM64 simulator targets with Clang/LLD 22 (18 Linux cases plus 18 matching Apple references). It does not change routine scopes. Shared host.txt evidence now applies to all measurement routes, with explicit umask 022. Original environment fields and command logs remain necessary for interpreting results; recording these fields does not establish complete environment equivalence.
+
+### Compare historical runs on demand
+
+Use the existing GitHub CLI ([gh run download](https://cli.github.com/manual/gh_run_download)) and native jq/diff; no new workflow, service, database or report schema. From a separate analysis directory, set the actual numeric run and attempt IDs and download each explicitly named report:
+
+```sh
+repo=n-a-m-e/apple-sdk-conformance
+gh run download "$old_run" -R "$repo" -n "conformance-report-$old_attempt" -D old
+gh run download "$new_run" -R "$repo" -n "conformance-report-$new_attempt" -D new
+jq -e --arg run "$old_run" --arg attempt "$old_attempt" \\
+  '.identity.run == $run and .identity.attempt == $attempt' old/results.json
+jq -e --arg run "$new_run" --arg attempt "$new_attempt" \\
+  '.identity.run == $run and .identity.attempt == $attempt' new/results.json
+```
+
+Inspect both identities (commit, run, attempt and plan digest), and retrieve each corresponding resolved-plan artifact and original shard artifacts when needed. To compare a selected case, include its exact resolved definition alongside the original observations rather than treating a reused case ID as proof of identical inputs:
+
+```sh
+case_id=handmade-device-minidarwin-llvm22-clang-llvm22-upstream
+for run in old new; do
+  jq -S --arg id "$case_id" '
+    {definition: ([.plan.cases[], .plan.regressionCases[]]
+                  | map(select(.id == $id)) | first),
+     observation: (.observations[$id] // .upstreamRegressions[$id])}
+  ' "$run/results.json" > "$run/case.json"
+done
+diff -u old/case.json new/case.json
+```
+
+A missing definition or observation remains null (not selected or absent), not a failure. Changed source, SDK, compiler, linker, flags or runtime settings are visible in the definitions and input identities; changed case definitions cannot be treated as a controlled identical-input replay. Host differences and command paths may legitimately differ. Compare raw replica outcomes and retained product hashes as historical observations, then download the original corresponding shard artifacts and use manifest verification, sha256sum and cmp (or diffoscope) for independent byte evidence. A JSON diff alone cannot establish original byte equality. Do not use a historical result as a fresh measurement or expected-failure suppression. The clean branch has no qualified report pair yet, so these commands remain an on-demand procedure, not executed evidence.

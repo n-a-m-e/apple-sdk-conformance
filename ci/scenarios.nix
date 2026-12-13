@@ -206,7 +206,11 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
-    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture|lto|benchmarks).*" name == null)
-      (builtins.attrNames (import ./compiler-suites.nix));
+    # Explicit routine scope: registering a new research suite never enables it.
+    compilerSuites = [
+      "llvm-c" "llvm-cxx" "llvm-cxx-scalino"
+      "llvm-float" "llvm-float-scalino" "llvm-float-llvm21" "llvm-float-llvm23"
+      "llvm-float-simulator"
+    ];
   };
 }
