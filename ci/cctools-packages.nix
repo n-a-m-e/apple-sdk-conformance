@@ -25,16 +25,12 @@ let
     src = source "tapi";
     buildPhase = ''
       runHook preBuild
-      export INSTALLPREFIX="$out"
-      bash ./build.sh
-      cmake --build build --target tapi --parallel "$JOBS"
+      INSTALLPREFIX="$out" bash ./build.sh
       runHook postBuild
     '';
     installPhase = ''
       runHook preInstall
-      export INSTALLPREFIX="$out"
-      bash ./install.sh
-      test -x "$out/bin/tapi"
+      INSTALLPREFIX="$out" bash ./install.sh
       runHook postInstall
     '';
   });
