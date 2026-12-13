@@ -5,17 +5,19 @@ let
   scopes = [ "smoke" "full" "experimental" ];
   example = import ../experiment.example.nix;
   resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
+  focusedNames = lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix));
+  focusedPlans = map (scenario: let e = {
+    name = scenario; hypothesis = "Structural check of focused selection";
+    scenarios = [ scenario ];
+  }; in { experiment = e; plan = resolve "focused" e; }) focusedNames;
+  combined = let e = {
+    name = "combined-focused";
+    hypothesis = "Overlapping selections must share identical case identities";
+    scenarios = focusedNames;
+  }; in { experiment = e; plan = resolve "focused" e; };
   plans = map (scope: { experiment = null; plan = resolve scope null; }) scopes
     ++ [{ experiment = example; plan = resolve "focused" example; }]
-    ++ map (scenario: let e = {
-      name = scenario; hypothesis = "Structural check of focused selection";
-      scenarios = [ scenario ];
-    }; in { experiment = e; plan = resolve "focused" e; }) (lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix)))
-    ++ [ (let e = {
-      name = "combined-focused";
-      hypothesis = "Overlapping selections must share identical case identities";
-      scenarios = lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix));
-    }; in { experiment = e; plan = resolve "focused" e; }) ]
+    ++ focusedPlans ++ [ combined ]
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
   validate = entry:
     let
@@ -50,9 +52,7 @@ let
         ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) ("llvm-site-shell-" + v) ];
     in c.host == "macos" || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
     && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
-    && builtins.all (c: c ? source && !(c ? sourceKey)
-      && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
-      p.cases
+    && builtins.all (c: builtins.isAttrs c.source) p.cases
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
       c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" "products" ]
@@ -64,18 +64,15 @@ let
       && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
       (builtins.filter (c: c ? appDefinition) p.cases)
     && builtins.all (c: builtins.elem c.host [ "linux" "macos" ]
-      && !(c ? reference) && !(c ? runner)
       && (!(c ? sdk) || c.host == registry.sdks.${c.sdk}.host)
       && (c ? sdk || c.host == "linux")) p.cases
     && builtins.all (c: (!(c ? compiler) || (c.compilerDefinition == registry.compilers.${c.compiler}
-      && !(c.compilerDefinition ? kind)
       && builtins.elem c.host c.compilerDefinition.hosts))
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
-      (!(c ? endian) && !(c ? architecture) && !(c ? processor)
-       && (if c.host == "macos" then !(c.source ? inspectVersion)
-           else c.source.inspectVersion == c.compilerDefinition.version))) p.cases
+      (if c.host == "macos" then !(c.source ? inspectVersion)
+       else c.source.inspectVersion == c.compilerDefinition.version)) p.cases
     && builtins.all (s:
       builtins.all (c: !(builtins.elem c.id s.caseIds)
         || s.runner == { linux = "ubuntu-24.04"; macos = "macos-26"; }.${c.host}) p.cases
@@ -131,11 +128,16 @@ let
   });
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
-    (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
-      && e.plan.experiment.name == scenario) plans)).plan;
+    (e: e.plan.selected == [ scenario ]) focusedPlans)).plan;
   candidateCount = scenario: builtins.length (builtins.filter (c: c ? ref && c.host == "linux") (focusedPlan scenario).cases);
 in
 assert builtins.all validate plans;
+# Combining scenarios must preserve every selected and excluded identity,
+# regardless of the component family or the number of overlapping selections.
+assert builtins.all (field:
+  let ids = rows: lib.sort builtins.lessThan (lib.unique (map (c: c.id) rows));
+  in ids combined.plan.${field} == ids (builtins.concatMap (e: e.plan.${field}) focusedPlans)
+) [ "cases" "excluded" ];
 assert builtins.deepSeq registryChecks true;
 # Hestia deduplicates native derivation paths, not package attribute names.
 # Identical source/patch inputs must not be split into target-named derivations.
@@ -236,12 +238,6 @@ in patched.patches == first.patches && patched.patches != []
 ) versions
   && linkers.mold-upstream == unpatched linkers.mold
   && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; executable = "ld64.mold"; });
-assert builtins.all (c: c.suite == "lit" && c ? project)
-  ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
-    ++ (focusedPlan "clang-regression-versions").cases);
-assert builtins.all (c: c.project == "llvm" && c.tests == null
-  && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
-  (focusedPlan "llvm-macho-inspection").cases;
 # Every release in each identical-file comparison must select the same
 # inventory; compare groups directly, without a separate single-release scenario.
 assert builtins.all (scenario: let

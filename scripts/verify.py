@@ -212,9 +212,7 @@ def validate_payload(case, root):
 
 
 def classic_regression(case, data):
-    root, m = data["root"], data["manifest"]
-    require("tools.sha256" in m, "incomplete classic linker evidence")
-    require("make-recursive.txt" in m, "missing upstream Makefile report")
+    root = data["root"]
     report = (root / "make-recursive.txt").read_text()
     results = re.findall(r"^cwd:[ \t]+\$root/([^\n]+)\ncmd:[^\n]*\nexit:[ \t]+([0-9]+)$", report, re.MULTILINE)
     require(sorted(name for name, _ in results) == sorted(case["tests"]), "incomplete upstream Makefile inventory")
@@ -225,15 +223,15 @@ def classic_regression(case, data):
 
 def regression(case, data):
     root, m = data["root"], data["manifest"]
-    if case["suite"] == "classic-ld64":
-        return classic_regression(case, data)
     stage = data["stage"]
-    compiler_suite = case["suite"] == "compiler-suite"
-    if not compiler_suite:
-        require(case["suite"] == "lit", "unknown regression suite")
+    suite = case["suite"]
+    compiler_suite = suite == "compiler-suite"
+    require(suite in ("classic-ld64", "compiler-suite", "lit"), "unknown regression suite")
     if data["exit"] and stage == "configure" and not compiler_suite:
         return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
-    if compiler_suite:
+    if suite == "classic-ld64":
+        required = {"tools.sha256", "make-recursive.txt"}
+    elif compiler_suite:
         required = {"tools.sha256", "toolchain.cmake"} | sdk_inputs(case)
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
@@ -242,6 +240,8 @@ def regression(case, data):
     if not required <= m.keys():
         status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
         return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
+    if suite == "classic-ld64":
+        return classic_regression(case, data)
     if compiler_suite:
         if data["exit"] and stage == "configure":
             return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
