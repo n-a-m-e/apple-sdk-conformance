@@ -178,7 +178,7 @@ def execute(case, work, log, dependencies):
             values = dict(compiler=str(cc), arch=arch, triple=triple, sdk=str(root),
                           source=str(source), object="payload/main.o", flags=flags,
                           metadataFlags=case["profile"]["metadataFlags"])
-            values.update(definition["targetVariables"].get(arch, {}))
+            values.update(definition.get("targetVariables", {}).get(arch, {}))
             commands = [command(argv, values, cc.parent) for argv in definition["compileSteps"]]
             # Record every actual compilation executable once, before measurement.
             # Missing tools are preparation failures, not compiler failures.

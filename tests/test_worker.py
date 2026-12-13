@@ -40,7 +40,7 @@ class WorkerTests(unittest.TestCase):
             "source": {},
             "sdk": "public", "host": "linux", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {
-                "executable": "clang", "targetVariables": {},
+                "executable": "clang",
                 "compileSteps": [["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
                                   "{flags}", "{metadataFlags}", "-c", "{source}", "-o", "{object}"]],
             },

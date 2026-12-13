@@ -12,15 +12,13 @@ let
     assert builtins.match "patches/[A-Za-z0-9._/-]+[.]patch" path != null;
     assert builtins.match "(.*[/])?[.][.](/.*)?" path == null;
     { inherit path; sha256 = builtins.hashFile "sha256" (../. + "/${path}"); };
-  normalize = family: definition:
+  normalize = definition:
     let
       patches = map localPatch (definition.patches or []);
       upstreamPatches = definition.upstreamPatches or [];
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
-    (if family == "sdks" then {} else { packageAttrs = {}; packagingPatches = true; }) //
-    (if family == "compilers" then { targetVariables = {}; } else {})
-    // definition // { inherit patches upstreamPatches; };
+    definition // { inherit patches upstreamPatches; };
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
@@ -28,7 +26,7 @@ let
       && (additions.${name}.host or "linux") == "linux"
       && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ])
       (builtins.attrNames additions);
-    builtins.mapAttrs (_: normalize family) (defs // additions);
+    builtins.mapAttrs (_: normalize) (defs // additions);
 in {
   inherit (base) apps;
 } // builtins.mapAttrs merge (builtins.removeAttrs base [ "apps" ])

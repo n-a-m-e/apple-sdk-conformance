@@ -51,6 +51,6 @@ assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand) (builtins.attrValues registry.linkers);
 assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
-assert builtins.all (d: builtins.isBool d.packagingPatches)
+assert builtins.all (d: builtins.isBool (d.packagingPatches or true))
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 { inherit narLock; }

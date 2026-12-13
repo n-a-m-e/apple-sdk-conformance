@@ -269,7 +269,7 @@ in builtins.all (version: let
   patched = linkers."llvm${version}";
   upstream = unpatched patched;
 in patched.patches == first.patches && patched.patches != []
-  && patched.packagingPatches
+  && (patched.packagingPatches or true)
   && linkers."llvm${version}-upstream" == upstream
   && linkers."llvm${version}-pristine" == (upstream // { packagingPatches = false; })
 ) versions
