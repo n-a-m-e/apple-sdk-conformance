@@ -58,6 +58,31 @@ class WorkerTests(unittest.TestCase):
                     "--show-sdk-path": str(self.root / "store")}.get(args[-1], "/native/bin/" + args[-1]) + "\n").encode()
         elif args[:3] == ["nix", "hash", "path"]:
             out = b"sha256-test\n"
+        elif args[:2] == ["nix", "path-info"]:
+            out = b"{}\n"
+        elif args[0].endswith("/llvm-config"):
+            out = b"22.1.0\nAArch64 X86\nOFF\nRelease\nx86_64-linux\nON\nshared\n"
+        elif args[0].endswith("/ld64.lld") and args[1:] == ["--version"]:
+            out = b"LLD 22.1.0\n"
+        elif args[:2] == ["nix", "develop"]:
+            build = self.work / "build"
+            (build / "test").mkdir(parents=True)
+            (build / "CMakeCache.txt").write_text("native cache\n")
+            (build / "test/lit.site.cfg.py").write_text(
+                'config.llvm_tools_dir = lit_config.substitute(path(r"/split/out/bin"))\n'
+                'lit_config.load_config(config, "/upstream/lit.cfg.py")\n')
+        elif args[:2] == ["ln", "-sf"]:
+            for source in map(Path, args[2:-1]):
+                dest = Path(args[-1])
+                if dest.is_dir():
+                    dest = dest / source.name
+                dest.unlink(missing_ok=True)
+                dest.symlink_to(source)
+        elif args[0] == "python3" and args[1].endswith("/lit.py"):
+            if "--show-tests" in args:
+                out = b"-- Available Tests --\n  lld :: MachO/a.s\n"
+            else:
+                Path("evidence/lit.json").write_text('{"tests": [{"name": "lld :: MachO/a.s", "code": "PASS"}]}')
         elif args[0] == "sha256sum":
             out = b"tool checksum\n"
         elif "-c" in args and args[0].endswith("/clang"):
@@ -179,6 +204,33 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(str(self.root / "store/swift-624/bin/swift-frontend"), hashes)
         self.assertFalse(any(args[-1] == "--version" or args[1:] == ["toolchain", "status"]
                              for args, _, _ in self.commands))
+
+    def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
+        store = self.root / "store"
+        for package, executable in (("lit-llvm-22", "llvm-mc"),
+                                    ("llvm-tblgen-22", "llvm-tblgen"),
+                                    ("llvm22-upstream", "ld64.lld")):
+            directory = store / package / "bin"
+            directory.mkdir(parents=True)
+            (directory / executable).touch()
+        source = store / "source-lit22/source/lld/test/MachO"
+        source.mkdir(parents=True)
+        (source / "a.s").touch()
+        case = {k: v for k, v in self.case.items() if k in ("linker", "linkerDefinition")}
+        case.update(suite="lit", project="lld", directory="MachO", tests=None,
+                    source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
+        self.assertEqual(self.measure(case), (None, 0))
+        tools = self.work / "build/bin"
+        for executable in ("llvm-mc", "llvm-config", "llvm-tblgen", "ld64.lld"):
+            self.assertTrue((tools / executable).is_symlink())
+        effective = Path("evidence/lit.site.cfg.py").read_text()
+        compile(effective, "lit.site.cfg.py", "exec")
+        self.assertIn(f"config.llvm_tools_dir = {str(tools)!r}", effective)
+        self.assertIn('k.startswith("CG_")', effective)
+        self.assertFalse((self.work / "build/test/MachO").exists())
+        self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/test/MachO")
+                            for args, _, _ in self.commands))
+        self.assertTrue(Path("evidence/lit.json").is_file())
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")

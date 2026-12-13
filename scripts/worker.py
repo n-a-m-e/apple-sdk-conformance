@@ -361,28 +361,32 @@ def execute(case, work, log):
             stage = "inventory"
             bin_dir = build / "bin"
             bin_dir.mkdir(exist_ok=True)
-            if project != "lld":
-                run("ln", "-s", *sorted((llvm / "bin").glob("*")), bin_dir)
-                run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
-                if clang:
-                    for tool in sorted((clang / "bin").glob("*")):
-                        if not (bin_dir / tool.name).exists():
-                            (bin_dir / tool.name).symlink_to(tool)
-                    run("ln", "-sf", cc, bin_dir / "clang")
-                    run(bin_dir / "clang", "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
-                    require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
-                            "missing Clang resource headers")
-                prepend_path(bin_dir)
-            else:
-                if runtime:
-                    with (site_root / "lit.site.cfg.py").open("a") as stream:
-                        stream.write('\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n')
+            # All suites use one scratch tool directory. Nixpkgs splits
+            # llvm-config into dev, but lit feature_config expects it beside LLVM tools.
+            run("ln", "-sf", *sorted((llvm / "bin").glob("*")), bin_dir)
+            run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
+            if clang:
+                for executable in sorted((clang / "bin").glob("*")):
+                    if not (bin_dir / executable.name).exists():
+                        (bin_dir / executable.name).symlink_to(executable)
+                run("ln", "-sf", cc, bin_dir / "clang")
+                run(bin_dir / "clang", "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
+                require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
+                        "missing Clang resource headers")
+            elif ld:
                 # The upstream package owns its installed driver aliases.
-                run("ln", "-s", *sorted(linker.glob("*")), bin_dir)
+                run("ln", "-sf", *sorted(ld.parent.glob("*")), bin_dir)
+                site = site_root / "lit.site.cfg.py"
+                config, count = re.subn(r"(?m)^config\.llvm_tools_dir = .*",
+                                        lambda _: f"config.llvm_tools_dir = {str(bin_dir)!r}", site.read_text())
+                require(count == 1, "unexpected upstream LLD tools directory configuration")
+                if runtime:
+                    config += '\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n'
+                site.write_text(config)
+            prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
-            test_root.mkdir(parents=True, exist_ok=True)
             tests = [test_root] if case["tests"] is None else [test_root / n for n in case["tests"]]
             if case["tests"] is None:
                 run("python3", lit, "--show-tests", *tests, output=evidence / "discovered.txt")
