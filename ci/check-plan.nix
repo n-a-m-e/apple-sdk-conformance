@@ -76,6 +76,18 @@ let
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
+# Hestia deduplicates native derivation paths, not package attribute names.
+# Identical source/patch inputs must not be split into target-named derivations.
+assert let
+  packages = import ./packages.nix {
+    system = "x86_64-linux"; inherit inputs pkgs;
+    registry = import ./registry.nix { experiment = null; };
+  };
+in builtins.all (sdk:
+  packages.${"sdk-" + sdk + "-device"}.drvPath
+    == packages.${"sdk-" + sdk + "-simulator"}.drvPath
+) [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-017"
+    "osxcross-open-265-core" "osxcross-open-265-full" ];
 assert let registry = import ./registry.nix { experiment = null; }; in
   registry.sdks.isim.assembly.package == registry.apps.isim-pods.builderPackage;
 assert let sdks = import ../sdks.nix; in

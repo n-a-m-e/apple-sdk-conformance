@@ -4,8 +4,9 @@
 let
   sources = import ./sources.nix;
   a = def.assembly;
-  # Architecture-independent release archives share the extraction derivation.
-  name = sdk + (if def ? asset then "" else "-${target}") + "-original";
+  # Actual derivation inputs distinguish target-specific assemblies. Do not
+  # manufacture different store paths for identical SDK inputs.
+  name = sdk + "-original";
   assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};
@@ -87,7 +88,7 @@ let
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
 if patches == [] && !retargetStubs then original else pkgs.applyPatches {
-  name = "${sdk}-${target}-" + (if retargetMethod == "none" then "patched" else "retargeted");
+  name = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
   src = original;
   inherit patches;
   allowSubstitutes = true;
