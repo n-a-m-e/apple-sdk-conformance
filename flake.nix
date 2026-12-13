@@ -62,6 +62,8 @@
     cproc12 = { url = "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; flake = false; };
     cproc13 = { url = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; flake = false; };
     qbe-go = { url = "github:ugurkorkmaz/qbe-go/8f49bfd8adcefb817e670c7c584447e4e1db088c"; flake = false; };
+    omarchy = { url = "github:joshuaswarren/omarchy-apple-dev/acc1ece48ca05a67d2e185b0114cce2d060056f4"; flake = false; };
+    objc4 = { url = "github:apple-oss-distributions/objc4/fb265098298302243cd7eeaa1f63f0ba7786dd9a"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

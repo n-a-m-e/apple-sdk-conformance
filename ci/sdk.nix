@@ -52,7 +52,7 @@ let
       assert !needsPatch;
       pkgs.linkFarm name (builtins.mapAttrs (_: path: "${upstream.outPath}/${path}") a.layout)
     else if a.kind == "zig-darwin" then
-      let package = pkgs.${a.package}; libc = "${package}/lib/zig/libc";
+      let package = inputs.${a.nixpkgs}.legacyPackages.${pkgs.system}.${a.package}; libc = "${package}/lib/zig/libc";
       in assert package.version == a.release;
       pkgs.applyPatches (patchArgs // {
         src = package;

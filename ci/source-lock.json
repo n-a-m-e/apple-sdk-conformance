@@ -36,6 +36,28 @@
     }
   },
   "zig": {
+    "9": {
+      "release": "0.9.1",
+      "nixpkgs": "nixpkgs2411"
+    },
+    "10": {
+      "release": "0.10.1",
+      "nixpkgs": "nixpkgs2411"
+    },
+    "11": {
+      "release": "0.11.0",
+      "nixpkgs": "nixpkgs2411"
+    },
+    "12": {
+      "release": "0.12.1",
+      "nixpkgs": "nixpkgs2411",
+      "headers": "any-macos-any"
+    },
+    "13": {
+      "release": "0.13.0",
+      "nixpkgs": "nixpkgs2411",
+      "headers": "any-macos-any"
+    },
     "14": {
       "release": "0.14.1",
       "headers": "any-macos-any"
@@ -157,7 +179,6 @@
         }
       }
     },
-
     "ravynos": {
       "repo": "ravynsoft/ravynos",
       "tag": "SDK_0.7.0.1",

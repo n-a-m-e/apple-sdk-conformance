@@ -95,6 +95,11 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
+  open-objc-headers = {
+    applications = [ ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
+    }) ];
+  };
   padmint-sdk = {
     applications = [ (linux [ "padmint" ] [ "device" ] [ "llvm22-upstream" ]) ];
   };

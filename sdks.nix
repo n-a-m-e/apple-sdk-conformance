@@ -3,7 +3,7 @@ let
   zigReleases = builtins.listToAttrs (map (version: {
     name = "zig-darwin-0" + version;
     value = control (sources.zigReleases.${version} // { kind = "zig-darwin"; });
-  }) (builtins.attrNames sources.zigReleases));
+  }) (builtins.filter (version: sources.zigReleases.${version} ? headers) (builtins.attrNames sources.zigReleases)));
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
     name = "minidarwin-" + version;
@@ -76,6 +76,14 @@ in {
     padmint = {
       host = "linux"; retargetMethod = "none"; targets = [ "device" ];
       assembly = { kind = "padmint"; sourceKey = "padmint"; };
+    };
+    # These are source-only header controls. Never run the firmware-based setup.
+    omarchy-headers = {
+      host = "linux"; retargetMethod = "none"; targets = [ "device" ];
+      assembly = { kind = "source-tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; };
+    };
+    apple-oss-objc4 = partial "objc4" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/objc" = "runtime";
     };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {

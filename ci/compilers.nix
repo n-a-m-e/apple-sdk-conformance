@@ -22,7 +22,7 @@ in {
   cproc-qbego = cproc "cproc-qbego" "qbe-go";
   # Native assembler argument lists; the same original fixture is used on both hosts.
   nasm = native "nasm" "nasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
-  yasm = native "yasm" "yasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
+  yasm = native "yasm" "yasm" // { compileArguments = [ "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]; };
   rsasm = {
     hosts = [ "linux" ]; baseline = "apple-clang"; sourceKey = "rsasm";
     executable = "rsasm"; arguments = [];
@@ -32,7 +32,7 @@ in {
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = { hosts = [ "linux" ]; baseline = "apple-clang";
-    nixpkgs = "nixpkgs"; inherit (sources.zigReleases.${version}) package release;
+    inherit (sources.zigReleases.${version}) nixpkgs package release;
     executable = "zig"; arguments = [ "cc" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
