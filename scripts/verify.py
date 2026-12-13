@@ -136,7 +136,7 @@ def validate_products(case, data, products):
             else:
                 require(product in ("main.o", "executable") or product.startswith("executables/"),
                         "unknown declared application product")
-                if product == "executable" and case["appDefinition"]["kind"] != "xcode-project":
+                if product == "executable" and "main.o" in case.get("products", []):
                     require(LINK_INPUTS <= m.keys(), "missing link inputs")
                 inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
             valid[product] = m[product]
@@ -153,14 +153,14 @@ def application(case, data):
     if data["exit"]:
         failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
                    "stage": stage, "exit": data["exit"]}
-    project = case["appDefinition"]["kind"] == "xcode-project"
     products = case["products"]
+    staged = "main.o" in products
     if failure:
         products = [p for p in products if p in m]
     if failure and not products and failure["status"] != "build-failed":
         return failure
     # Even a rejected compile or project build must establish its inputs.
-    inputs = {"tools.sha256"} if project else {"compiler.sha256"}
+    inputs = {"compiler.sha256"} if staged else {"tools.sha256"}
     if case["sdk"] == "apple":
         inputs |= apple_inputs
     else:
@@ -171,7 +171,7 @@ def application(case, data):
             inputs.add("swift.nar")
     require(inputs <= m.keys(), "missing application inputs")
     valid, errors = validate_products(case, data, products)
-    if not project and stage == "link" and not LINK_INPUTS <= m.keys():
+    if staged and stage == "link" and not LINK_INPUTS <= m.keys():
         errors["link-inputs"] = "missing failed link inputs"
     outcome = failure or {"status": "complete", "exit": 0}
     if errors:
@@ -189,9 +189,8 @@ def validate_payload(case, root):
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
         require(all(n and Path(n).parts and not Path(n).is_absolute() and ".." not in Path(n).parts
                     and Path(n).as_posix() == n for n in names), "unsafe payload path")
-        name = leaf + ".app" if project else app["bundleName"]
+        name = leaf + ".app"
         executable = name + "/" + leaf
-        expected = {name, executable}
         require(all(Path(n).parts[0] == name for n in names), "wrong application root")
         require(tar.getmember(name).isdir(), "invalid bundle root")
         plist = tar.getmember(name + "/Info.plist")
@@ -203,6 +202,7 @@ def validate_payload(case, root):
                             for n in names), "signed application payload")
             inspect_bundle_members(tar, executable)
         else:
+            expected = {name, executable}
             for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                 member = name + "/" + relative
                 require(tar.getmember(member).isfile(), "invalid bundle input")
@@ -211,7 +211,6 @@ def validate_payload(case, root):
                     if str(parent) != ".":
                         require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
                         expected.add(str(parent))
-        if not project:
             require(set(names) == expected, "wrong payload members")
         member = tar.getmember(executable)
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),

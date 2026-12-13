@@ -167,7 +167,7 @@ def execute(case, work, log):
             for name in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS"):
                 env.pop(name, None)
             leaf = app["leaf"]
-            bundle = Path("payload") / app["bundleName"] if app["bundle"] else None
+            bundle = Path("payload") / (leaf + ".app") if app["bundle"] else None
             exe = (bundle or Path("payload")) / leaf
             if bundle:
                 bundle.mkdir()

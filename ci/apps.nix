@@ -7,7 +7,7 @@ let
   resourceRoot = "test/starlark_tests/resources";
   bazel = objc // {
     sourceKey = "bazel"; source = sources.uri "bazel"; file = resourceRoot + "/main.m";
-    plist = resourceRoot + "/Info.plist"; bundleName = "bazel-minimal.app"; leaf = "bazel-minimal";
+    plist = resourceRoot + "/Info.plist"; leaf = "bazel-minimal";
     framework = "Foundation";
     template = true; resources = [];
   };
@@ -27,7 +27,7 @@ let
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
     allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
   };
-  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.uri "handmade"; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.uri "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
     sourceKey = "zig-fixtures"; source = sources.uri "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
@@ -69,7 +69,7 @@ in {
   bazel-minimal = bazel;
   handmade-uikit = objc // {
     sourceKey = "uikit"; source = sources.uri "uikit"; file = "main.m";
-    plist = "handmade-ios.app/Info.plist"; bundleName = "handmade-ios.app"; leaf = "handmade-ios";
+    plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios";
     framework = "UIKit";
   };
   raw-resource = increment bazel "Another.plist" "Another.plist";

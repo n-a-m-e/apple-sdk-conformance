@@ -1,11 +1,13 @@
 """Independent fixture tests for the real evidence reader."""
 import json
+import plistlib
+import tarfile
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity, validate_payload
 
 
 class EvidenceTests(unittest.TestCase):
@@ -193,6 +195,38 @@ class EvidenceTests(unittest.TestCase):
             application(case, data)
         data["manifest"]["swift.nar"] = "hash"
         self.assertEqual(application(case, data)["status"], "build-failed")
+
+    def test_staged_link_requires_linker_identity_but_retains_object(self):
+        case = {"sdk": "public", "appDefinition": {}, "products": ["main.o", "executable"],
+                "triple": "arm64-apple-ios17.0"}
+        data = {"root": self.root, "manifest": dict.fromkeys(("compiler.sha256", "sdk.nar", "main.o"), "hash"),
+                "stage": "link", "exit": 1}
+        with patch("verify.inspect_unsigned"):
+            outcome = application(case, data)
+            self.assertEqual(outcome["status"], "invalid")
+            self.assertEqual(outcome["sha256"], {"main.o": "hash"})
+            data["manifest"]["linker.sha256"] = "hash"
+            self.assertEqual(application(case, data)["status"], "build-failed")
+
+    def test_common_bundle_name_and_distinct_inventory_contracts(self):
+        bundle = self.root / "Demo.app"
+        bundle.mkdir()
+        (bundle / "Demo").write_bytes(b"executable")
+        (self.root / "executable").write_bytes(b"executable")
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
+        def archive():
+            with tarfile.open(self.root / "payload.tar", "w") as tar:
+                tar.add(bundle, arcname=bundle.name)
+        archive()
+        fixture = {"appDefinition": {"kind": "objc", "leaf": "Demo"}}
+        project = {"appDefinition": {"kind": "xcode-project", "leaf": "Demo"}}
+        validate_payload(fixture, self.root)
+        validate_payload(project, self.root)
+        (bundle / "resource.txt").write_text("original project resource")
+        archive()
+        with self.assertRaisesRegex(ValueError, "wrong payload members"):
+            validate_payload(fixture, self.root)
+        validate_payload(project, self.root)
 
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
