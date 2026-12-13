@@ -23,48 +23,32 @@ jobs:
   dependencies:
     needs: plan
     uses: ./.github/workflows/dependencies.yml
-  reference:
+  macos:
     needs: plan
-    if: ${{ needs.plan.outputs.references != '{"include":[]}' }}
+    if: ${{ needs.plan.outputs.macos != '{"include":[]}' }}
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix: ${{ fromJSON(needs.plan.outputs.references) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.macos) }}
     uses: ./.github/workflows/worker.yml
     with:
-      family: reference
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
-  candidate:
+  linux:
     needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.candidates != '{"include":[]}' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.linux != '{"include":[]}' }}
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix: ${{ fromJSON(needs.plan.outputs.candidates) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
     uses: ./.github/workflows/worker.yml
     with:
-      family: candidate
-      shard: ${{ matrix.shard }}
-      replica: ${{ matrix.replica }}
-      runner: ${{ matrix.runner }}
-      manifest-version: ${{ needs.dependencies.outputs.manifest-version || '0' }}
-  regression:
-    needs: [plan, dependencies]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.regressions != '{"include":[]}' }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.plan.outputs.regressions) }}
-    uses: ./.github/workflows/worker.yml
-    with:
-      family: regression
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
       manifest-version: ${{ needs.dependencies.outputs.manifest-version || '0' }}
   verify:
-    needs: [plan, dependencies, reference, candidate, regression]
+    needs: [plan, dependencies, macos, linux]
     if: ${{ always() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/verify.yml

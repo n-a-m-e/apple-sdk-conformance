@@ -17,7 +17,7 @@ let
       p = entry.plan;
       registry = import ./registry.nix { inherit (entry) experiment; };
       packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
-      matrices = [ p.references p.candidates p.regressions ];
+      matrices = [ p.linux p.macos ];
       replicas = builtins.concatMap (m: m.include) matrices;
     in
     builtins.deepSeq p true

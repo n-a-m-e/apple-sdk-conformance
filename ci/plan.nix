@@ -142,20 +142,17 @@ let
   regressionCases = linkerRegressions ++ llvmRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.unique xs);
-  # Up to 64 shards for each runner label, two jobs per shard. Matrices carry
+  # Up to 128 shards per runner label, two jobs per shard. Matrices carry
   # only shard coordinates; workers read full definitions from the archived plan.
-  shard = family: cs: lib.concatLists (lib.mapAttrsToList (runner: rows:
+  shards = lib.concatLists (lib.mapAttrsToList (runner: rows:
     let n = builtins.length rows;
-        size = builtins.div (n + 63) 64;
+        size = builtins.div (n + 127) 128;
     in builtins.genList (i: {
-      id = family + "-" + runner + "-" + toString i;
+      id = runner + "-" + toString i;
       inherit runner;
       caseIds = ids (lib.sublist (i * size) size rows);
     }) (builtins.div (n + size - 1) size)
-  ) (builtins.groupBy (c: c.runner) cs));
-  shards = shard "reference" native
-    ++ shard "candidate" candidates
-    ++ shard "regression" regressionCases;
+  ) (builtins.groupBy (c: c.runner) (cases ++ regressionCases)));
   dependencies = lib.unique ([ "verify-tools" ] ++ (builtins.concatMap (c: [ c.compiler c.linker (if c.appDefinition.kind == "xcode-project" then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target) ]) candidates)
       ++ lib.optional (builtins.any (c: c.appDefinition.swift or false) candidates) "isim-swift"
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
@@ -170,8 +167,10 @@ let
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
         [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) (c.project + "-site-shell-" + v) ]
         ++ lib.optional (c.project == "clang") ("llvm" + v + "-clang")) llvmRegressions);
-  matrix = family: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
-    (builtins.filter (s: builtins.match (family + "-.*") s.id != null) shards); };
+  matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
+    (builtins.filter (s: s.runner == runner) shards); };
+  linux = matrix "ubuntu-24.04";
+  macos = matrix "macos-26";
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios) selected;
@@ -184,10 +183,10 @@ assert !focused || (requested != [] || regressionCases != []);
 assert unique (ids cases ++ ids regressionCases);
 assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
 assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) regressionCases) regressionCases;
-assert builtins.all (m: builtins.length m.include <= 256) [ (matrix "reference") (matrix "candidate") (matrix "regression") ];
+assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
 { inherit scope selected cases excluded regressionCases shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
-  references = matrix "reference"; candidates = matrix "candidate"; regressions = matrix "regression";
+  inherit linux macos;
   counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; excluded = builtins.length excluded; };
 }

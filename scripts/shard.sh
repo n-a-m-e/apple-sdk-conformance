@@ -3,29 +3,22 @@
 set -euo pipefail
 # Apply the existing application umask consistently to all measurement routes.
 umask 022
-bash scripts/check-run.sh
-family="${1:?worker family required}"
-case "$family:$SHARD" in reference:reference-*|candidate:candidate-*|regression:regression-*) ;; *) exit 2;; esac
 case "$REPLICA" in 1|2) ;; *) exit 2;; esac
-jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
+shard=$(jq -ce --arg s "$SHARD" --arg runner "$RUNNER_LABEL" '.shards[] | select(.id==$s and .runner==$runner)' plan.json)
 mkdir -p shard-evidence
 # Clear inherited experiment controls once; each worker gets only its own runtime.
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^CG_' || true)
 while IFS= read -r id; do
   CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
-  if [ "$family" = regression ]; then
-    case "$(jq -er .suite <<< "$CASE_JSON")" in
-      upstream-macho|upstream-llvm) entry=scripts/upstream-lit.sh;;
-      compiler-suite) entry=scripts/compiler-suite.sh;;
-      classic-ld64) entry=scripts/ld64-regressions.sh;;
-      *) exit 2;;
-    esac
-  else
-    jq -e --arg family "$family" '(.suite == null) and (.reference == ($family == "reference"))' <<< "$CASE_JSON" >/dev/null
-    if jq -e '.appDefinition.kind == "xcode-project"' <<< "$CASE_JSON" >/dev/null; then entry=scripts/project-build.sh
-    else entry=scripts/build.sh; fi
-  fi
+  case "$(jq -er '.suite // .appDefinition.kind' <<< "$CASE_JSON")" in
+    upstream-macho|upstream-llvm) entry=scripts/upstream-lit.sh;;
+    compiler-suite) entry=scripts/compiler-suite.sh;;
+    classic-ld64) entry=scripts/ld64-regressions.sh;;
+    xcode-project) entry=scripts/project-build.sh;;
+    asm|c|objc) entry=scripts/build.sh;;
+    *) exit 2;;
+  esac
   # Separate scratch/evidence for every case, no prior compiled object reuse.
   rm -rf evidence payload "$RUNNER_TEMP/macho-suite" "$RUNNER_TEMP/macho-exec"
   mkdir evidence
@@ -47,5 +40,5 @@ while IFS= read -r id; do
   # Include status/failure evidence and every retained file, also for failed builds.
   (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
   mv evidence "shard-evidence/result-$id-$REPLICA"
-done < <(jq -r '.caseIds[]' shard.json)
+done < <(jq -r '.caseIds[]' <<< "$shard")
 # A recorded nonzero case exit is an observation, not a transport failure.

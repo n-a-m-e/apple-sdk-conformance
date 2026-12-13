@@ -6,12 +6,10 @@ on:
         type: string
         default: ''
     outputs:
-      references:
-        value: ${{ jobs.plan.outputs.references }}
-      regressions:
-        value: ${{ jobs.plan.outputs.regressions }}
-      candidates:
-        value: ${{ jobs.plan.outputs.candidates }}
+      linux:
+        value: ${{ jobs.plan.outputs.linux }}
+      macos:
+        value: ${{ jobs.plan.outputs.macos }}
 permissions:
   contents: read
   actions: read
@@ -19,9 +17,8 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
-      candidates: ${{ steps.plan.outputs.candidates }}
-      references: ${{ steps.plan.outputs.references }}
-      regressions: ${{ steps.plan.outputs.regressions }}
+      linux: ${{ steps.plan.outputs.linux }}
+      macos: ${{ steps.plan.outputs.macos }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -58,17 +55,14 @@ jobs:
               '. == {commit:$commit,run:$run,attempt:"1",plan:$plan}' "$original/run.json"
             jq -e --arg scope "$scope" '.scope == $scope' "$original/plan.json"
             cp "$original/plan.json" plan.json
-            cp "$original/run.json" replay.json
           fi
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
-          echo "references=$(jq -c .references plan.json)" >> "$GITHUB_OUTPUT"
-          echo "candidates=$(jq -c .candidates plan.json)" >> "$GITHUB_OUTPUT"
-          echo "regressions=$(jq -c .regressions plan.json)" >> "$GITHUB_OUTPUT"
+          echo "linux=$(jq -c .linux plan.json)" >> "$GITHUB_OUTPUT"
+          echo "macos=$(jq -c .macos plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan-${{ github.run_attempt }}
           path: |
             plan.json
             run.json
-            replay.json
           if-no-files-found: error

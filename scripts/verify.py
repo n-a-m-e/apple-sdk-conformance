@@ -65,11 +65,6 @@ identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
-replay_of = None
-if identity["attempt"] != "1":
-    replay_of = read_json(Path("replay.json"))
-    require(replay_of == identity | {"attempt": "1"},
-            "replay does not match the original run and exact plan")
 applications = plan["cases"]
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
@@ -389,7 +384,6 @@ report.mkdir(exist_ok=True)
 summary = {"plan": plan, "identity": identity,
            "observations": {cid: {k: v for k, v in row.items() if k != "case"} for cid, row in rows.items()},
            "litPartitionCoverage": partition_coverage,
-           "replayOf": replay_of,
            "allSelectedMeasured": all_measured}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 if not all_measured:
