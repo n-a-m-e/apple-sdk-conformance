@@ -79,7 +79,6 @@ toolchain="$PWD/evidence/toolchain.cmake"
 sha256sum "$cc" "$cxx" "$ld" "$ar" "$ranlib" "$strip" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
 sha256sum "$ld" | cut -d' ' -f1 > evidence/linker.sha256
 export LINKER_ID=$(jq -er .linker "$cfg")
-source scripts/linker-environment.sh
 # CMake owns target discovery; the toolchain is retained as measured input.
 stage=configure
 mkdir -p "$build/.cmake/api/v1/query"

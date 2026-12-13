@@ -93,7 +93,6 @@ if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
   release=$(jq -er .source.release evidence/case.json)
   grep -F "LLD ${release#llvmorg-}" evidence/linker-version.txt
 fi
-source scripts/linker-environment.sh
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
 stage=configure

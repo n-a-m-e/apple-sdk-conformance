@@ -88,7 +88,6 @@ if [ "$bundle" = true ]; then
   python3 scripts/prepare-bundle.py evidence/case.json "$srcroot" "payload/$entry" evidence/bundle-inputs.json
   exe="payload/$entry/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
-source scripts/linker-environment.sh
 frameworks=()
 framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
 if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi

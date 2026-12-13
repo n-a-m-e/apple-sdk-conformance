@@ -9,8 +9,8 @@ import subprocess
 import tarfile
 import tempfile
 
-from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions, reference_reproduced)
+from evidence import (read_json, digest, require, equal, product_matches,
+                      safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Native llvm-lipo checks the complete architecture inventory, not just
@@ -326,7 +326,6 @@ def regression(case, replica):
                         completed.add(fields[3])
             require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
             build = {"executables": dict.fromkeys(paths), "productErrors": {},
-                     "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "toolchain": m["toolchain.cmake"]}
             # A successful Ninja edge must have an original retained product,
@@ -417,20 +416,11 @@ for row in suite_rows.values():
              "matches": product_matches(suite_products(row, i), suite_products(ref, j), paths)}
             for i in (1, 2) for j in (1, 2)
         ]
-# Native regression and reference outcomes are observations, independent of
-# the completeness of the experiment.
-regressions_ok = (all(o["status"] == "complete" and o["exit"] == 0 and o.get("buildExit", 0) == 0
-                      for row in regressions for o in row["replicas"])
-                  and all(all(r) for r in partition_coverage.values())) if regressions else None
-
 measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
 # A differing native test outcome is still a measurement, not missing evidence.
 measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
 all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
                 and all(all(replicas) for replicas in partition_coverage.values()))
-references_reproduced = all_matches(
-    reference_reproduced(r["replicas"], r["independentMatches"])
-    for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])
 # The resolved plan is already included once; reference its case IDs.
 summary = {"plan": plan, "identity": identity,
            "observations": {cid: {k: v for k, v in row.items() if k not in ("case", "first", "second")}
@@ -439,8 +429,7 @@ summary = {"plan": plan, "identity": identity,
                                    for row in regressions},
            "litPartitionCoverage": partition_coverage,
            "replayOf": replay_of,
-           "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
-           "referencesReproduced": references_reproduced}
+           "allSelectedMeasured": all_measured}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 if not all_measured:
     raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")

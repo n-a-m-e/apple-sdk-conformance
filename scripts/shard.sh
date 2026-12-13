@@ -3,14 +3,14 @@
 set -euo pipefail
 # Apply the existing application umask consistently to all measurement routes.
 umask 022
-PLAN_SHA=$(sha256sum plan.json | cut -d' ' -f1)
-export PLAN_SHA
 bash scripts/check-run.sh
 family="${1:?worker family required}"
 case "$family:$SHARD" in reference:reference-*|candidate:candidate-*|regression:regression-*) ;; *) exit 2;; esac
 case "$REPLICA" in 1|2) ;; *) exit 2;; esac
 jq -e --arg s "$SHARD" '.shards[] | select(.id==$s)' plan.json > shard.json
 mkdir -p shard-evidence
+# Clear inherited experiment controls once; each worker gets only its own runtime.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^CG_' || true)
 while IFS= read -r id; do
   CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
   export CASE_JSON
@@ -31,6 +31,8 @@ while IFS= read -r id; do
   mkdir evidence
   cp run.json evidence/identity.json
   printf '%s\n' "$CASE_JSON" > evidence/case.json
+  jq -S '.runtime // {}' <<< "$CASE_JSON" > evidence/switches.json
+  mapfile -t runtime < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' evidence/switches.json)
   # Record only explicit non-secret environment fields, never a full env dump.
   {
     uname -srm
@@ -41,7 +43,7 @@ while IFS= read -r id; do
   } > evidence/host.txt
   rc=0
   # Retain diagnostics for failed preparations and builds, not just their exit code.
-  bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
+  env "${runtime[@]}" bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.
   (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
