@@ -6,7 +6,7 @@ cfg=evidence/case.json
 stage=setup
 build=""
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; if [ -n "$build" ]; then rm -rf "$build"; fi' EXIT
-src=$(dependency_source "$(jq -er .sourceKey "$cfg")" "$(jq -er .uri "$cfg")" evidence/source.json)
+src=$(dependency_source "$(jq -er .sourceKey "$cfg")" evidence/source.nar)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
 triple=$(jq -er .triple "$cfg")

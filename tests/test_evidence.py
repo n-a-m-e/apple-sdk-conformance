@@ -136,16 +136,16 @@ class EvidenceTests(unittest.TestCase):
 
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
-        definition = {"source": "github:owner/project/revision", "sourceNarHash": pin}
-        record = {"uri": definition["source"], "hash": pin}
-        (self.root / "source.json").write_text(json.dumps(record))
+        definition = {"sourceKey": "upstream"}
+        lock = {"root": "root", "nodes": {"root": {"inputs": {"upstream": "source"}},
+                                          "source": {"locked": {"narHash": pin}}}}
+        (self.root / "source.nar").write_text(pin + "\n")
         self.manifest()
-        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition), pin)
-        record["hash"] = "sha256-" + "B" * 43 + "="
-        (self.root / "source.json").write_text(json.dumps(record))
+        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition, lock), pin)
+        (self.root / "source.nar").write_text("sha256-" + "B" * 43 + "=\n")
         self.manifest()
         with self.assertRaises(ValueError):
-            source_identity(self.root, verify_manifest(self.root), definition)
+            source_identity(self.root, verify_manifest(self.root), definition, lock)
 
     def test_partial_outputs_follow_completed_stages(self):
         for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):

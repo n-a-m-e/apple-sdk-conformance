@@ -3,7 +3,7 @@
 set -euo pipefail
 source scripts/dependencies.sh
 out="$PWD/evidence"
-src=$(dependency_source "$(jq -er .source.sourceKey <<< "$CASE_JSON")" "$(jq -er .source.uri <<< "$CASE_JSON")" "$out/source.json")
+src=$(dependency_source "$(jq -er .source.sourceKey <<< "$CASE_JSON")" "$out/source.nar")
 tools=$(dependency_package classic-test-tools)
 export PATH="$tools/bin:$PATH"
 cc="$(dependency_package llvm22-clang)/bin/clang"

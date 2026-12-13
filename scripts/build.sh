@@ -55,7 +55,7 @@ stage=source
 if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
 else
-  srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" "$(jq -er .appDefinition.source evidence/case.json)" evidence/source.json)
+  srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" evidence/source.nar)
   src="$srcroot/$(jq -er .appDefinition.file evidence/case.json)"
   flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.appDefinition.flags[]' evidence/case.json)
   embed_dir=$(jq -r '.appDefinition.embedDir // empty' evidence/case.json)

@@ -59,6 +59,7 @@ def inspect_bundle_members(tar, main):
                         f"signed or unreadable embedded Mach-O: {member.name}")
 
 
+lock = read_json(Path("flake.lock"))
 plan = read_json(Path("plan.json"))
 identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
@@ -102,7 +103,7 @@ def application(case, replica):
         if not products and failure["status"] != "build-failed":
             return failure
         # Even a rejected compile or project build must establish its inputs.
-        source = source_identity(root, m, case["appDefinition"])
+        source = source_identity(root, m, case["appDefinition"], lock)
         inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | ({"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}))
@@ -197,8 +198,8 @@ def validate_payload(case, root):
 
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
-    require({"source.json", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
-    source = source_identity(root, m, {"source": case["source"]["uri"]})
+    require({"source.nar", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
+    source = source_identity(root, m, case["source"], lock)
     tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
@@ -232,19 +233,19 @@ def regression(case, replica):
             if case["suite"] != "compiler-suite":
                 return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            required = {"source.json", "linker.sha256",
+            required = {"source.nar", "linker.sha256",
                         sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
             require(required <= m.keys(), "missing rejected CMake configuration inputs")
-            source = source_identity(root, m, {"source": case["source"]["uri"]})
+            source = source_identity(root, m, case["source"], lock)
             return {"status": "build-failed", "stage": stage, "exit": data["exit"],
                     "source": source,
                     "inputs": {n: m[n] for n in sorted(required)}}
         llvm_suite = case["suite"] == "upstream-llvm"
-        required = ({"source.json", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
-                    if llvm_suite else {"source.json", "linker.sha256"})
+        required = ({"source.nar", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
+                    if llvm_suite else {"source.nar", "linker.sha256"})
         if not required <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
-        source = source_identity(root, m, {"source": case["source"]["uri"]})
+        source = source_identity(root, m, case["source"], lock)
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
             require("lit.site.cfg.py" in m, "missing generated upstream site")

@@ -5,8 +5,8 @@ source scripts/dependencies.sh
 evidence="$PWD/evidence"
 workspace="$PWD"
 cfg="$evidence/case.json"
-src=$(dependency_source "$(jq -er .appDefinition.sourceKey "$cfg")" "$(jq -er .appDefinition.source "$cfg")" "$evidence/source.json")
-test "$(jq -er .hash "$evidence/source.json")" = "$(jq -er .appDefinition.sourceNarHash "$cfg")"
+src=$(dependency_source "$(jq -er .appDefinition.sourceKey "$cfg")" "$evidence/source.nar")
+test "$(cat "$evidence/source.nar")" = "$(jq -er .appDefinition.sourceNarHash "$cfg")"
 work=$(mktemp -d "$RUNNER_TEMP/project.XXXXXX")
 stage=source
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$evidence/failure-stage.txt"; fi; rm -rf "$work"' EXIT

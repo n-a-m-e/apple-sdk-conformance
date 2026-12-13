@@ -11,12 +11,10 @@ dependency_package() {
 # Source closure is a native Nix dependency. Retain the actual source NAR hash,
 # not the linkFarm wrapper hash, and never copy the source into evidence.
 dependency_source() {
-  local key="$1" uri="$2" record="$3" root hash
+  local key="$1" record="$2" root
   root=$(dependency_package "source-$key") || return
   root=$(realpath "$root/source") || return
   test -d "$root" || return
-  hash=$(nix hash path "$root") || return
-  jq -n --arg storePath "$root" --arg hash "$hash" --arg uri "$uri" \
-    '{storePath:$storePath,hash:$hash,uri:$uri}' > "$record" || return
+  nix hash path "$root" > "$record" || return
   printf '%s\n' "$root"
 }

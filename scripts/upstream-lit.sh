@@ -7,7 +7,7 @@ suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
 stage=setup
 trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
 # Fetch the immutable upstream tree and retain only its actual source identity.
-src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$(jq -er .source.uri evidence/case.json)" evidence/source.json)
+src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" evidence/source.nar)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 inspect=$(jq -er .source.inspectVersion evidence/case.json)
 llvm=$(dependency_package "lit-llvm-$inspect")

@@ -2,7 +2,6 @@
 import hashlib
 import json
 from pathlib import Path
-import re
 import subprocess
 
 
@@ -71,17 +70,15 @@ def product_matches(a, b, products):
             for key in products}
 
 
-def source_identity(root, manifest, definition):
-    if "source" not in definition:
+def source_identity(root, manifest, definition, lock):
+    key = definition.get("sourceKey")
+    if key is None:
         return None
-    require("source.json" in manifest, "missing upstream source record")
-    record = read_json(root / "source.json")
-    require(record["uri"] == definition["source"], "wrong source URI")
-    require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", record["hash"]) is not None,
-            "invalid source NAR hash")
-    if "sourceNarHash" in definition:
-        require(record["hash"] == definition["sourceNarHash"], "wrong pinned source NAR")
-    return record["hash"]
+    require("source.nar" in manifest, "missing upstream source NAR")
+    actual = (root / "source.nar").read_text().strip()
+    node = lock["nodes"][lock["root"]]["inputs"][key]
+    require(actual == lock["nodes"][node]["locked"]["narHash"], "wrong locked source NAR")
+    return actual
 
 
 def completed_products(failed_stage):
