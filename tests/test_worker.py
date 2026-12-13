@@ -306,6 +306,8 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(any(arg.startswith(("-DARCH=", "-DENDIAN=")) for arg in configure))
         self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
+        self.assertFalse(any(arg.startswith(("-DTEST_SUITE_RUN_BENCHMARKS=", "-DTEST_SUITE_EXTRA_")) for arg in configure))
+        self.assertIn("-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF", configure)
         self.assertIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertIn('set(CMAKE_OSX_DEPLOYMENT_TARGET "26.2")', Path("evidence/toolchain.cmake").read_text())
         self.assertIn('set(CMAKE_SYSTEM_PROCESSOR "aarch64")', Path("evidence/toolchain.cmake").read_text())
@@ -313,6 +315,15 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
+
+    def test_compiler_suite_forwards_selected_flags(self):
+        case = {k: v for k, v in self.case.items() if k != "appDefinition"}
+        case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
+                    flags=["-O2", "-flto=thin"], directories=["suite"])
+        self.assertEqual(self.measure(case), ("build", 1))
+        configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
+        for kind in ("C", "CXX", "EXE_LINKER"):
+            self.assertIn(f"-DTEST_SUITE_EXTRA_{kind}_FLAGS=-O2 -flto=thin", configure)
 
     def test_native_reference_rejects_wrong_pinned_sdk_build(self):
         self.sdk_build = "unexpected"

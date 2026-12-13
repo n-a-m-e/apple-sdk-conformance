@@ -300,10 +300,11 @@ def execute(case, work, log, dependencies):
             (query / "codemodel-v2").touch()
             run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
                 "-DTEST_SUITE_SUBDIRS=" + ";".join(case["directories"]),
-                *[f"-DTEST_SUITE_EXTRA_{k}_FLAGS=" + " ".join(case["flags"]) for k in ("C", "CXX", "EXE_LINKER")],
+                *[f"-DTEST_SUITE_EXTRA_{k}_FLAGS=" + " ".join(case["flags"])
+                  for k in ("C", "CXX", "EXE_LINKER") if case["flags"]],
                 # Upstream xcode_sdk.cmake disables these false-positive static-library probes.
                 "-DHAVE_RE_COMP:BOOL=NO", "-DHAVE_LIB_RT:BOOL=NO",
-                "-DTEST_SUITE_RUN_BENCHMARKS=OFF", "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
+                "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
                 "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF")
             stage = "inventory"
             reply = evidence / "cmake-reply"
