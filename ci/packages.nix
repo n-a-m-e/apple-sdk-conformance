@@ -108,9 +108,13 @@ let
   # Every selected package uses one override path.
   customTools = {
     mold = cargoBinary "mold" (revision "mold") "mold-macho-cli" "mold" moldFeatures moldInputs;
-    # The merged executable selects Mach-O using its upstream ld64 name.
+    # The upstream installer supplies the argv[0]-selected Mach-O alias.
     mold-main = cargoBinary "mold-main" (revision "mold-main") "mold" "mold" moldFeatures (moldInputs // {
-      postInstall = ''mv "$out/bin/mold" "$out/bin/ld64.mold"'';
+      installPhase = ''
+        runHook preInstall
+        PREFIX="$out" CARGO_TARGET_DIR="$PWD/target/${pkgs.stdenv.targetPlatform.rust.cargoShortTarget}" sh ./install-mold.sh
+        runHook postInstall
+      '';
     });
     cctools = import ./cctools-packages.nix {
       inherit pkgs inputs; sourceKey = "cctools"; version = "956.6";
