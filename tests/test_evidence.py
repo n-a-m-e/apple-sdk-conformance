@@ -187,19 +187,31 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
         data = {"root": self.root, "manifest": verify_manifest(self.root), "stage": "build", "exit": 1}
         with patch("verify.inspect_unsigned") as inspect:
-            result = regression(case, data)
+            result = application(case, data)
             self.assertEqual(result["status"], "build-failed")
             self.assertEqual(result["stage"], "build")
             self.assertEqual(result["sha256"], {
                 "executables/suite/a": digest(self.root / "executables/suite/a"),
                 "executables/suite/b": None})
             inspect.assert_called_once()
+        # Collection failure cannot erase already verified native outputs.
+        with patch("verify.inspect_unsigned"):
+            result = application(case, data | {"stage": "collect"})
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["sha256"]["executables/suite/a"], digest(self.root / "executables/suite/a"))
+        # A completed Ninja edge missing its retained product is invalid.
+        (self.root / "executables/suite/a").unlink()
+        self.manifest()
+        data["manifest"] = verify_manifest(self.root)
+        result = application(case, data)
+        self.assertEqual(result["status"], "invalid")
+        self.assertIn("executables/suite/a", result["productErrors"])
         # A produced but uncompleted or auxiliary output is not an executable observation.
         (self.root / "executables/suite/a.byproduct").write_bytes(b"auxiliary")
         self.manifest()
         data["manifest"] = verify_manifest(self.root)
         with self.assertRaisesRegex(ValueError, "wrong retained executable inventory"):
-            regression(case, data)
+            application(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
         case = {"sdk": "isim", "host": "linux", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
@@ -219,7 +231,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.inspect_unsigned"):
             outcome = application(case, data)
             self.assertEqual(outcome["status"], "invalid")
-            self.assertEqual(outcome["sha256"], {"main.o": "hash"})
+            self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
             data["manifest"]["linker.sha256"] = "hash"
             self.assertEqual(application(case, data)["status"], "build-failed")
 
@@ -254,10 +266,10 @@ class EvidenceTests(unittest.TestCase):
                                   "sdk-version.txt", "sdk-build.txt"), "hash")
         data = {"root": self.root, "manifest": manifest, "stage": "configure", "exit": 1}
         case = {"suite": "compiler-suite", "sdk": "native-reference", "host": "macos"}
-        self.assertEqual(regression(case, data)["status"], "build-failed")
+        self.assertEqual(application(case, data)["status"], "build-failed")
         del manifest["sdk-build.txt"]
         with self.assertRaisesRegex(ValueError, "missing application inputs"):
-            regression(case, data)
+            application(case, data)
 
     def test_packaging_failure_retains_completed_products_without_claiming_build_rejection(self):
         case = {"host": "linux", "products": ["main.o", "executable", "payload.tar"],
@@ -268,7 +280,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.inspect_unsigned"):
             outcome = application(case, data)
         self.assertEqual(outcome["status"], "unavailable")
-        self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": "hash"})
+        self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": "hash", "payload.tar": None})
 
     def test_site_configuration_is_not_an_application_build(self):
         case = {"suite": "lit", "project": "lld"}

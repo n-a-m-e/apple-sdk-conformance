@@ -165,22 +165,39 @@ def application_inputs(case):
 
 
 def application(case, data):
-    m = data["manifest"]
+    root, m = data["root"], data["manifest"]
     outcome = build_outcome(data)
-    products = case["products"]
-    staged = "main.o" in products
-    if data["exit"]:
-        products = [p for p in products if p in m]
-    if outcome["status"] == "unavailable" and not products:
+    cmake = case.get("suite") == "compiler-suite"
+    # Product names come from either the resolved plan or native CMake.
+    retained = {p for p in m if p in {"main.o", "executable", "payload.tar"}
+                or p.startswith("executables/")}
+    if outcome["status"] == "unavailable" and not retained:
         return outcome
-    # Even a rejected build must establish its inputs.
-    require(application_inputs(case) <= m.keys(), "missing application inputs")
-    valid, errors = validate_products(case, data, products)
-    if staged and data["stage"] == "link" and not LINK_INPUTS <= m.keys():
+    required = application_inputs(case)
+    if cmake:
+        required.add("toolchain.cmake")
+    require(required <= m.keys(), "missing application inputs")
+    if cmake:
+        if data["stage"] == "configure":
+            require(not retained, "products retained before native CMake inventory")
+            return outcome
+        expected = {"executables/" + p for p in executable_paths(root / "cmake-reply", case["directories"])}
+        completed = {"executables/" + p for p in completed_paths(root / "ninja.log")}
+    else:
+        expected = set(case["products"])
+        completed = retained
+    require(retained <= expected, "wrong retained executable inventory")
+    require(retained <= completed, "uncompleted Ninja output")
+    # All products are required on success; on failure validate completed
+    # products independently, without inventing hashes for absent outputs.
+    products = expected if not data["exit"] else expected & completed
+    valid, errors = validate_products(case, data, sorted(products))
+    if "main.o" in expected and data["stage"] == "link" and not LINK_INPUTS <= m.keys():
         errors["link-inputs"] = "missing failed link inputs"
     if errors:
-        outcome = outcome | {"status": "invalid", "productErrors": errors}
-    outcome["sha256"] = valid
+        outcome["status"] = "invalid"
+        outcome["productErrors"] = errors
+    outcome["sha256"] = dict.fromkeys(sorted(expected)) | valid
     return outcome
 
 
@@ -233,46 +250,20 @@ def regression(case, data):
     root, m = data["root"], data["manifest"]
     stage = data["stage"]
     suite = case["suite"]
-    compiler_suite = suite == "compiler-suite"
-    require(suite in ("classic-ld64", "compiler-suite", "lit"), "unknown regression suite")
-    if not compiler_suite and data["exit"] and stage != "test":
-        return build_outcome(data)
+    require(suite in ("classic-ld64", "lit"), "unknown regression suite")
+    if data["exit"] and stage != "test":
+        return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
     if suite == "classic-ld64":
         required = {"tools.sha256", "make-recursive.txt"}
-    elif compiler_suite:
-        outcome = build_outcome(data)
-        if outcome["status"] == "unavailable" and not any(p.startswith("executables/") for p in m):
-            return outcome
-        required = application_inputs(case) | {"toolchain.cmake"}
-        require(required <= m.keys(), "missing application inputs")
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
         if case["project"] == "lld":
             required.add("linker-version.txt")
     if not required <= m.keys():
-        status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
-        return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
+        return {"status": "unavailable" if data["exit"] else "invalid",
+                "exit": data["exit"], "detail": "missing suite inputs"}
     if suite == "classic-ld64":
         return classic_regression(case, data)
-    if compiler_suite:
-        if stage == "configure":
-            return outcome
-        require(any(p.startswith("cmake-reply/index-") for p in m), "missing native CMake target inventory")
-        paths = executable_paths(root / "cmake-reply", case["directories"])
-        expected_files = {"executables/" + p for p in paths}
-        retained = {p for p in m if p.startswith("executables/")}
-        require(retained <= expected_files, "wrong retained executable inventory")
-        require(not data["exit"] or stage == "build", "incomplete CMake product collection")
-        build_rc = data["exit"]
-        # Missing successful outputs remain invalid, but other products survive.
-        completed = {"executables/" + p for p in completed_paths(root / "ninja.log")}
-        require(retained <= completed, "uncompleted Ninja output")
-        # A successful Ninja edge must retain its product, even after other targets fail.
-        successful_files = expected_files if build_rc == 0 else (
-            expected_files & completed)
-        valid, errors = validate_products(case, data, sorted(successful_files))
-        return outcome | {"status": "invalid" if errors else outcome["status"],
-                          "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
     # Native Nix path-info records the NAR identity of every selected package,
     # including Clang or LLD; no separate linker-only checksum is necessary.
     packages = read_json(root / "llvm-tools.json")
@@ -357,7 +348,7 @@ def main():
                 outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
             else:
                 source_identity(root, manifest, case["source"], lock)
-                outcome = (regression if "suite" in case else application)(case, data)
+                outcome = (application if "ref" in case else regression)(case, data)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
             outcome = {"status": "invalid", "detail": str(exc)}
             if rc is not None:
