@@ -182,7 +182,7 @@ let
       value = pkgs.mkShell {
         # Native LLVM installs its TableGen utility alongside the other tools.
         inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
-        packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl llvm.llvm.dev llvm.llvm ];
+        packages = commonTools ++ [ pkgs.perl llvm.llvm.dev llvm.llvm ];
       };
     }
   ) suite.versions);
