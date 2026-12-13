@@ -49,7 +49,7 @@ def execute(case, work, log):
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
-    runtime = case.get("runtime", {})
+    runtime = case["linkerDefinition"]["runtime"] if "linkerDefinition" in case else {}
     stage = "setup"
 
     def run(*args, cwd=None, output=None, capture=False, check=True):

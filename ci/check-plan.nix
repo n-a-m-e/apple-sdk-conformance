@@ -24,7 +24,7 @@ let
     && p.counts.applications + p.counts.regressions == builtins.length p.cases
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     && builtins.all (c: c ? source && !(c ? sourceKey)
-      && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
+      && !(c ? inspectVersion) && !(c ? runtime) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
       && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases

@@ -15,7 +15,6 @@ let
     sdkDefinition = sdks.${sdk};
     compilerDefinition = compilers.${compiler};
     linkerDefinition = linkers.${linker};
-    inherit (linkers.${linker}) runtime;
   };
   makeCase = { app, target, sdk, compiler, linker }:
   let
@@ -90,7 +89,7 @@ let
       tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;
         inspectVersion = compilers.${compiler}.version; };
-      runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker};
+      linkerDefinition = linkers.${r.linker};
       compilerDefinition = compilers.${compiler}; }
   ) classicRequests;
   # Every lit request names its upstream source release, project, directory and
@@ -115,7 +114,6 @@ let
       source = suite.matching.${llvm};
     } // lib.optionalAttrs lld {
       inherit (r) linker;
-      runtime = linkers.${r.linker}.runtime;
       linkerDefinition = linkers.${r.linker};
     } // lib.optionalAttrs (project == "clang") {
       inherit compiler;

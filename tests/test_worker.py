@@ -31,9 +31,8 @@ class WorkerTests(unittest.TestCase):
             "source": {},
             "sdk": "public", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix", "executable": "clang", "arguments": []},
-            "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
+            "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"], "runtime": {"CG_SELECTED": "1"}},
             "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
-            "runtime": {"CG_SELECTED": "1"},
         }
 
     def fake_run(self, args, **kwargs):
@@ -147,12 +146,14 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
-                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
                              for args, _, _ in self.commands))
+        self.assertTrue(all("CG_SELECTED" not in env and "CG_STALE" not in env
+                            for _, env, _ in self.commands))
         hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
         self.assertEqual(hashes[1:], ["/native/bin/" + name for name in
                                      ("clang", "clang++", "ld", "ar", "ranlib", "strip")])
