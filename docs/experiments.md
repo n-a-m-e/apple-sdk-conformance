@@ -118,25 +118,27 @@ Focused `llvm-benchmarks` selects original Stanford and Shootout C benchmarks pl
 
 ### Compare historical runs on demand
 
-Use the existing GitHub CLI ([gh run download](https://cli.github.com/manual/gh_run_download)) and native jq/diff; no new workflow, service, database or report schema. From a separate analysis directory, set the actual numeric run and attempt IDs and download each explicitly named report:
+Use the existing GitHub CLI ([gh run download](https://cli.github.com/manual/gh_run_download)) and native jq/diff; no new workflow, service, database or report schema. From a separate analysis directory, set the actual numeric run and attempt IDs and download each explicitly named report and resolved plan:
 
 ```sh
 repo=n-a-m-e/apple-sdk-conformance
 gh run download "$old_run" -R "$repo" -n "conformance-report-$old_attempt" -D old
 gh run download "$new_run" -R "$repo" -n "conformance-report-$new_attempt" -D new
+gh run download "$old_run" -R "$repo" -n "resolved-plan-$old_attempt" -D old
+gh run download "$new_run" -R "$repo" -n "resolved-plan-$new_attempt" -D new
 jq -e --arg run "$old_run" --arg attempt "$old_attempt" \\
   '.identity.run == $run and .identity.attempt == $attempt' old/results.json
 jq -e --arg run "$new_run" --arg attempt "$new_attempt" \\
   '.identity.run == $run and .identity.attempt == $attempt' new/results.json
 ```
 
-Inspect both identities (commit, run, attempt and plan digest), and retrieve each corresponding resolved-plan artifact and original shard artifacts when needed. To compare a selected case, include its exact resolved definition alongside the original observations rather than treating a reused case ID as proof of identical inputs:
+Inspect both identities (commit, run, attempt and plan digest), check each downloaded plan.json with sha256sum against .identity.plan in results.json, and retrieve original shard artifacts when needed. To compare a selected case, include its exact resolved definition alongside the original observations rather than treating a reused case ID as proof of identical inputs:
 
 ```sh
 case_id=handmade-device-minidarwin-llvm22-clang-llvm22-upstream
 for run in old new; do
-  jq -S --arg id "$case_id" '
-    {definition: ([.plan.cases[], .plan.regressionCases[]]
+  jq -S --arg id "$case_id" --slurpfile plan "$run/plan.json" '
+    {definition: ([$plan[0].cases[], $plan[0].regressionCases[]]
                   | map(select(.id == $id)) | first),
      observation: .observations[$id]}
   ' "$run/results.json" > "$run/case.json"

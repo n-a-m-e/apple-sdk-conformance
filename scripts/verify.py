@@ -65,8 +65,8 @@ require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITH
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
 apple_inputs = {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
-applications = plan["cases"]
-planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
+cases = plan["cases"] + plan["regressionCases"]
+planned_ids = [c["id"] for c in cases]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
 require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
         "duplicate or missing planned cases")
@@ -283,45 +283,43 @@ def measure(case, replica):
     return outcome
 
 
-rows = {
-    case["id"]: {"case": case, "replicas": [measure(case, r) for r in (1, 2)]}
-    for case in applications + plan["regressionCases"]
-}
+observations = {case["id"]: {"replicas": [measure(case, r) for r in (1, 2)]} for case in cases}
+definitions = {case["id"]: case for case in cases}
 
-def products(row, replica):
-    return {"root": evidence_root(row["case"], replica), "manifest": {
-        p: h for p, h in row["replicas"][replica - 1].get("sha256", {}).items() if h is not None
+
+def products(case, replica):
+    return {"root": evidence_root(case, replica), "manifest": {
+        p: h for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items() if h is not None
     }}
 
-def product_names(row):
-    return set(row["case"].get("products", [])) | {
-        p for o in row["replicas"] for p in o.get("sha256", {})
+
+def product_names(case):
+    return set(case.get("products", [])) | {
+        p for o in observations[case["id"]]["replicas"] for p in o.get("sha256", {})
     }
 
+
 # One comparison route for individual applications and CMake-discovered products.
-for row in rows.values():
-    case = row["case"]
+for case in cases:
+    row = observations[case["id"]]
     if "ref" not in case:
         continue
-    names = product_names(row)
-    row["independentMatches"] = product_matches(products(row, 1), products(row, 2), sorted(names))
+    names = product_names(case)
+    row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names))
     if not case["reference"]:
-        ref = rows[case["ref"]]
+        ref = definitions[case["ref"]]
         names = sorted(names | product_names(ref))
         row["referenceMatches"] = [
             {"candidateReplica": i, "appleReplica": j,
-             "matches": product_matches(products(row, i), products(ref, j), names)}
+             "matches": product_matches(products(case, i), products(ref, j), names)}
             for i in (1, 2) for j in (1, 2)
         ]
 
-all_measured = (bool(planned_ids) and set(rows) == set(planned_ids)
-                and all(o["status"] in ("complete", "build-failed") for row in rows.values() for o in row["replicas"]))
+all_measured = bool(cases) and all(
+    o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
 report = Path("report")
 report.mkdir(exist_ok=True)
-# The resolved plan is already included once; reference its case IDs.
-summary = {"plan": plan, "identity": identity,
-           "observations": {cid: {k: v for k, v in row.items() if k != "case"} for cid, row in rows.items()},
-           "allSelectedMeasured": all_measured}
+summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 if not all_measured:
     raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")
