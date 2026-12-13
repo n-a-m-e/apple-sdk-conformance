@@ -6,8 +6,8 @@ let
   clang = pkgs.llvmPackages_21.clang;
   common = {
     nativeBuildInputs = with pkgs; [
-      clang gnumake python3 pkg-config
-      autoconf automake libtool bison flex perl git file which bash
+      clang python3 pkg-config
+      autoconf automake libtool bison flex perl git which
     ];
     buildInputs = with pkgs; [ libuuid openssl zlib libxml2 libbsd ];
     CC = "${clang}/bin/clang";
