@@ -45,22 +45,16 @@ let
         # The SDK-only experiment uses the upstream header companions, not
         # PadMint's compiler; the selected compiler is an independent input.
         sdkTools = pkgs.lib.remove "llvm" ([ "libcxx" ] ++ tools.libcxx.hosts.linux-x86_64."with");
-        sdkInputs = builtins.listToAttrs (map (key:
+        sdkInputs = pkgs.lib.mergeAttrsList (map (key:
           let
             tool = tools.${key};
             asset = tool.hosts.linux-x86_64;
-            env = asset.env or tool.env;
-            variable = builtins.head (builtins.attrNames env);
-          in assert builtins.length (builtins.attrNames env) == 1;
-          {
-            name = variable;
-            value = import ./sdk-assembly.nix {
-              inherit pkgs;
-              name = "padmint-" + key;
-              assembly = { kind = "archive"; root = env.${variable}; };
-              source = pkgs.fetchurl { inherit (asset) url sha256; };
-            };
-          }) sdkTools);
+          in builtins.mapAttrs (_: root: import ./sdk-assembly.nix {
+            inherit pkgs;
+            name = "padmint-" + key;
+            assembly = { kind = "archive"; inherit root; };
+            source = pkgs.fetchurl { inherit (asset) url sha256; };
+          }) (asset.env or (tool.env or {}))) sdkTools);
       in pkgs.runCommand name (sdkInputs // {
         nativeBuildInputs = [ pkgs.python3 ];
         PYTHONPATH = upstream.outPath;
