@@ -119,7 +119,7 @@ def execute(case, work, log):
             src = (package("source-" + key) / "source").resolve(strict=True)
             require(src.is_dir(), "missing upstream source")
             run("nix", "hash", "path", src, output=evidence / "source.nar")
-        if kind in ("asm", "c", "objc", "compiler-suite"):
+        if sdk is not None:
             if sdk == "apple":
                 root = run("xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
             else:
@@ -218,25 +218,25 @@ def execute(case, work, log):
             stage = "toolchain"
             if sdk == "apple":
                 tools = [xcrun("clang"), xcrun("ld")]
-                if app.get("swift"):
+                if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
                 cmd = ["xcodebuild", *flags, "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
                        "-derivedDataPath", work / "derived", "ARCHS=x86_64", "ONLY_ACTIVE_ARCH=NO",
                        *signing, "-disableAutomaticPackageResolution", "build"]
                 bundle = work / "derived/Build/Products" / (configuration + "-iphonesimulator") / (leaf + ".app")
             else:
-                dist = package("isim-distribution")
-                cc, ld = package(case["compiler"]) / "bin/clang", package(case["linker"]) / "bin/ld64.lld"
+                dist = package(app["builderPackage"])
+                cc = package(case["compiler"]) / "bin" / case["compilerDefinition"].get("executable", "clang")
+                ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
                 prepend_path(ld.parent, cc.parent)
-                env.update(CLANG=str(cc), ISIM_SDK=str(dist / "sdk"), ISIM_BUILD_VERBOSE="1")
+                env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_BUILD_VERBOSE="1")
                 sibling = cc.resolve().parent / "ld64.lld"
                 require(not os.access(sibling, os.X_OK) or sibling.resolve() == ld.resolve(), "unintended sibling linker")
                 require(Path(shutil.which("ld64.lld", path=env["PATH"])).resolve() == ld.resolve(), "wrong PATH linker")
                 tools = [cc, ld, dist / "bin/isim"]
-                run("nix", "hash", "path", dist, output=evidence / "isim.nar")
-                run("nix", "hash", "path", dist / "sdk", output=evidence / "sdk.nar")
-                if app.get("swift"):
-                    swift = package("isim-swift")
+                run("nix", "hash", "path", dist, output=evidence / "builder.nar")
+                if "swiftPackage" in app:
+                    swift = package(app["swiftPackage"])
                     env["ISIM_SWIFT_TOOLCHAIN"] = str(swift)
                     run("nix", "hash", "path", swift, output=evidence / "swift.nar")
                     tools.append(swift / "bin/swift-frontend")

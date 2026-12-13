@@ -99,7 +99,7 @@ in
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
-  isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;
+  swift-624 = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;
     in assert pkgs.lib.getVersion swift == "6.2.4"; swift;
   # The pinned upstream release contains its own builder and SDK; no local builder.
   isim-distribution = isimDistribution sources.sdkReleases.isim;

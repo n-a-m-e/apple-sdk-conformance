@@ -154,20 +154,22 @@ class WorkerTests(unittest.TestCase):
                                      ("clang", "clang++", "ld", "ar", "ranlib", "strip")])
 
     def test_rejected_swift_project_keeps_native_tool_identities(self):
-        case = dict(self.case, sdk="isim", target="simulator-x86_64", source={"sourceKey": "isim"}, appDefinition={
+        case = dict(self.case, sdk="isim", target="simulator", triple="x86_64-apple-ios17.0-simulator", source={"sourceKey": "isim"}, appDefinition={
             "kind": "xcode-project", "directory": "fixture",
             "leaf": "Demo", "container": "Demo.xcodeproj", "scheme": "Demo",
-            "configuration": "Release", "swift": True,
+            "configuration": "Release", "builderPackage": "isim-distribution", "swiftPackage": "swift-624",
         })
         ld = self.root / "store/llvm22-upstream/bin/ld64.lld"
         with patch("worker.shutil.which", return_value=str(ld)):
             self.assertEqual(self.measure(case), ("build", 1))
-        for name in ("isim.nar", "sdk.nar", "swift.nar", "tools.sha256"):
+        build = next((args, env) for args, env, _ in self.commands if args[0].endswith("/bin/isim") and args[1] == "build")
+        self.assertEqual(build[1]["ISIM_SDK"], str(self.root / "store/sdk-isim-simulator"))
+        for name in ("builder.nar", "sdk.nar", "swift.nar", "tools.sha256"):
             self.assertTrue((Path("evidence") / name).is_file())
         self.assertFalse(Path("evidence/executable").exists())
         hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
         self.assertIn(str(self.root / "store/isim-distribution/bin/isim"), hashes)
-        self.assertIn(str(self.root / "store/isim-swift/bin/swift-frontend"), hashes)
+        self.assertIn(str(self.root / "store/swift-624/bin/swift-frontend"), hashes)
         self.assertFalse(any(args[-1] == "--version" or args[1:] == ["toolchain", "status"]
                              for args, _, _ in self.commands))
 

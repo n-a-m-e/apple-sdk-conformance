@@ -85,6 +85,8 @@ assert candidateCount "zig-compilers" == 32;
 assert candidateCount "open-darwin-sdks" == 20;
 assert candidateCount "darling-control" == 4;
 assert candidateCount "isim-samples" == 5;
+assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").dependencies)
+  [ "sdk-isim-simulator" "isim-distribution" "swift-624" ];
 assert candidateCount "optimisation-scalino" == 18;
 assert (focusedPlan "llvm-benchmarks").counts.regressions == 6;
 assert (focusedPlan "llvm-ctmark").counts.regressions == 3;

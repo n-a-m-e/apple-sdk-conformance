@@ -165,10 +165,10 @@ def application(case, data):
         inputs |= apple_inputs
     else:
         inputs.add("sdk.nar")
-        if project:
-            inputs.add("isim.nar")
-            if case["appDefinition"].get("swift"):
-                inputs.add("swift.nar")
+        if "builderPackage" in case["appDefinition"]:
+            inputs.add("builder.nar")
+        if "swiftPackage" in case["appDefinition"]:
+            inputs.add("swift.nar")
     require(inputs <= m.keys(), "missing application inputs")
     valid, errors = validate_products(case, data, products)
     if not project and stage == "link" and not LINK_INPUTS <= m.keys():

@@ -22,6 +22,7 @@ let
     sourceKey = "isim";
     source = sources.uri "isim";
     configuration = "Release";
+    builderPackage = "isim-distribution";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
     allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
@@ -34,7 +35,7 @@ let
   # Build original upstream samples via their existing Xcode projects.
   isimSample = name: isimProject // {
     leaf = name; directory = "isim/samples/" + name;
-    container = name + ".xcodeproj"; scheme = name; swift = true;
+    container = name + ".xcodeproj"; scheme = name; swiftPackage = "swift-624";
   };
   pods = isimProject // {
     leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
@@ -46,11 +47,11 @@ in {
   # Focused only until the pinned source-built Swift compiler is qualified.
   isim-build-phases = isimProject // {
     leaf = "BuildPhases"; directory = "isim/tests/fixtures/BuildPhases";
-    container = "BuildPhases.xcodeproj"; scheme = "BuildPhases"; swift = true;
+    container = "BuildPhases.xcodeproj"; scheme = "BuildPhases"; swiftPackage = "swift-624";
   };
   isim-absent-framework = isimProject // {
     leaf = "AbsentFramework"; directory = "isim/tests/fixtures/AbsentFramework";
-    container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swift = true;
+    container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swiftPackage = "swift-624";
   };
   isim-asset-symbols = isimSample "HelloAssetSymbols";
   isim-storyboards = isimSample "HelloStoryboards";

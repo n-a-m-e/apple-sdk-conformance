@@ -185,9 +185,9 @@ class EvidenceTests(unittest.TestCase):
             regression(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
-        case = {"sdk": "isim", "appDefinition": {"kind": "xcode-project", "swift": True},
+        case = {"sdk": "isim", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
                 "products": ["executable", "payload.tar"]}
-        data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "isim.nar"), "hash"),
+        data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "builder.nar"), "hash"),
                 "stage": "build", "exit": 1}
         with self.assertRaisesRegex(ValueError, "missing application inputs"):
             application(case, data)

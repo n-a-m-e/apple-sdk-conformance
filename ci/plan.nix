@@ -164,13 +164,13 @@ let
       let
         app = c.appDefinition or {};
         inherit (c) source;
-        projectBuild = (app.kind or "") == "xcode-project";
         version = source.inspectVersion or null;
       in lib.optional (source ? sourceKey) ("source-" + source.sourceKey)
         ++ lib.optional (c ? compiler) c.compiler
         ++ lib.optional (c ? linker) c.linker
-        ++ lib.optional (c ? sdk) (if projectBuild then "isim-distribution" else "sdk-" + c.sdk + "-" + c.target)
-        ++ lib.optional (app.swift or false) "isim-swift"
+        ++ lib.optional (c ? sdk) ("sdk-" + c.sdk + "-" + c.target)
+        ++ lib.optional (app ? builderPackage) app.builderPackage
+        ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (version != null) ("lit-llvm-" + version)
         ++ lib.optionals (c ? project) [ ("lld-site-tblgen-" + version) (c.project + "-site-shell-" + version) ]
     ) linuxCases);
