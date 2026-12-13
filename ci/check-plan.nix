@@ -28,6 +28,26 @@ let
           (if builtins.any (r: r.tests == null) selected then c.tests == null
            else c.tests != null && ordered c.tests == ordered (builtins.concatMap (r: r.tests) selected)))
       ) cases;
+  # Check exact application selections, not hand-maintained scenario counts.
+  applicationCoverage = entry: registry:
+    let
+      select = c: { inherit (c) app target sdk compiler linker; };
+      groups = builtins.concatMap (name: scenarios.${name}.applications or []) entry.plan.selected
+        ++ (if entry.experiment == null then [] else entry.experiment.applications or []);
+      requested = lib.unique (builtins.concatMap (g: lib.mapCartesianProduct (c: c) {
+        app = g.apps; target = g.targets; sdk = g.sdks; compiler = g.compilers; linker = g.linkers;
+      }) groups ++ (if entry.experiment == null then [] else entry.experiment.cases or []));
+      cases = builtins.filter (c: c ? ref) entry.plan.cases;
+      reference = c: select c // {
+        sdk = "apple";
+        compiler = registry.compilers.${c.compiler}.baseline;
+        linker = registry.linkers.${c.linker}.baseline;
+      };
+      expected = lib.unique (requested ++ map reference
+        (builtins.filter (c: builtins.elem (select c) requested) cases));
+      actual = map select (cases ++ entry.plan.excluded);
+    in builtins.length actual == builtins.length expected
+      && builtins.all (c: builtins.elem c actual) expected;
   focusedPlans = map (scenario: let e = {
     name = scenario; hypothesis = "Structural check of focused selection";
     scenarios = [ scenario ];
@@ -52,6 +72,7 @@ let
     in
     builtins.deepSeq p true
     && regressionCoverage entry
+    && applicationCoverage entry registry
     && p.counts.applications + p.counts.regressions == builtins.length p.cases
     && p.counts.excluded == builtins.length p.excluded
     && builtins.all (row: row.reasons != []) p.excluded
@@ -85,11 +106,10 @@ let
       && builtins.elem c.host c.compilerDefinition.hosts))
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
-    && builtins.all (c: (c.project or "") != "clang"
+    && builtins.all (c: !(c ? compiler && c.source ? inspectVersion)
       || c.compilerDefinition.version == c.source.inspectVersion) p.cases
-    && builtins.all (c: (c.suite or "") != "compiler-suite" ||
-      (if c.host == "macos" then !(c.source ? inspectVersion)
-       else c.source.inspectVersion == c.compilerDefinition.version)) p.cases
+    && builtins.all (c: (c.suite or "") != "compiler-suite"
+      || (c.source ? inspectVersion) == (c.host == "linux")) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
     && builtins.all (s:
       let rows = builtins.filter (r: r.shard == s.id) replicas; in
@@ -114,7 +134,7 @@ let
       compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
   };
   matrixPlan = resolve "focused" matrixExample;
-  projectToolchains = resolve "focused" {
+  projectSelection = {
     name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
     applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ];
@@ -122,6 +142,7 @@ let
       linkers = [ "llvm20-upstream" "llvm21-upstream" "llvm23-pristine" ];
     }];
   };
+  projectToolchains = resolve "focused" projectSelection;
   suiteSelection = {
     name = "suite-toolchains"; hypothesis = "CMake suites share application eligibility and reference selection";
     applications = [{
@@ -133,10 +154,11 @@ let
     }];
   };
   suitePlan = resolve "focused" suiteSelection;
-  nativeOnly = resolve "focused" {
+  nativeSelection = {
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
     cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
   };
+  nativeOnly = resolve "focused" nativeSelection;
   discoverySelection = {
     name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
     regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; tests = null; }];
@@ -187,20 +209,10 @@ in builtins.all (sdk:
     shared.${sdk}.targets;
   in builtins.length (lib.unique paths) == 1
 ) (builtins.attrNames shared);
-# Validate the example against its declared Cartesian selections rather than
-# maintaining a second inventory of layout variants.
-assert sample.counts.excluded == 0;
-assert builtins.length (builtins.filter (c: c.host == "linux") sample.cases)
-  == builtins.foldl' (n: a: n + builtins.foldl' (m: xs: m * builtins.length xs) 1
-    (builtins.attrValues a)) 0 example.applications;
-assert projectToolchains.counts.applications == 28;
-assert projectToolchains.counts.excluded == 0;
-assert builtins.length (builtins.filter (c: c.host == "linux"
-  && c.compilerDefinition.version == "20" && c.linkerDefinition.version == "20")
-  projectToolchains.cases) == 3;
-assert builtins.sort builtins.lessThan (lib.unique (map (c: c.sdk)
-  (builtins.filter (c: c.host == "linux") projectToolchains.cases)))
-  == [ "isim" "scalino-ios" "zig-darwin-017" ];
+# Shared exact-selection coverage checks every requested toolchain combination.
+assert sample.excluded == [];
+assert validate { experiment = projectSelection; plan = projectToolchains; };
+assert projectToolchains.excluded == [];
 assert validate { experiment = suiteSelection; plan = suitePlan; };
 assert suitePlan.counts.applications == 3 && suitePlan.counts.excluded == 4;
 assert builtins.length (builtins.filter (c: c.host == "macos") suitePlan.cases) == 1;
@@ -209,7 +221,7 @@ assert builtins.all (c: c.app == "llvm-float") (suitePlan.cases ++ suitePlan.exc
 assert builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.excluded;
 assert builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
-assert validate { experiment = null; plan = nativeOnly; };
+assert validate { experiment = nativeSelection; plan = nativeOnly; };
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };
@@ -235,10 +247,11 @@ assert let
   p = resolve "focused" selection;
 in builtins.length p.cases == 2 * builtins.length suite.versions
   && validate { experiment = selection; plan = p; };
-assert matrixPlan.counts.applications == 8;
-assert matrixPlan.counts.excluded == 2;
-assert builtins.length (builtins.filter (c: c.host == "macos") matrixPlan.cases) == 2;
-assert builtins.all (c: c.reasons == [ "unsupported-target" ]) matrixPlan.excluded;
+assert matrixPlan.excluded != [];
+assert builtins.all (c: c.reasons == [ "unsupported-target" ]
+  && !(builtins.elem c.target (import ../sdks.nix).${c.sdk}.targets)) matrixPlan.excluded;
+assert builtins.all (c: builtins.elem c.target (import ../sdks.nix).${c.sdk}.targets)
+  (builtins.filter (c: c ? ref) matrixPlan.cases);
 assert let
   sdks = builtins.filter (d: d.host == "linux") (builtins.attrValues (import ../sdks.nix));
   supported = builtins.foldl' (n: d: n + builtins.length d.targets) 0 sdks;
