@@ -87,7 +87,7 @@ def application(case, data):
         project = case["appDefinition"]["kind"] == "xcode-project"
         products = case["products"]
         if failure:
-            products = ("executable",) if project and stage == "package" and "executable" in m else (
+            products = ("executable",) if project and stage == "package" else (
                 () if project else completed_products(stage))
         if failure and not products and failure["status"] != "build-failed":
             return failure
@@ -192,46 +192,24 @@ def regression(case, data):
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
         stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else None
-        if data["exit"] and stage == "setup":
-            return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
-        # LLD's generated test-site configuration is infrastructure, not a
-        # linker regression outcome. An actual application CMake rejection is
-        # a build observation only with the selected inputs established.
-        if data["exit"] and stage == "configure":
-            if case["suite"] != "compiler-suite":
-                return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
-            sdk_identity = "sdk-build.txt" if case.get("reference") else "sdk.nar"
-            required = {"source.nar", "linker.sha256",
-                        sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
-            if case.get("reference"):
-                required |= apple_inputs
-            require(required <= m.keys(), "missing rejected CMake configuration inputs")
-            source_identity(root, m, case["source"], lock)
-            return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
-        llvm_suite = case["suite"] == "upstream-llvm"
-        required = ({"source.nar", "llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"}
-                    if llvm_suite else {"source.nar", "linker.sha256"})
-        if not required <= m.keys():
-            return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
-        source_identity(root, m, case["source"], lock)
         compiler_suite = case["suite"] == "compiler-suite"
-        if not compiler_suite:
-            require("lit.site.cfg.py" in m, "missing generated upstream site")
-        if llvm_suite:
-            config = (root / "llvm-config.txt").read_text().splitlines()
-            require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
-                    "wrong packaged LLVM version")
-            if case["project"] == "clang":
-                require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
-                        "missing packaged Clang identity")
-                require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
-                        in (root / "clang-version.txt").read_text(), "wrong Clang version")
-        prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
-                  if llvm_suite else "lld :: MachO/")
+        llvm_suite = case["suite"] == "upstream-llvm"
+        if data["exit"] and (stage == "setup" or (stage == "configure" and not compiler_suite)):
+            return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
         if compiler_suite:
-            sdk_identity = "sdk-build.txt" if case.get("reference") else "sdk.nar"
-            required = {"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
-            require(required | (apple_inputs if case.get("reference") else set()) <= m.keys(), "incomplete compiler-suite evidence")
+            required = {"source.nar", "linker.sha256", "tools.sha256", "toolchain.cmake", "worker.log"}
+            required |= apple_inputs if case.get("reference") else {"sdk.nar"}
+        else:
+            required = {"source.nar", "lit.site.cfg.py"} | (
+                {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256"})
+        if not required <= m.keys():
+            status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
+            return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
+        source_identity(root, m, case["source"], lock)
+        if compiler_suite:
+            if data["exit"] and stage == "configure":
+                return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+            require("artifacts.json" in m, "missing CMake artifact inventory")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -267,6 +245,17 @@ def regression(case, data):
                     build["productErrors"][path] = str(exc)
             return {"status": "invalid" if build["productErrors"] else "complete",
                     "exit": build_rc, **build}
+        if llvm_suite:
+            config = (root / "llvm-config.txt").read_text().splitlines()
+            require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
+                    "wrong packaged LLVM version")
+            if case["project"] == "clang":
+                require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
+                        "missing packaged Clang identity")
+                require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
+                        in (root / "clang-version.txt").read_text(), "wrong Clang version")
+        prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
+                  if llvm_suite else "lld :: MachO/")
         # Only actual upstream regression suites need native lit results.
         require({"lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
         require(not data["exit"] or stage == "test", "incomplete lit execution")
