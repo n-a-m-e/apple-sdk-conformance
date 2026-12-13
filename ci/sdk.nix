@@ -17,7 +17,8 @@ let
   lld = pkgs.llvmPackages_22.lld;
   scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
   scalinoInput = assert a.source == sources.uri "scalino"; inputs.scalino;
-  tinygoSource = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
+  retarget = def.stage == "retargeted";
+  triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   original =
     if def.kind == "release" then
       if a.kind == "verified-minidarwin" then
@@ -70,9 +71,15 @@ let
       '';
     }
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
-      inherit name;
-      src = tinygoSource;
-      nativeBuildInputs = [ clang lld pkgs.gnumake pkgs.coreutils pkgs.findutils pkgs.gnused ];
+      name = if retarget then "${sdk}-${target}-retargeted" else name;
+      src = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
+      nativeBuildInputs = [ clang lld pkgs.gnumake ];
+      # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
+      postPatch = pkgs.lib.optionalString retarget ''
+        substituteInPlace Makefile \
+          --replace-fail "--target=${if arch == "arm64" then "arm64-apple-macos11" else "x86_64-apple-macos10.12"}" "--target=${triple}" \
+          --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
+      '';
       dontConfigure = true;
       dontFixup = true; # preserve upstream stub bytes
       makeFlags = [ "CLANG=${clang}/bin/clang" ];
@@ -85,16 +92,17 @@ let
     }
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  compiled = if patches == [] then original else pkgs.applyPatches {
-    name = "${sdk}-${target}-patched";
-    src = original;
-    inherit patches;
-    allowSubstitutes = true;
-    preferLocalBuild = false;
-  };
+  retargetStubs = retarget && a.kind != "tinygo";
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem def.stage [ "original" "retargeted" ];
-if def.stage == "original" then compiled else import ./sdk-retarget.nix {
-  inherit pkgs sdk target compiled; definition = def;
-  source = if a.kind == "tinygo" then tinygoSource else null;
+if patches == [] && !retargetStubs then original else pkgs.applyPatches {
+  name = "${sdk}-${target}-" + (if retarget then "retargeted" else "patched");
+  src = original;
+  inherit patches;
+  allowSubstitutes = true;
+  preferLocalBuild = false;
+  nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
+  postPatch = pkgs.lib.optionalString retargetStubs ''
+    python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
+  '';
 }
