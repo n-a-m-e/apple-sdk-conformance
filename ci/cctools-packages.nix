@@ -13,7 +13,6 @@ let
     CC = "${clang}/bin/clang";
     CXX = "${clang}/bin/clang++";
     LC_ALL = "C";
-    TZ = "UTC";
   };
   cmakeInputs = {
     nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.cmake pkgs.ninja ];
@@ -60,7 +59,6 @@ let
       "--with-libdispatch=${dispatch}"
       "--with-libblocksruntime=${dispatch}"
       "--target=aarch64-apple-darwin14"
-      "--program-prefix=aarch64-apple-darwin14-"
     ];
     buildFlags = [ "-j2" ];
     postInstall = ''test -x "$out/bin/aarch64-apple-darwin14-ld"'';
