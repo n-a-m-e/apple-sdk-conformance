@@ -221,12 +221,16 @@ assert sample.excluded == [];
 assert validate { experiment = projectSelection; plan = projectToolchains; };
 assert projectToolchains.excluded == [];
 assert validate { experiment = suiteSelection; plan = suitePlan; };
-assert suitePlan.counts.applications == 3 && suitePlan.counts.excluded == 4;
-assert builtins.length (builtins.filter (c: c.host == "macos") suitePlan.cases) == 1;
-assert builtins.length (lib.unique (map (c: c.ref) suitePlan.cases)) == 1;
-assert builtins.all (c: c.app == "llvm-float") (suitePlan.cases ++ suitePlan.excluded);
-assert builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.excluded;
-assert builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
+# The shared coverage check verifies exact requested identities. Check the
+# fixture's eligibility independently, rather than its current matrix size.
+assert let
+  registry = import ./registry.nix { experiment = suiteSelection; };
+  supported = c: builtins.elem c.target registry.sdks.${c.sdk}.targets
+    && builtins.elem registry.compilers.${c.compiler}.executable registry.apps.${c.app}.compilerExecutables;
+in builtins.all supported suitePlan.cases
+  && builtins.all (c: !(supported c)) suitePlan.excluded
+  && builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.excluded
+  && builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = nativeSelection; plan = nativeOnly; };
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };

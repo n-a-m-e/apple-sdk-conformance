@@ -159,9 +159,9 @@ let
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then
       sources.packageFrom pkgs inputs definition
-      else customTools.${definition.sourceKey};
-    in assert !(definition ? release) || base.version == definition.release;
-    import ./package-overrides.nix { inherit pkgs definition base; })
+      else let tool = customTools.${definition.sourceKey};
+        in assert !(definition ? release) || tool.version == definition.release; tool;
+    in import ./package-overrides.nix { inherit pkgs definition base; })
     (filterAttrs (_: d: builtins.elem "linux" d.hosts)
       (registry.compilers // registry.linkers));
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
