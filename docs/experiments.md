@@ -41,7 +41,7 @@ Focused `scenarios = [ "optimisation" ];` selects Handmade C at -O0, -O1, -O2, -
 
 To repeat an existing GitHub workflow run after deliberate activation, use GitHub's native re-run all jobs facility (not re-run failed jobs). It retains the original commit/ref, reviewed lock and workflow inputs. Pure Nix resolves the plan again through the normal planning path; each attempt archives its own plan and digest. Compare those digests to establish identical selection. An expired or missing previous artifact does not prevent a fresh attempt, but without its digest exact replay cannot be independently established. All measured products and evidence must be fresh; the same plan does not guarantee identical host images or dependency availability.
 
-Native test-runner exit status, original test codes, inventory coverage and replica/product equality are independent observations. The verified shard's original lit.json and make-recursive.txt are the authoritative individual outcomes; results.json records collection status, not a duplicate per-test map or a copy of the shard checksum manifest. The verifier no longer replaces lit's failure semantics with a second local result-code table or treats reproducibility as a prerequisite for native test execution success.
+Native test-runner exit status, original test codes, inventory coverage and replica/product equality are independent observations. The verified shard's original lit.json and make-recursive.txt are the authoritative individual outcomes; results.json records collection status, not a duplicate per-test map or a copy of the shard checksum manifest. The verifier checks the native result codes against lit's exit semantics, without remapping them or treating reproducibility as a prerequisite for native test execution success.
 
 
 Focused `scenarios = [ "macho-discovery" ];` runs the original version-matched LLVM 17–23 Mach-O lit directories against 20 registered linker configurations, with two independent replicas each. LLVM 17 has packaged and pristine controls only; LLVM 18–23 also have locally patched variants. LLVM 18 reuses the existing common source. The small matching selections for LLVM 17–21 use the four existing common files, verified present at those revisions; larger selections use native directory discovery. LLVM 17 tools, development libraries and tablegen come from the already pinned older Nixpkgs release (tablegen is in the LLVM package itself). Use `macho-cross-discovery` for common LLVM 18 tests against LLVM 17–23. Full directory discovery remains focused-only and unqualified; additional source trees increase initial lock and storage costs.
@@ -230,3 +230,23 @@ Focused `scenarios = [ "llvm-macho-inspection" ];` selects the original LLVM 21,
 Focused `zig-optimisation` varies Zig 0.16 and 0.17 CC drivers, all six existing Handmade C optimisation variants, and all three iOS targets with Scalino iOS and fixed LLD 22. There are 36 candidate cases and 18 Apple references, with two independent replicas each. This is a C-driver experiment, not a Zig-language build or device-runtime test. The pinned Zig standalone iOS fixture requires an additional Zig object and is intentionally not passed to the single-source C/Objective-C worker.
 
 Focused `llvm-more-unit-tests` selects the original [Threads](https://github.com/llvm/llvm-test-suite/tree/28d2f36a29e8bb5de329a828f07729de66df0a9c/SingleSource/UnitTests/Threads), Vectorizer and HashRecognize, and MultiSource C++11 and Float directories in three paired groups. The pinned CMake definitions supply their own pthread flags, C++ standard and architecture conditions. Six Linux suite cases and three Apple references give eighteen independent executions. Native upstream configuration, not a copied file list, controls the exact products. These selections are build-only and unqualified; unavailable libraries or build failures are retained as results. Neither new scenario enters routine scopes.
+
+### Compare independent native lit outcomes on demand
+
+Follow Mesa and Web Platform Tests' distinction between repeatable and inconsistent outcomes without storing a second expectation database or scheduling automatic retries. Select the same case and attempt from the two independently verified shard artifacts. First check the verified report's corresponding replica entries are both complete and verify the retained SHA256SUMS against the original files. From the two result directories, supply the paths to the original lit.json reports as `first` and `second`:
+
+```sh
+jq -n --slurpfile a "$first" --slurpfile b "$second" '
+  ($a[0].tests | map({key: .name, value: .code}) | from_entries) as $left |
+  ($b[0].tests | map({key: .name, value: .code}) | from_entries) as $right |
+  (($left | keys) + ($right | keys) | unique) |
+  map(. as $name | {
+    test: $name,
+    first: $left[$name],
+    second: $right[$name]
+  }) |
+  map(select(.first != .second))
+'
+```
+
+An empty array means the two verified native code inventories agree, not that every test passed. A differing pair is an observation of inconsistent results, not an estimate of a failure probability. Null identifies a missing test in one inventory; do not convert it to failure or success. The same query can compare two verified cases with an identical pinned upstream test source and selection (for example patched and pristine LLD). Native codes such as FLAKYPASS and XFAIL remain unchanged. Inspect native logs for causes; do not suppress failures or rerun until a desired outcome occurs. No extra report field, workflow, runner or persistent result store is introduced.
