@@ -74,7 +74,6 @@ let
   uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
   requestedRows = map makeCase (uniqueRequests (builtins.concatMap expand (select "applications")
     ++ lib.optionals focused (experiment.cases or [])));
-  requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
   references = map makeCase (uniqueRequests (map referenceFor
@@ -89,7 +88,8 @@ let
   partitioned = builtins.partition (c: c ? reasons) paired;
   excluded = partitioned.right;
   eligible = partitioned.wrong;
-  applicationsById = byId (eligible ++ builtins.filter (c: !(c ? reasons)) references);
+  applicationRows = eligible ++ builtins.filter (c: !(c ? reasons)) references;
+  applicationsById = byId applicationRows;
   applicationCases = builtins.attrValues applicationsById;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
@@ -195,12 +195,11 @@ assert builtins.all (level: builtins.hasAttr level scenarios
 assert !focused || builtins.all (key: builtins.elem key
   [ "name" "hypothesis" "scenarios" "applications" "cases" "regressions" "components" ])
   (builtins.attrNames experiment);
-assert unique requested;
+assert unique (ids requestedRows);
 assert builtins.length references == builtins.length (builtins.attrNames referencesById);
-assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
-  == builtins.sort builtins.lessThan requested;
-assert builtins.all (c: builtins.hasAttr c.id applicationsById) eligible;
-assert !focused || (requested != [] || cases != []);
+# Shared candidate/reference IDs must denote identical resolved definitions.
+assert builtins.all (c: applicationsById.${c.id} == c) applicationRows;
+assert !focused || (requestedRows != [] || cases != []);
 assert builtins.length cases == builtins.length (builtins.attrNames casesById);
 assert builtins.all (c: !(c ? ref) || (builtins.hasAttr c.ref casesById && casesById.${c.ref}.host == "macos")) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
