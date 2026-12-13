@@ -467,7 +467,9 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
         self.assertFalse(any(arg.startswith(("-DLLVM_INCLUDE_TESTS=", "-DLLVM_BUILD_TESTS=",
-                                             "-DCLANG_INCLUDE_TESTS=")) for arg in configure))
+                                             "-DCLANG_INCLUDE_TESTS=", "-DLLVM_DEFAULT_TARGET_TRIPLE="))
+                             for arg in configure))
+        self.assertTrue(any(arg.startswith("-DLLVM_HOST_TRIPLE=") for arg in configure))
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/clang/test/CodeGen/a.c")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/discovered.txt").is_file())

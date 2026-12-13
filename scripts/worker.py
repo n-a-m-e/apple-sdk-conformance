@@ -357,7 +357,7 @@ def execute(case, work, log, dependencies):
                 f"-DLLVM_ENABLE_PROJECTS={'' if project == 'llvm' else project}",
                 "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
                 "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
-                f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
+                "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
                 f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                 f"-DLLVM_TABLEGEN={tblgen}", f"-DCMAKE_BUILD_TYPE={mode}"]
             stage = "prepare-site"
