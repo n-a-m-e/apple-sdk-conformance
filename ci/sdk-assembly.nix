@@ -48,7 +48,7 @@ else
     src = source;
     sourceRoot = assembly.root;
     dontMakeSourcesWritable = assembly.dontMakeSourcesWritable or true;
-    nativeBuildInputs = assembly.nativeBuildInputs or [ pkgs.unzip ];
+    nativeBuildInputs = assembly.nativeBuildInputs or [];
   } // pkgs.lib.optionalAttrs (assembly ? unpackCmd) {
     inherit (assembly) unpackCmd;
   })
