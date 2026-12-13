@@ -36,7 +36,6 @@ let
     inherit assembly;
   };
 in {
-  nixpkgs = sources.nixpkgs;
   candidates = {
     apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; stage = "original"; };
     isim = {

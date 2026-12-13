@@ -22,7 +22,7 @@ let
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
+       runtime = l.runtime; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
        inherit profile;
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
        reference = s.host == "macos"; };

@@ -14,12 +14,8 @@ let
     else let p = lock.git.${name}; in "github:${p.repo}/${p.rev}";
 in {
   inherit lock uri flakeInputs;
-  llvmNixpkgs = version: uri (lock.llvm.${version}.nixpkgs or "nixpkgs");
-  nixpkgs = uri "nixpkgs";
-  handmade = uri "handmade";
-  mold = uri "mold";
+  # The package-set selector is the native root flake input name.
+  llvmNixpkgs = version: lock.llvm.${version}.nixpkgs or "nixpkgs";
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   sdkReleases = lock.sdk;
-  lit = uri "lit";
-  cctools = { classic = uri "cctools"; tapi = uri "tapi"; dispatch = uri "dispatch"; };
 }

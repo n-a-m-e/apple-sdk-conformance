@@ -12,7 +12,6 @@ let
     template = true; resources = [];
   };
   increment = parent: from: to: parent // {
-    inherit (parent) source;
     resources = parent.resources ++ [{ source = resourceRoot + "/" + from; destination = to; }];
   };
   french = increment bazel "fr.lproj/localized.strings" "fr.lproj/localized.strings";
@@ -27,7 +26,7 @@ let
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
     allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
   };
-  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.handmade; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.uri "handmade"; file = "main.c"; bundleName = "handmade-ios.app"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
     sourceKey = "zig-fixtures"; source = sources.uri "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";

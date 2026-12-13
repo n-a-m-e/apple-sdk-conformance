@@ -43,9 +43,8 @@ let
     ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
   )));
   # Select native packages directly; retain only actual custom build recipes.
-  packageSet = uri: if uri == sources.nixpkgs then pkgs
-    else if uri == sources.llvmNixpkgs "17" then inputs.nixpkgs17.legacyPackages.${system}
-    else throw "Compiler package sets must be declared in the root flake";
+  packageSet = name: if name == "nixpkgs" then pkgs
+    else inputs.${name}.legacyPackages.${system};
   compilerPackages = builtins.mapAttrs (_: definition:
     let selected = packageSet definition.nixpkgs;
         base = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package) selected;
