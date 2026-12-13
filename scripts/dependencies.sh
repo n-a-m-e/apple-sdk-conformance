@@ -5,6 +5,6 @@ dependency_package() {
   [[ "$package" =~ ^[a-z0-9][a-z0-9-]*$ && "$output" =~ ^[A-Za-z0-9_+-]+$ ]] || return 2
   mkdir -p "$RUNNER_TEMP/nix-dependency-roots"
   nix build --no-update-lock-file --out-link "$RUNNER_TEMP/nix-dependency-roots/$package-$output" \
-    --print-out-paths "path:$PWD#$package^$output"
+    --print-out-paths ".#$package^$output"
 }
 

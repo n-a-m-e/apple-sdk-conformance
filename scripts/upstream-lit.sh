@@ -34,7 +34,7 @@ if [ "$(jq -er .suite evidence/case.json)" = upstream-llvm ]; then
   # Generate the original LLVM test site with its actual target/assertion inputs.
   # Do not invoke a build target: only installed package tools execute tests.
   stage=configure
-  nix develop --no-update-lock-file "path:$PWD#$project-site-shell-$inspect" -c \
+  nix develop --no-update-lock-file ".#$project-site-shell-$inspect" -c \
     cmake -G Ninja -S "$src/llvm" -B "$build" "${projects[@]}" \
       -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
       -DLLVM_ENABLE_ASSERTIONS="${config[2]}" -DLLVM_TARGETS_TO_BUILD="${targets// /;}" \
@@ -70,7 +70,7 @@ sha256sum "$package/bin/ld64.lld" > evidence/linker.sha256
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
 stage=configure
-nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
+nix develop --no-update-lock-file ".#lld-site-shell-$inspect" -c \
   cmake -G Ninja -S "$src/lld" -B "$build" \
     -DLLVM_DIR="$llvm_dev/lib/cmake/llvm" \
     -DLLVM_MAIN_SRC_DIR="$llvm_dev" \

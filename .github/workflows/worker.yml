@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f flake.lock
-          nix shell --no-update-lock-file "path:$PWD#worker-tools" -c bash scripts/shard.sh
+          nix shell --no-update-lock-file ".#worker-tools" -c bash scripts/shard.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
