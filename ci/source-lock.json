@@ -1,10 +1,6 @@
 {
   "schema": 1,
   "git": {
-    "puredarwin": {
-      "repo": "PureDarwin/PureDarwin",
-      "rev": "bbecbe3375280cf6770da6c95cc261ab8a46bee3"
-    },
     "isim": {
       "narHash": "sha256-x0Fp09Rq+z7a2ijjfIoDGWehC4R7vXq0e2uw46PwFs4="
     }

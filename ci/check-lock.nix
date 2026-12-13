@@ -9,11 +9,8 @@ let
   valid = name:
     let node = lock.nodes.${root.${name}}.locked;
         pin = sources.lock.git.${name};
-    in node.type == "github" && node.rev == pin.rev
-      && node.owner + "/" + node.repo == pin.repo
-      && (node.dir or "") == (pin.dir or "")
-      && builtins.match "sha256-[A-Za-z0-9+/]{43}=" node.narHash != null
-      && (!(pin ? narHash) || node.narHash == pin.narHash);
+    in builtins.all (key: (node.${key} or null) == pin.${key}) (builtins.attrNames pin)
+      && builtins.match "sha256-[A-Za-z0-9+/]{43}=" node.narHash != null;
 in
 assert !present || (builtins.attrNames root == expected
   && builtins.all valid expected);

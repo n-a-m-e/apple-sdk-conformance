@@ -66,7 +66,7 @@ in {
       assembly = { kind = "upstream-package"; sourceKey = "darling";
         source = pin "darling"; package = "darlingPackages.sdk"; root = ""; };
     };
-    puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
+    puredarwin = control { kind = "upstream-package"; sourceKey = "puredarwin"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-014 = zig "14" "any-macos-any";
     zig-darwin-015 = zig "15" "any-macos-any";
     zig-darwin-016 = zig "16" "any-darwin-any";

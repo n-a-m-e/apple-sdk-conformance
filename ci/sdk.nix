@@ -36,9 +36,7 @@ let
     else if a.kind == "scalino" then tree scalinoTriple
       (scalinoInput.lib.x86_64-linux.mkScalinoSysroot { triple = scalinoTriple; })
     else if a.kind == "upstream-package" then
-      let upstream = if a ? sourceKey then
-        assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey}
-        else builtins.getFlake a.source; # Isolated PureDarwin exception.
+      let upstream = assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey};
         package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
       in if a.root == "" then package else tree a.root package
     else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath

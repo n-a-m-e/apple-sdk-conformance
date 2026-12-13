@@ -9,7 +9,7 @@
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };
     handmade = { url = "github:tommylau-exe/handmade-ios/b2d74e0841616519748ac29b13c789d5aaa94e10"; flake = false;  };
     # Source-only inputs: Nix owns their revision and NAR lock.
-    lit = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
+    lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };
     minidarwin20 = { url = "github:microlift/minidarwin/e6c82ff4e4c2ecf53cd2d1592f1cad70d8f0c1c9"; flake = false; };
     minidarwin21 = { url = "github:microlift/minidarwin/53f1e23cd4ab3a49d926e3dd9a06f7e66b4385af"; flake = false; };
@@ -30,6 +30,7 @@
     # Consume the original upstream flake and its transitive lock graph.
     scalino.url = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2?dir=packaging/nix";
     darling.url = "github:nixie-dev/darling-nix/e72040940bf77b308782cb99bfc382ef920448de";
+    puredarwin.url = "git+https://github.com/PureDarwin/PureDarwin.git?rev=bbecbe3375280cf6770da6c95cc261ab8a46bee3&submodules=1";
   };
   outputs = inputs@{ self, nixpkgs, ... }:
     let
