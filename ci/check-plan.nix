@@ -100,11 +100,14 @@ assert let
     system = "x86_64-linux"; inherit inputs pkgs;
     registry = import ./registry.nix { experiment = null; };
   };
+  sdks = (import ./registry.nix { experiment = null; }).sdks;
+  shared = builtins.filter (sdk: let d = sdks.${sdk}; in
+    d.host == "linux" && builtins.elem "device" d.targets && builtins.elem "simulator" d.targets
+    && (d ? asset || d.assembly.kind == "zig-darwin")) (builtins.attrNames sdks);
 in builtins.all (sdk:
   packages.${"sdk-" + sdk + "-device"}.drvPath
     == packages.${"sdk-" + sdk + "-simulator"}.drvPath
-) [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-017"
-    "osxcross-open-265-core" "osxcross-open-265-full" ];
+) shared;
 assert let registry = import ./registry.nix { experiment = null; }; in
   registry.sdks.isim.assembly.package == registry.apps.isim-pods.builderPackage;
 assert let sdks = import ../sdks.nix; in

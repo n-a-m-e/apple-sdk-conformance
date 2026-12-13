@@ -27,7 +27,6 @@ let
           test -f "$out/usr/include/unistd.h"
         ''
     else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
-    else if a.kind == "archive" then assemble a archive
     else if a.kind == "scalino" then tree a.triples.${target}
       (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
     else if a.kind == "upstream-package" then
@@ -85,16 +84,27 @@ let
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
   retargetStubs = retargetMethod == "stubs";
+  needsPatch = patches != [] || retargetStubs;
+  patchedName = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
+  patchArgs = {
+    inherit patches;
+    allowSubstitutes = true;
+    preferLocalBuild = false;
+    nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
+    postPatch = pkgs.lib.optionalString retargetStubs ''
+      python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
+    '';
+  };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
-if patches == [] && !retargetStubs then original else pkgs.applyPatches {
-  name = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
-  src = original;
-  inherit patches;
-  allowSubstitutes = true;
-  preferLocalBuild = false;
-  nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
-  postPatch = pkgs.lib.optionalString retargetStubs ''
-    python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
-  '';
+if a.kind == "archive" then import ./sdk-assembly.nix {
+  inherit pkgs;
+  name = if needsPatch then patchedName else name;
+  assembly = a;
+  source = archive;
+  patchArgs = pkgs.lib.optionalAttrs needsPatch patchArgs;
 }
+else if !needsPatch then original else pkgs.applyPatches (patchArgs // {
+  name = patchedName;
+  src = original;
+})
