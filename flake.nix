@@ -29,6 +29,7 @@
     isim = { url = "github:kolabs-dev/isim/a9d8a1b82ef570e925c3d950706c8e8447f59a91"; flake = false; };
     # Consume the original upstream flake and its transitive lock graph.
     scalino.url = "github:lolgab/scalino/a39c81b21c42ac3a8e14d50f835b989db36a90e2?dir=packaging/nix";
+    darling.url = "github:nixie-dev/darling-nix/e72040940bf77b308782cb99bfc382ef920448de";
   };
   outputs = inputs@{ self, nixpkgs, ... }:
     let

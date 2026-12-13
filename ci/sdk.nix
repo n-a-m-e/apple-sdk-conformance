@@ -36,9 +36,12 @@ let
     else if def.kind != "assembled" then throw ("unknown SDK kind " + def.kind)
     else if a.kind == "scalino" then tree scalinoTriple
       (scalinoInput.lib.x86_64-linux.mkScalinoSysroot { triple = scalinoTriple; })
-    else if a.kind == "upstream-package" then tree a.root
-      (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package) (throw "missing upstream SDK package")
-        (builtins.getFlake a.source).legacyPackages.x86_64-linux)
+    else if a.kind == "upstream-package" then
+      let upstream = if a ? sourceKey then
+        assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey}
+        else builtins.getFlake a.source; # Isolated PureDarwin exception.
+      in tree a.root (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package)
+        (throw "missing upstream SDK package") upstream.legacyPackages.x86_64-linux)
     else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
     else if a.kind == "zig-darwin" then pkgs.runCommand name { nativeBuildInputs = [ pkgs.findutils pkgs.coreutils ]; } ''
       mapfile -t headers < <(find -L ${pkgs.${a.package}} -path '*/${a.headers}/unistd.h' -print | LC_ALL=C sort)

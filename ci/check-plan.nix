@@ -61,6 +61,7 @@ assert candidateCount "osxcross-releases" == 74;
 assert candidateCount "zig-sdks" == 32;
 assert candidateCount "zig-compilers" == 32;
 assert candidateCount "open-darwin-sdks" == 20;
+assert candidateCount "darling-control" == 4;
 assert candidateCount "isim-samples" == 5;
 assert candidateCount "optimisation-scalino" == 18;
 assert (focusedPlan "llvm-benchmarks").counts.regressions == 6;

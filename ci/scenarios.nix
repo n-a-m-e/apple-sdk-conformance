@@ -64,6 +64,10 @@ in {
     ];
     regressions = []; compilerSuites = [];
   };
+  darling-control = {
+    applications = [ (linux [ "darling" ] sim [ "llvm22-upstream" "cctools" ]) ];
+    regressions = []; compilerSuites = [];
+  };
   minidarwin-releases = {
     applications = [ (linux [ "minidarwin-18" "minidarwin-20" "minidarwin" ] both [ "llvm22-upstream" "cctools" ]) ];
     regressions = []; compilerSuites = [];

@@ -60,6 +60,14 @@ in {
         simulator-arm64 = "aarch64-apple-ios-simulator";
       }; };
     };
+    # Darling supplies original Mach-O dylibs, not retargetable text stubs.
+    # Its upstream Nix build disables i386; probe only the Intel simulator.
+    darling = {
+      kind = "assembled"; host = "linux"; stage = "original";
+      targets = [ "simulator" ];
+      assembly = { kind = "upstream-package"; sourceKey = "darling";
+        source = pin "darling"; package = "darlingPackages.sdk"; root = ""; };
+    };
     puredarwin = control { kind = "upstream-package"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-014 = zig "14" "any-macos-any";
     zig-darwin-015 = zig "15" "any-macos-any";
