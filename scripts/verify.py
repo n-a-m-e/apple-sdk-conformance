@@ -208,15 +208,17 @@ def validate_payload(case, root):
     app = case["appDefinition"]
     leaf = app["leaf"]
     with tarfile.open(root / "payload.tar") as tar:
-        names = tar.getnames()
-        require(names and len(set(names)) == len(names), "duplicate or empty payload")
+        entries = tar.getmembers()
+        members = {member.name: member for member in entries}
+        names = members.keys()
+        require(names and len(names) == len(entries), "duplicate or empty payload")
         require(all(n and Path(n).parts and not Path(n).is_absolute() and ".." not in Path(n).parts
                     and Path(n).as_posix() == n for n in names), "unsafe payload path")
         name = leaf + ".app"
         executable = name + "/" + leaf
         require(all(Path(n).parts[0] == name for n in names), "wrong application root")
-        require(tar.getmember(name).isdir(), "invalid bundle root")
-        plist = tar.getmember(name + "/Info.plist")
+        require(members[name].isdir(), "invalid bundle root")
+        plist = members[name + "/Info.plist"]
         require(plist.isfile(), "nonregular Info.plist")
         require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
                 "wrong declared executable name")
@@ -227,14 +229,14 @@ def validate_payload(case, root):
             expected = {name, executable}
             for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                 member = name + "/" + relative
-                require(tar.getmember(member).isfile(), "invalid bundle input")
+                require(members[member].isfile(), "invalid bundle input")
                 expected.add(member)
                 for parent in Path(member).parents:
                     if str(parent) != ".":
-                        require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
+                        require(members[str(parent)].isdir(), "invalid bundle directory")
                         expected.add(str(parent))
-            require(set(names) == expected, "wrong payload members")
-        member = tar.getmember(executable)
+            require(names == expected, "wrong payload members")
+        member = members[executable]
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
                 "payload/executable mismatch")
 

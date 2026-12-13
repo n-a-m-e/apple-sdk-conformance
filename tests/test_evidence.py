@@ -274,6 +274,11 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong payload members"):
             validate_payload(fixture, self.root)
         validate_payload(project, self.root)
+        with tarfile.open(self.root / "payload.tar", "a") as tar:
+            tar.add(bundle / "resource.txt", arcname="Demo.app/resource.txt")
+        for case in (fixture, project):
+            with self.assertRaisesRegex(ValueError, "duplicate or empty payload"):
+                validate_payload(case, self.root)
         (bundle / "resource.txt").unlink()
         (bundle / "embedded.mobileprovision").write_bytes(b"signed")
         archive()
