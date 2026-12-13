@@ -187,43 +187,11 @@ The two compact-unwind files and the two chained-string files are version-specif
 
 ### Focused native layout ablation
 
-Use the existing focused experiment mechanism on a deliberately selected experiment branch. The following is an experiment.nix definition, not an active experiment or a new permanent component. It preserves the existing patched LLVM 22 control and removes only the two layout patches in three otherwise identical variants. The selected small-fixture route already passes linkFlags directly; project builders and native lit invocations do not consume these flags uniformly, so do not extrapolate the result to those routes.
+[experiment.example.nix](../experiment.example.nix) is now the actual native-layout experiment definition and is included in the existing structural checks. Copy it to experiment.nix only on an explicitly approved experiment branch. There is no separate variant framework or duplicated sample in this document.
 
-```nix
-let
-  flags = {
-    device = [ "-headerpad" "20" ];
-    simulator = [ "-headerpad" "50" "-sectalign" "__TEXT" "__stubs" "2" ];
-    simulator-arm64 = [ "-headerpad" "30" ];
-  };
-  variant = target: "llvm22-native-layout-" + target;
-  removed = [
-    "patches/llvm-22-header-reservation.patch"
-    "patches/llvm-22-stub-alignment.patch"
-  ];
-in {
-  name = "llvm-native-layout";
-  hypothesis = "Native LLD options reproduce the two LLVM 22 layout patches";
-  applications = map (target: {
-    apps = [ "minimal" "handmade" ];
-    targets = [ target ];
-    sdks = [ "scalino-ios" ];
-    compilers = [ "llvm22-clang" ];
-    linkers = [ "llvm22" (variant target) ];
-  }) (builtins.attrNames flags);
-  components = base: {
-    linkers = builtins.listToAttrs (map (target: {
-      name = variant target;
-      value = base.linkers.llvm22 // {
-        patches = builtins.filter (p: !(builtins.elem p removed)) base.linkers.llvm22.patches;
-        linkFlags = base.linkers.llvm22.linkFlags ++ flags.${target};
-      };
-    }) (builtins.attrNames flags));
-  };
-}
-```
+The control is the existing patched LLVM 22. Three alternatives remove only header reservation, only stub alignment, or both, using the corresponding native flags for each target. The same pinned compiler, SDK, source and other patches/runtime controls are retained. On ARM64 the stub-only variant deliberately has no alignment override: it tests whether removing the x86-only change has any unintended effect. All target-specific aliases with identical patch inputs resolve to the same native Nix derivation; Hestia deduplicates actual drv paths.
 
-Expected selection: 12 Linux cases and six Apple references, two independent replicas each (36 executions). After approval and successful evidence collection, compare each original patched product directly with each native-option product using cmp, not merely their equality against Apple. Compare the unchanged objects as an input control, executable and payload bytes, both replicas and the native Apple references. A mismatch calls for separate one-patch ablations and existing upstream diagnostics. Before global retirement, qualify affected native regression tests and any broader builder routes with their actual link arguments; a per-target flag is not a general replacement for a globally patched linker. No CI activation, lock generation, upstream version bump or change to routine experiments is part of this audit.
+Expected selection: 24 Linux cases and six Apple references, two independent replicas each (60 executions). Compare each variant with the fully patched control by cmp for both object and executable, plus the Handmade C payload, across both replicas. Also inspect each of the four candidate/Apple replica comparisons. No post-link byte rewriting is allowed. The small fixture route passes the exact native flags directly; project builders and native lit invocations do not consume these flags uniformly. Before global retirement, qualify the affected regression tests and larger builder routes with their actual flags. No patch is deleted by this example, no routine scope is expanded, and no lock generation or execution is authorised.
 
 Focused `scenarios = [ "llvm-macho-inspection" ];` selects the original LLVM 21, 22 and 23 `llvm/test/tools/llvm-objdump/MachO` and `llvm/test/tools/llvm-readobj/MachO` directories using native lit discovery (six suite cases, twelve independent executions). Both directories exist in each pinned revision. These are upstream tests of the inspection tools used for binary diagnostics and evidence, not proof of Apple application parity. No copied test list, new runner, expected-failure policy or routine scope expansion is needed. The generated site and installed-tool coverage remain unqualified.
 

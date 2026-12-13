@@ -36,7 +36,7 @@ let
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
-  excludedSample = resolve "focused" (example // { cases = example.cases ++ [
+  excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
   ]; });
   sampleRegistry = import ./registry.nix { experiment = example; };
@@ -82,7 +82,11 @@ assert let sdks = import ../sdks.nix; in
   builtins.all (name: let a = sdks.${name}.assembly; in
     a.kind != "scalino" || builtins.attrNames a.triples == lib.sort builtins.lessThan sdks.${name}.targets)
     (builtins.filter (name: sdks.${name} ? assembly) (builtins.attrNames sdks));
-assert sample.counts.applications == 3;
+assert sample.counts.applications == 30;
+assert sample.counts.excluded == 0;
+assert builtins.length (builtins.filter (c: c.reference) sample.cases) == 6;
+assert builtins.length (builtins.filter (c: !c.reference) sample.cases) == 24;
+assert builtins.all (c: c.reference || c.linkerDefinition.runtime == sampleRegistry.linkers.llvm22.runtime) sample.cases;
 assert projectToolchains.counts.applications == 5;
 assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
@@ -151,10 +155,22 @@ assert (focusedPlan "clang-regressions").counts.regressions == 3;
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
-assert map (p: p.path) sampleRegistry.linkers.llvm22-unwind.patches == [
-  "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch"
-];
-assert sampleRegistry.linkers.llvm22-unwind.runtime == { CG_COMPACT_LAST_UNWIND = "8"; };
+assert let
+  base = sampleRegistry.linkers.llvm22;
+  header = "patches/llvm-22-header-reservation.patch";
+  stub = "patches/llvm-22-stub-alignment.patch";
+  padding = { device = "20"; simulator = "50"; simulator-arm64 = "30"; };
+  removed = { header = [ header ]; stub = [ stub ]; both = [ header stub ]; };
+in builtins.all (target: builtins.all (mode: let
+  name = "llvm22-native-" + mode + "-" + target;
+  d = sampleRegistry.linkers.${name};
+in d.patches == builtins.filter (p: !(builtins.elem p.path removed.${mode})) base.patches
+  && d.linkFlags == base.linkFlags
+    ++ lib.optionals (builtins.elem header removed.${mode}) [ "-headerpad" padding.${target} ]
+    ++ lib.optionals (builtins.elem stub removed.${mode} && target == "simulator") [ "-sectalign" "__TEXT" "__stubs" "2" ]
+  && builtins.removeAttrs d [ "patches" "linkFlags" ] == builtins.removeAttrs base [ "patches" "linkFlags" ]
+  && builtins.elem name sample.dependencies
+) (builtins.attrNames removed)) (builtins.attrNames padding);
 {
   inherit registryChecks;
   scopes = map (entry: { inherit (entry.plan) scope counts; }) plans;
