@@ -270,7 +270,7 @@ def regression(case, replica):
                   if llvm_suite else "lld :: MachO/")
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
+            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "build.log"} <= m.keys(), "incomplete compiler-suite evidence")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -281,8 +281,8 @@ def regression(case, replica):
             expected_files = {"executables/" + p for p in paths}
             retained = {p for p in m if p.startswith("executables/")}
             require(retained <= expected_files, "wrong retained executable inventory")
-            build_rc = int((root / "build.exit").read_text())
-            require(0 <= build_rc <= 255 and data["exit"] == build_rc, "CMake build exit disagreement")
+            require(not data["exit"] or stage == "build", "incomplete CMake product collection")
+            build_rc = data["exit"]
             # Missing successful outputs remain invalid, but other products survive.
             completed = set()
             if "ninja.log" in m:
@@ -310,7 +310,8 @@ def regression(case, replica):
                     "exit": build_rc, "source": source, "host": m["host.txt"],
                     "linker": m["linker.sha256"], "switches": m["switches.json"], **build}
         # Only actual upstream regression suites need native lit results.
-        require({"lit.exit", "lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
+        require({"lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
+        require(not data["exit"] or stage == "test", "incomplete lit execution")
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
         names = [line.strip() for line in inventory[1:] if line.strip()]
@@ -333,12 +334,9 @@ def regression(case, replica):
             build["inventory"] = sorted(discovered)
         else:
             require(set(tests) == discovered, "incomplete discovered lit suite")
-        rc = int((root / "lit.exit").read_text())
-        require(0 <= rc <= 255, "invalid native lit exit status")
-        require(data["exit"] == rc, "worker exit disagreement")
         linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"], "switches": m["switches.json"]}
         return {"status": "complete", "tests": tests,
-                "exit": rc, "source": source, "host": m["host.txt"], **linker_inputs, **build}
+                "exit": data["exit"], "source": source, "host": m["host.txt"], **linker_inputs, **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 

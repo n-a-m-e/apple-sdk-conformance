@@ -140,7 +140,4 @@ if jq -e '.litPartition != null' <<< "$CASE_JSON" >/dev/null; then
   partition=(--num-shards "$(jq -er .litPartition.count <<< "$CASE_JSON")" --run-shard "$(jq -er .litPartition.index <<< "$CASE_JSON")")
 fi
 stage=test
-rc=0
-"${lit[@]}" -v -j 2 --order=lexical --time-tests "${partition[@]}" --output evidence/lit.json "${tests[@]}" || rc=$?
-printf '%s\n' "$rc" > evidence/lit.exit
-exit "$rc"
+"${lit[@]}" -v -j 2 --order=lexical --time-tests "${partition[@]}" --output evidence/lit.json "${tests[@]}"

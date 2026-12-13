@@ -115,7 +115,7 @@ mapfile -t targets < <(jq -r '.[].name' evidence/artifacts.json)
 stage=build
 build_rc=0
 cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 2>&1 | tee evidence/build.log || build_rc=$?
-printf '%s\n' "$build_rc" > evidence/build.exit
+stage=collect
 if [ -f "$build/.ninja_log" ]; then
   cp "$build/.ninja_log" evidence/ninja.log
   while IFS= read -r path; do
@@ -128,4 +128,5 @@ if [ -f "$build/.ninja_log" ]; then
     cp "$binary" "evidence/executables/$path"
   done < <(jq -r '.[].path' evidence/artifacts.json)
 fi
+stage=build
 exit "$build_rc"
