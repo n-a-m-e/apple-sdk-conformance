@@ -17,15 +17,16 @@ assert builtins.deepSeq narLock true;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
-assert builtins.all (d: (d.host == "linux") == (d ? assembly)
-  && (!(d ? assets) || builtins.attrNames d.assets == builtins.sort builtins.lessThan d.targets)
-  && (!(d ? assembly && d.assembly ? triples)
-    || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets)
-  && (!(d ? assembly && d.assembly.kind == "make")
-    || (builtins.attrNames d.assembly.builds == builtins.sort builtins.lessThan d.targets
-      && d.assembly.tools != []
-      && builtins.all (b: b.buildFlags != [] && b.layout != {})
-        (builtins.attrValues d.assembly.builds))))
+assert builtins.all (d:
+  let
+    a = d.assembly or {};
+    targets = builtins.sort builtins.lessThan d.targets;
+    maps = builtins.attrValues (builtins.intersectAttrs { assets = null; } d)
+      ++ builtins.attrValues (builtins.intersectAttrs { triples = null; builds = null; } a);
+  in (d.host == "linux") == (d ? assembly)
+  && builtins.all (m: builtins.attrNames m == targets) maps
+  && ((a.kind or null) != "make" || (a.tools != []
+    && builtins.all (b: b.buildFlags != [] && b.layout != {}) (builtins.attrValues a.builds))))
   (builtins.attrValues registry.sdks);
 # Verification metadata cannot be silently ignored by the archive assembler.
 assert builtins.all (d:
@@ -49,15 +50,12 @@ assert builtins.all (d: let a = d.assembly; in
     && (if a.kind == "layout" then a.layout != {} else builtins.isString a.root))
 ) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
-assert builtins.all (d: !(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
-  tools;
+assert builtins.all (d: (!(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
+  && (!(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
+  && builtins.isBool (d.packagingPatches or true)) tools;
 assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
-assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
-  tools;
 assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand) (builtins.attrValues registry.linkers);
-assert builtins.all (d: builtins.isBool (d.packagingPatches or true))
-  tools;
 { inherit narLock; }
