@@ -394,6 +394,7 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/lld/test/MachO")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/lit.json").is_file())
+        self.assertTrue(Path("evidence/discovered.txt").is_file())
         self.assertIn(str(store / "llvm22-upstream"), json.loads(Path("evidence/llvm-tools.json").read_text()))
         self.assertFalse(Path("evidence/linker.sha256").exists())
 
@@ -413,7 +414,7 @@ class WorkerTests(unittest.TestCase):
         source.mkdir(parents=True)
         (source / "a.c").touch()
         case = {k: v for k, v in self.case.items() if k in ("compiler", "compilerDefinition")}
-        case.update(host="linux", suite="lit", project="clang", directory="CodeGen", tests=None,
+        case.update(host="linux", suite="lit", project="clang", directory="CodeGen", tests=["a.c"],
                     source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
         self.assertEqual(self.measure(case), (None, 0))
         tools = self.work / "build/bin"
@@ -427,6 +428,9 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
+        self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/clang/test/CodeGen/a.c")
+                            for args, _, _ in self.commands))
+        self.assertTrue(Path("evidence/discovered.txt").is_file())
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")

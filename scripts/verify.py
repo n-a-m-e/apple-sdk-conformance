@@ -289,14 +289,15 @@ def regression(case, data):
     prefix = {"llvm": "LLVM", "clang": "Clang", "lld": "lld"}[case["project"]] + " :: " + case["directory"] + "/"
     # Only actual upstream regression suites need native lit results.
     require("lit.json" in m, "missing native lit report")
-    if case["tests"] is None:
-        require("discovered.txt" in m, "missing native discovery")
-        inventory = (root / "discovered.txt").read_text().splitlines()
-        require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
-        expected = [line.strip() for line in inventory[1:] if line.strip()]
-        require(all(name.startswith(prefix) for name in expected), "unexpected discovered suite")
-    else:
-        expected = [prefix + name for name in case["tests"]]
+    require("discovered.txt" in m, "missing native discovery")
+    inventory = (root / "discovered.txt").read_text().splitlines()
+    require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
+    expected = [line.strip() for line in inventory[1:] if line.strip()]
+    require(all(name.startswith(prefix) for name in expected), "unexpected discovered suite")
+    # The native inventory is authoritative for both selection forms. Explicit
+    # requests must also be present; discovery must not silently drop a file.
+    require(case["tests"] is None or sorted(expected) == sorted(prefix + name for name in case["tests"]),
+            "native discovery disagrees with explicit selection")
     native_tests = read_json(root / "lit.json")["tests"]
     names = [t["name"] for t in native_tests]
     require(names and len(names) == len(set(names)), "empty or duplicate native tests")

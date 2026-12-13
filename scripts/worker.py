@@ -407,8 +407,7 @@ def execute(case, work, log, dependencies):
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
             tests = [test_root] if case["tests"] is None else [test_root / n for n in case["tests"]]
-            if case["tests"] is None:
-                run("python3", lit, "--show-tests", *tests, output=evidence / "discovered.txt")
+            run("python3", lit, "--show-tests", *tests, output=evidence / "discovered.txt")
             stage = "test"
             run("python3", lit, "-v", "-j", "2", "--order=lexical", "--time-tests", "--output", "evidence/lit.json", *tests)
 
