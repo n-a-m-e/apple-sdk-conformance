@@ -197,7 +197,7 @@ def regression(case, data):
         required |= apple_inputs if case.get("reference") else {"sdk.nar"}
     else:
         required = {"lit.site.cfg.py"} | (
-            {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256"})
+            {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256", "linker-version.txt"})
     if not required <= m.keys():
         status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
         return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
@@ -240,6 +240,9 @@ def regression(case, data):
                     "missing packaged Clang identity")
             require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
                     in (root / "clang-version.txt").read_text(), "wrong Clang version")
+    if not llvm_suite and case["mode"] == "matching":
+        require("LLD " + case["source"]["release"].removeprefix("llvmorg-")
+                in (root / "linker-version.txt").read_text(), "wrong packaged LLD version")
     prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
               if llvm_suite else "lld :: MachO/")
     # Only actual upstream regression suites need native lit results.

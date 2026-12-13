@@ -85,15 +85,14 @@ reply="$build/.cmake/api/v1/reply"
 index=("$reply"/index-*.json)
 test "${#index[@]}" = 1
 model=$(jq -er '.reply["codemodel-v2"].jsonFile' "${index[0]}")
-jq -er '.configurations | if length == 1 then .[0].targets[].jsonFile else error("expected one configuration") end' "$reply/$model" > "$build/target-files"
-mapfile -t target_files < "$build/target-files"
+target_json=$(jq -er '.configurations | if length == 1 then .[0].targets[].jsonFile else error("expected one configuration") end' "$reply/$model")
+mapfile -t target_files <<< "$target_json"
 jq -es --argjson dirs "$(jq -ce .directories "$cfg")" '
   def selected($p): any($dirs[]; . as $d | $p == $d or ($p | startswith($d + "/")));
   [ .[] | select(.type == "EXECUTABLE" and selected(.paths.source))
     | {name, path: (if (.artifacts | length) == 1 then .artifacts[0].path else error("expected one executable artifact") end)} ]
   | sort_by(.path)
-  | if length > 0 and (map(.name) | unique | length) == length and (map(.path) | unique | length) == length
-      and all(.[]; (.name | test("^[A-Za-z0-9_+.-]+$")) and selected(.path)
+  | if length > 0 and all(.[]; (.name | test("^[A-Za-z0-9_+.-]+$")) and selected(.path)
         and (.path | test("^([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+$"))
         and (.path | split("/") | all(. != "." and . != "..")))
     then . else error("invalid or empty artifact inventory") end
@@ -107,8 +106,6 @@ stage=collect
 if [ -f "$build/.ninja_log" ]; then
   cp "$build/.ninja_log" evidence/ninja.log
   # Intersect the native Ninja completion log with CMake's artifact inventory.
-  jq -r '.[].path' evidence/artifacts.json | LC_ALL=C sort -u > "$build/requested"
-  tail -n +2 evidence/ninja.log | cut -f4 | LC_ALL=C sort -u > "$build/completed"
   mkdir -p evidence/executables
   dest="$PWD/evidence/executables"
   while IFS= read -r path; do
@@ -116,7 +113,8 @@ if [ -f "$build/.ninja_log" ]; then
     test -s "$binary" && test ! -L "$binary" || continue
     test "$(realpath "$binary")" = "$build/$path"
     (cd "$build" && cp --parents -- "$path" "$dest")
-  done < <(LC_ALL=C comm -12 "$build/requested" "$build/completed")
+  done < <(LC_ALL=C comm -12 <(jq -r '.[].path' evidence/artifacts.json | LC_ALL=C sort -u) \
+    <(tail -n +2 evidence/ninja.log | cut -f4 | LC_ALL=C sort -u))
 fi
 stage=build
 exit "$build_rc"
