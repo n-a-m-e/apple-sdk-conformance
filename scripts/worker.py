@@ -324,7 +324,7 @@ def execute(case, work, log):
         elif kind in ("upstream-llvm", "upstream-macho"):
             inspect = case["source"]["inspectVersion"]
             llvm = package("lit-llvm-" + inspect)
-            dev = package("lld-site-llvm-dev-" + inspect, "dev")
+            dev = package("lit-llvm-" + inspect, "dev")
             tblgen = package("lld-site-tblgen-" + inspect)
             build = work / "build"
             lit = src / "llvm/utils/lit/lit.py"

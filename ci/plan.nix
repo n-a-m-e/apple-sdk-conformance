@@ -158,9 +158,9 @@ let
       ++ (if classicCases == [] then [] else [ "llvm22-clang" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions
+        [ ("lld-site-tblgen-" + v) ("lld-site-shell-" + v) ]) linkerRegressions
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in
-        [ ("lld-site-llvm-dev-" + v) ("lld-site-tblgen-" + v) (c.project + "-site-shell-" + v) ]
+        [ ("lld-site-tblgen-" + v) (c.project + "-site-shell-" + v) ]
         ++ lib.optional (c.project == "clang") ("llvm" + v + "-clang")) llvmRegressions);
   matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: s.runner == runner) shards); };

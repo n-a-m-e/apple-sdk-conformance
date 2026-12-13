@@ -86,14 +86,13 @@ let
           inputsFrom = [ llvm.lld ];
           packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ];
         }; }
-      { name = "lld-site-llvm-dev-" + version; value = llvm.llvm.dev; }
       { name = "lld-site-tblgen-" + version; value = tblgen; }
     ]) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
 
 in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
-  verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm pkgs.file ]);
+  verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Configure upstream LLVM's own test site, using native package build inputs.
