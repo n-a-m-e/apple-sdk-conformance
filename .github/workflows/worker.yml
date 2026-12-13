@@ -41,7 +41,6 @@ jobs:
         if: runner.os == 'Linux'
         with:
           version: v3.1.0
-          upstream-cache-filter: 'true'
           read-only: 'true'
           wait-manifest-version: ${{ inputs.manifest-version }}
       - name: Execute planned cases
