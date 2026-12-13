@@ -76,3 +76,4 @@ in {
 } // builtins.mapAttrs (_: mode: handmade // {
   flags = map (flag: if flag == "-O0" then mode else flag) handmade.flags;
 }) (import ../minimal-build-profiles.nix).handmadeOptimisations
+  // (import ./compiler-suites.nix)

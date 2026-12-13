@@ -17,11 +17,11 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
-  suites = fixtures: sdks: {
-    inherit fixtures sdks; targets = [ "device" ];
+  suites = apps: sdks: {
+    inherit apps sdks; targets = [ "device" ];
     compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
   };
-  pairedSuites = fixtures: [ (suites fixtures [ "minidarwin-21" "scalino-ios" ]) ];
+  pairedSuites = apps: [ (suites apps [ "minidarwin-21" "scalino-ios" ]) ];
   linkerRegistry = import ./linkers.nix;
   lldVariants = builtins.filter (name: linkerRegistry.${name}.executable == "ld64.lld") (builtins.attrNames linkerRegistry);
   suite = import ./lit-suite.nix;
@@ -161,7 +161,7 @@ in {
     }) ];
   };
   llvm-lto = {
-    compilerSuites = pairedSuites [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
+    applications = pairedSuites [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
@@ -185,7 +185,7 @@ in {
     }) ];
   };
   llvm-more-unit-tests = {
-    compilerSuites = pairedSuites [ "llvm-threads" "llvm-optimizer" "llvm-multisource-unit" ];
+    applications = pairedSuites [ "llvm-threads" "llvm-optimizer" "llvm-multisource-unit" ];
   };
   optimisation-scalino = {
     applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
@@ -194,14 +194,14 @@ in {
   };
   # Use upstream's maintained compile-time application collection unchanged.
   llvm-ctmark = {
-    compilerSuites = pairedSuites [ "llvm-ctmark" ];
+    applications = pairedSuites [ "llvm-ctmark" ];
   };
   llvm-benchmarks = {
-    compilerSuites = pairedSuites [ "llvm-benchmarks-c" "llvm-benchmarks-cxx" ];
+    applications = pairedSuites [ "llvm-benchmarks-c" "llvm-benchmarks-cxx" ];
   };
   # Larger original applications use the same upstream CMake and lit route.
   llvm-applications = {
-    compilerSuites = pairedSuites [ "llvm-applications-c" "llvm-applications-cxx" ];
+    applications = pairedSuites [ "llvm-applications-c" "llvm-applications-cxx" ];
   };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
@@ -226,19 +226,16 @@ in {
       lldVariants;
   };
   llvm-architecture = {
-    compilerSuites = pairedSuites [ "llvm-architecture" ];
+    applications = pairedSuites [ "llvm-architecture" ];
   };
   llvm-more-applications = {
-    compilerSuites = pairedSuites [ "llvm-more-applications-c" "llvm-more-applications-cxx" ];
+    applications = pairedSuites [ "llvm-more-applications-c" "llvm-more-applications-cxx" ];
   };
   smoke = { applications = applications.smoke; };
   full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching suite.tests [ "llvm22" "llvm22-upstream" ]; };
   experimental = {
-    applications = applications.experimental;
-    regressions = cross lldVariants
-      ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
-    compilerSuites = [
+    applications = applications.experimental ++ [
       (suites [ "llvm-c" ] [ "minidarwin-21" ])
       (suites [ "llvm-cxx" "llvm-float" ] [ "minidarwin-21" "scalino-ios" ])
       ((suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
@@ -249,5 +246,7 @@ in {
       })
       ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
     ];
+    regressions = cross lldVariants
+      ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
   };
 }

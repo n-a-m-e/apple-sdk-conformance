@@ -1,6 +1,7 @@
 # Select directories from the pinned upstream CMake project, not individual tests.
 let
   base = {
+    kind = "compiler-suite";
     sourceKey = "llvm-test-suite";
     flags = [];
   };

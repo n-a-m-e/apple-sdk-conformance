@@ -15,22 +15,17 @@ let
     compilerDefinition = compilers.${compiler};
     linkerDefinition = linkers.${linker};
   };
-  compilerSuites = import ./compiler-suites.nix;
-  # A named fixture and the selected toolchain determine every build identity.
-  # Both application adapters and native CMake suites use the same pairing.
-  selection = c: builtins.intersectAttrs {
-    app = null; fixture = null; target = null; sdk = null; compiler = null; linker = null;
-  } c;
-  caseId = c: lib.optionalString (c ? fixture) "compiler-suite-"
-    + builtins.concatStringsSep "-" [ (c.fixture or c.app) c.target c.sdk c.compiler c.linker ];
+  # All application fixtures share one named identity and toolchain dimensions.
+  selection = c: { inherit (c) app target sdk compiler linker; };
+  caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker ];
   referenceFor = c: selection c // {
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
   makeCase = request:
   let
-    inherit (request) target sdk compiler linker;
-    isSuite = request ? fixture;
-    a = if isSuite then compilerSuites.${request.fixture} else apps.${request.app};
+    inherit (request) app target sdk compiler linker;
+    a = apps.${app};
+    isSuite = a.kind == "compiler-suite";
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (!(builtins.elem cc.executable
@@ -42,7 +37,8 @@ let
       ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
     id = caseId request;
     ref = caseId (referenceFor request);
-  in if reasons != [] then request // { inherit id reasons; } else
+  in assert builtins.attrNames request == [ "app" "compiler" "linker" "sdk" "target" ];
+     if reasons != [] then request // { inherit id reasons; } else
      request // (toolchain { inherit sdk target compiler linker; }) // {
        inherit id ref;
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
@@ -61,13 +57,11 @@ let
      });
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
-  expand = fixtureKey: s:
+  expand = s:
     let dimensions = {
-      ${fixtureKey} = s.${fixtureKey + "s"};
-      target = s.targets; sdk = s.sdks; linker = s.linkers; compiler = s.compilers;
+      app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers; compiler = s.compilers;
     }; in
-    assert builtins.attrNames s == builtins.sort builtins.lessThan
-      [ (fixtureKey + "s") "compilers" "linkers" "sdks" "targets" ];
+    assert builtins.attrNames s == [ "apps" "compilers" "linkers" "sdks" "targets" ];
     assert builtins.all (xs: builtins.isList xs && xs != [] && unique xs
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
@@ -75,8 +69,7 @@ let
     else builtins.filter (level: levels.${level} <= levels.${scope}) (lib.sort (a: b: levels.${a} < levels.${b}) (builtins.attrNames levels));
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
-  requestedRows = map makeCase (lib.unique (builtins.concatMap (expand "app") (select "applications")
-    ++ builtins.concatMap (expand "fixture") (select "compilerSuites")
+  requestedRows = map makeCase (lib.unique (builtins.concatMap expand (select "applications")
     ++ lib.optionals focused (experiment.cases or [])));
   requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
@@ -191,8 +184,11 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios
-  && builtins.all (key: builtins.elem key [ "applications" "regressions" "compilerSuites" ])
+  && builtins.all (key: builtins.elem key [ "applications" "regressions" ])
     (builtins.attrNames scenarios.${level})) selected;
+assert !focused || builtins.all (key: builtins.elem key
+  [ "name" "hypothesis" "scenarios" "applications" "cases" "regressions" "components" ])
+  (builtins.attrNames experiment);
 assert unique requested;
 assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
   == builtins.sort builtins.lessThan requested;
