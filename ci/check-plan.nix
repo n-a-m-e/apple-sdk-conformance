@@ -154,6 +154,18 @@ let
     }];
   };
   suitePlan = resolve "focused" suiteSelection;
+  invalidReferenceSelection = {
+    name = "invalid-reference"; hypothesis = "Candidates sharing an incompatible Apple baseline remain excluded";
+    components = base: {
+      linkers.invalid-baseline = base.linkers."llvm22-upstream" // { baseline = "llvm22-upstream"; };
+    };
+    applications = [{
+      apps = [ "minimal" ]; targets = [ "device" ];
+      sdks = [ "minidarwin-21" "scalino-ios" ]; compilers = [ "llvm22-clang" ];
+      linkers = [ "invalid-baseline" "llvm22-upstream" ];
+    }];
+  };
+  invalidReferencePlan = resolve "focused" invalidReferenceSelection;
   nativeSelection = {
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
     cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
@@ -233,6 +245,11 @@ in builtins.all supported suitePlan.cases
   && builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = nativeSelection; plan = nativeOnly; };
+assert validate { experiment = invalidReferenceSelection; plan = invalidReferencePlan; };
+assert builtins.length invalidReferencePlan.excluded == 2;
+assert builtins.all (c: c.linker == "invalid-baseline"
+  && c.reasons == [ "reference-unsupported-linker-host" ]) invalidReferencePlan.excluded;
+assert builtins.length (builtins.filter (c: c.host == "macos") invalidReferencePlan.cases) == 1;
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };

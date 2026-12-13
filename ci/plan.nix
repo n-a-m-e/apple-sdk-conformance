@@ -77,9 +77,11 @@ let
   requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
-  applicationReference = c: makeCase (referenceFor c);
+  references = map makeCase (uniqueRequests (map referenceFor
+    (builtins.filter (c: !(c ? reasons)) requestedRows)));
+  referencesById = byId references;
   paired = map (c: if c ? reasons then c else
-    let ref = applicationReference c; in
+    let ref = referencesById.${c.ref}; in
     if ref ? reasons then selection c // {
       inherit (c) id;
       reasons = map (r: "reference-" + r) ref.reasons;
@@ -87,7 +89,7 @@ let
   partitioned = builtins.partition (c: c ? reasons) paired;
   excluded = partitioned.right;
   eligible = partitioned.wrong;
-  applicationsById = byId (eligible ++ map applicationReference eligible);
+  applicationsById = byId (eligible ++ builtins.filter (c: !(c ? reasons)) references);
   applicationCases = builtins.attrValues applicationsById;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
@@ -194,6 +196,7 @@ assert !focused || builtins.all (key: builtins.elem key
   [ "name" "hypothesis" "scenarios" "applications" "cases" "regressions" "components" ])
   (builtins.attrNames experiment);
 assert unique requested;
+assert builtins.length references == builtins.length (builtins.attrNames referencesById);
 assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
   == builtins.sort builtins.lessThan requested;
 assert builtins.all (c: builtins.hasAttr c.id applicationsById) eligible;
