@@ -24,7 +24,7 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
 
     def manifest(self):
-        files = sorted((p for p in self.root.rglob("*") if p.is_file() and p.name != "SHA256SUMS"),
+        files = sorted((p for p in self.root.rglob("*") if p.is_file() and p != self.root / "SHA256SUMS"),
                        key=lambda p: p.relative_to(self.root).as_posix())
         (self.root / "SHA256SUMS").write_text("".join(f"{digest(p)}  ./{p.relative_to(self.root)}\n" for p in files))
 
@@ -63,7 +63,10 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "a" / "object").write_bytes(b"nested")
         (self.root / "a.txt").write_bytes(b"flat")
         self.manifest()
+        (self.root / "a" / "SHA256SUMS").write_text("nested checksum file")
+        self.manifest()
         self.assertIn("a/object", verify_manifest(self.root))
+        self.assertIn("a/SHA256SUMS", verify_manifest(self.root))
 
     def test_missing_file(self):
         (self.root / "object").unlink()

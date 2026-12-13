@@ -1,6 +1,7 @@
 """Read current-run evidence without executing any artifact content."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -28,12 +29,12 @@ def verify_manifest(root):
     require(manifest_file.is_file(), "missing manifest")
     # Recompute the worker's canonical checksum inventory from actual files.
     # Never interpret a path supplied by the uploaded checksum manifest.
-    names = sorted(p.relative_to(root).as_posix() for p in entries if p.is_file() and p != manifest_file)
+    names = sorted((p.relative_to(root).as_posix() for p in entries if p.is_file() and p != manifest_file), key=os.fsencode)
     require(all(not any(c in name for c in "\\\n\r") for name in names), "unsupported evidence filename")
-    expected = b"".join(subprocess.check_output(["sha256sum", "--", *["./" + n for n in names[i:i + 128]]], cwd=root)
-                        for i in range(0, len(names), 128))
-    require(manifest_file.read_bytes() == expected, "manifest or checksum mismatch")
-    return dict(zip(names, (line[:64].decode("ascii") for line in expected.splitlines()), strict=True))
+    hashes = {name: digest(root / name) for name in names}
+    require(manifest_file.read_bytes() == b"".join(
+        h.encode("ascii") + b"  ./" + os.fsencode(n) + b"\n" for n, h in hashes.items()), "manifest or checksum mismatch")
+    return hashes
 
 
 def read_evidence(root, case, replica, identity):
