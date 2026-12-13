@@ -31,17 +31,12 @@ let
         inherit (asset) sha256;
       };
     };
-  sourcePackages = builtins.listToAttrs (map (key: {
-    name = "source-" + key;
-    value = (pkgs.linkFarm ("conformance-source-" + key) {
-      source = inputs.${key}.outPath;
-    }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; });
-  }) (pkgs.lib.unique (
-    [ suite.sourceKey (builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json)).source ]
-    ++ map (s: s.sourceKey) (builtins.attrValues suite.matching)
-    ++ map (s: s.sourceKey) (builtins.attrValues (import ./compiler-suites.nix))
-    ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
-  )));
+  sourcePackages = pkgs.lib.mapAttrs' (key: _:
+    pkgs.lib.nameValuePair ("source-" + key)
+      ((pkgs.linkFarm ("conformance-source-" + key) {
+        source = inputs.${key}.outPath;
+      }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; }))
+  ) (filterAttrs (_: input: !(input.flake or true)) sources.flakeInputs);
   # Select native packages directly; retain only actual custom build recipes.
   packageSet = name: if name == "nixpkgs" then pkgs
     else inputs.${name}.legacyPackages.${system};
@@ -92,7 +87,7 @@ in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
-} // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
+} // sourcePackages // (if linux then llvmTools // compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Configure upstream LLVM's own test site, using native package build inputs.
   # The worker executes the already packaged tools, not a new LLVM build.
