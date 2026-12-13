@@ -61,12 +61,8 @@ let
           cp -L ${libc}/darwin/libSystem.tbd sdk/usr/lib/libSystem.tbd || exit 1
         '';
       })
-    else if a.kind == "bitten" then finish (pkgs.stdenv.mkDerivation {
-      inherit name;
-      src = upstream.outPath;
-      nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
-      dontConfigure = true;
-      dontFixup = true;
+    else if a.kind == "bitten" then pkgs.stdenv.mkDerivation (generatedArgs // {
+      nativeBuildInputs = patchArgs.nativeBuildInputs ++ [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
       makeFlags = [ "CC=gcc" "CLANG=clang" ];
       # Both targets are defined in the original Makefile.
       buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
@@ -81,18 +77,14 @@ let
         runHook postInstall
       '';
     })
-    else if a.kind == "tinygo" then finish (pkgs.stdenvNoCC.mkDerivation {
-      name = if retargetMethod == "build" then patchedName else name;
-      src = upstream.outPath;
-      nativeBuildInputs = [ clang lld pkgs.gnumake ];
+    else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation (generatedArgs // {
+      nativeBuildInputs = patchArgs.nativeBuildInputs ++ [ clang lld pkgs.gnumake ];
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
-      postPatch = pkgs.lib.optionalString (retargetMethod == "build") ''
+      preBuild = pkgs.lib.optionalString (retargetMethod == "build") ''
         substituteInPlace Makefile \
           --replace-fail "--target=${a.triples.${target}}" "--target=${triple}" \
           --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
       '';
-      dontConfigure = true;
-      dontFixup = true; # preserve upstream stub bytes
       makeFlags = [ "CLANG=${clang}/bin/clang" ];
       buildFlags = [ "sysroot-macos-${arch}" ];
       installPhase = ''
@@ -107,7 +99,7 @@ let
   needsPatch = patches != [] || retargetStubs;
   patchedName = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
   patchArgs = {
-    name = if needsPatch then patchedName else name;
+    name = if needsPatch || retargetMethod == "build" then patchedName else name;
     dontMakeSourcesWritable = !needsPatch;
     inherit patches;
     allowSubstitutes = true;
@@ -115,6 +107,22 @@ let
     nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
     postPatch = pkgs.lib.optionalString retargetStubs ''
       python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
+    '';
+  };
+  # Generated SDKs have no tree to patch until their upstream build completes.
+  # Apply SDK patches to the installed tree, never to the generator sources.
+  generatedArgs = patchArgs // {
+    src = upstream.outPath;
+    dontMakeSourcesWritable = false;
+    dontConfigure = true;
+    dontPatch = true;
+    dontFixup = true;
+    postInstall = pkgs.lib.optionalString needsPatch ''
+      (
+        cd "$out"
+        chmod -R u+w .
+        patchPhase
+      )
     '';
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
