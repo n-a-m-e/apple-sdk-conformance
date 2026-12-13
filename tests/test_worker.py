@@ -110,6 +110,10 @@ class WorkerTests(unittest.TestCase):
         elif "-c" in args and args[0].endswith("/clang"):
             Path(args[args.index("-o") + 1]).write_bytes(b"object")
             rc = int(self.fail_stage == "compile")
+        elif args[0].endswith("/zig") and args[1] == "build-exe":
+            output = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-femit-bin="))
+            Path(output).write_bytes(b"executable")
+            rc = int(self.fail_stage == "link")
         elif "-platform_version" in args:
             exe = Path(args[args.index("-o") + 1])
             exe.write_bytes(b"executable")
@@ -151,7 +155,7 @@ class WorkerTests(unittest.TestCase):
         if dependencies is None:
             dependencies = {
                 "sdk-public-device", "sdk-public-alternate-label", "sdk-isim-simulator",
-                "llvm22-clang", "llvm22-upstream", "source-fixture", "source-suite",
+                "llvm22-clang", "llvm22-upstream", "zig-native", "source-fixture", "source-suite",
                 "source-isim", "isim-distribution", "swift-624", "source-lit22",
                 "lit-llvm-22", "llvm-site-shell-22",
             }
@@ -209,6 +213,28 @@ class WorkerTests(unittest.TestCase):
         i = args.index("-platform_version")
         self.assertEqual(args[i + 1:i + 4], ["ios-simulator", "17.4", "26.2"])
         self.assertEqual(args[args.index("-arch") + 1], "arm64")
+
+    def test_native_zig_linker_uses_selected_target_triple(self):
+        definition = {
+            "executable": "zig", "linkFlags": [],
+            "linkCommand": ["{linker}", "build-exe", "-fno-lld", "-target",
+                            "{processor}-ios.{deployment}{abiSuffix}", "--sysroot", "{sdk}",
+                            "-L", "{sdk}/usr/lib", "{object}", "-lSystem",
+                            "-fno-adhoc-codesign", "{libraries}", "-femit-bin={output}"],
+        }
+        for triple, expected in (
+            ("arm64-apple-ios17.4", "aarch64-ios.17.4"),
+            ("x86_64-apple-ios17.4-simulator", "x86_64-ios.17.4-simulator"),
+            ("arm64-apple-ios17.4-simulator", "aarch64-ios.17.4-simulator"),
+        ):
+            with self.subTest(triple=triple):
+                self.commands.clear()
+                case = dict(self.case, target="alternate-label", triple=triple,
+                            linker="zig-native", linkerDefinition=definition)
+                self.assertEqual(self.measure(case), (None, 0))
+                args = next(args for args, _, _ in self.commands if args[0].endswith("/zig"))
+                self.assertEqual(args[args.index("-target") + 1], expected)
+                self.assertIn("-fno-lld", args)
 
     def test_declared_source_flags_and_libraries(self):
         src = self.root / "store/source-fixture/source"

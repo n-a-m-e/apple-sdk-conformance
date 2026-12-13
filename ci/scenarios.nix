@@ -105,8 +105,7 @@ in {
   };
   alternative-linkers = {
     applications = [
-      (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" "xold" "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" ])
-      (linux [ "minidarwin-21" ] [ "device" ] [ "zig-native" ])
+      (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" "xold" "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" "zig-native" ])
     ];
     regressions = [{ linker = "cctools-current"; compiler = "llvm22-clang"; }];
   };

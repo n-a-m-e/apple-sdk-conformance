@@ -134,6 +134,8 @@ def execute(case, work, log, dependencies):
         if sdk is not None:
             arch, deployment = triple.split("-apple-ios", 1)
             deployment = deployment.removesuffix("-simulator")
+            processor = {"arm64": "aarch64", "x86_64": "x86_64"}[arch]
+            abi_suffix = "-simulator" if simulator else ""
         reference = case["host"] == "macos"
         if reference:
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
@@ -216,7 +218,8 @@ def execute(case, work, log, dependencies):
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
             values = dict(compiler=str(cc), linker=str(ld), arch=arch, triple=triple,
-                          platform="ios-simulator" if simulator else "ios", deployment=deployment,
+                          processor=processor, abiSuffix=abi_suffix,
+                          platform="ios" + abi_suffix, deployment=deployment,
                           sdk=str(root), sdkVersion=case["profile"]["sdkVersion"],
                           object="evidence/main.o", output=str(exe),
                           linkFlags=definition["linkFlags"], libraries=app.get("linkFlags", []))
@@ -294,7 +297,7 @@ def execute(case, work, log, dependencies):
             toolchain = evidence / "toolchain.cmake"
             settings = dict(SYSTEM_NAME="iOS", OSX_SYSROOT=sysroot, OSX_ARCHITECTURES=arch,
                             OSX_DEPLOYMENT_TARGET=deployment,
-                            SYSTEM_PROCESSOR={"arm64": "aarch64", "x86_64": "x86_64"}[arch],
+                            SYSTEM_PROCESSOR=processor,
                             C_COMPILER=cc, CXX_COMPILER=cxx,
                             C_COMPILER_TARGET=triple, CXX_COMPILER_TARGET=triple, TRY_COMPILE_TARGET_TYPE="STATIC_LIBRARY",
                             AR=ar, RANLIB=ranlib, STRIP=strip, EXE_LINKER_FLAGS_INIT=linkflags, FIND_ROOT_PATH=sysroot,

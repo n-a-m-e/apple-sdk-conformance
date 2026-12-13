@@ -67,10 +67,9 @@ in {
   zld-moosichu = independent "zld-moosichu" "ld64.zld";
   zig-native = {
     hosts = [ "linux" ]; baseline = "apple-modern";
-    nixpkgs = "nixpkgs"; package = sources.zigReleases."17".package;
-    release = sources.zigReleases."17".release;
+    inherit (sources.zigReleases."17") nixpkgs package release;
     executable = "zig"; linkFlags = [];
-    linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "aarch64-ios.{deployment}"
+    linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "{processor}-ios.{deployment}{abiSuffix}"
       "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
       "-fno-adhoc-codesign" "{libraries}" "-femit-bin={output}" ];
   };
