@@ -108,8 +108,16 @@ in {
   };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" ];
+      apps = [ "handmade" ]; compilers = [ "tinycc" ];
     }) ];
+  };
+  cproc-compilers = {
+    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "minimal-c" ]; compilers = [ "cproc-qbe12" "cproc-qbe13" "cproc-qbego" ];
+    }) ];
+  };
+  zig-native-linker = {
+    applications = [ (linux [ "minidarwin-21" ] [ "device" ] [ "zig-native" ]) ];
   };
   standalone-zig-linkers = {
     applications = [ (linux [ "minidarwin-21" ] both [ "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" ]) ];

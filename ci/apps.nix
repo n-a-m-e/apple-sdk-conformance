@@ -58,6 +58,7 @@ in {
   minimal = { inherit (direct) kind products; flags = []; leaf = "minimal";
     files = { device = "tests/minimal-arm64.s"; simulator = "tests/minimal-x86_64.s";
       simulator-arm64 = "tests/minimal-arm64.s"; }; };
+  minimal-c = direct // { flags = []; leaf = "minimal-c"; file = "tests/minimal.c"; metadataFlags = []; };
   zig-c = zigC;
   zig-c-embed = zigC // {
     leaf = "zig-c-embed"; file = "test/standalone/c_embed_path/test.c";

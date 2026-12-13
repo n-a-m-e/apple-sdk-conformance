@@ -155,13 +155,23 @@ def execute(case, work, log):
                 require(embed.is_dir() and embed.resolve().is_relative_to(src), "missing or unsafe embed directory")
                 flags.append(f"--embed-dir={embed}")
             stage = "compile"
-            arguments = case["compilerDefinition"].get("compileArguments")
-            if arguments is None:
-                arguments = ["-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o"]
+            definition = case["compilerDefinition"]
+            values = dict(arch=arch, triple=triple, sdk=str(root), source=str(source), object="payload/main.o",
+                          assemblerArch={"arm64": "aarch64", "x86_64": "x86-64"}[arch],
+                          cprocTarget={"arm64": "aarch64", "x86_64": "x86_64-sysv"}[arch],
+                          qbeTarget={"arm64": "arm64_apple", "x86_64": "amd64_apple"}[arch])
+            if "compileSteps" in definition:
+                for index, (executable, *arguments) in enumerate(definition["compileSteps"]):
+                    executable = cc.parent / executable
+                    run("sha256sum", executable, output=evidence / f"compile-tool-{index}.sha256")
+                    run(executable, *[arg.format_map(values) for arg in arguments])
             else:
-                values = dict(arch=arch, triple=triple, sdk=str(root), source=str(source), object="payload/main.o")
-                arguments = [arg.format_map(values) for arg in arguments]
-            run(cc, *driver, *arguments)
+                arguments = definition.get("compileArguments")
+                if arguments is None:
+                    arguments = ["-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o"]
+                else:
+                    arguments = [arg.format_map(values) for arg in arguments]
+                run(cc, *driver, *arguments)
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"
@@ -203,6 +213,10 @@ def execute(case, work, log):
                        deployment, profile["sdkVersion"], "-no_adhoc_codesign",
                        *definition["linkFlags"], "-syslibroot", root,
                        "evidence/main.o", "-lSystem", *libraries, "-o", exe]
+            if "linkArguments" in definition:
+                values = dict(arch=arch, triple=triple, deployment=deployment, sdk=str(root),
+                              object="evidence/main.o", output=str(exe))
+                cmd = [ld, *[arg.format_map(values) for arg in definition["linkArguments"]]]
             stage = "link"
             run(*cmd)
             publish(exe.resolve(), bundle.resolve() if bundle else None)

@@ -6,16 +6,27 @@ let
     hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit package executable; arguments = [];
   };
+  cproc = sourceKey: backend: {
+    hosts = [ "linux" ]; baseline = "apple-clang"; inherit sourceKey;
+    executable = "cproc-qbe"; arguments = [];
+    compileSteps = [
+      [ "cproc-qbe" "-t" "{cprocTarget}" "-o" "payload/main.qbe" "{source}" ]
+      [ backend "-t" "{qbeTarget}" "-o" "payload/main.s" "payload/main.qbe" ]
+      [ "rsasm" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "payload/main.s" ]
+    ];
+  };
 in {
   tinycc = native "tinycc" "tcc";
-  cproc = native "cproc" "cproc";
+  cproc-qbe12 = cproc "cproc-qbe12" "qbe";
+  cproc-qbe13 = cproc "cproc-qbe13" "qbe";
+  cproc-qbego = cproc "cproc-qbego" "qbe-go";
   # Native assembler argument lists; the same original fixture is used on both hosts.
   nasm = native "nasm" "nasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
   yasm = native "yasm" "yasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
   rsasm = {
     hosts = [ "linux" ]; baseline = "apple-clang"; sourceKey = "rsasm";
     executable = "rsasm"; arguments = [];
-    compileArguments = [ "-a" "{arch}" "-f" "macho" "-o" "{object}" "{source}" ];
+    compileArguments = [ "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ];
   };
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
 } // builtins.listToAttrs (map (version: {

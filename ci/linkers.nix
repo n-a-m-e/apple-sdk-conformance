@@ -61,6 +61,15 @@ in {
   zld-luuk = independent "zld-luuk" "ld64.zld";
   zelda = independent "zelda" "ld64.zld";
   zld-moosichu = independent "zld-moosichu" "ld64.zld";
+  zig-native = {
+    kind = "external"; hosts = [ "linux" ]; baseline = "apple-modern";
+    nixpkgs = "nixpkgs"; package = sources.zigReleases."17".package;
+    release = sources.zigReleases."17".release;
+    executable = "zig"; linkFlags = [];
+    linkArguments = [ "build-exe" "-fno-lld" "-target" "aarch64-ios.{deployment}"
+      "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
+      "-fno-adhoc-codesign" "-femit-bin={output}" ];
+  };
   qld = independent "qld" "ld64.qld";
   sold = independent "sold" "ld64.sold";
   forged = independent "forged" "ld64.sold";

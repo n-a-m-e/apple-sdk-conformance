@@ -59,6 +59,9 @@
     zelda = { url = "github:ellacrity/zelda/087c50ef30c547c64f568d0e517e4f09f484bedc"; flake = false; };
     zig-yaml-zelda = { url = "github:kubkon/zig-yaml/2b6de6354b7211abd1cf6c9d22d0b23402613e24"; flake = false; };
     zld-moosichu = { url = "git+https://github.com/moosichu/zld.git?rev=ba6b98d15331ba6c2c884db956e4ce628c108986&submodules=1"; flake = false; };
+    cproc12 = { url = "github:michaelforney/cproc/6e8426cba04bb95952355e3967b749b47037c7c2"; flake = false; };
+    cproc13 = { url = "github:michaelforney/cproc/d1c53ddf56571573a7025324c8dd5c6d547a4d1f"; flake = false; };
+    qbe-go = { url = "github:ugurkorkmaz/qbe-go/8f49bfd8adcefb817e670c7c584447e4e1db088c"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

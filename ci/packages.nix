@@ -77,6 +77,35 @@ let
       '';
       installPhase = ''test -x "$out/bin/ld64.zld"'';
     };
+  cprocFrontend = key: pkgs.stdenv.mkDerivation {
+    pname = key; version = "unstable";
+    src = inputs.${key}.outPath;
+    dontConfigure = true;
+    buildFlags = [ "cproc-qbe" ];
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 cproc-qbe "$out/bin/cproc-qbe"
+      runHook postInstall
+    '';
+  };
+  qbe13 = pkgs.qbe.overrideAttrs (_: {
+    version = "1.3";
+    src = pkgs.fetchurl {
+      url = "https://c9x.me/compile/release/qbe-1.3.tar.xz";
+      sha256 = "d587905d620dc5e1d2bfa7c2cc642b9b837aa89a3188c6e37b53d756cf66e320";
+    };
+    patches = [];
+  });
+  qbeGo = pkgs.buildGoModule {
+    pname = "qbe-go"; version = "unstable";
+    src = inputs.qbe-go.outPath; vendorHash = null;
+    subPackages = [ "cmd/qbe-go" ];
+    env.CGO_ENABLED = "0";
+    doCheck = false;
+  };
+  cprocPipeline = name: frontend: backend: environment name [
+    (cprocFrontend frontend) backend customTools.rsasm
+  ];
   # Every selected package uses one override path.
   customTools = {
     mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
@@ -112,6 +141,9 @@ let
     zld-luuk = zigLinker "zld-luuk" "11" { "1220f0c7649b960b95377376700ffdc5ac7dd6607c1594f77d15e2a8bdaa01d1a7d9" = "zig-yaml-luuk"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
     zelda = zigLinker "zelda" "11" { "122055ce75eb5bf7dafab5dcb007f945672e10bf89156f2eec4ae0de6e682adb2596" = "zig-yaml-zelda"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
     zld-moosichu = zigLinker "zld-moosichu" "10" {  };
+    cproc-qbe12 = cprocPipeline "cproc-qbe12" "cproc12" pkgs.qbe;
+    cproc-qbe13 = cprocPipeline "cproc-qbe13" "cproc13" qbe13;
+    cproc-qbego = cprocPipeline "cproc-qbego" "cproc13" qbeGo;
     qld = cargoLinker "qld" "0.1.1" {};
     wild = cargoLinker "wild" "0.11.0" {
       cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];
