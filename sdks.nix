@@ -76,10 +76,13 @@ in {
       retargetMethod = "build";
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
-    llvm22-simulator-fixture = {
+ } // miniReleases // openReleases // zigReleases
+  // builtins.listToAttrs (map (version: {
+    name = "llvm" + version + "-simulator-fixture";
+    value = {
       host = "linux"; retargetMethod = "none";
       targets = [ "simulator" "simulator-arm64" ];
-      assembly = { kind = "source-tree"; sourceKey = "lit22";
+      assembly = { kind = "source-tree"; sourceKey = "lit" + version;
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
-} // miniReleases // openReleases // zigReleases
+  }) (builtins.attrNames sources.llvmReleases))
