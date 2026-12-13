@@ -39,7 +39,7 @@ let
     patches = llvmPatches v; runtime = llvmRuntime;
   };
   pristine = v: (upstream v) // { packagingPatches = false; };
-  mold = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
+  mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; runtime = {}; };
   moldWithoutStubAlignment = mold // {
     patches = builtins.filter (p: p != "patches/mold-modern-stub-alignment.patch") moldPatches;
@@ -57,6 +57,6 @@ in {
   mold-no-stub-alignment = moldWithoutStubAlignment;
   mold-native-stub-alignment = moldWithoutStubAlignment // { linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
-  cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
+  cctools = { kind = "cctools"; sourceKey = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
 } // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine

@@ -43,15 +43,14 @@ let
     mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
     cctools = import ./cctools-packages.nix { inherit pkgs inputs; };
   };
-  customKey = d: d.sourceKey or d.kind;
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then
       pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
         (packageSet definition.nixpkgs)
-      else customLinkers.${customKey definition};
+      else customLinkers.${definition.sourceKey};
     in assert !(definition ? release) || base.version == definition.release;
     import ./package-overrides.nix { inherit pkgs definition base; })
-    (filterAttrs (_: d: d ? package || builtins.hasAttr (customKey d) customLinkers)
+    (filterAttrs (_: d: builtins.elem "linux" d.hosts)
       (registry.compilers // registry.linkers));
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     map (target:

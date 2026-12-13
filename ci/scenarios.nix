@@ -7,7 +7,6 @@ let
   both = [ "device" "simulator" ];
   sim = [ "simulator" ];
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
-  otherVersions = builtins.filter (v: v != "22") versions;
   native = apps: targets: linkers: {
     inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
@@ -58,7 +57,7 @@ let
   ];
   experimental = [
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ "minidarwin-21" ] both (builtins.filter (name: linkerRegistry.${name}.version != "22") lldVariants))
+    (linux [ "minidarwin-21" ] both lldVariants)
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
@@ -71,7 +70,7 @@ let
     })
     # Hold the SDK and linker constant to isolate compiler differences.
     ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      compilers = map (v: "llvm" + v + "-clang") otherVersions;
+      compilers = map (v: "llvm" + v + "-clang") versions;
     })
   ];
   };
@@ -228,7 +227,7 @@ in {
   full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching [ "llvm22" "llvm22-upstream" ]; };
   experimental = {
     applications = applications.experimental;
-    regressions = cross (builtins.filter (name: name != "llvm22") crossControls)
+    regressions = cross crossControls
       ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [

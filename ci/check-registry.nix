@@ -24,6 +24,8 @@ assert builtins.all (d: !(d ? package) || builtins.hasAttr d.nixpkgs sources.fla
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
+assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
+  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
 assert builtins.all (name: let d = permanent.linkers.${name}; in
   d.patches == [] && d.runtime == {}
