@@ -50,10 +50,10 @@ let
     src = inputs.${name}.outPath;
     cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
   } // attrs);
-  # Native Cargo installs the binaries selected by the build hook.
-  cargoBinary = name: version: crate: binary: features: attrs:
+  # Each selected upstream workspace package declares its own executable.
+  cargoBinary = name: version: crate: features: attrs:
     cargoTool name version ({
-      cargoBuildFlags = [ "-p" crate "--bin" binary ];
+      cargoBuildFlags = [ "-p" crate ];
       buildNoDefaultFeatures = true;
       buildFeatures = features;
       doCheck = false;
@@ -107,9 +107,9 @@ let
   ];
   # Every selected package uses one override path.
   customTools = {
-    mold = cargoBinary "mold" (revision "mold") "mold-macho-cli" "mold" moldFeatures moldInputs;
+    mold = cargoBinary "mold" (revision "mold") "mold-macho-cli" moldFeatures moldInputs;
     # The upstream installer supplies the argv[0]-selected Mach-O alias.
-    mold-main = cargoBinary "mold-main" (revision "mold-main") "mold" "mold" moldFeatures (moldInputs // {
+    mold-main = cargoBinary "mold-main" (revision "mold-main") "mold" moldFeatures (moldInputs // {
       installPhase = ''
         runHook preInstall
         PREFIX="$out" CARGO_TARGET_DIR="$PWD/target/${pkgs.stdenv.targetPlatform.rust.cargoShortTarget}" sh ./install-mold.sh
@@ -154,7 +154,7 @@ let
     cproc-qbego = cprocPipeline "cproc-qbego" "cproc13" qbeGo;
     xold = cargoTool "xold" "0.0.1" {};
     qld = cargoTool "qld" "0.1.1" {};
-    wild = cargoBinary "wild" "0.11.0" "wild-linker" "wild" [ "macho" ] {};
+    wild = cargoBinary "wild" "0.11.0" "wild-linker" [ "macho" ] {};
   };
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then
