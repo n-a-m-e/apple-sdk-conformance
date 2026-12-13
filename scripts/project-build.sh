@@ -85,4 +85,5 @@ test "$leaf" = "$(jq -er .appDefinition.leaf "$cfg")"
 test -f "$product/$leaf"
 cp "$product/$leaf" "$evidence/executable"
 test ! -e "$product/_CodeSignature" && test ! -e "$product/embedded.mobileprovision"
-bash "$workspace/scripts/package-canonical-app.sh" "$product" "$evidence/payload.tar"
+tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  -cf "$evidence/payload.tar" -C "$(dirname "$product")" "$(basename "$product")"

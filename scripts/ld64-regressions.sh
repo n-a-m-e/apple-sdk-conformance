@@ -22,7 +22,6 @@ ln -s "$llvm/bin/llvm-nm" "$work/bin/nm"
 resource=$("$cc" -print-resource-dir)
 triple=$(jq -er .target <<< "$CASE_JSON")
 export PATH="$work/bin:$PATH"
-rc=0
 while IFS= read -r name; do
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]]
   d="$work/unit-tests/test-cases/$name"
@@ -31,8 +30,6 @@ while IFS= read -r name; do
   UNIT_TEST_NAME="$name" timeout 120 make -C "$d" all ARCH=x86_64 \
     "BUILT_PRODUCTS_DIR=$work/bin" "CC=$cc -target $triple -nostdinc -isystem $resource/include" \
     "LD=$ld" "OSX_SDK=" "IOS_SDK=" "SDK=" > "$out/$name.log" 2>&1 || status=$?
-  # Missing PASS, explicit FAIL, timeout and nonzero make exit all fail.
+  # Retain native Makefile output; the independent verifier interprets it once.
   printf '%s\n' "$status" > "$out/$name.exit"
-  if [ "$status" != 0 ] || ! grep -Fxq "PASS $name" "$out/$name.log" || grep -Eq '^FAIL([[:space:]]|$)' "$out/$name.log"; then rc=1; fi
 done < <(jq -er '.tests[]' <<< "$CASE_JSON")
-exit "$rc"

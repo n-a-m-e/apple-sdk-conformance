@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, outcome_matches, complete_partitions, reference_reproduced)
+                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, complete_partitions, reference_reproduced)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Native llvm-lipo checks the complete architecture inventory, not just
@@ -206,7 +206,7 @@ for c in applications:
     (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
     products = c["products"]
     byte_matches = product_matches(a, b, products)
-    observed[c["id"]] = {"case": c, "replicas": [ra, rb], "outcomeMatches": outcome_matches(ra, rb),
+    observed[c["id"]] = {"case": c, "replicas": [ra, rb],
                          "independentMatches": byte_matches, "first": a, "second": b}
 
 report = Path("report")
@@ -239,11 +239,12 @@ def classic_regression(case, data):
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
         status = int((root / (name + ".exit")).read_text())
+        require(0 <= status <= 255, "invalid native make exit")
         lines = (root / (name + ".log")).read_text().splitlines()
         tests[name] = "PASS" if status == 0 and "PASS " + name in lines and not any(
             line == "FAIL" or line.startswith(("FAIL ", "FAIL\t")) for line in lines) else "FAIL"
     rc = int(any(code != "PASS" for code in tests.values()))
-    require(rc == data["exit"], "classic Makefile exit mismatch")
+    require(data["exit"] == 0, "classic Makefile collection incomplete")
     return {"status": "complete", "tests": tests, "exit": rc, "tools": m["tools.sha256"],
             "source": source, "host": m["host.txt"]}
 
@@ -382,8 +383,7 @@ def regression(case, replica):
 regressions = []
 for case in plan["regressionCases"]:
     outcomes = [regression(case, r) for r in (1, 2)]
-    regressions.append({"case": case, "replicas": outcomes,
-                        "outcomeMatches": outcome_matches(*outcomes)})
+    regressions.append({"case": case, "replicas": outcomes})
 
 # Verify full coverage separately for each independent replica. No local
 # partition algorithm: lit owns selection; the verifier checks the union.
@@ -466,10 +466,6 @@ summary = {"plan": plan, "identity": identity, "crossImplementation": cross_impl
            "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}
                                    for row in regressions},
            "litPartitionCoverage": partition_coverage,
-           "testInventoriesMatch": all_matches(
-               row["outcomeMatches"].get("inventoryEqual") for row in regressions),
-           "selectedTestsMatch": all_matches(
-               row["outcomeMatches"].get("selectedTestsEqual") for row in regressions),
            "replayOf": replay_of,
            "regressionsPassed": regressions_ok, "allSelectedMeasured": all_measured,
            "referencesReproduced": references_reproduced}

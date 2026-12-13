@@ -109,4 +109,5 @@ stage=package
 chmod 755 "$exe"
 if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
 # Independently verified later using the original retained executable.
-bash scripts/package-canonical-app.sh "payload/$entry" evidence/payload.tar
+tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  -cf evidence/payload.tar -C payload "$entry"
