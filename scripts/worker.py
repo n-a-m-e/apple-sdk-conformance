@@ -155,7 +155,13 @@ def execute(case, work, log):
                 require(embed.is_dir() and embed.resolve().is_relative_to(src), "missing or unsafe embed directory")
                 flags.append(f"--embed-dir={embed}")
             stage = "compile"
-            run(cc, *driver, "-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o")
+            arguments = case["compilerDefinition"].get("compileArguments")
+            if arguments is None:
+                arguments = ["-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o"]
+            else:
+                values = dict(arch=arch, triple=triple, sdk=str(root), source=str(source), object="payload/main.o")
+                arguments = [arg.format_map(values) for arg in arguments]
+            run(cc, *driver, *arguments)
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"

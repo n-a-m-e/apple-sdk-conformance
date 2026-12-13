@@ -108,8 +108,18 @@ in {
   };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" "nasm" "yasm" ];
+      apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" ];
     }) ];
+  };
+  alternative-assemblers = {
+    applications = [
+      ((linux [ "minidarwin-21" ] sim [ "llvm22-upstream" ]) // {
+        apps = [ "minimal" ]; compilers = [ "nasm" "yasm" ];
+      })
+      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "minimal" ]; compilers = [ "rsasm" ];
+      })
+    ];
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {

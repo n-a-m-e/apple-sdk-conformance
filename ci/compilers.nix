@@ -7,10 +7,16 @@ let
     nixpkgs = "nixpkgs"; inherit package executable; arguments = [];
   };
 in {
-  tinycc = native "tcc" "tcc";
+  tinycc = native "tinycc" "tcc";
   cproc = native "cproc" "cproc";
-  nasm = native "nasm" "nasm";
-  yasm = native "yasm" "yasm";
+  # Native assembler argument lists; the same original fixture is used on both hosts.
+  nasm = native "nasm" "nasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
+  yasm = native "yasm" "yasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
+  rsasm = {
+    hosts = [ "linux" ]; baseline = "apple-clang"; sourceKey = "rsasm";
+    executable = "rsasm"; arguments = [];
+    compileArguments = [ "-a" "{arch}" "-f" "macho" "-o" "{object}" "{source}" ];
+  };
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";

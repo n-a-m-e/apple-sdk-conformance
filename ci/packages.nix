@@ -55,7 +55,7 @@ let
     postInstall = ''ln -s ${name} "$out/bin/ld64.${name}"'';
   } // attrs);
   # Every selected package uses one override path.
-  customLinkers = {
+  customTools = {
     mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
     mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
     cctools = import ./cctools-packages.nix { inherit pkgs inputs; };
@@ -66,6 +66,25 @@ let
     forged = cmakeLinker "forged" "1.11.0";
     mold-cpp-historical = cmakeLinker "mold-cpp-historical" "1.7.1";
     bald = inputs.bald.packages.${system}.bald-unwrapped;
+    # Registry checksum of the dependency-free published crate, rather than an
+    # unlocked development revision. Cargo resolves no external dependencies.
+    rsasm = pkgs.rustPlatform.buildRustPackage {
+      pname = "rsasm"; version = "0.1.3";
+      src = pkgs.fetchurl {
+        url = "https://static.crates.io/crates/rsasm/rsasm-0.1.3.crate";
+        name = "rsasm-0.1.3.tar.gz";
+        sha256 = "120f78fcb5febcab9e5a2ce43f3df7e4e6040f026d37d7fa6c9b27a68684726f";
+      };
+      cargoLock.lockFileContents = ''
+        version = 4
+
+        [[package]]
+        name = "rsasm"
+        version = "0.1.3"
+      '';
+      buildNoDefaultFeatures = true;
+      buildFeatures = [ "x86" "aarch64" ];
+    };
     qld = cargoLinker "qld" "0.1.1" {};
     wild = cargoLinker "wild" "0.11.0" {
       cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];
@@ -79,7 +98,7 @@ let
     let base = if definition ? package then
       pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
         (packageSet definition.nixpkgs)
-      else customLinkers.${definition.sourceKey};
+      else customTools.${definition.sourceKey};
     in assert !(definition ? release) || base.version == definition.release;
     import ./package-overrides.nix { inherit pkgs definition base; })
     (filterAttrs (_: d: builtins.elem "linux" d.hosts)
