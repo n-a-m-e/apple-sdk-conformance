@@ -111,15 +111,17 @@ cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 |
 stage=collect
 if [ -f "$build/.ninja_log" ]; then
   cp "$build/.ninja_log" evidence/ninja.log
+  # Intersect the native Ninja completion log with CMake's artifact inventory.
+  jq -r '.[].path' evidence/artifacts.json | LC_ALL=C sort -u > "$build/requested"
+  tail -n +2 evidence/ninja.log | cut -f4 | LC_ALL=C sort -u > "$build/completed"
+  mkdir -p evidence/executables
+  dest="$PWD/evidence/executables"
   while IFS= read -r path; do
-    # A file left by a failed link is not evidence of a completed target.
-    awk -F '\t' -v p="$path" '$4 == p { found=1 } END { exit !found }' evidence/ninja.log || continue
     binary="$build/$path"
     test -s "$binary" && test ! -L "$binary" || continue
     test "$(realpath "$binary")" = "$build/$path"
-    mkdir -p "evidence/executables/$(dirname "$path")"
-    cp "$binary" "evidence/executables/$path"
-  done < <(jq -r '.[].path' evidence/artifacts.json)
+    (cd "$build" && cp --parents -- "$path" "$dest")
+  done < <(LC_ALL=C comm -12 "$build/requested" "$build/completed")
 fi
 stage=build
 exit "$build_rc"

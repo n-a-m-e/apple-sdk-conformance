@@ -76,13 +76,7 @@ def evidence_root(case, replica):
     return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
 
 
-def safe_read(case, replica):
-    return read_worker_evidence(evidence_root(case, replica), case, replica, identity)
-
-def application(case, replica):
-    data, outcome = safe_read(case, replica)
-    if not data:
-        return outcome
+def application(case, data):
     root, m = data["root"], data["manifest"]
     stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
     failure = None
@@ -98,7 +92,7 @@ def application(case, replica):
         if not products and failure["status"] != "build-failed":
             return failure
         # Even a rejected compile or project build must establish its inputs.
-        source = source_identity(root, m, case["appDefinition"], lock)
+        source_identity(root, m, case["appDefinition"], lock)
         inputs = ({"toolchain.txt", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
@@ -110,7 +104,6 @@ def application(case, replica):
             try:
                 link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                 require(link_inputs <= m.keys(), "missing failed link inputs")
-                inputs |= link_inputs
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors["link-inputs"] = str(exc)
         for product in products:
@@ -122,8 +115,7 @@ def application(case, replica):
                     if not project:
                         link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                         require(link_inputs <= m.keys(), "missing link inputs")
-                        inputs |= link_inputs
-                    inspect_unsigned(root / product, case["triple"])
+                            inspect_unsigned(root / product, case["triple"])
                 elif product == "payload.tar":
                     require("executable" in valid, "payload has no validated executable")
                     validate_payload(case, root)
@@ -133,15 +125,10 @@ def application(case, replica):
             except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
                     AttributeError, IndexError, subprocess.SubprocessError) as exc:
                 errors[product] = str(exc)
-        provenance = {n: m[n] for n in inputs}
-        if source is not None:
-            provenance["source"] = source
         outcome = failure or {"status": "complete", "exit": 0}
         if errors:
             outcome = outcome | {"status": "invalid", "productErrors": errors}
         outcome["sha256"] = valid
-        outcome["inputs"] = provenance
-        outcome["host"] = m["host.txt"]
         return outcome
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
@@ -188,7 +175,7 @@ def validate_payload(case, root):
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.nar", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
-    source = source_identity(root, m, case["source"], lock)
+    source_identity(root, m, case["source"], lock)
     tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
@@ -196,14 +183,10 @@ def classic_regression(case, data):
         require(0 <= status <= 255, "invalid native make exit")
         tests[name] = status
     require(data["exit"] == 0, "classic Makefile collection incomplete")
-    return {"status": "complete", "tests": tests, "exit": data["exit"], "tools": m["tools.sha256"],
-            "source": source, "host": m["host.txt"]}
+    return {"status": "complete", "tests": tests, "exit": data["exit"]}
 
 
-def regression(case, replica):
-    data, outcome = safe_read(case, replica)
-    if not data:
-        return outcome
+def regression(case, data):
     root, m = data["root"], data["manifest"]
     build = {}
     try:
@@ -224,16 +207,14 @@ def regression(case, replica):
             if case.get("reference"):
                 required |= apple_inputs
             require(required <= m.keys(), "missing rejected CMake configuration inputs")
-            source = source_identity(root, m, case["source"], lock)
-            return {"status": "build-failed", "stage": stage, "exit": data["exit"],
-                    "source": source,
-                    "inputs": {n: m[n] for n in sorted(required)}}
+            source_identity(root, m, case["source"], lock)
+            return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
         llvm_suite = case["suite"] == "upstream-llvm"
         required = ({"source.nar", "llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"}
                     if llvm_suite else {"source.nar", "linker.sha256"})
         if not required <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
-        source = source_identity(root, m, case["source"], lock)
+        source_identity(root, m, case["source"], lock)
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
             require("lit.site.cfg.py" in m, "missing generated upstream site")
@@ -241,15 +222,11 @@ def regression(case, replica):
             config = (root / "llvm-config.txt").read_text().splitlines()
             require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
                     "wrong packaged LLVM version")
-            build = {"tools": m["llvm-tools.json"], "llvmConfig": m["llvm-config.txt"],
-                     "cmakeCache": m["CMakeCache.txt"]}
             if case["project"] == "clang":
                 require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
                         "missing packaged Clang identity")
                 require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
                         in (root / "clang-version.txt").read_text(), "wrong Clang version")
-                build["clangVersion"] = m["clang-version.txt"]
-                build["clangResourceDir"] = m["clang-resource-dir.txt"]
         prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
                   if llvm_suite else "lld :: MachO/")
         if compiler_suite:
@@ -276,9 +253,7 @@ def regression(case, replica):
                     if len(fields) == 5:
                         completed.add(fields[3])
             require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
-            build = {"sha256": dict.fromkeys(sorted(expected_files)), "productErrors": {},
-                     "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
-                     "toolchain": m["toolchain.cmake"]}
+            build = {"sha256": dict.fromkeys(sorted(expected_files)), "productErrors": {}}
             # A successful Ninja edge must have an original retained product,
             # even when other independent targets failed.
             successful_files = expected_files if build_rc == 0 else (
@@ -292,8 +267,7 @@ def regression(case, replica):
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     build["productErrors"][path] = str(exc)
             return {"status": "invalid" if build["productErrors"] else "complete",
-                    "exit": build_rc, "source": source, "host": m["host.txt"],
-                    "linker": m["linker.sha256"], **build}
+                    "exit": build_rc, **build}
         # Only actual upstream regression suites need native lit results.
         require({"lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
         require(not data["exit"] or stage == "test", "incomplete lit execution")
@@ -319,16 +293,21 @@ def regression(case, replica):
             build["inventory"] = sorted(discovered)
         else:
             require(set(tests) == discovered, "incomplete discovered lit suite")
-        linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"]}
-        return {"status": "complete", "tests": tests,
-                "exit": data["exit"], "source": source, "host": m["host.txt"], **linker_inputs, **build}
+        return {"status": "complete", "tests": tests, "exit": data["exit"], **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 
+def measure(case, replica):
+    data, outcome = read_worker_evidence(evidence_root(case, replica), case, replica, identity)
+    if data is None:
+        return outcome
+    observe = regression if "suite" in case else application
+    return observe(case, data) | {"manifest": data["manifest"]}
+
+
 rows = {
     case["id"]: {"case": case, "replicas": [measure(case, r) for r in (1, 2)]}
-    for cases, measure in ((applications, application), (plan["regressionCases"], regression))
-    for case in cases
+    for case in applications + plan["regressionCases"]
 }
 
 # Verify full coverage separately for each independent replica. No local
