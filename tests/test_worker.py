@@ -153,7 +153,7 @@ class WorkerTests(unittest.TestCase):
                 "sdk-public-device", "sdk-public-alternate-label", "sdk-isim-simulator",
                 "llvm22-clang", "llvm22-upstream", "source-fixture", "source-suite",
                 "source-isim", "isim-distribution", "swift-624", "source-lit22",
-                "lit-llvm-22", "llvm-tblgen-22", "llvm-site-shell-22",
+                "lit-llvm-22", "llvm-site-shell-22",
             }
         with patch("worker.subprocess.run", side_effect=self.fake_run):
             with Path("evidence/worker.log").open("wb") as log:
@@ -338,10 +338,10 @@ class WorkerTests(unittest.TestCase):
     def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
         store = self.root / "store"
         for package, executable in (("lit-llvm-22", "llvm-mc"),
-                                    ("llvm-tblgen-22", "llvm-tblgen"),
+                                    ("lit-llvm-22", "llvm-tblgen"),
                                     ("llvm22-upstream", "ld64.lld")):
             directory = store / package / "bin"
-            directory.mkdir(parents=True)
+            directory.mkdir(parents=True, exist_ok=True)
             (directory / executable).touch()
         source = store / "source-lit22/source/lld/test/MachO"
         source.mkdir(parents=True)
@@ -360,6 +360,7 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=lld", configure)
+        self.assertIn(f"-DLLVM_TABLEGEN={store / 'lit-llvm-22/bin/llvm-tblgen'}", configure)
         self.assertEqual(configure[configure.index("-S") + 1], str(source.parents[2] / "llvm"))
         self.assertNotIn("-DLLVM_DIR=", " ".join(configure))
         self.assertNotIn("config.environment.update", effective)
@@ -373,8 +374,7 @@ class WorkerTests(unittest.TestCase):
     def test_clang_uses_same_native_inventory_overlay(self):
         store = self.root / "store"
         for package, names in (
-                ("lit-llvm-22", ("llvm-mc", "clang")),
-                ("llvm-tblgen-22", ("llvm-tblgen",)),
+                ("lit-llvm-22", ("llvm-mc", "clang", "llvm-tblgen")),
                 ("llvm22-clang", ("clang", "clang++", "llvm-config", "llvm-tblgen"))):
             directory = store / package / "bin"
             directory.mkdir(parents=True)
@@ -394,7 +394,7 @@ class WorkerTests(unittest.TestCase):
         for name in ("clang", "clang++"):
             self.assertEqual((tools / name).readlink(), store / "llvm22-clang/bin" / name)
         self.assertEqual((tools / "llvm-config").readlink(), store / "lit-llvm-22/bin/llvm-config")
-        self.assertEqual((tools / "llvm-tblgen").readlink(), store / "llvm-tblgen-22/bin/llvm-tblgen")
+        self.assertEqual((tools / "llvm-tblgen").readlink(), store / "lit-llvm-22/bin/llvm-tblgen")
         self.assertEqual((tools / "llvm-mc").readlink(), store / "lit-llvm-22/bin/llvm-mc")
         self.assertTrue(Path("evidence/clang-resource-dir.txt").is_file())
         self.assertIn(str(store / "llvm22-clang"), json.loads(Path("evidence/llvm-tools.json").read_text()))

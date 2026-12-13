@@ -337,7 +337,8 @@ def execute(case, work, log, dependencies):
             inspect = case["source"]["inspectVersion"]
             llvm = package("lit-llvm-" + inspect)
             dev = package("lit-llvm-" + inspect, "dev")
-            tblgen = package("llvm-tblgen-" + inspect)
+            tblgen = llvm / "bin/llvm-tblgen"
+            require(tblgen.is_file(), "missing packaged LLVM TableGen")
             build = work / "build"
             lit = src / "llvm/utils/lit/lit.py"
             project, directory = case["project"], case["directory"]
@@ -360,7 +361,7 @@ def execute(case, work, log, dependencies):
             require(version == case["source"]["release"].removeprefix("llvmorg-")
                     and assertions in ("ON", "OFF") and linkage in ("shared", "static"),
                     "wrong packaged LLVM configuration")
-            packages = {llvm, dev, tblgen}
+            packages = {llvm, dev}
             packages.update(executable.parent.parent for executable in (cc, ld) if executable)
             run("nix", "path-info", "--json", *sorted(packages), output=evidence / "llvm-tools.json")
             require(set(read_json(evidence / "llvm-tools.json")) == set(map(str, packages)),
@@ -376,7 +377,7 @@ def execute(case, work, log, dependencies):
                 "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
                 f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
                 f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
-                f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
+                f"-DLLVM_TABLEGEN={tblgen}", f"-DCMAKE_BUILD_TYPE={mode}"]
             stage = "configure"
             run("nix", "develop", "--no-update-lock-file", installable("llvm-site-shell-" + inspect), "-c",
                 "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
@@ -393,7 +394,7 @@ def execute(case, work, log, dependencies):
                 if executable:
                     require(executable.is_file(), "missing selected regression tool")
                     run("ln", "-sf", *sorted(executable.parent.glob("*")), bin_dir)
-            run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
+            run("ln", "-sf", llvm_config, tblgen, bin_dir)
             if cc:
                 run(bin_dir / cc.name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
                 require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),

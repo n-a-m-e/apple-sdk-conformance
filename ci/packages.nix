@@ -177,22 +177,15 @@ let
     value = (llvmFor version).llvm;
   }) suite.versions);
   # Reuse native package build inputs to generate the original upstream test sites.
-  sitePackages = builtins.listToAttrs (builtins.concatMap (version:
-    let
-      llvm = llvmFor version;
-      tblgen = llvm.tblgen or llvm.llvm;
-    in [
-      { name = "llvm-tblgen-" + version; value = tblgen; }
-      {
-        name = "llvm-site-shell-" + version;
-        value = pkgs.mkShell {
-          # The original LLVM monorepo projects use one version-matched
-          # environment. CMake selects the project; no separate shell variants.
-          inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
-          packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl llvm.llvm.dev tblgen ];
-        };
-      }
-    ]
+  sitePackages = builtins.listToAttrs (map (version:
+    let llvm = llvmFor version; in {
+      name = "llvm-site-shell-" + version;
+      value = pkgs.mkShell {
+        # Native LLVM installs its TableGen utility alongside the other tools.
+        inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
+        packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl llvm.llvm.dev llvm.llvm ];
+      };
+    }
   ) suite.versions);
 
 in
