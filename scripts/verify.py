@@ -158,11 +158,15 @@ def application(case, data):
     if failure and not products and failure["status"] != "build-failed":
         return failure
     # Even a rejected compile or project build must establish its inputs.
-    inputs = ({"toolchain.txt"} if project else
-              {"compiler.sha256"}
-              | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
+    inputs = {"tools.sha256"} if project else {"compiler.sha256"}
     if case["sdk"] == "apple":
         inputs |= apple_inputs
+    else:
+        inputs.add("sdk.nar")
+        if project:
+            inputs.add("isim.nar")
+            if case["appDefinition"].get("swift"):
+                inputs.add("swift.nar")
     require(inputs <= m.keys(), "missing application inputs")
     valid, errors = validate_products(case, data, products)
     if not project and stage == "link" and not LINK_INPUTS <= m.keys():

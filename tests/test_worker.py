@@ -124,6 +124,9 @@ class WorkerTests(unittest.TestCase):
         case.update(suite="compiler-suite", source={"sourceKey": "suite"}, inspectVersion="22",
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
+        configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
+        self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
+        self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertEqual(len(json.loads(Path("evidence/artifacts.json").read_text())), 2)

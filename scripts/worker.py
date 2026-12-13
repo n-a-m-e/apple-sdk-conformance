@@ -45,12 +45,12 @@ def execute(case, work, log):
     runtime = case.get("runtime", {})
     stage = "setup"
 
-    def run(*args, cwd=None, output=None, append=False, capture=False, check=True):
+    def run(*args, cwd=None, output=None, capture=False, check=True):
         args = [str(arg) for arg in args]
         log.write(("+ " + (f"cd {shlex.quote(str(cwd))} && " if cwd else "") + shlex.join(args) + "\n").encode())
         log.flush()
         if output is not None:
-            with Path(output).open("ab" if append else "wb") as stream:
+            with Path(output).open("wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                         stdout=stream, stderr=log)
         else:
@@ -225,13 +225,11 @@ def execute(case, work, log):
             signing = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                        "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
             stage = "toolchain"
-            tools = evidence / "toolchain.txt"
             if sdk == "apple":
-                run("sha256sum", xcrun("clang"), xcrun("ld"), output=tools)
+                tools = [xcrun("clang"), xcrun("ld")]
                 if app.get("swift"):
-                    swift = xcrun("swiftc")
-                    run(swift, "--version", output=tools, append=True)
-                    run("sha256sum", swift, output=tools, append=True)
+                    tools.append(xcrun("swiftc"))
+                    run(tools[-1], "--version")
                 cmd = ["xcodebuild", *flags, "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
                        "-derivedDataPath", work / "derived", "ARCHS=x86_64", "ONLY_ACTIVE_ARCH=NO",
                        *signing, "-disableAutomaticPackageResolution", "build"]
@@ -244,22 +242,21 @@ def execute(case, work, log):
                 sibling = cc.resolve().parent / "ld64.lld"
                 require(not os.access(sibling, os.X_OK) or sibling.resolve() == ld.resolve(), "unintended sibling linker")
                 require(Path(shutil.which("ld64.lld", path=env["PATH"])).resolve() == ld.resolve(), "wrong PATH linker")
-                tools.write_text("iSim release NAR: ")
-                run("nix", "hash", "path", dist, output=tools, append=True)
-                with tools.open("a") as stream:
-                    stream.write("SDK NAR: ")
-                for command in [("nix", "hash", "path", dist / "sdk"), (cc, "--version"), (ld, "--version"), ("sha256sum", cc, ld)]:
-                    run(*command, output=tools, append=True)
+                tools = [cc, ld, dist / "bin/isim"]
+                run("nix", "hash", "path", dist, output=evidence / "isim.nar")
+                run("nix", "hash", "path", dist / "sdk", output=evidence / "sdk.nar")
+                run(cc, "--version")
+                run(ld, "--version")
                 if app.get("swift"):
                     swift = package("isim-swift")
                     env["ISIM_SWIFT_TOOLCHAIN"] = str(swift)
-                    with tools.open("a") as stream:
-                        stream.write("Swift compiler NAR: ")
-                    run("nix", "hash", "path", swift, output=tools, append=True)
-                    run(swift / "bin/swift-frontend", "--version", output=tools, append=True)
-                    run(dist / "bin/isim", "toolchain", "status", output=tools, append=True)
+                    run("nix", "hash", "path", swift, output=evidence / "swift.nar")
+                    tools.append(swift / "bin/swift-frontend")
+                    run(tools[-1], "--version")
+                    run(dist / "bin/isim", "toolchain", "status")
                 cmd = [dist / "bin/isim", "build", *flags, "-o", work / "products", "-disableAutomaticPackageResolution", *signing]
                 bundle = work / "products" / (leaf + ".app")
+            run("sha256sum", *tools, output=evidence / "tools.sha256")
             stage = "build"
             run(*cmd, cwd=work)
             publish(bundle / leaf, bundle)
@@ -298,6 +295,8 @@ def execute(case, work, log):
                 "-DARCH=" + case["architecture"], "-DENDIAN=" + case["endian"],
                 "-DTEST_SUITE_SUBDIRS=" + ";".join(case["directories"]),
                 *[f"-DTEST_SUITE_EXTRA_{k}_FLAGS=" + " ".join(case["flags"]) for k in ("C", "CXX", "EXE_LINKER")],
+                # Upstream xcode_sdk.cmake disables these false-positive static-library probes.
+                "-DHAVE_RE_COMP:BOOL=NO", "-DHAVE_LIB_RT:BOOL=NO",
                 "-DTEST_SUITE_RUN_BENCHMARKS=OFF", "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
                 "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF")
             stage = "inventory"
