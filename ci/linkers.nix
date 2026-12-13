@@ -2,7 +2,6 @@ let
   sources = import ./sources.nix;
   releases = sources.llvmReleases;
   versions = builtins.attrNames releases;
-  patchedVersions = builtins.filter (v: v != "17") versions;
   # Native ordered patch lists. Version differences are explicit, not feature
   # dependencies resolved at evaluation time.
   llvmPatches = v: map (name: "patches/llvm-" + name + ".patch") (
@@ -59,4 +58,4 @@ in {
   mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   cctools = { kind = "cctools"; sourceKey = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
-} // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine
+} // named versions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine

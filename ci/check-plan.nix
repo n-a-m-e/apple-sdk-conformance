@@ -171,7 +171,13 @@ assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).comm
   && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
   (focusedPlan "macho-cross-discovery").cases;
 assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").cases)
-  == [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
+  == (let linkers = import ./linkers.nix; in
+    builtins.filter (name: linkers.${name}.kind == "lld") (builtins.attrNames linkers));
+assert let
+  linkers = import ./linkers.nix;
+  versions = builtins.attrNames (import ./sources.nix).llvmReleases;
+in builtins.all (version: builtins.all (suffix:
+  builtins.hasAttr ("llvm" + version + suffix) linkers) [ "" "-upstream" "-pristine" ]) versions;
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);

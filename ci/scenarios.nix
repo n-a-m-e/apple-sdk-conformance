@@ -19,8 +19,6 @@ let
   pairedSuites = names: builtins.concatMap (name: [ name (name + "-scalino") ]) names;
   linkerRegistry = import ./linkers.nix;
   lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
-  # Explicit cross-version controls: no substitution if a selected variant disappears.
-  crossControls = [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
@@ -217,7 +215,7 @@ in {
   };
   macho-cross-discovery = {
     regressions = map (linker: macho linker suite.commonVersion null)
-      crossControls;
+      lldVariants;
   };
   llvm-architecture = {
     compilerSuites = pairedSuites [ "llvm-architecture" ];
@@ -229,7 +227,7 @@ in {
   full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching [ "llvm22" "llvm22-upstream" ]; };
   experimental = {
     applications = applications.experimental;
-    regressions = cross crossControls
+    regressions = cross lldVariants
       ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
