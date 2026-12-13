@@ -233,14 +233,14 @@ def regression(case, data):
     compiler_suite = case["suite"] == "compiler-suite"
     if not compiler_suite:
         require(case["suite"] == "lit", "unknown regression suite")
-    llvm_suite = case.get("project") in ("llvm", "clang")
     if data["exit"] and stage == "configure" and not compiler_suite:
         return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
     if compiler_suite:
         required = {"tools.sha256", "toolchain.cmake"} | sdk_inputs(case)
     else:
-        required = {"lit.site.cfg.py", "CMakeCache.txt"} | (
-            {"llvm-config.txt", "llvm-tools.json"} if llvm_suite else {"linker.sha256", "linker-version.txt"})
+        required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
+        if case["project"] == "lld":
+            required |= {"linker.sha256", "linker-version.txt"}
     if not required <= m.keys():
         status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
         return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
@@ -264,17 +264,15 @@ def regression(case, data):
         return {"status": "invalid" if errors else ("build-failed" if build_rc else "complete"),
                 "stage": stage, "exit": build_rc,
                 "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
-    if llvm_suite:
-        config = (root / "llvm-config.txt").read_text().splitlines()
-        require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
-                "wrong packaged LLVM version")
-        if case["project"] == "clang":
-            require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
-                    "missing packaged Clang identity")
-            release = case["source"]["release"].removeprefix("llvmorg-")
-            require(re.search(r"\bclang version " + re.escape(release) + r"(?![0-9.])",
-                              (root / "clang-version.txt").read_text()), "wrong Clang version")
-    if not llvm_suite:
+    config = (root / "llvm-config.txt").read_text().splitlines()
+    release = case["source"]["release"].removeprefix("llvmorg-")
+    require(len(config) == 7 and config[0] == release, "wrong packaged LLVM version")
+    if case["project"] == "clang":
+        require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
+                "missing packaged Clang identity")
+        require(re.search(r"\bclang version " + re.escape(release) + r"(?![0-9.])",
+                          (root / "clang-version.txt").read_text()), "wrong Clang version")
+    if case["project"] == "lld":
         release = case["linkerDefinition"]["release"]
         require(re.search(r"\bLLD " + re.escape(release) + r"(?![0-9.])",
                           (root / "linker-version.txt").read_text()),

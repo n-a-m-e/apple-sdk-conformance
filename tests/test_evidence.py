@@ -263,8 +263,9 @@ class EvidenceTests(unittest.TestCase):
                 "source": {"release": "llvmorg-18.1.8"},
                 "linkerDefinition": {"release": "22.1.8"},
                 "tests": ["arch.s"]}
-        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256"):
+        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256", "llvm-tools.json"):
             (self.root / name).write_text("native evidence")
+        (self.root / "llvm-config.txt").write_text("18.1.8\nAArch64 X86\nOFF\nRelease\nx86_64-linux-gnu\nYES\nshared\n")
         (self.root / "lit.json").write_text(json.dumps({"tests": [
             {"name": "lld :: MachO/arch.s", "code": "PASS"}]}))
         def check(version):
@@ -277,6 +278,9 @@ class EvidenceTests(unittest.TestCase):
             check("18.1.8")
         with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
             check("22.1.80")
+        (self.root / "llvm-config.txt").write_text("22.1.8\nAArch64 X86\nOFF\nRelease\nx86_64-linux-gnu\nYES\nshared\n")
+        with self.assertRaisesRegex(ValueError, "wrong packaged LLVM version"):
+            check("22.1.8")
 
     def test_native_filecheck_ignores_inherited_options(self):
         from verify import inspect_unsigned
@@ -289,9 +293,11 @@ class EvidenceTests(unittest.TestCase):
 
     def test_native_lit_exit_and_result_consistency(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
+                "source": {"release": "llvmorg-22.1.8"},
                 "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}
-        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256"):
+        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256", "llvm-tools.json"):
             (self.root / name).write_text("native evidence")
+        (self.root / "llvm-config.txt").write_text("22.1.8\nAArch64 X86\nOFF\nRelease\nx86_64-linux-gnu\nYES\nshared\n")
         (self.root / "linker-version.txt").write_text("LLD 22.1.8")
         def check(code, exit):
             (self.root / "lit.json").write_text(json.dumps({"tests": [

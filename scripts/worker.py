@@ -322,17 +322,24 @@ def execute(case, work, log):
                             and (original_tests / name).resolve().is_relative_to(original_tests)
                             for name in case["tests"]), "missing or unsafe upstream test path")
             site_root = build / ("tools/clang/test" if project == "clang" else "test")
+            # Test tools follow the test-source release, independently of the
+            # selected linker release in cross-version experiments.
+            cc = tool("compiler") if project == "clang" else None
+            clang = cc.parent.parent if cc else None
+            ld = tool("linker") if project == "lld" else None
+            llvm_config = dev / "bin/llvm-config"
+            run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
+                "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
+            version, targets, assertions, mode, host, rtti, linkage = (evidence / "llvm-config.txt").read_text().splitlines()
+            require(version == case["source"]["release"].removeprefix("llvmorg-")
+                    and assertions in ("ON", "OFF") and linkage in ("shared", "static"),
+                    "wrong packaged LLVM configuration")
+            run("nix", "path-info", "--json", llvm, dev, tblgen,
+                *([clang] if clang else []), *([ld.parent.parent] if ld else []),
+                output=evidence / "llvm-tools.json")
             if project != "lld":
-                cc = tool("compiler") if project == "clang" else None
-                clang = cc.parent.parent if cc else None
                 if clang:
                     run(cc, "--version", output=evidence / "clang-version.txt")
-                llvm_config = dev / "bin/llvm-config"
-                run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
-                    "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
-                version, targets, assertions, mode, host, rtti, linkage = (evidence / "llvm-config.txt").read_text().splitlines()
-                require(assertions in ("ON", "OFF") and linkage in ("shared", "static"), "invalid LLVM configuration")
-                run("nix", "path-info", "--json", llvm, dev, tblgen, *([clang] if clang else []), output=evidence / "llvm-tools.json")
                 options = [*(["-DLLVM_ENABLE_PROJECTS=clang", "-DCLANG_INCLUDE_TESTS=ON"] if clang else []),
                     "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
                     "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
@@ -340,7 +347,6 @@ def execute(case, work, log):
                     f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                     f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
             else:
-                ld = tool("linker")
                 linker = ld.parent
                 prepend_path(linker, llvm / "bin")
                 run("sha256sum", ld, output=evidence / "linker.sha256")
@@ -370,7 +376,8 @@ def execute(case, work, log):
                 if runtime:
                     with (site_root / "lit.site.cfg.py").open("a") as stream:
                         stream.write('\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n')
-                run("ln", "-s", *[linker / n for n in ("ld.lld", "lld-link", "ld64.lld", "wasm-ld")], bin_dir)
+                # The upstream package owns its installed driver aliases.
+                run("ln", "-s", *sorted(linker.glob("*")), bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
