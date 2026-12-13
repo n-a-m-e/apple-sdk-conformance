@@ -28,12 +28,12 @@ def verify_manifest(root):
     require(manifest_file.is_file(), "missing manifest")
     # Recompute the worker's canonical checksum inventory from actual files.
     # Never interpret a path supplied by the uploaded checksum manifest.
-    manifest = {p.relative_to(root).as_posix(): digest(p)
-                for p in entries if p.is_file() and p != manifest_file}
-    require(all(not any(c in name for c in "\\\n\r") for name in manifest), "unsupported evidence filename")
-    expected = "".join(f"{manifest[n]}  ./{n}\n" for n in sorted(manifest))
-    require(manifest_file.read_bytes() == expected.encode(), "manifest or checksum mismatch")
-    return manifest
+    names = sorted(p.relative_to(root).as_posix() for p in entries if p.is_file() and p != manifest_file)
+    require(all(not any(c in name for c in "\\\n\r") for name in names), "unsupported evidence filename")
+    expected = b"".join(subprocess.check_output(["sha256sum", "--", *["./" + n for n in names[i:i + 128]]], cwd=root)
+                        for i in range(0, len(names), 128))
+    require(manifest_file.read_bytes() == expected, "manifest or checksum mismatch")
+    return dict(zip(names, (line[:64].decode("ascii") for line in expected.splitlines()), strict=True))
 
 
 def read_evidence(root, case, replica, identity):
@@ -52,7 +52,7 @@ def read_evidence(root, case, replica, identity):
 def safe_read(root, case, replica, identity):
     try:
         return read_evidence(root, case, replica, identity)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         return None, {"status": "invalid", "detail": str(exc)}
 
 

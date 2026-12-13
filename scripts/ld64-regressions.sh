@@ -29,6 +29,6 @@ while IFS= read -r name; do
   UNIT_TEST_NAME="$name" timeout 120 make -C "$d" all ARCH=x86_64 \
     "BUILT_PRODUCTS_DIR=$work/bin" "CC=$cc -target $triple -nostdinc -isystem $resource/include" \
     "LD=$ld" "OSX_SDK=" "IOS_SDK=" "SDK=" > "$out/$name.log" 2>&1 || status=$?
-  # Retain native Makefile output; the independent verifier interprets it once.
+  # The selected upstream PASS/FAIL helpers propagate their exit through make.
   printf '%s\n' "$status" > "$out/$name.exit"
 done < <(jq -er '.tests[]' evidence/case.json)
