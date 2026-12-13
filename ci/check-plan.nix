@@ -92,6 +92,17 @@ let
       linkers = [ "llvm20-upstream" "llvm21-upstream" "llvm23-pristine" ];
     }];
   };
+  suiteSelection = {
+    name = "suite-toolchains"; hypothesis = "CMake suites share application eligibility and reference selection";
+    compilerSuites = [{
+      fixtures = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "isim" "scalino-ios" ];
+      compilers = [ "llvm22-clang" "llvm23-clang" "tinycc" ]; linkers = [ "llvm22-upstream" ];
+    } {
+      fixtures = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "apple" ];
+      compilers = [ "apple-clang" ]; linkers = [ "apple-modern" ];
+    }];
+  };
+  suitePlan = resolve "focused" suiteSelection;
   nativeOnly = resolve "focused" {
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
     cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
@@ -158,6 +169,13 @@ assert builtins.length (builtins.filter (c: c.host == "linux"
 assert builtins.sort builtins.lessThan (lib.unique (map (c: c.sdk)
   (builtins.filter (c: c.host == "linux") projectToolchains.cases)))
   == [ "isim" "scalino-ios" "zig-darwin-017" ];
+assert validate { experiment = suiteSelection; plan = suitePlan; };
+assert suitePlan.counts.applications == 3 && suitePlan.counts.excluded == 4;
+assert builtins.length (builtins.filter (c: c.host == "macos") suitePlan.cases) == 1;
+assert builtins.length (lib.unique (map (c: c.ref) suitePlan.cases)) == 1;
+assert builtins.all (c: c.fixture == "llvm-float") (suitePlan.cases ++ suitePlan.excluded);
+assert builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.excluded;
+assert builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = null; plan = nativeOnly; };
 assert validate { experiment = null; plan = nativeDiscovery; };

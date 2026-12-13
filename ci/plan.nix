@@ -15,35 +15,50 @@ let
     compilerDefinition = compilers.${compiler};
     linkerDefinition = linkers.${linker};
   };
-  makeCase = { app, target, sdk, compiler, linker }:
+  compilerSuites = import ./compiler-suites.nix;
+  # A named fixture and the selected toolchain determine every build identity.
+  # Both application adapters and native CMake suites use the same pairing.
+  selection = c: builtins.intersectAttrs {
+    app = null; fixture = null; target = null; sdk = null; compiler = null; linker = null;
+  } c;
+  caseId = c: lib.optionalString (c ? fixture) "compiler-suite-"
+    + builtins.concatStringsSep "-" [ (c.fixture or c.app) c.target c.sdk c.compiler c.linker ];
+  referenceFor = c: selection c // {
+    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
+  };
+  makeCase = request:
   let
-    a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
+    inherit (request) target sdk compiler linker;
+    isSuite = request ? fixture;
+    a = if isSuite then compilerSuites.${request.fixture} else apps.${request.app};
+    s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
-      ++ lib.optional (!(builtins.elem cc.executable (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
+      ++ lib.optional (!(builtins.elem cc.executable
+        (a.compilerExecutables or (if isSuite then [ "clang" ] else [ cc.executable ])))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
+      ++ lib.optional (isSuite && s.host == "linux" && !(cc ? version)) "missing-compiler-llvm-tools"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
       ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
       ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
-    id = caseId { inherit app target sdk compiler linker; };
-    ref = caseId (referenceFor { inherit target compiler linker; } // { inherit app; });
-  in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
-     (toolchain { inherit sdk target compiler linker; }) // {
-       inherit id app ref;
+    id = caseId request;
+    ref = caseId (referenceFor request);
+  in if reasons != [] then request // { inherit id reasons; } else
+     request // (toolchain { inherit sdk target compiler linker; }) // {
+       inherit id ref;
+       source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
+         // lib.optionalAttrs (isSuite && s.host == "linux") { inspectVersion = cc.version; };
+     } // (if isSuite then {
+       suite = "compiler-suite";
+       inherit (a) directories flags;
+     } else {
        profile = { inherit (profile) sdkVersion;
          metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "files" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
-       ]
-         // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
-       source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
+       ] // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
-     };
-  caseId = c: builtins.concatStringsSep "-" (map (key: c.${key}) [ "app" "target" "sdk" "compiler" "linker" ]);
-  referenceFor = c: {
-    inherit (c) target;
-    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
-  };
+     });
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
   expand = fixtureKey: s:
@@ -61,15 +76,16 @@ let
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
   requestedRows = map makeCase (lib.unique (builtins.concatMap (expand "app") (select "applications")
+    ++ builtins.concatMap (expand "fixture") (select "compilerSuites")
     ++ lib.optionals focused (experiment.cases or [])));
   requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
-  applicationReference = c: makeCase (referenceFor c // { inherit (c) app; });
+  applicationReference = c: makeCase (referenceFor c);
   paired = map (c: if c ? reasons then c else
     let ref = applicationReference c; in
-    if ref ? reasons then {
-      inherit (c) id app target sdk compiler linker;
+    if ref ? reasons then selection c // {
+      inherit (c) id;
       reasons = map (r: "reference-" + r) ref.reasons;
     } else c) requestedRows;
   partitioned = builtins.partition (c: c ? reasons) paired;
@@ -137,28 +153,7 @@ let
       tests = if builtins.any (c: c.tests == null) rows then null
         else lib.unique (builtins.concatMap (c: c.tests) rows);
     }) (builtins.groupBy (c: c.id) litRequests);
-  compilerSuites = import ./compiler-suites.nix;
-  compilerRequests = lib.unique (builtins.concatMap (expand "fixture") (select "compilerSuites"));
-  compilerCases = map (request: let
-    s = compilerSuites.${request.fixture} // builtins.removeAttrs request [ "fixture" ];
-    baseline = referenceFor s;
-    referenceConfig = { inherit (s) sourceKey directories flags;
-      uri = sources.uri s.sourceKey; triple = targets.${s.target};
-      inherit (baseline) compiler linker; };
-  in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
-    id = "compiler-suite-" + caseId {
-      app = request.fixture; inherit (s) target sdk compiler linker;
-    };
-    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
-    suite = "compiler-suite";
-    source = { inherit (s) sourceKey; uri = sources.uri s.sourceKey;
-      inspectVersion = compilers.${s.compiler}.version; };
-  }) compilerRequests;
-  compilerReferences = distinct (map (c: c // toolchain (referenceFor c) // {
-    id = c.ref;
-    source = builtins.removeAttrs c.source [ "inspectVersion" ];
-  }) compilerCases);
-  cases = applicationCases ++ compilerCases ++ compilerReferences ++ litCases ++ classicCases;
+  cases = applicationCases ++ litCases ++ classicCases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.uniqueStrings xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
