@@ -65,6 +65,14 @@ while IFS= read -r id; do
         test "$(cat evidence/sdk-build.txt)" = "$expected"
       fi
     fi
+    source scripts/dependencies.sh
+    key=$(jq -r "(.appDefinition // .source).sourceKey // empty" evidence/case.json)
+    if [ -n "$key" ]; then
+      src=$(dependency_package "source-$key")
+      src=$(realpath "$src/source")
+      test -d "$src"
+      nix hash path "$src" > evidence/source.nar
+    fi
     source "$1"
   ' bash "$entry" </dev/null 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit

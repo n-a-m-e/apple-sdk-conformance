@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Upstream CMake build-only suite; shard.sh owns identity and evidence transport.
 set -euo pipefail
-source scripts/dependencies.sh
 cfg=evidence/case.json
-src=$(dependency_source "$(jq -er .sourceKey "$cfg")" evidence/source.nar)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
 triple=$(jq -er .triple "$cfg")

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Run upstream Makefiles unchanged, with explicit public compiler and linker tools.
 set -euo pipefail
-source scripts/dependencies.sh
 out="$PWD/evidence"
-src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" "$out/source.nar")
 tools=$(dependency_package classic-test-tools)
 export PATH="$tools/bin:$PATH"
 cc="$(dependency_package llvm22-clang)/bin/clang"

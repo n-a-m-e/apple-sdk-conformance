@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source scripts/dependencies.sh
 sdk=$(jq -er .sdk evidence/case.json); target=$(jq -er .target evidence/case.json); linker=$(jq -er .linker evidence/case.json);
 compiler=$(jq -er .compiler evidence/case.json)
 triple=$(jq -er .triple evidence/case.json); arch=${triple%%-*}
@@ -40,7 +39,7 @@ stage=source
 if [ "$appkind" = asm ]; then
   src="tests/minimal-$arch.s"; flags=(); extra_compile=()
 else
-  srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" evidence/source.nar)
+  srcroot="$src"
   src="$srcroot/$(jq -er .appDefinition.file evidence/case.json)"
   mapfile -t flags < <(jq -r '.appDefinition.flags[]' evidence/case.json)
   embed_dir=$(jq -r '.appDefinition.embedDir // empty' evidence/case.json)
@@ -49,7 +48,6 @@ else
     flags+=("--embed-dir=$srcroot/$embed_dir")
   fi
 fi
-sha256sum "$src" | awk '{print $1}' > evidence/source.sha256
 stage=compile
 compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
 printf '%q ' "${compile[@]}" > evidence/compile-command.txt

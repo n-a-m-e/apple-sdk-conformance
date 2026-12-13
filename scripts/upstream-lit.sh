@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # Fresh original LLVM/Clang/LLD lit tests; no historical results or new toolchain build.
 set -euo pipefail
-source scripts/dependencies.sh
-# Fetch the immutable upstream tree and retain only its actual source identity.
-src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" evidence/source.nar)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
 inspect=$(jq -er .source.inspectVersion evidence/case.json)
 llvm=$(dependency_package "lit-llvm-$inspect")

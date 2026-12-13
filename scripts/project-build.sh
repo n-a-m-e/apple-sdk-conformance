@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Both builders consume the same committed Xcode workspace and local dependencies.
 set -euo pipefail
-source scripts/dependencies.sh
 evidence="$PWD/evidence"
 workspace="$PWD"
 cfg="$evidence/case.json"
-src=$(dependency_source "$(jq -er .appDefinition.sourceKey "$cfg")" "$evidence/source.nar")
-test "$(cat "$evidence/source.nar")" = "$(jq -er .appDefinition.sourceNarHash "$cfg")"
 work="$CASE_TMP"
 stage=source
 cp -a "$src/$(jq -er .appDefinition.directory "$cfg")/." "$work/"

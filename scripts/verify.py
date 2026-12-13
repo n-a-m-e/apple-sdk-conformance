@@ -92,9 +92,8 @@ def application(case, data):
         if failure and not products and failure["status"] != "build-failed":
             return failure
         # Even a rejected compile or project build must establish its inputs.
-        source_identity(root, m, case["appDefinition"], lock)
         inputs = ({"toolchain.txt", "build-command.txt"} if project else
-                  {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
+                  {"compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
         if case["sdk"] == "apple":
             inputs |= apple_inputs
@@ -174,7 +173,6 @@ def validate_payload(case, root):
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require({"source.nar", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
-    source_identity(root, m, case["source"], lock)
     tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
@@ -205,7 +203,6 @@ def regression(case, data):
         if not required <= m.keys():
             status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
             return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
-        source_identity(root, m, case["source"], lock)
         if compiler_suite:
             if data["exit"] and stage == "configure":
                 return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
@@ -290,7 +287,15 @@ def measure(case, replica):
     if data is None:
         return outcome
     observe = regression if "suite" in case else application
-    return observe(case, data) | {"manifest": data["manifest"]}
+    outcome = observe(case, data)
+    manifest = data["manifest"]
+    # Failed setup can lack a source, but no completed measurement or product can.
+    if "source.nar" in manifest or outcome["status"] in ("complete", "build-failed") or outcome.get("sha256"):
+        try:
+            source_identity(data["root"], manifest, case.get("appDefinition", case.get("source")), lock)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            outcome = {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
+    return outcome | {"manifest": manifest}
 
 
 rows = {

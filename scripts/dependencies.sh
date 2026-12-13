@@ -8,13 +8,3 @@ dependency_package() {
     --print-out-paths "path:$PWD#$package^$output"
 }
 
-# Source closure is a native Nix dependency. Retain the actual source NAR hash,
-# not the linkFarm wrapper hash, and never copy the source into evidence.
-dependency_source() {
-  local key="$1" record="$2" root
-  root=$(dependency_package "source-$key") || return
-  root=$(realpath "$root/source") || return
-  test -d "$root" || return
-  nix hash path "$root" > "$record" || return
-  printf '%s\n' "$root"
-}

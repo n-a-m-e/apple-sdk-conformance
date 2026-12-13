@@ -22,7 +22,6 @@ let
     kind = "xcode-project"; bundle = true;
     sourceKey = "isim";
     source = sources.uri "isim";
-    sourceNarHash = sources.lock.git.isim.narHash;
     configuration = "Release";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
     allowedCompilers = [ "llvm22-clang" "apple-clang" ];
