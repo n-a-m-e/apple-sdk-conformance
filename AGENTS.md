@@ -1,3 +1,7 @@
+## Highest-priority repository instruction: GitHub API only
+
+Push changes directly through the GitHub API, without materializing any files locally. All repository reads, comparisons and edits must remain in memory. Never use local checkouts, downloads, temporary files, filesystem operations, or retrieval tools that automatically create local files or attachments. This prohibition includes automatic side effects. If a tool cannot comply, use a different API method or stop and report the blocker. This requirement takes precedence over all other repository workflow instructions.
+
 # Core objectives
 
 - O1: Compile applications on Linux without proprietary Apple SDKs.
@@ -11,5 +15,3 @@
 Everything else must be a necessary dependency of these objectives or be removed. This is a greenfield project: remove abstractions rather than refine them, and do not maintain historical compatibility. Before implementing any testing, building, scheduling, caching or reporting capability, determine whether an upstream project already provides it. If so, consume its implementation directly; never vendor or recreate it.
 
 One route per responsibility. Hestia is the project-managed Nix dependency cache and matrix builder; use locked flake outputs with native Nix upstream substitution. GitHub artifacts transport current-attempt plans, original measured outputs and necessary evidence/results, not dependency closures. Never cache measured application products or proprietary SDKs. Use two fresh independent replicas. No synthetic identities or reference-derived output rewriting. Record genuine patches as inputs. Retain raw outcomes, exact comparisons and input identities, not inferred qualification tiers or human-readable reports. Use upstream diagnostics on demand. No Docker; use free hosted runners. No CI activation, workflow dispatch or ci/start.json until explicitly approved.
-
-Push changes directly through the GitHub API, without materializing any files locally.
