@@ -82,12 +82,11 @@ def product_matches(a, b, products):
 def source_identity(root, manifest, definition, lock):
     key = definition.get("sourceKey")
     if key is None:
-        return None
+        return
     require("source.nar" in manifest, "missing upstream source NAR")
     actual = (root / "source.nar").read_text().strip()
     node = lock["nodes"][lock["root"]]["inputs"][key]
     require(actual == lock["nodes"][node]["locked"]["narHash"], "wrong locked source NAR")
-    return actual
 
 def inspect_unsigned(executable, triple, mode="arch"):
     arch = triple.split("-", 1)[0]

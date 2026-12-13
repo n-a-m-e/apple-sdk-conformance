@@ -441,7 +441,10 @@ class EvidenceTests(unittest.TestCase):
                                           "source": {"locked": {"narHash": pin}}}}
         (self.root / "source.nar").write_text(pin + "\n")
         self.manifest()
-        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition, lock), pin)
+        source_identity(self.root, verify_manifest(self.root), definition, lock)
+        source_identity(self.root, verify_manifest(self.root), {}, lock)
+        with self.assertRaisesRegex(ValueError, "missing upstream source NAR"):
+            source_identity(self.root, {}, definition, lock)
         (self.root / "source.nar").write_text("sha256-" + "B" * 43 + "=\n")
         self.manifest()
         with self.assertRaises(ValueError):
