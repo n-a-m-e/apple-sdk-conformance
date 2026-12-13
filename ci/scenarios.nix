@@ -9,7 +9,11 @@ let
   sim = [ "simulator" ];
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
-  zigCompilers = map (version: "zig" + version + "-cc") (builtins.attrNames sources.zigReleases);
+  compilerRegistry = import ./compilers.nix;
+  compilerNames = executables: builtins.filter (name:
+    let d = compilerRegistry.${name}; in builtins.elem "linux" d.hosts
+      && builtins.elem d.executable executables
+  ) (builtins.attrNames compilerRegistry);
   sdks = import ../sdks.nix;
   sdkNames = predicate: builtins.filter (name: predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
@@ -118,16 +122,16 @@ in {
   alternative-compilers = {
     applications = [
       ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-        apps = [ "handmade" ]; compilers = [ "tinycc" ];
+        apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ];
       })
       ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-        apps = [ "minimal-c" ]; compilers = [ "cproc-qbe12" "cproc-qbe13" "cproc-qbego" ];
+        apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ];
       })
       ((linux [ "minidarwin-21" ] sim [ "llvm22-upstream" ]) // {
-        apps = [ "minimal" ]; compilers = [ "nasm" "yasm" ];
+        apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
       })
       ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-        apps = [ "minimal" ]; compilers = [ "rsasm" ];
+        apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ];
       })
     ];
   };
@@ -147,7 +151,7 @@ in {
   zig-compilers = {
     applications = [
       ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-        apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
+        apps = [ "handmade" "zig-c" ]; compilers = compilerNames [ "zig" ];
       })
       # Keep the independent Clang control for the original Zig C fixture.
       ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
