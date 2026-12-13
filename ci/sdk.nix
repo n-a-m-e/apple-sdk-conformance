@@ -73,7 +73,7 @@ let
         sdkInputs = builtins.listToAttrs (map (key:
           let
             tool = tools.${key};
-            asset = tool.hosts.x86_64-linux or tool.hosts.linux-x86_64;
+            asset = tool.hosts.linux-x86_64;
             variable = builtins.head (builtins.attrNames tool.env);
           in assert builtins.length (builtins.attrNames tool.env) == 1;
           {
