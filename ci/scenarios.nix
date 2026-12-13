@@ -23,7 +23,8 @@ let
     compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
   };
   linkerRegistry = import ./linkers.nix;
-  lldVariants = builtins.filter (name: linkerRegistry.${name}.executable == "ld64.lld") (builtins.attrNames linkerRegistry);
+  linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
+  lldVariants = linkerNames (d: d.executable == "ld64.lld");
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
@@ -107,9 +108,11 @@ in {
   };
   alternative-linkers = {
     applications = [
-      (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" "xold" "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" "zig-native" ])
+      (linux [ "minidarwin-21" ] both
+        (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld")))
     ];
-    regressions = [{ linker = "cctools-current"; compiler = "llvm22-clang"; }];
+    regressions = map (linker: { inherit linker; compiler = "llvm22-clang"; })
+      (linkerNames (d: builtins.elem "linux" d.hosts && d.executable == "aarch64-apple-darwin14-ld"));
   };
   alternative-compilers = {
     applications = [
@@ -170,7 +173,10 @@ in {
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
     applications = [ ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
-      apps = [ "isim-asset-symbols" "isim-storyboards" "isim-core-data" "isim-core-ml" "isim-custom-intents" ];
+      apps = let catalog = import ./apps.nix; in builtins.filter (name:
+        let a = catalog.${name}; in (a.sourceKey or null) == "isim"
+          && builtins.match "isim/samples/.+" (a.directory or "") != null
+      ) (builtins.attrNames catalog);
     }) ];
   };
   optimisation = {
