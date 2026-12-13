@@ -14,8 +14,10 @@ assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
 assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
   && builtins.elem d.retargetMethod [ "none" "stubs" "build" ]
-  && (d.retargetMethod != "build" || (d ? assembly && d.assembly ? upstreamTriples
-    && builtins.attrNames d.assembly.upstreamTriples == builtins.sort builtins.lessThan d.targets)))
+  && (d.retargetMethod != "build" || (d ? assembly && d.assembly ? triples))
+  && (!(d ? assets) || builtins.attrNames d.assets == builtins.sort builtins.lessThan d.targets)
+  && (!(d ? assembly && d.assembly ? triples)
+    || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets))
   (builtins.attrValues registry.sdks);
 assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "package-tree"
   || builtins.hasAttr d.assembly.package sources.distributions) (builtins.attrValues registry.sdks);

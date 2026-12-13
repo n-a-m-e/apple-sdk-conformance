@@ -77,7 +77,7 @@ let
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
       postPatch = pkgs.lib.optionalString (retargetMethod == "build") ''
         substituteInPlace Makefile \
-          --replace-fail "--target=${a.upstreamTriples.${target}}" "--target=${triple}" \
+          --replace-fail "--target=${a.triples.${target}}" "--target=${triple}" \
           --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
       '';
       dontConfigure = true;

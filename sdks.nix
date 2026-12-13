@@ -6,22 +6,19 @@ let
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
     name = "minidarwin-" + version;
-    value = {
-      inherit (mini) repo;
-      host = "linux"; retargetMethod = "stubs";
-      targets = [ "device" "simulator" ];
-      assembly = { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; };
-    } // mini.versions.${version};
+    value = control { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; }
+      // mini.versions.${version} // {
+        inherit (mini) repo;
+        targets = builtins.attrNames mini.versions.${version}.assets;
+      };
   }) (builtins.attrNames mini.versions));
   open = sources.sdkReleases.osxcross-open;
   openReleases = builtins.listToAttrs (builtins.concatMap (version:
     map (variant: {
       name = "osxcross-open-" + (builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
-      value = {
+      value = control { kind = "archive"; root = "MacOSX" + version + ".sdk"; } // {
         inherit (open) repo tag;
-        host = "linux"; retargetMethod = "stubs";
         targets = if builtins.substring 0 3 version == "10." then [ "simulator" ] else [ "device" "simulator" ];
-        assembly = { kind = "archive"; root = "MacOSX" + version + ".sdk"; };
         asset = {
           name = "MacOSX" + version + "-open" + (if variant == "core" then "-core" else "") + "-sdk-" + open.tag + ".tar.xz";
           sha256 = open.variants.${version}.${variant};
@@ -34,32 +31,27 @@ let
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
+  targeted = assembly: control assembly // { targets = builtins.attrNames assembly.triples; };
 in {
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
       assembly = { kind = "package-tree"; package = "isim-distribution"; root = "sdk"; };
     };
-    ravynos = {
-      host = "linux"; targets = [ "simulator" ]; retargetMethod = "stubs";
-      assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };
-    } // sources.sdkReleases.ravynos;
+    ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
+      // sources.sdkReleases.ravynos // { targets = [ "simulator" ]; };
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
-    scalino = control { kind = "scalino"; sourceKey = "scalino"; triples = {
+    scalino = targeted { kind = "scalino"; sourceKey = "scalino"; triples = {
       device = "aarch64-apple-darwin";
       simulator = "x86_64-apple-darwin";
     }; };
     # Upstream generates target-specific libc/Objective-C stubs from open Darwin headers;
     # these are not full iOS SDKs or evidence of UIKit/SwiftUI availability.
-    scalino-ios = {
-      host = "linux"; retargetMethod = "none";
-      targets = [ "device" "simulator" "simulator-arm64" ];
-      assembly = { kind = "scalino"; sourceKey = "scalino"; triples = {
+    scalino-ios = targeted { kind = "scalino"; sourceKey = "scalino"; triples = {
         device = "aarch64-apple-ios";
         simulator = "x86_64-apple-ios-simulator";
         simulator-arm64 = "aarch64-apple-ios-simulator";
-      }; };
-    };
+      }; } // { retargetMethod = "none"; };
     # Darling supplies original Mach-O dylibs, not retargetable text stubs.
     # Its upstream Nix build disables i386; probe only the Intel simulator.
     darling = {
@@ -77,9 +69,9 @@ in {
     bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
       targets = [ "simulator" ];
     };
-    tinygo-macos = (control {
+    tinygo-macos = (targeted {
       kind = "tinygo"; sourceKey = "tinygo";
-      upstreamTriples = {
+      triples = {
         device = "arm64-apple-macos11";
         simulator = "x86_64-apple-macos10.12";
       };

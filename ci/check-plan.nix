@@ -38,6 +38,9 @@ let
       && (builtins.elem "main.o" c.products) == (a.kind == "direct"))
       (builtins.filter (c: c ? appDefinition) p.cases)
     && builtins.all (c: !(c ? sdk) || c.reference == (registry.sdks.${c.sdk}.host == "macos")) p.cases
+    && builtins.all (c: !(c ? appDefinition && c.appDefinition ? builderPackage)
+      || c.reference || !(c.sdkDefinition.assembly ? package)
+      || c.sdkDefinition.assembly.package == c.appDefinition.builderPackage) p.cases
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
       && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
@@ -122,12 +125,6 @@ in builtins.all (sdk:
   packages.${"sdk-" + sdk + "-device"}.drvPath
     == packages.${"sdk-" + sdk + "-simulator"}.drvPath
 ) shared;
-assert let registry = import ./registry.nix { experiment = null; }; in
-  registry.sdks.isim.assembly.package == registry.apps.isim-pods.builderPackage;
-assert let sdks = import ../sdks.nix; in
-  builtins.all (name: let a = sdks.${name}.assembly; in
-    a.kind != "scalino" || builtins.attrNames a.triples == lib.sort builtins.lessThan sdks.${name}.targets)
-    (builtins.filter (name: sdks.${name} ? assembly) (builtins.attrNames sdks));
 assert sample.counts.applications == 30;
 assert sample.counts.excluded == 0;
 assert builtins.length (builtins.filter (c: c.reference) sample.cases) == 6;
