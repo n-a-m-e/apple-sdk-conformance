@@ -21,12 +21,13 @@ let
       replicas = builtins.concatMap (m: m.include) matrices;
     in
     builtins.deepSeq p true
+    && p.counts.applications + p.counts.regressions == builtins.length p.cases
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
-      (p.cases ++ p.regressionCases)
+      p.cases
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
-      && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) (p.cases ++ p.regressionCases)
+      && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
@@ -67,7 +68,7 @@ let
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.scope == "focused" && e.plan.selected == [ scenario ]
       && e.plan.experiment.name == scenario) plans)).plan;
-  candidateCount = scenario: builtins.length (builtins.filter (c: !c.reference) (focusedPlan scenario).cases);
+  candidateCount = scenario: builtins.length (builtins.filter (c: c ? ref && !c.reference) (focusedPlan scenario).cases);
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
@@ -84,7 +85,7 @@ assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert nativeOnly.dependencies == [ "verify-tools" ];
-assert (builtins.head nativeDiscovery.regressionCases).discover;
+assert (builtins.head nativeDiscovery.cases).discover;
 assert builtins.elem "clang-site-shell-22" nativeDiscovery.dependencies
   && builtins.elem "llvm22-clang" nativeDiscovery.dependencies;
 assert matrixPlan.counts.applications == 8;
@@ -101,20 +102,21 @@ assert candidateCount "isim-samples" == 5;
 assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").dependencies)
   [ "sdk-isim-simulator" "isim-distribution" "swift-624" ];
 assert candidateCount "optimisation-scalino" == 18;
-assert (focusedPlan "llvm-benchmarks").counts.regressions == 6;
-assert (focusedPlan "llvm-ctmark").counts.regressions == 3;
+assert (focusedPlan "llvm-benchmarks").counts.applications == 6;
+assert (focusedPlan "llvm-ctmark").counts.applications == 3;
+assert (focusedPlan "llvm-ctmark").counts.regressions == 0;
 assert builtins.length (import ./scenarios.nix).experimental.compilerSuites == 8;
 assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-cross-discovery").counts.regressions == 7;
-assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").regressionCases)
+assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").cases)
   == [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
 assert (focusedPlan "macho-llvm22").counts.regressions == 2;
 assert builtins.all (c: c.suite == "lit" && c ? project)
-  ((focusedPlan "macho-discovery").regressionCases ++ (focusedPlan "llvm-mc-versions").regressionCases
-    ++ (focusedPlan "clang-regressions").regressionCases);
+  ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
+    ++ (focusedPlan "clang-regressions").cases);
 assert builtins.elem "llvm-tblgen-22" (focusedPlan "macho-llvm22").dependencies;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
 assert (focusedPlan "llvm-mc-versions").counts.regressions == 3;

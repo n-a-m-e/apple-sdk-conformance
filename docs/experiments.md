@@ -142,7 +142,7 @@ Inspect both identities (commit, run, attempt and plan digest), check each downl
 case_id=handmade-device-minidarwin-21-llvm22-clang-llvm22-upstream
 for run in old new; do
   jq -S --arg id "$case_id" --slurpfile plan "$run/plan.json" '
-    {definition: ([$plan[0].cases[], $plan[0].regressionCases[]]
+    {definition: ($plan[0].cases
                   | map(select(.id == $id)) | first),
      observation: .observations[$id]}
   ' "$run/results.json" > "$run/case.json"

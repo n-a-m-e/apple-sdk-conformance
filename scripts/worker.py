@@ -427,7 +427,7 @@ def main():
     require(replica in (1, 2), "invalid replica")
     plan = read_json("plan.json")
     shard, = [s for s in plan["shards"] if s["id"] == os.environ["SHARD"] and s["runner"] == os.environ["RUNNER_LABEL"]]
-    cases = {c["id"]: c for c in plan["cases"] + plan["regressionCases"]}
+    cases = {c["id"]: c for c in plan["cases"]}
     results = Path("shard-evidence")
     results.mkdir()
     host = subprocess.check_output(["uname", "-srm"], text=True)

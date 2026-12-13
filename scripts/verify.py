@@ -310,7 +310,7 @@ def main():
     require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                          "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
             "resolved plan belongs to another run attempt")
-    cases = plan["cases"] + plan["regressionCases"]
+    cases = plan["cases"]
     planned_ids = [c["id"] for c in cases]
     assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
     require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),

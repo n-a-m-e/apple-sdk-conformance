@@ -73,8 +73,7 @@ let
     } else c) requestedRows;
   excluded = builtins.filter (c: c ? reasons) paired;
   eligible = builtins.filter (c: !(c ? reasons)) paired;
-  cases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
-  native = builtins.filter (c: c.reference) cases;
+  applicationCases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
@@ -156,7 +155,7 @@ let
   in c // (toolchain { sdk = "apple"; inherit (c) target; inherit compiler linker; }) // {
     id = c.ref;
   }) compilerCases);
-  regressionCases = linkerRegressions ++ llvmRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
+  cases = applicationCases ++ compilerCases ++ compilerReferences ++ linkerRegressions ++ llvmRegressions ++ classicCases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.unique xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
@@ -169,8 +168,8 @@ let
       inherit runner;
       caseIds = ids (lib.sublist (i * size) size rows);
     }) (builtins.div (n + size - 1) size)
-  ) (builtins.groupBy (c: c.runner) (cases ++ regressionCases)));
-  linuxCases = builtins.filter (c: c.runner == "ubuntu-24.04") (cases ++ regressionCases);
+  ) (builtins.groupBy (c: c.runner) cases));
+  linuxCases = builtins.filter (c: c.runner == "ubuntu-24.04") cases;
   dependencies = lib.unique ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
     ++ builtins.concatMap (c:
       let
@@ -198,14 +197,17 @@ assert builtins.all (r: (r ? linker) != (r ? llvm)) regressionRequests;
 assert unique (map (r: if r ? llvm then (r.project or "llvm") + ":" + r.llvm + ":" + r.directory
   else r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
-assert !focused || (requested != [] || regressionCases != []);
-assert unique (ids cases ++ ids regressionCases);
-assert builtins.all (c: builtins.any (n: n.id == c.ref) native) cases;
-assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) regressionCases) regressionCases;
+assert !focused || (requested != [] || cases != []);
+assert unique (ids cases);
+assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) cases) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
-assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases ++ ids regressionCases);
-{ inherit scope selected cases excluded regressionCases shards dependencies;
+assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
+{ inherit scope selected cases excluded shards dependencies;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   inherit linux macos;
-  counts = { applications = builtins.length cases; regressions = builtins.length regressionCases; excluded = builtins.length excluded; };
+  counts = {
+    applications = builtins.length (builtins.filter (c: c ? ref) cases);
+    regressions = builtins.length (builtins.filter (c: !(c ? ref)) cases);
+    excluded = builtins.length excluded;
+  };
 }
