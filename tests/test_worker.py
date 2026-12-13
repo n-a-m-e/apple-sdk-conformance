@@ -226,7 +226,8 @@ class WorkerTests(unittest.TestCase):
                     self.commands.clear()
                     case = dict(self.case, source=definition,
                                 appDefinition=dict(self.case["appDefinition"], file=file))
-                    self.assertEqual(self.measure(case), ("source", 1))
+                    self.assertEqual(self.measure(case), ("infrastructure", 1))
+                    self.assertIn("missing or unsafe source", Path("evidence/worker.log").read_text())
                     self.assertFalse(any("-c" in args and args[0].endswith("/clang")
                                          for args, _, _ in self.commands))
 
