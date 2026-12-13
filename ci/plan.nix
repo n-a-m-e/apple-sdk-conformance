@@ -29,9 +29,8 @@ let
     isSuite = a.kind == "compiler-suite";
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
-      ++ lib.optional (!(builtins.elem cc.executable
-        (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
-      ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
+      ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
+      ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
       ++ lib.optional (isSuite && s.host == "linux" && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
       ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"

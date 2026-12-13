@@ -143,6 +143,13 @@ let
       compilers = [ "llvm20-clang" "llvm21-clang" "llvm23-clang" ];
       linkers = [ "llvm20-upstream" "llvm21-upstream" "llvm23-pristine" ];
     }];
+    # The pinned iSim project builder only produces x86-64 simulator code.
+    cases = [
+      { app = "isim-pods"; target = "simulator-arm64"; sdk = "scalino-ios";
+        compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+      { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios";
+        compiler = "llvm22-clang"; linker = "mold"; }
+    ];
   };
   projectToolchains = resolve "focused" projectSelection;
   suiteSelection = {
@@ -233,7 +240,8 @@ in builtins.all (sdk:
 # Shared exact-selection coverage checks every requested toolchain combination.
 assert sample.excluded == [];
 assert validate { experiment = projectSelection; plan = projectToolchains; };
-assert projectToolchains.excluded == [];
+assert lib.sort builtins.lessThan (map (c: builtins.concatStringsSep "," c.reasons) projectToolchains.excluded)
+  == [ "unsupported-fixture-linker" "unsupported-fixture-target" ];
 assert validate { experiment = suiteSelection; plan = suitePlan; };
 # The shared coverage check verifies exact requested identities. Check the
 # fixture's eligibility independently, rather than its current matrix size.
