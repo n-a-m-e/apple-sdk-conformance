@@ -18,20 +18,20 @@ let
   makeCase = { app, target, sdk, compiler, linker }:
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
-    reasons = (if !(builtins.elem target (a.targets or (builtins.attrNames targets))) then [ "unsupported-fixture-target" ] else [])
-      ++ (if !(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ])) then [ "unsupported-fixture-host" ] else [])
-      ++ (if !(builtins.elem sdk (a.allowedSdks or (builtins.attrNames sdks))) then [ "unsupported-fixture-sdk" ] else [])
+    reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
+      ++ lib.optional (!(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ]))) "unsupported-fixture-host"
+      ++ lib.optional (!(builtins.elem sdk (a.allowedSdks or (builtins.attrNames sdks)))) "unsupported-fixture-sdk"
       ++ lib.optional (!(builtins.elem cc.executable (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
       ++ lib.optional (s.host == "linux" && a ? minimumLinuxLLVM
         && (!(cc ? version) || lib.versionOlder cc.version a.minimumLinuxLLVM)) "unsupported-fixture-compiler-version"
       ++ lib.optional (s.host == "linux" && a ? minimumLinuxLLVM
         && (!(l ? version) || lib.versionOlder l.version a.minimumLinuxLLVM)) "unsupported-fixture-linker-version"
-      ++ (if !(builtins.elem target s.targets) then [ "unsupported-target" ] else [])
-      ++ (if !(builtins.elem s.host l.hosts) then [ "unsupported-linker-host" ] else [])
-      ++ (if !(builtins.elem s.host cc.hosts) then [ "unsupported-compiler-host" ] else []);
-    id = builtins.concatStringsSep "-" [ app target sdk compiler linker ];
-    ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
+      ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
+      ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
+      ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
+    id = caseId { inherit app target sdk compiler linker; };
+    ref = caseId (referenceFor { inherit app target compiler linker; });
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      (toolchain { inherit sdk target compiler linker; }) // {
        inherit id app ref;
@@ -42,6 +42,7 @@ let
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
        inherit (a) products;
      };
+  caseId = c: builtins.concatStringsSep "-" (map (key: c.${key}) [ "app" "target" "sdk" "compiler" "linker" ]);
   referenceFor = c: {
     inherit (c) target;
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
@@ -67,8 +68,9 @@ let
   requested = map (c: c.id) requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
+  applicationReference = c: makeCase (referenceFor c // { inherit (c) app; });
   paired = map (c: if c ? reasons then c else
-    let ref = makeCase (referenceFor c // { inherit (c) app; }); in
+    let ref = applicationReference c; in
     if ref ? reasons then {
       inherit (c) id app target sdk compiler linker;
       reasons = map (r: "reference-" + r) ref.reasons;
@@ -76,7 +78,7 @@ let
   partitioned = builtins.partition (c: c ? reasons) paired;
   excluded = partitioned.right;
   eligible = partitioned.wrong;
-  applicationCases = distinct (eligible ++ map (c: makeCase (referenceFor c // { inherit (c) app; })) eligible);
+  applicationCases = distinct (eligible ++ map applicationReference eligible);
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
