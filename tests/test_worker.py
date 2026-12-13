@@ -299,6 +299,10 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn("ISIM_PACKAGE_CACHE", build[1])
         self.assertEqual(build[1]["ISIM_SWIFT_TOOLCHAIN"], str(self.root / "store/swift-624"))
         self.assertEqual(build[0][build[0].index("-package-cache") + 1], str(self.work / "packages"))
+        self.assertEqual(build[0][build[0].index("-derivedDataPath") + 1], str(self.work / "derived"))
+        self.assertNotIn("-o", build[0])
+        self.assertEqual(build[1]["ISIM_MIN_IOS"], "17.0")
+        self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", build[0])
         self.assertIn("-disableAutomaticPackageResolution", build[0])
         for name in ("builder.nar", "sdk.nar", "swift.nar", "tools.sha256"):
             self.assertTrue((Path("evidence") / name).is_file())
@@ -323,7 +327,9 @@ class WorkerTests(unittest.TestCase):
         args, env, _ = next(c for c in self.commands if c[0][0] == "xcodebuild" and c[0][-1] == "build")
         self.assertIn("-disablePackageRepositoryCache", args)
         self.assertIn("-disableAutomaticPackageResolution", args)
-        self.assertEqual(args[args.index("-clonedSourcePackagesDirPath") + 1], str(self.work / "derived/SourcePackages"))
+        self.assertEqual(args[args.index("-clonedSourcePackagesDirPath") + 1], str(self.work / "packages"))
+        self.assertEqual(args[args.index("-derivedDataPath") + 1], str(self.work / "derived"))
+        self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", args)
         self.assertIn("ARCHS=x86_64", args)
         self.assertFalse(any(k.startswith("ISIM_") for k in env))
 

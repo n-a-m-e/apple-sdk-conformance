@@ -235,8 +235,10 @@ def execute(case, work, log, dependencies):
                 run("cmp", "Podfile.lock", "Pods/Manifest.lock", cwd=work)
             project, leaf, configuration = app["container"], app["leaf"], app["configuration"]
             container = [{".xcworkspace": "-workspace", ".xcodeproj": "-project"}[Path(project).suffix], project]
+            derived, packages = work / "derived", work / "packages"
             flags = [*container, "-scheme", app["scheme"], "-configuration", configuration,
-                     "-disableAutomaticPackageResolution"]
+                     "-derivedDataPath", derived, "-disableAutomaticPackageResolution",
+                     f"IPHONEOS_DEPLOYMENT_TARGET={deployment}"]
             signing = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                        "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
             stage = "toolchain"
@@ -247,13 +249,13 @@ def execute(case, work, log, dependencies):
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
                 cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", "generic/platform=iOS Simulator",
-                       "-derivedDataPath", work / "derived", "-clonedSourcePackagesDirPath", work / "derived/SourcePackages",
+                       "-clonedSourcePackagesDirPath", packages,
                        "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
-                bundle = work / "derived/Build/Products" / (configuration + "-" + sdkname) / (leaf + ".app")
+                products = derived / "Build/Products" / (configuration + "-" + sdkname)
             else:
                 dist = package(app["builderPackage"])
                 prepend_path(ld.parent, cc.parent)
-                env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_BUILD_VERBOSE="1")
+                env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_MIN_IOS=deployment, ISIM_BUILD_VERBOSE="1")
                 sibling = cc.resolve().parent / ld.name
                 require(not os.access(sibling, os.X_OK) or sibling.resolve() == ld.resolve(), "unintended sibling linker")
                 require(Path(shutil.which(ld.name, path=env["PATH"])).resolve() == ld.resolve(), "wrong PATH linker")
@@ -264,8 +266,9 @@ def execute(case, work, log, dependencies):
                     env["ISIM_SWIFT_TOOLCHAIN"] = str(swift)
                     run("nix", "hash", "path", swift, output=evidence / "swift.nar")
                     tools.append(swift / "bin/swift-frontend")
-                cmd = [dist / "bin/isim", "build", *flags, "-o", work / "products", "-package-cache", work / "packages", *signing]
-                bundle = work / "products" / (leaf + ".app")
+                cmd = [dist / "bin/isim", "build", *flags, "-package-cache", packages, *signing]
+                products = derived
+            bundle = products / (leaf + ".app")
             run("sha256sum", *tools, output=evidence / "tools.sha256")
             stage = "build"
             run(*cmd, cwd=work)
