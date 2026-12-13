@@ -40,7 +40,7 @@ class WorkerTests(unittest.TestCase):
             "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"executable": "clang", "arguments": []},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
-            "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
+            "profile": {"metadataFlags": [], "sdkVersion": "26.2"},
         }
 
     def fake_run(self, args, **kwargs):
@@ -150,6 +150,14 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-fixup_chains", link_args)
         self.assertNotIn("RC_UUID_SALT", link_env)
 
+    def test_target_triple_drives_platform_and_deployment(self):
+        case = dict(self.case, target="alternate-label", triple="arm64-apple-ios17.4-simulator")
+        self.assertEqual(self.measure(case), (None, 0))
+        args = next(args for args, _, _ in self.commands if "-platform_version" in args)
+        i = args.index("-platform_version")
+        self.assertEqual(args[i + 1:i + 4], ["ios-simulator", "17.4", "26.2"])
+        self.assertEqual(args[args.index("-arch") + 1], "arm64")
+
     def test_declared_source_flags_and_libraries(self):
         src = self.root / "store/source-fixture/source"
         src.mkdir(parents=True)
@@ -192,6 +200,7 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
+        self.assertIn('set(CMAKE_OSX_DEPLOYMENT_TARGET "26.2")', Path("evidence/toolchain.cmake").read_text())
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())

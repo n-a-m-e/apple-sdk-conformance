@@ -36,7 +36,7 @@ let
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      (toolchain { inherit sdk target compiler linker; }) // {
        inherit id app ref;
-       profile = { inherit (profile) deploymentVersion sdkVersion;
+       profile = { inherit (profile) sdkVersion;
          metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" "products" ]
          // lib.optionalAttrs (a ? files) { file = a.files.${target}; };

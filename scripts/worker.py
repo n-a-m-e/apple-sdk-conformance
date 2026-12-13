@@ -109,8 +109,12 @@ def execute(case, work, log):
         app = case.get("appDefinition", {})
         kind = case.get("suite", app.get("kind"))
         sdk, target = case.get("sdk"), case.get("target", "")
-        simulator = target.startswith("simulator")
+        triple = case.get("triple", "")
+        simulator = triple.endswith("-simulator")
         sdkname = "iphonesimulator" if simulator else "iphoneos"
+        if sdk is not None:
+            arch, deployment = triple.split("-apple-ios", 1)
+            deployment = deployment.removesuffix("-simulator")
         reference = sdk is not None and case["reference"]
         if reference:
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
@@ -137,8 +141,6 @@ def execute(case, work, log):
             else:
                 root = package(f"sdk-{sdk}-{target}")
                 run("nix", "hash", "path", root, output=evidence / "sdk.nar")
-            triple = case["triple"]
-            arch = triple.split("-", 1)[0]
 
         if kind == "direct":
             stage = "compiler"
@@ -192,7 +194,7 @@ def execute(case, work, log):
             else:
                 profile = case["profile"]
                 cmd = [ld, "-arch", arch, "-platform_version", "ios-simulator" if simulator else "ios",
-                       profile["deploymentVersion"], profile["sdkVersion"], "-no_adhoc_codesign",
+                       deployment, profile["sdkVersion"], "-no_adhoc_codesign",
                        *definition["linkFlags"], "-syslibroot", root,
                        "evidence/main.o", "-lSystem", *libraries, "-o", exe]
             stage = "link"
@@ -264,7 +266,7 @@ def execute(case, work, log):
             require(Path(sysroot).is_dir(), "missing sysroot")
             toolchain = evidence / "toolchain.cmake"
             settings = dict(SYSTEM_NAME="iOS", OSX_SYSROOT=sysroot, OSX_ARCHITECTURES=arch,
-                            OSX_DEPLOYMENT_TARGET=triple.split("-apple-ios", 1)[1].removesuffix("-simulator"),
+                            OSX_DEPLOYMENT_TARGET=deployment,
                             SYSTEM_PROCESSOR=case["processor"], C_COMPILER=cc, CXX_COMPILER=cxx,
                             C_COMPILER_TARGET=triple, CXX_COMPILER_TARGET=triple, TRY_COMPILE_TARGET_TYPE="STATIC_LIBRARY",
                             AR=ar, RANLIB=ranlib, STRIP=strip, EXE_LINKER_FLAGS_INIT=linkflags, FIND_ROOT_PATH=sysroot,

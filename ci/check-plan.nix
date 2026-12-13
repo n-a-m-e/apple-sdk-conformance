@@ -46,7 +46,7 @@ let
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
-    && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "deploymentVersion" "metadataFlags" "sdkVersion" ]) p.cases
+    && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
       c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" "products" ]
         // lib.optionalAttrs (a ? files) { file = a.files.${c.target}; })
