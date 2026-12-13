@@ -68,10 +68,9 @@ let
     in pkgs.stdenv.mkDerivation {
       pname = name; version = revision name;
       src = inputs.${name}.outPath;
-      # All three pinned Zig versions expose the native Nixpkgs hook.
-      # Its build/install phases and baseline CPU flags are authoritative.
+      # Native Zig hooks own cache initialization, build/install phases
+      # and baseline CPU flags.
       nativeBuildInputs = [ zig.hook ];
-      dontConfigure = true;
       preBuild = ''
         mkdir -p "$ZIG_GLOBAL_CACHE_DIR/p"
         # Keep pinned package trees immutable; Zig opens cache hits as sources.
