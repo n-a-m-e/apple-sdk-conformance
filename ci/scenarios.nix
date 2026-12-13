@@ -156,16 +156,10 @@ in {
       apps = [ "zig-c-embed" ]; compilers = [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
     }) ];
   };
-  # Additional native LLVM test-suite fixtures share the same SDK and toolchain
-  # selection. Narrower experiments can select any of these apps directly.
+  # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
-    applications = [ (suites [
-      "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full"
-      "llvm-threads" "llvm-optimizer" "llvm-multisource-unit"
-      "llvm-ctmark" "llvm-benchmarks-c" "llvm-benchmarks-cxx"
-      "llvm-applications-c" "llvm-applications-cxx" "llvm-architecture"
-      "llvm-more-applications-c" "llvm-more-applications-cxx"
-    ] [ "minidarwin-21" "scalino-ios" ]) ];
+    applications = [ (suites (builtins.attrNames (import ./compiler-suites.nix))
+      [ "minidarwin-21" "scalino-ios" ]) ];
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {

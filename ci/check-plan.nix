@@ -283,6 +283,8 @@ assert let
   p = resolve "focused" selection;
 in validate { experiment = selection; plan = p; };
 assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
+assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)
+  == builtins.attrNames (import ./compiler-suites.nix);
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
   && d.compilerExecutables == [ "clang" ])
