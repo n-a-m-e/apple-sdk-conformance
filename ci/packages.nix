@@ -151,11 +151,16 @@ let
     wild = cargoBinary "wild" "0.11.0" "wild-linker" [ "macho" ] {};
   };
   toolPackages = builtins.mapAttrs (_: definition:
-    let base = if definition ? package then
-      sources.packageFrom pkgs inputs definition
-      else let tool = customTools.${definition.sourceKey};
-        in assert !(definition ? release) || tool.version == definition.release; tool;
-    in import ./package-overrides.nix { inherit pkgs definition base; })
+    let
+      base = if definition ? package then sources.packageFrom pkgs inputs definition
+        else let tool = customTools.${definition.sourceKey};
+          in assert !(definition ? release) || tool.version == definition.release; tool;
+      patches = import ./patches.nix { inherit pkgs definition; };
+      keepPackaging = definition.packagingPatches or true;
+    in assert !(definition ? packageAttrs);
+      if patches == [] && keepPackaging then base else base.overrideAttrs (old: {
+        patches = (if keepPackaging then old.patches or [] else []) ++ patches;
+      }))
     (filterAttrs (_: d: builtins.elem "linux" d.hosts)
       (registry.compilers // registry.linkers));
   sdkPackages = concatMapAttrs (sdk: def: genAttrs' def.targets (target:
