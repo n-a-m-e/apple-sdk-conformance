@@ -3,8 +3,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from verify import application, digest, read_evidence, verify_manifest, product_matches, source_identity
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity
 
 
 class EvidenceTests(unittest.TestCase):
@@ -138,6 +139,35 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_native_ninja_inventory_excludes_byproducts_and_unselected_targets(self):
+        case = {"suite": "compiler-suite", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
+        (self.root / "ninja-targets.txt").write_text(
+            "suite/a: C_EXECUTABLE_LINKER__a_\n"
+            "suite/a.byproduct: C_EXECUTABLE_LINKER__a_\n"
+            "suite/b: CXX_EXECUTABLE_LINKER__b_\n"
+            "tools/helper: C_EXECUTABLE_LINKER__helper_\n"
+            "suite/phony: phony\n")
+        (self.root / "ninja.log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
+        (self.root / "executables/suite").mkdir(parents=True)
+        (self.root / "executables/suite/a").write_bytes(b"completed")
+        for name in ("tools.sha256", "toolchain.cmake", "sdk.nar"):
+            (self.root / name).write_text("native evidence\n")
+        self.manifest()
+        data = {"root": self.root, "manifest": verify_manifest(self.root), "stage": "build", "exit": 1}
+        with patch("verify.inspect_unsigned") as inspect:
+            result = regression(case, data)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(result["sha256"], {
+                "executables/suite/a": digest(self.root / "executables/suite/a"),
+                "executables/suite/b": None})
+            inspect.assert_called_once()
+        # A produced but uncompleted or auxiliary output is not an executable observation.
+        (self.root / "executables/suite/a.byproduct").write_bytes(b"auxiliary")
+        self.manifest()
+        data["manifest"] = verify_manifest(self.root)
+        with self.assertRaisesRegex(ValueError, "wrong retained executable inventory"):
+            regression(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
         case = {"sdk": "isim", "appDefinition": {"kind": "xcode-project", "swift": True},
