@@ -53,6 +53,10 @@ assert builtins.deepSeq registryChecks true;
 assert let sdks = (import ./registry.nix { experiment = null; }).sdks; in
   sdks.isim.assembly == { kind = "distribution"; root = "sdk"; }
   && sdks.isim.distributionRoot == (import ./sources.nix).sdkReleases.isim.distributionRoot;
+assert let sdks = import ../sdks.nix; in
+  builtins.all (name: let a = sdks.${name}.assembly; in
+    a.kind != "scalino" || builtins.attrNames a.triples == lib.sort builtins.lessThan sdks.${name}.targets)
+    (builtins.filter (name: sdks.${name} ? assembly) (builtins.attrNames sdks));
 assert sample.counts.applications == 3;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert matrixPlan.counts.applications == 8;

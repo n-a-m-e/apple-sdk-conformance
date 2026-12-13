@@ -46,13 +46,16 @@ in {
       assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
-    scalino = control { kind = "scalino"; source = pin "scalino"; };
+    scalino = control { kind = "scalino"; sourceKey = "scalino"; source = pin "scalino"; triples = {
+      device = "aarch64-apple-darwin";
+      simulator = "x86_64-apple-darwin";
+    }; };
     # Upstream generates target-specific libc/Objective-C stubs from open Darwin headers;
     # these are not full iOS SDKs or evidence of UIKit/SwiftUI availability.
     scalino-ios = {
       kind = "assembled"; host = "linux"; stage = "original";
       targets = [ "device" "simulator" "simulator-arm64" ];
-      assembly = { kind = "scalino"; source = pin "scalino"; triples = {
+      assembly = { kind = "scalino"; sourceKey = "scalino"; source = pin "scalino"; triples = {
         device = "aarch64-apple-ios";
         simulator = "x86_64-apple-ios-simulator";
         simulator-arm64 = "aarch64-apple-ios-simulator";
@@ -72,15 +75,17 @@ in {
     zig-darwin-016 = zig "16" "any-darwin-any";
     zig-darwin-017 = zig "17" "any-darwin-any";
     # The upstream loader generates x86_64 macOS exports only.
-    bitten-darwin = (control { kind = "bitten"; source = pin "bitten"; }) // {
+    bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; source = pin "bitten"; }) // {
       targets = [ "simulator" ];
     };
-    tinygo-macos = control { kind = "tinygo"; source = pin "tinygo"; };
+    tinygo-macos = (control { kind = "tinygo"; sourceKey = "tinygo"; source = pin "tinygo"; }) // {
+      retargetMethod = "build";
+    };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
     llvm22-simulator-fixture = {
       kind = "assembled"; host = "linux"; stage = "original";
       targets = [ "simulator" "simulator-arm64" ];
-      assembly = { kind = "source-tree"; sourceKey = "lit22";
+      assembly = { kind = "source-tree"; sourceKey = "lit22"; source = pin "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
 } // miniReleases // openReleases

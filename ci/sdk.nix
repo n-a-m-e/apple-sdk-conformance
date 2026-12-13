@@ -11,35 +11,29 @@ let
   asset = def.asset or def.assets.${target};
   fetchAsset = file: pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${file.name}"; inherit (file) sha256; };
   archive = fetchAsset asset;
-  arch = if target == "device" then "arm64" else "x86_64";
+  arch = builtins.head (pkgs.lib.splitString "-" triple);
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
-  scalinoTriple = a.triples.${target} or ((if target == "device" then "aarch64" else "x86_64") + "-apple-darwin");
-  scalinoInput = assert a.source == sources.uri "scalino"; inputs.scalino;
+  upstream = assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey};
   retarget = def.stage == "retargeted";
+  retargetMethod = if retarget then def.retargetMethod or "stubs" else "none";
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   original =
-    if def.kind == "release" then
-      if a.kind == "verified-minidarwin" then
-        assert a.source == sources.uri a.sourceKey;
+    if a.kind == "verified-minidarwin" then
         pkgs.runCommand name { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          python3 ${inputs.${a.sourceKey}.outPath}/scripts/mdrootfs.py verify \
+          python3 ${upstream.outPath}/scripts/mdrootfs.py verify \
             --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
             --artifact ${archive} --extract-to "$out"
           test -f "$out/usr/include/unistd.h"
         ''
-      else if a.kind == "distribution" then
-        assert target == "simulator";
-        tree a.root (isimDistribution def)
-      else assemble a archive
-    else if def.kind != "assembled" then throw ("unknown SDK kind " + def.kind)
-    else if a.kind == "scalino" then tree scalinoTriple
-      (scalinoInput.lib.x86_64-linux.mkScalinoSysroot { triple = scalinoTriple; })
+    else if a.kind == "distribution" then tree a.root (isimDistribution def)
+    else if a.kind == "archive" then assemble a archive
+    else if a.kind == "scalino" then tree a.triples.${target}
+      (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
     else if a.kind == "upstream-package" then
-      let upstream = assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey};
-        package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
+      let package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
       in if a.root == "" then package else tree a.root package
-    else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
+    else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "zig-darwin" then
       let libc = "${pkgs.${a.package}}/lib/zig/libc";
       in pkgs.runCommand name {} ''
@@ -50,7 +44,7 @@ let
       ''
     else if a.kind == "bitten" then pkgs.stdenv.mkDerivation {
       inherit name;
-      src = assert a.source == sources.uri "bitten"; inputs.bitten.outPath;
+      src = upstream.outPath;
       nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
       dontConfigure = true;
       dontFixup = true;
@@ -67,11 +61,11 @@ let
       '';
     }
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
-      name = if retarget then "${sdk}-${target}-retargeted" else name;
-      src = assert a.source == sources.uri "tinygo"; inputs.tinygo.outPath;
+      name = if retargetMethod == "build" then "${sdk}-${target}-retargeted" else name;
+      src = upstream.outPath;
       nativeBuildInputs = [ clang lld pkgs.gnumake ];
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
-      postPatch = pkgs.lib.optionalString retarget ''
+      postPatch = pkgs.lib.optionalString (retargetMethod == "build") ''
         substituteInPlace Makefile \
           --replace-fail "--target=${if arch == "arm64" then "arm64-apple-macos11" else "x86_64-apple-macos10.12"}" "--target=${triple}" \
           --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
@@ -88,9 +82,10 @@ let
     }
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  retargetStubs = retarget && a.kind != "tinygo";
+  retargetStubs = retargetMethod == "stubs";
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem def.stage [ "original" "retargeted" ];
+assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
 if patches == [] && !retargetStubs then original else pkgs.applyPatches {
   name = "${sdk}-${target}-" + (if retarget then "retargeted" else "patched");
   src = original;
