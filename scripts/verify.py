@@ -13,19 +13,19 @@ from evidence import (read_json, digest, require, product_matches,
                       safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions)
 
 def inspect_unsigned(executable, triple, mode="arch"):
-    # Native llvm-lipo checks the complete architecture inventory, not just
-    # the first matching slice of a universal binary.
-    if mode in ("arch", "object"):
-        archs = subprocess.check_output(["llvm-lipo", "-archs", str(executable)],
-                                        text=True, timeout=30).split()
-        require(archs == [triple.split("-", 1)[0]], "wrong Mach-O architecture inventory")
-    with tempfile.TemporaryDirectory() as temp:
-        headers = Path(temp) / "macho.txt"
-        with headers.open("w") as stream:
-            subprocess.run(["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)],
-                           stdout=stream, check=True, timeout=30)
-        subprocess.run(["bash", "scripts/check-unsigned-macho.sh", triple, str(headers), mode],
-                       check=True, timeout=30)
+    arch = triple.split("-", 1)[0]
+    archs = subprocess.check_output(["llvm-lipo", "-archs", str(executable)],
+                                    text=True, timeout=30).split()
+    require(archs == [arch], "wrong Mach-O architecture inventory")
+    headers = subprocess.check_output(
+        ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)], timeout=30)
+    prefixes = ["OBJECT" if mode == "object" else "EXEC", {"x86_64": "ARCHX", "arm64": "ARCHA"}[arch]]
+    if mode != "object":
+        prefixes.append("SIM" if triple.endswith("-simulator") else "DEV")
+    for prefix in prefixes:
+        subprocess.run(["FileCheck", "tests/evidence/unsigned-macho.check", "--ignore-case",
+                        "--implicit-check-not=LC_CODE_SIGNATURE", "--check-prefix=" + prefix],
+                       input=headers, check=True, timeout=30)
 
 # Recognize the standard Mach-O/fat magic bytes only; LLVM parses all slices.
 # Never extract an untrusted archive path onto disk.
@@ -131,8 +131,8 @@ def application(case, replica):
                 elif product == "payload.tar":
                     require("executable" in valid, "payload has no validated executable")
                     if case["bundle"] and not project:
-                        require("bundle-inputs.json" in m, "missing bundle inputs")
-                        inputs.add("bundle-inputs.json")
+                        require("bundle-inputs.sha256" in m, "missing bundle inputs")
+                        inputs.add("bundle-inputs.sha256")
                     validate_payload(case, root)
                 else:
                     raise ValueError("unknown declared application product")
@@ -172,28 +172,28 @@ def validate_payload(case, root):
             expected = {name, executable}
             require(all(Path(n).parts[0] == name for n in names), "wrong application root")
             require(tar.getmember(name).isdir(), "invalid bundle root")
+            plist = tar.getmember(name + "/Info.plist")
+            require(plist.isfile(), "nonregular Info.plist")
+            require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
+                    "wrong declared executable name")
             if project:
-                plist = tar.getmember(name + "/Info.plist")
-                require(plist.isfile(), "nonregular Info.plist")
-                require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
-                        "wrong declared executable name")
                 require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
                                 for n in names), "signed application payload")
                 inspect_bundle_members(tar, executable)
             else:
-                inputs = read_json(root / "bundle-inputs.json")
-                require(set(inputs) == {"Info.plist"} | {r["destination"] for r in app.get("resources", [])},
-                        "wrong bundle input names")
-                for relative, checksum in inputs.items():
+                checksums = []
+                for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                     member = name + "/" + relative
                     require(tar.getmember(member).isfile(), "invalid bundle input")
-                    require(hashlib.sha256(tar.extractfile(member).read()).hexdigest() == checksum,
-                            "bundle input checksum mismatch")
+                    checksum = hashlib.sha256(tar.extractfile(member).read()).hexdigest()
+                    checksums.append(f"{checksum}  ./{relative}\n")
                     expected.add(member)
                     for parent in Path(member).parents:
                         if str(parent) != ".":
                             require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
                             expected.add(str(parent))
+                require((root / "bundle-inputs.sha256").read_bytes() == "".join(checksums).encode(),
+                        "bundle input checksum mismatch")
         if not project:
             require(set(names) == expected, "wrong payload members")
         member = tar.getmember(executable)

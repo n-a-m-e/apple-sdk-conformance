@@ -84,9 +84,51 @@ unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
 mkdir -p payload
 if [ "$bundle" = true ]; then
   entry=$(jq -er .appDefinition.bundleName evidence/case.json)
-  mkdir -p "payload/$entry"
-  python3 scripts/prepare-bundle.py evidence/case.json "$srcroot" "payload/$entry" evidence/bundle-inputs.json
-  exe="payload/$entry/$leaf"
+  dest="payload/$entry"
+  mkdir -p "$dest"
+  plist=$(realpath "$srcroot/$(jq -er .appDefinition.plist evidence/case.json)")
+  [[ "$plist" == "$srcroot/"* ]]
+  if jq -e '.appDefinition.template == true' evidence/case.json >/dev/null; then
+    # Use the pinned fixture repository's original Apple plist merger.
+    jq -n --arg plist "$plist" --arg out "$dest/Info.plist" --arg leaf "$leaf" \
+      '{plists:[$plist],forced_plists:[{CFBundleExecutable:$leaf}],output:$out,binary:false,target:$leaf,
+        variable_substitutions:{PRODUCT_NAME:$leaf,PRODUCT_BUNDLE_IDENTIFIER:("org.example."+$leaf),PRODUCT_BUNDLE_PACKAGE_TYPE:"AAPL"}}' > evidence/plist-control.json
+    python3 "$srcroot/tools/plisttool/plisttool.py" evidence/plist-control.json
+  else
+    install -m 644 "$plist" "$dest/Info.plist"
+  fi
+  while IFS=
+else entry="$leaf"; exe="payload/$leaf"; fi
+frameworks=()
+framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
+if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
+if [ "$appkind" = objc ]; then frameworks+=(-lobjc); fi
+if [ "$kind" = native ]; then
+  nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
+  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o "${frameworks[@]}" -o "$exe")
+else
+  fixups=()
+  if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
+fi
+printf '%q ' "${cmd[@]}" > evidence/link-command.txt
+stage=link
+"${cmd[@]}"
+cp "$exe" evidence/executable
+stage=package
+chmod 755 "$exe"
+if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
+# Independently verified later using the original retained executable.
+tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  -cf evidence/payload.tar -C payload "$entry"
+\t' read -r from to; do
+    resource=$(realpath "$srcroot/$from")
+    [[ "$resource" == "$srcroot/"* ]]
+    test "$to" != "$leaf" && test ! -e "$dest/$to"
+    install -D -m 644 "$resource" "$dest/$to"
+  done < <(jq -r '.appDefinition.resources // [] | .[] | [.source,.destination] | @tsv' evidence/case.json)
+  (cd "$dest" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/bundle-inputs.sha256
+  exe="$dest/$leaf"
 else entry="$leaf"; exe="payload/$leaf"; fi
 frameworks=()
 framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
