@@ -71,7 +71,8 @@ let
     else builtins.filter (level: levels.${level} <= levels.${scope}) (lib.sort (a: b: levels.${a} < levels.${b}) (builtins.attrNames levels));
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
-  requestedRows = map makeCase (lib.unique (builtins.concatMap expand (select "applications")
+  uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
+  requestedRows = map makeCase (uniqueRequests (builtins.concatMap expand (select "applications")
     ++ lib.optionals focused (experiment.cases or [])));
   requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
@@ -92,7 +93,7 @@ let
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null;
   validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
-  regressionRequests = lib.unique (select "regressions");
+  regressionRequests = uniqueRequests (select "regressions");
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
   classicCases = map (r:
@@ -146,7 +147,7 @@ let
   in assert builtins.all (c: identity c == identity first) rows;
     first // {
       tests = if builtins.any (c: c.tests == null) rows then null
-        else lib.unique (builtins.concatMap (c: c.tests) rows);
+        else lib.uniqueStrings (builtins.concatMap (c: c.tests) rows);
     }) (builtins.groupBy (c: c.id) litRequests);
   cases = applicationCases ++ litCases ++ classicCases;
   casesById = byId cases;
@@ -165,7 +166,7 @@ let
     }) (builtins.div (n + size - 1) size)
   ) (builtins.groupBy (c: c.host) cases));
   linuxCases = builtins.filter (c: c.host == "linux") cases;
-  dependencies = lib.unique ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
+  dependencies = lib.uniqueStrings ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
     ++ builtins.concatMap (c:
       let
         app = c.appDefinition or {};

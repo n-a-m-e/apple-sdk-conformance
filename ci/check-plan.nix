@@ -15,18 +15,17 @@ let
       requests = builtins.concatMap (name: scenarios.${name}.regressions or []) entry.plan.selected
         ++ (if entry.experiment == null then [] else entry.experiment.regressions or []);
       cases = builtins.filter (c: !(c ? ref)) entry.plan.cases;
-      matches = r: c:
-        if r ? llvm then (c.suite or "") == "lit"
-          && c.source.inspectVersion == r.llvm && c.project == r.project
-          && c.directory == r.directory && (c.linker or null) == (r.linker or null)
-        else (c.suite or "") == "classic-ld64" && c.compiler == r.compiler && c.linker == r.linker;
-      ordered = xs: lib.sort builtins.lessThan (lib.unique xs);
-    in builtins.all (r: builtins.any (matches r) cases) requests
+      requested = builtins.groupBy (r: builtins.toJSON (builtins.removeAttrs r [ "tests" ])) requests;
+      key = c: builtins.toJSON (if c.suite == "lit" then {
+        llvm = c.source.inspectVersion; inherit (c) project directory;
+      } // lib.optionalAttrs (c ? linker) { inherit (c) linker; }
+      else { inherit (c) compiler linker; });
+    in lib.sort builtins.lessThan (map key cases) == builtins.attrNames requested
       && builtins.all (c:
-        let selected = builtins.filter (r: matches r c) requests; in
-        selected != [] && (c.suite != "lit" ||
+        let selected = requested.${key c}; in
+        c.suite != "lit" ||
           (if builtins.any (r: r.tests == null) selected then c.tests == null
-           else c.tests != null && ordered c.tests == ordered (builtins.concatMap (r: r.tests) selected)))
+           else c.tests != null && lib.sort builtins.lessThan c.tests == lib.uniqueStrings (builtins.concatMap (r: r.tests) selected))
       ) cases;
   # Check exact application selections, not hand-maintained scenario counts.
   applicationCoverage = entry: registry:
@@ -174,7 +173,7 @@ let
   classicSelection = {
     name = "classic-toolchains"; hypothesis = "The same native tests can select distinct compiler versions";
     regressions = map (compiler: { inherit compiler; linker = "cctools"; })
-      [ "llvm21-clang" "llvm22-clang" ];
+      [ "llvm21-clang" "llvm22-clang" "llvm21-clang" ];
   };
   classicPlan = resolve "focused" classicSelection;
   mergedLit = resolve "focused" overlappingLit;
@@ -198,7 +197,7 @@ assert builtins.all validate plans;
 # Combining scenarios must preserve every selected and excluded identity,
 # regardless of the component family or the number of overlapping selections.
 assert builtins.all (field:
-  let ids = rows: lib.sort builtins.lessThan (lib.unique (map (c: c.id) rows));
+  let ids = rows: lib.uniqueStrings (map (c: c.id) rows);
   in ids combined.plan.${field} == ids (builtins.concatMap (e: e.plan.${field}) focusedPlans)
 ) [ "cases" "excluded" ];
 assert builtins.deepSeq registryChecks true;
