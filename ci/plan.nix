@@ -35,10 +35,11 @@ let
        inherit id app ref;
        profile = { inherit (profile) sdkVersion;
          metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
-       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" "products" ]
+       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" ]
          // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
-       inherit (a) products;
+       products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
+         ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
      };
   caseId = c: builtins.concatStringsSep "-" (map (key: c.${key}) [ "app" "target" "sdk" "compiler" "linker" ]);
   referenceFor = c: {

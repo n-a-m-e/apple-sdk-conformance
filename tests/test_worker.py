@@ -109,7 +109,9 @@ class WorkerTests(unittest.TestCase):
             Path(args[args.index("-o") + 1]).write_bytes(b"object")
             rc = int(self.fail_stage == "compile")
         elif "-platform_version" in args:
-            Path(args[args.index("-o") + 1]).write_bytes(b"executable")
+            exe = Path(args[args.index("-o") + 1])
+            exe.write_bytes(b"executable")
+            exe.chmod(0o644)
             rc = int(self.fail_stage == "link")
         elif args[0] == "cmake" and "-S" in args:
             self.assertTrue((self.work / ".cmake/api/v1/query/codemodel-v2").is_file())
@@ -123,6 +125,11 @@ class WorkerTests(unittest.TestCase):
             # Only a completed its Ninja edge; b is an incomplete output.
             (self.work / ".ninja_log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
             rc = 1
+        elif args[:3] == ["install", "-m", "644"]:
+            Path(args[-1]).write_bytes(Path(args[-2]).read_bytes())
+            Path(args[-1]).chmod(0o644)
+        elif args[0] == "tar":
+            Path(args[args.index("-cf") + 1]).write_bytes(b"mock archive")
         elif args[0] in ("cp", "chmod"):
             pass
         elif args[0] == "xcodebuild" and args[-1] == "build":
@@ -178,6 +185,20 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-no_adhoc_codesign", link_args)
         self.assertIn("-fixup_chains", link_args)
         self.assertNotIn("RC_UUID_SALT", link_env)
+
+    def test_bundle_collection_preserves_original_linker_mode(self):
+        src = self.root / "store/source-fixture/source"
+        src.mkdir(parents=True)
+        (src / "main.s").touch()
+        (src / "Info.plist").write_bytes(b"original plist")
+        case = dict(self.case, source={"sourceKey": "fixture"},
+                    products=["main.o", "executable", "payload.tar"],
+                    appDefinition=dict(self.case["appDefinition"], file="main.s", plist="Info.plist"))
+        self.assertEqual(self.measure(case), (None, 0))
+        exe = Path("payload/minimal.app/minimal")
+        self.assertEqual(exe.stat().st_mode & 0o777, 0o644)
+        self.assertEqual((exe.parent / "Info.plist").read_bytes(), b"original plist")
+        self.assertTrue(Path("evidence/payload.tar").is_file())
 
     def test_target_triple_drives_platform_and_deployment(self):
         case = dict(self.case, target="alternate-label", triple="arm64-apple-ios17.4-simulator")

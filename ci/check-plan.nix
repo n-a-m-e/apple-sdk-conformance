@@ -43,11 +43,11 @@ let
     && builtins.all (c: builtins.isAttrs c.source) p.cases
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
-      c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" "products" ]
+      c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" ]
         // lib.optionalAttrs (a ? files) { file = a.files.${c.target}; })
       && c.profile.metadataFlags == lib.optionals (c.host == "linux") (a.metadataFlags or [])
       && builtins.elem a.kind [ "direct" "xcode-project" ]
-      && c.products == a.products && builtins.elem "executable" c.products
+      && builtins.elem "executable" c.products
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
       && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
       (builtins.filter (c: c ? appDefinition) p.cases)

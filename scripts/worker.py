@@ -120,9 +120,6 @@ def execute(case, work, log, dependencies):
         (payload / "executable.tmp").replace(evidence / "executable")
         if bundle is not None:
             stage = "package"
-            if "main.o" in case["products"]:
-                exe.chmod(0o755)
-                (bundle / "Info.plist").chmod(0o644)
             run("tar", "--format=gnu", "--sort=name", "--mtime=@0", "--owner=0", "--group=0",
                 "--numeric-owner", "-cf", payload / "payload.tar", "-C", bundle.parent, bundle.name)
             (payload / "payload.tar").replace(evidence / "payload.tar")
