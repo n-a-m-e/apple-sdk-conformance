@@ -173,6 +173,12 @@ in {
     applications = []; compilerSuites = [];
     regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.compilerSiteVersions;
   };
+  llvm-macho-inspection = {
+    applications = []; compilerSuites = [];
+    regressions = builtins.concatMap (llvm: map (directory: {
+      inherit llvm directory; project = "llvm"; tests = null;
+    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" ]) suite.compilerSiteVersions;
+  };
   llvm-mc-regressions = {
     applications = []; compilerSuites = [];
     regressions = [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
