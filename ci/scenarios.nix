@@ -100,7 +100,7 @@ in {
       (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
   };
   alternative-linkers = {
-    applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" ]) ];
+    applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" ]) ];
   };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {

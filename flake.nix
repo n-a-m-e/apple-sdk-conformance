@@ -45,6 +45,9 @@
     vibedarling = { url = "github:deepai-org/vibedarling-darling/accee8af7b35e4fd0af6736e5f2f27456d8071d0"; flake = false; };
     noai-darling = { url = "github:NoAiDarling/NoAiDarling/48ba117390330a0af518e0d57b5a6d276e14e84d"; flake = false; };
     rosemary = { url = "github:microlift/rosemary/3135216cf97d7d86a30c0e1ecaef03909677b298"; flake = false; };
+    bald.url = "github:kevinheavey/bald/25b04fff5df061dfd91cfb33befba546f7f2c9ac";
+    wild = { url = "github:wild-linker/wild/e28d932a5627ba0775ff841761fbc3c1c037bd5d"; flake = false; };
+    mold-cpp-historical = { url = "github:rui314/mold/bd584ac05eb58c518cbf0551cfae6ae9c4cd9565"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

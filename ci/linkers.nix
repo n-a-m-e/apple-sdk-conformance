@@ -54,6 +54,9 @@ in {
   mold-no-stub-alignment = moldWithoutStubAlignment;
   mold-native-stub-alignment = moldWithoutStubAlignment // { linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
+  bald = independent "bald" "bald-macho";
+  wild = independent "wild" "ld64.wild";
+  mold-cpp-historical = independent "mold-cpp-historical" "ld64.mold";
   qld = independent "qld" "ld64.qld";
   sold = independent "sold" "ld64.sold";
   forged = independent "forged" "ld64.sold";

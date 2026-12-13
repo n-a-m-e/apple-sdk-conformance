@@ -37,8 +37,8 @@ let
   packageSet = name: if name == "nixpkgs" then pkgs
     else inputs.${name}.legacyPackages.${system};
   # Reuse native Cargo and CMake builders for source-only linker inputs.
-  cmakeLinker = name: pkgs.stdenv.mkDerivation {
-    pname = name; version = "1.11.0";
+  cmakeLinker = name: version: pkgs.stdenv.mkDerivation {
+    pname = name; inherit version;
     src = inputs.${name}.outPath;
     nativeBuildInputs = with pkgs; [ cmake ninja pkg-config ];
     buildInputs = with pkgs; [ openssl zlib zstd tbb mimalloc ];
@@ -48,6 +48,12 @@ let
       "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     ];
   };
+  cargoLinker = name: version: attrs: pkgs.rustPlatform.buildRustPackage ({
+    pname = name; inherit version;
+    src = inputs.${name}.outPath;
+    cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
+    postInstall = ''ln -s ${name} "$out/bin/ld64.${name}"'';
+  } // attrs);
   # Every selected package uses one override path.
   customLinkers = {
     mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
@@ -56,13 +62,17 @@ let
     cctools-current = import ./cctools-packages.nix {
       inherit pkgs inputs; sourceKey = "cctools-current"; version = "957.1";
     };
-    sold = cmakeLinker "sold";
-    forged = cmakeLinker "forged";
-    qld = pkgs.rustPlatform.buildRustPackage {
-      pname = "qld"; version = "0.1.1";
-      src = inputs.qld.outPath;
-      cargoLock.lockFile = inputs.qld.outPath + "/Cargo.lock";
-      postInstall = ''ln -s qld "$out/bin/ld64.qld"'';
+    sold = cmakeLinker "sold" "1.11.0";
+    forged = cmakeLinker "forged" "1.11.0";
+    mold-cpp-historical = cmakeLinker "mold-cpp-historical" "1.7.1";
+    bald = inputs.bald.packages.${system}.bald-unwrapped;
+    qld = cargoLinker "qld" "0.1.1" {};
+    wild = cargoLinker "wild" "0.11.0" {
+      cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];
+      cargoInstallFlags = [ "-p" "wild-linker" "--bin" "wild" ];
+      buildNoDefaultFeatures = true;
+      buildFeatures = [ "macho" ];
+      doCheck = false;
     };
   };
   toolPackages = builtins.mapAttrs (_: definition:
