@@ -44,20 +44,22 @@ let
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.
         tools = (builtins.fromJSON (builtins.readFile (upstream.outPath + "/padmint/tools.lock.json"))).tools;
-        sdkTools = [ "libcxx" "apple-libc" "apple-xnu" "apple-libpthread"
-          "apple-libmalloc" "apple-libplatform" "apple-availability" ];
+        # The SDK-only experiment uses the upstream header companions, not
+        # PadMint's compiler; the selected compiler is an independent input.
+        sdkTools = pkgs.lib.remove "llvm" ([ "libcxx" ] ++ tools.libcxx.hosts.linux-x86_64."with");
         sdkInputs = builtins.listToAttrs (map (key:
           let
             tool = tools.${key};
             asset = tool.hosts.linux-x86_64;
-            variable = builtins.head (builtins.attrNames tool.env);
-          in assert builtins.length (builtins.attrNames tool.env) == 1;
+            env = asset.env or tool.env;
+            variable = builtins.head (builtins.attrNames env);
+          in assert builtins.length (builtins.attrNames env) == 1;
           {
             name = variable;
             value = import ./sdk-assembly.nix {
               inherit pkgs;
               name = "padmint-" + key;
-              assembly = { kind = "archive"; root = tool.env.${variable}; };
+              assembly = { kind = "archive"; root = env.${variable}; };
               source = pkgs.fetchurl { inherit (asset) url sha256; };
             };
           }) sdkTools);
