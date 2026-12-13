@@ -1,6 +1,5 @@
 let
   sources = import ./ci/sources.nix;
-  pin = sources.uri;
   zig = version: headers: control {
     kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
   };
@@ -11,7 +10,7 @@ let
       inherit (mini) repo;
       kind = "release"; host = "linux"; retargetMethod = "stubs";
       targets = [ "device" "simulator" ];
-      assembly = { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; source = pin ("minidarwin" + version); };
+      assembly = { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; };
     } // mini.versions.${version};
   }) (builtins.attrNames mini.versions));
   open = sources.sdkReleases.osxcross-open;
@@ -46,7 +45,7 @@ in {
       assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
-    scalino = control { kind = "scalino"; sourceKey = "scalino"; source = pin "scalino"; triples = {
+    scalino = control { kind = "scalino"; sourceKey = "scalino"; triples = {
       device = "aarch64-apple-darwin";
       simulator = "x86_64-apple-darwin";
     }; };
@@ -55,7 +54,7 @@ in {
     scalino-ios = {
       kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "device" "simulator" "simulator-arm64" ];
-      assembly = { kind = "scalino"; sourceKey = "scalino"; source = pin "scalino"; triples = {
+      assembly = { kind = "scalino"; sourceKey = "scalino"; triples = {
         device = "aarch64-apple-ios";
         simulator = "x86_64-apple-ios-simulator";
         simulator-arm64 = "aarch64-apple-ios-simulator";
@@ -67,25 +66,25 @@ in {
       kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "simulator" ];
       assembly = { kind = "upstream-package"; sourceKey = "darling";
-        source = pin "darling"; package = "darlingPackages.sdk"; root = ""; };
+        package = "darlingPackages.sdk"; root = ""; };
     };
-    puredarwin = control { kind = "upstream-package"; sourceKey = "puredarwin"; source = pin "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
+    puredarwin = control { kind = "upstream-package"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     zig-darwin-014 = zig "14" "any-macos-any";
     zig-darwin-015 = zig "15" "any-macos-any";
     zig-darwin-016 = zig "16" "any-darwin-any";
     zig-darwin-017 = zig "17" "any-darwin-any";
     # The upstream loader generates x86_64 macOS exports only.
-    bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; source = pin "bitten"; }) // {
+    bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
       targets = [ "simulator" ];
     };
-    tinygo-macos = (control { kind = "tinygo"; sourceKey = "tinygo"; source = pin "tinygo"; }) // {
+    tinygo-macos = (control { kind = "tinygo"; sourceKey = "tinygo"; }) // {
       retargetMethod = "build";
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
     llvm22-simulator-fixture = {
       kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "simulator" "simulator-arm64" ];
-      assembly = { kind = "source-tree"; sourceKey = "lit22"; source = pin "lit22";
+      assembly = { kind = "source-tree"; sourceKey = "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
 } // miniReleases // openReleases

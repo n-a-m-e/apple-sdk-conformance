@@ -1,13 +1,9 @@
 # Select directories from the pinned upstream CMake project, not individual tests.
 let
-  sources = import ./sources.nix;
-  profile = (import ../minimal-build-profiles.nix).handmade;
   base = {
     sourceKey = "llvm-test-suite";
-    uri = sources.uri "llvm-test-suite";
     sdk = "minidarwin-21";
     target = "device";
-    triple = profile.targets.device;
     processor = "aarch64";
     architecture = "AArch64";
     endian = "little";
@@ -61,7 +57,7 @@ in {
   llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; directories = [ float ]; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
-    triple = profile.targets.simulator-arm64; directories = [ float ];
+    directories = [ float ];
   };
 } // paired // builtins.listToAttrs (map (name: {
   name = name + "-scalino";

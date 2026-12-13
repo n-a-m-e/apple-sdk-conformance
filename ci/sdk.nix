@@ -14,7 +14,7 @@ let
   arch = builtins.head (pkgs.lib.splitString "-" triple);
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
-  upstream = assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey};
+  upstream = inputs.${a.sourceKey};
   inherit (def) retargetMethod;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   original =

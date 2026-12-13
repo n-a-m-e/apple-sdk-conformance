@@ -1,12 +1,11 @@
 let
-  sources = import ./sources.nix;
   objc = {
     kind = "objc"; bundle = true; flags = [ "-fobjc-arc" ];
     targets = [ "simulator" "simulator-arm64" "device" ];
   };
   resourceRoot = "test/starlark_tests/resources";
   bazel = objc // {
-    sourceKey = "bazel"; source = sources.uri "bazel"; file = resourceRoot + "/main.m";
+    sourceKey = "bazel"; file = resourceRoot + "/main.m";
     plist = resourceRoot + "/Info.plist"; leaf = "bazel-minimal";
     framework = "Foundation";
     template = true; resources = [];
@@ -20,7 +19,6 @@ let
   isimProject = {
     kind = "xcode-project"; bundle = true;
     sourceKey = "isim";
-    source = sources.uri "isim";
     configuration = "Release";
     builderPackage = "isim-distribution";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
@@ -28,9 +26,9 @@ let
     linkerExecutables = [ "ld64.lld" "ld" ];
     minimumLinuxLLVM = "21";
   };
-  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.uri "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
-    sourceKey = "zig-fixtures"; source = sources.uri "zig-fixtures";
+    sourceKey = "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
   };
   # Build original upstream samples via their existing Xcode projects.
@@ -69,7 +67,7 @@ in {
   };
   bazel-minimal = bazel;
   handmade-uikit = objc // {
-    sourceKey = "uikit"; source = sources.uri "uikit"; file = "main.m";
+    sourceKey = "uikit"; file = "main.m";
     plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios";
     framework = "UIKit";
   };

@@ -1,10 +1,22 @@
 { lib, scope ? "smoke", experiment ? import ./experiment.nix }:
 let
   inherit (import ./registry.nix { inherit experiment; }) sdks linkers compilers apps;
+  sources = import ./sources.nix;
   focused = scope == "focused";
   profile = (import ../minimal-build-profiles.nix).handmade;
   inherit (profile) targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
+  toolchain = { sdk, target, compiler, linker }: {
+    inherit sdk target compiler linker;
+    triple = targets.${target};
+    host = sdks.${sdk}.host;
+    runner = { linux = "ubuntu-24.04"; macos = "macos-26"; }.${sdks.${sdk}.host};
+    reference = sdks.${sdk}.host == "macos";
+    sdkDefinition = sdks.${sdk};
+    compilerDefinition = compilers.${compiler};
+    linkerDefinition = linkers.${linker};
+    inherit (linkers.${linker}) runtime;
+  };
   makeCase = { app, target, sdk, compiler, linker }:
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
@@ -23,15 +35,12 @@ let
     id = builtins.concatStringsSep "-" [ app target sdk compiler linker ];
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
-     { inherit id app target sdk compiler linker ref;
-       triple = targets.${target}; host = s.host;
-       runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       runtime = l.runtime; appDefinition = builtins.removeAttrs a [ "sourceKey" "source" ];
-       source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = a.source; };
-       sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
-       inherit profile;
+     (toolchain { inherit sdk target compiler linker; }) // {
+       inherit id app ref profile;
+       appDefinition = builtins.removeAttrs a [ "sourceKey" ];
+       source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
-       reference = s.host == "macos"; };
+     };
   referenceFor = c: {
     inherit (c) app target;
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
@@ -128,25 +137,20 @@ let
     s = compilerSuites.${name};
     baselineCompiler = compilers.${s.compiler}.baseline;
     baselineLinker = linkers.${s.linker}.baseline;
-    referenceConfig = { inherit (s) sourceKey uri triple processor architecture endian directories flags;
+    referenceConfig = { inherit (s) sourceKey processor architecture endian directories flags;
+      uri = sources.uri s.sourceKey; triple = targets.${s.target};
       compiler = baselineCompiler; linker = baselineLinker; };
-  in (builtins.removeAttrs s [ "sourceKey" "uri" "inspectVersion" ]) // {
+  in (builtins.removeAttrs s [ "sourceKey" "inspectVersion" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";
-    runner = "ubuntu-24.04"; reference = false;
-    source = { inherit (s) sourceKey uri inspectVersion; };
-    inherit (linkers.${s.linker}) runtime;
-    linkerDefinition = linkers.${s.linker};
+    source = { inherit (s) sourceKey inspectVersion; uri = sources.uri s.sourceKey; };
   }) compilerRequests;
   compilerReferences = distinct (map (c: let
     compiler = compilers.${c.compiler}.baseline;
     linker = linkers.${c.linker}.baseline;
-  in c // {
-    id = c.ref; reference = true; runner = "macos-26";
-    sdk = "apple"; inherit compiler linker;
-    inherit (linkers.${linker}) runtime;
-    linkerDefinition = linkers.${linker};
+  in c // (toolchain { sdk = "apple"; inherit (c) target; inherit compiler linker; }) // {
+    id = c.ref;
   }) compilerCases);
   regressionCases = linkerRegressions ++ llvmRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
   ids = cs: map (c: c.id) cs;
