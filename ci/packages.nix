@@ -40,8 +40,7 @@ let
     nativeBuildInputs = with pkgs; [ cmake ninja pkg-config ];
     buildInputs = with pkgs; [ openssl zlib zstd tbb mimalloc ];
     cmakeFlags = [
-      "-DMOLD_LTO=OFF" "-DMOLD_USE_SYSTEM_TBB=ON"
-      "-DMOLD_USE_SYSTEM_MIMALLOC=ON" "-DBUILD_TESTING=OFF"
+      "-DMOLD_USE_SYSTEM_TBB=ON" "-DMOLD_USE_SYSTEM_MIMALLOC=ON"
       "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     ];
   };
