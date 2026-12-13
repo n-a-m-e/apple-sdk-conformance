@@ -18,7 +18,6 @@ let
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   upstream = inputs.${a.sourceKey};
-  inherit (def) retargetMethod;
   # Source identity is independent of whether a tree or selected paths are staged.
   treeSource =
     if a ? nixpkgs then sources.packageFrom pkgs inputs a
@@ -107,9 +106,6 @@ let
     })
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-  retargetStubs = retargetMethod == "stubs";
-  needsPatch = patches != [] || retargetStubs;
-  patchedName = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
   # Native derivations for generators build their upstream recipe without
   # patching the generator source. The same SDK patch phase follows assembly.
   generatedArgs = {
@@ -121,15 +117,10 @@ let
     preferLocalBuild = false;
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
-assert builtins.elem retargetMethod [ "none" "stubs" ];
-if !needsPatch then original else pkgs.applyPatches {
-  name = patchedName;
+if patches == [] then original else pkgs.applyPatches {
+  name = sdk + "-patched";
   src = original;
   inherit patches;
   allowSubstitutes = true;
   preferLocalBuild = false;
-  nativeBuildInputs = pkgs.lib.optional retargetStubs pkgs.python3;
-  postPatch = pkgs.lib.optionalString retargetStubs ''
-    python3 ${../scripts/retarget_sdk_stubs.py} usr/lib
-  '';
 }

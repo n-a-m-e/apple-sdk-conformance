@@ -35,14 +35,14 @@ let
     }) (builtins.attrNames open.variants.${version})
   ) (builtins.attrNames open.variants));
   control = assembly: {
-    host = "linux"; retargetMethod = "stubs";
+    host = "linux"; 
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
   targeted = assembly: control assembly // { targets = builtins.attrNames assembly.triples; };
   # Partial controls retain original headers and exports without completion or retargeting.
   partial = sourceKey: targets: layout: {
-    host = "linux"; retargetMethod = "none"; inherit targets;
+    host = "linux"; inherit targets;
     assembly = { kind = "source-layout"; inherit sourceKey layout; };
   };
 in {
@@ -81,12 +81,12 @@ in {
     rosemary-headers = partial "rosemary" [ "device" ] { "usr/include" = "crates/darwin/src/rosemary/example_extension"; };
     # Use PadMint's original module SDK, without app-derived imports or header repairs.
     padmint = {
-      host = "linux"; retargetMethod = "none"; targets = [ "device" ];
+      host = "linux"; targets = [ "device" ];
       assembly = { kind = "padmint"; sourceKey = "padmint"; };
     };
     # These are source-only header controls. Never run the firmware-based setup.
     omarchy-headers = {
-      host = "linux"; retargetMethod = "none"; targets = [ "device" ];
+      host = "linux"; targets = [ "device" ];
       assembly = { kind = "tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; };
     };
     apple-oss-objc4 = partial "objc4" [ "device" "simulator" "simulator-arm64" ] {
@@ -139,9 +139,9 @@ in {
       "usr/include/IOKit/IOCFUnserialize.h" = "IOCFUnserialize.h";
       "usr/include/IOKit/IODataQueueClient.h" = "IODataQueueClient.h";
     };
-    apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
+    apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; };
     isim = {
-      host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
+      host = "linux"; targets = [ "simulator" ]; 
       assembly = { kind = "tree"; package = "isim-distribution"; root = "sdk"; };
     };
     ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
@@ -157,11 +157,11 @@ in {
         device = "aarch64-apple-ios";
         simulator = "x86_64-apple-ios-simulator";
         simulator-arm64 = "aarch64-apple-ios-simulator";
-      }; } // { retargetMethod = "none"; };
+      }; };
     # Darling supplies original Mach-O dylibs, not retargetable text stubs.
     # Its upstream Nix build disables i386; probe only the Intel simulator.
     darling = {
-      host = "linux"; retargetMethod = "none";
+      host = "linux"; 
       targets = [ "simulator" ];
       assembly = { kind = "tree"; sourceKey = "darling";
         package = "darlingPackages.sdk"; root = ""; };
@@ -173,7 +173,7 @@ in {
     };
     # Original macOS libraries are a cross-platform negative control.
     tinygo-macos = {
-      host = "linux"; retargetMethod = "none";
+      host = "linux"; 
       targets = [ "device" "simulator" ];
       assembly = {
         kind = "tinygo"; sourceKey = "tinygo";
@@ -185,7 +185,7 @@ in {
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";
     value = {
-      host = "linux"; retargetMethod = "none";
+      host = "linux"; 
       targets = [ "simulator" "simulator-arm64" ];
       assembly = { kind = "tree"; sourceKey = "lit" + version;
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };

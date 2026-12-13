@@ -10,7 +10,6 @@ assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
 assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
-  && builtins.elem d.retargetMethod [ "none" "stubs" ]
   && (!(d ? assets) || builtins.attrNames d.assets == builtins.sort builtins.lessThan d.targets)
   && (!(d ? assembly && d.assembly ? triples)
     || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets)
