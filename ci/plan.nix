@@ -89,7 +89,8 @@ let
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release; inspectVersion = "22"; };
-      runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker}; }
+      runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker};
+      compilerDefinition = compilers.llvm22-clang; }
   ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
@@ -129,7 +130,10 @@ let
       suite = "lit"; runner = "ubuntu-24.04";
       inherit project directory tests; discover = tests == null;
       source = suite.matching.${version} // { inspectVersion = version; };
-    } // lib.optionalAttrs (project == "clang") { compiler = "llvm" + version + "-clang"; }
+    } // lib.optionalAttrs (project == "clang") {
+      compiler = "llvm" + version + "-clang";
+      compilerDefinition = compilers.${"llvm" + version + "-clang"};
+    }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));

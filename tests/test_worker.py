@@ -108,6 +108,9 @@ class WorkerTests(unittest.TestCase):
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
         self.assertEqual(compile_env["CG_SELECTED"], "1")
         self.assertNotIn("CG_STALE", compile_env)
+        self.assertNotIn("RC_UUID_SALT", compile_env)
+        self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
+        self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))
         link_args, link_env, _ = next(c for c in self.commands if "-platform_version" in c[0])
         self.assertIn("-no_adhoc_codesign", link_args)
         self.assertIn("-fixup_chains", link_args)
@@ -143,6 +146,7 @@ class WorkerTests(unittest.TestCase):
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
+                    compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])

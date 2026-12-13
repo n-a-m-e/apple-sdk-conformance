@@ -44,7 +44,11 @@ def check_run():
 def execute(case, work, log):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CG_")}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("CG_") and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS")}
+    # Zig's native cache overrides must point into the fresh case directory,
+    # regardless of whether Zig is invoked directly or by an upstream builder.
+    env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
     runtime = case.get("runtime", {})
     stage = "setup"
 
@@ -73,6 +77,13 @@ def execute(case, work, log):
 
     def xcrun(tool):
         return run("xcrun", "--sdk", sdkname, "--find", tool, capture=True)
+
+    def tool(role):
+        definition = case[role + "Definition"]
+        executable = definition["executable"]
+        if definition["kind"] in ("xcrun", "native"):
+            return Path(xcrun(executable))
+        return package(case[role]) / "bin" / executable
 
     def prepend_path(*paths):
         env["PATH"] = os.pathsep.join([*map(str, paths), env["PATH"]])
@@ -130,17 +141,9 @@ def execute(case, work, log):
 
         if kind in ("asm", "c", "objc"):
             stage = "compiler"
-            driver, extra = [], []
-            if case["compilerDefinition"]["kind"] == "xcrun":
-                cc = xcrun(case["compilerDefinition"]["executable"])
-            else:
-                definition = case["compilerDefinition"]
-                require(definition["kind"] == "nix", "unsupported compiler")
-                cc = package(case["compiler"]) / "bin" / definition["executable"]
-                driver = definition["arguments"]
-                extra = case["profile"]["metadataFlags"]
-                if Path(cc).name == "zig":
-                    env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
+            cc = tool("compiler")
+            driver = case["compilerDefinition"]["arguments"]
+            extra = [] if sdk == "apple" else case["profile"]["metadataFlags"]
             run("sha256sum", cc, output=evidence / "compiler.sha256")
             stage = "source"
             if kind == "asm":
@@ -158,14 +161,9 @@ def execute(case, work, log):
             stage = "linker"
             definition = case["linkerDefinition"]
             linker = definition["kind"]
-            if linker == "native":
-                ld = xcrun(definition["executable"])
-            else:
-                ld = package(case["linker"]) / "bin" / definition["executable"]
+            ld = tool("linker")
             run("sha256sum", ld, output=evidence / "linker.sha256")
             stage = "prepare-bundle"
-            for name in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS"):
-                env.pop(name, None)
             leaf = app["leaf"]
             bundle = Path("payload") / (leaf + ".app") if app["bundle"] else None
             exe = (bundle or Path("payload")) / leaf
@@ -216,8 +214,9 @@ def execute(case, work, log):
             signing = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                        "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
             stage = "toolchain"
+            cc, ld = tool("compiler"), tool("linker")
+            tools = [cc, ld]
             if sdk == "apple":
-                tools = [xcrun(case["compilerDefinition"]["executable"]), xcrun(case["linkerDefinition"]["executable"])]
                 signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
@@ -227,14 +226,12 @@ def execute(case, work, log):
                 bundle = work / "derived/Build/Products" / (configuration + "-iphonesimulator") / (leaf + ".app")
             else:
                 dist = package(app["builderPackage"])
-                cc = package(case["compiler"]) / "bin" / case["compilerDefinition"]["executable"]
-                ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
                 prepend_path(ld.parent, cc.parent)
                 env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_BUILD_VERBOSE="1")
-                sibling = cc.resolve().parent / "ld64.lld"
+                sibling = cc.resolve().parent / ld.name
                 require(not os.access(sibling, os.X_OK) or sibling.resolve() == ld.resolve(), "unintended sibling linker")
-                require(Path(shutil.which("ld64.lld", path=env["PATH"])).resolve() == ld.resolve(), "wrong PATH linker")
-                tools = [cc, ld, dist / "bin/isim"]
+                require(Path(shutil.which(ld.name, path=env["PATH"])).resolve() == ld.resolve(), "wrong PATH linker")
+                tools.append(dist / "bin/isim")
                 run("nix", "hash", "path", dist, output=evidence / "builder.nar")
                 if "swiftPackage" in app:
                     swift = package(app["swiftPackage"])
@@ -250,16 +247,15 @@ def execute(case, work, log):
 
         elif kind == "compiler-suite":
             definition = case["linkerDefinition"]
+            cc, ld = tool("compiler"), tool("linker")
             if sdk == "apple":
-                cc, cxx, ld, ar, ranlib, strip = map(xcrun, ("clang", "clang++", definition["executable"], "ar", "ranlib", "strip"))
+                cxx, ar, ranlib, strip = map(xcrun, ("clang++", "ar", "ranlib", "strip"))
                 linkflags = " ".join(["-Wl,-no_adhoc_codesign", *definition["linkFlags"]])
                 sysroot = root
             else:
                 llvm = package("lit-llvm-" + case["source"]["inspectVersion"]) / "bin"
                 prepend_path(llvm)
-                compiler = package(case["compiler"]) / "bin"
-                cc, cxx = compiler / "clang", compiler / "clang++"
-                ld = package(case["linker"]) / "bin" / definition["executable"]
+                cxx = cc.parent / "clang++"
                 ar, ranlib, strip = (llvm / name for name in ("llvm-ar", "llvm-ranlib", "llvm-strip"))
                 linkflags = f"--ld-path={ld} -Wl,-no_adhoc_codesign"
                 sysroot = work / ("iPhoneSimulator.sdk" if simulator else "iPhoneOS.sdk")
@@ -320,9 +316,10 @@ def execute(case, work, log):
                             for name in case["tests"]), "missing or unsafe upstream test path")
             site_root = build / ("tools/clang/test" if project == "clang" else "test")
             if project != "lld":
-                clang = package(case["compiler"]) if project == "clang" else None
+                cc = tool("compiler") if project == "clang" else None
+                clang = cc.parent.parent if cc else None
                 if clang:
-                    run(clang / "bin/clang", "--version", output=evidence / "clang-version.txt")
+                    run(cc, "--version", output=evidence / "clang-version.txt")
                 llvm_config = dev / "bin/llvm-config"
                 run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
                     "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
@@ -336,9 +333,9 @@ def execute(case, work, log):
                     f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                     f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
             else:
-                linker = package(case["linker"]) / "bin"
+                ld = tool("linker")
+                linker = ld.parent
                 prepend_path(linker, llvm / "bin")
-                ld = linker / case["linkerDefinition"]["executable"]
                 run("sha256sum", ld, output=evidence / "linker.sha256")
                 run(ld, "--version", output=evidence / "linker-version.txt")
                 options = [f"-DLLVM_DIR={dev}/lib/cmake/llvm", f"-DLLVM_MAIN_SRC_DIR={dev}",
@@ -357,7 +354,7 @@ def execute(case, work, log):
                     for tool in sorted((clang / "bin").glob("*")):
                         if not (bin_dir / tool.name).exists():
                             (bin_dir / tool.name).symlink_to(tool)
-                    run("ln", "-sf", clang / "bin/clang", bin_dir / "clang")
+                    run("ln", "-sf", cc, bin_dir / "clang")
                     run(bin_dir / "clang", "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
                     require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
                             "missing Clang resource headers")
@@ -378,8 +375,7 @@ def execute(case, work, log):
             run("python3", lit, "-v", "-j", "2", "--order=lexical", "--time-tests", "--output", "evidence/lit.json", *tests)
 
         elif kind == "classic-ld64":
-            cc = package(case["compiler"]) / "bin/clang"
-            ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
+            cc, ld = tool("compiler"), tool("linker")
             nm = package("lit-llvm-" + case["source"]["inspectVersion"]) / "bin/llvm-nm"
             run("sha256sum", cc, ld, nm, output=evidence / "tools.sha256")
             stage = "inventory"
