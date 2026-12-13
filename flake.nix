@@ -74,6 +74,7 @@
     apple-oss-corefoundation = { url = "github:apple-oss-distributions/CF/dc54c6bb1c1e5e0b9486c1d26dd5bef110b20bf3"; flake = false; };
     swift-corelibs-foundation = { url = "github:swiftlang/swift-corelibs-foundation/edfa17dd3623877a38967ae3edd356942fe4f655"; flake = false; };
     apple-oss-iokituser = { url = "github:apple-oss-distributions/IOKitUser/7f351770710d3b93bcd894244d3824bcf2631afd"; flake = false; };
+    xold = { url = "github:sabify/xold/432b4b618a30354acd1347fa5b25d6443801f6e4"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

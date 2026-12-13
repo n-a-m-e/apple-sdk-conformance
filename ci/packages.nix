@@ -144,6 +144,7 @@ let
     cproc-qbe12 = cprocPipeline "cproc-qbe12" "cproc12" pkgs.qbe;
     cproc-qbe13 = cprocPipeline "cproc-qbe13" "cproc13" qbe13;
     cproc-qbego = cprocPipeline "cproc-qbego" "cproc13" qbeGo;
+    xold = cargoLinker "xold" "0.0.1" {};
     qld = cargoLinker "qld" "0.1.1" {};
     wild = cargoLinker "wild" "0.11.0" {
       cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];

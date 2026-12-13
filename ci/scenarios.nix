@@ -123,6 +123,9 @@ in {
     applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" ]) ];
     regressions = [{ linker = "cctools-current"; compiler = "llvm22-clang"; }];
   };
+  xold-dynamic-control = {
+    applications = [ (linux [ "minidarwin-21" ] both [ "xold" ]) ];
+  };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" ]; compilers = [ "tinycc" ];

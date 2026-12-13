@@ -70,6 +70,12 @@ in {
       "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
       "-fno-adhoc-codesign" "-femit-bin={output}" ];
   };
+  # The upstream Mach-O backend only supports static output. Request the
+  # original dynamic application anyway, without an alternate static link.
+  xold = independent "xold" "ld64.xold" // {
+    linkArguments = [ "--dynamic-exec" "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib"
+      "{object}" "-l" "System" "-o" "{output}" ];
+  };
   qld = independent "qld" "ld64.qld";
   sold = independent "sold" "ld64.sold";
   forged = independent "forged" "ld64.sold";
