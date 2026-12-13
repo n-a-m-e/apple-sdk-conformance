@@ -48,6 +48,7 @@ let
     llvm-more-applications-cxx = base // { directories = moreCxx; };
     llvm-benchmarks-c = base // { directories = benchmarksC; };
     llvm-benchmarks-cxx = base // { directories = benchmarksCxx; };
+    llvm-ctmark = base // { directories = [ "CTMark" ]; };
     llvm-lto-off = base // { directories = [ float ]; flags = [ "-O2" ]; };
     llvm-lto-thin = base // { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
     llvm-lto-full = base // { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };

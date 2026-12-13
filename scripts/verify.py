@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import tarfile
 
+from ninja_evidence import completed_paths, executable_paths
+
 def read_json(path):
     return json.loads(path.read_text())
 
@@ -250,32 +252,21 @@ def regression(case, data):
         if data["exit"] and stage == "configure":
             return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
         require("ninja-targets.txt" in m, "missing native Ninja target inventory")
-        primary = {}
-        for path, rule in re.findall(r"^(.+): ([A-Za-z0-9_]+_EXECUTABLE_LINKER__\S+)$",
-                                     (root / "ninja-targets.txt").read_text(), re.MULTILINE):
-            primary.setdefault(rule, path)
-        paths = [p for p in primary.values() if any(p.startswith(d + "/") for d in case["directories"])]
-        require(paths and len(paths) == len(set(paths)) and all(
-            re.fullmatch(r"([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+", p)
-            and not {".", ".."} & set(p.split("/")) for p in paths), "invalid Ninja executable inventory")
+        paths = executable_paths(root / "ninja-targets.txt", case["directories"])
         expected_files = {"executables/" + p for p in paths}
         retained = {p for p in m if p.startswith("executables/")}
         require(retained <= expected_files, "wrong retained executable inventory")
         require(not data["exit"] or stage == "build", "incomplete CMake product collection")
         build_rc = data["exit"]
         # Missing successful outputs remain invalid, but other products survive.
-        completed = set()
-        if "ninja.log" in m:
-            for line in (root / "ninja.log").read_text().splitlines()[1:]:
-                fields = line.split("\t")
-                if len(fields) == 5:
-                    completed.add(fields[3])
-        require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
+        completed = {"executables/" + p for p in completed_paths(root / "ninja.log")}
+        require(retained <= completed, "uncompleted Ninja output")
         # A successful Ninja edge must retain its product, even after other targets fail.
         successful_files = expected_files if build_rc == 0 else (
-            expected_files & {"executables/" + p for p in completed})
+            expected_files & completed)
         valid, errors = validate_products(case, data, sorted(successful_files))
-        return {"status": "invalid" if errors else "complete", "exit": build_rc,
+        return {"status": "invalid" if errors else ("build-failed" if build_rc else "complete"),
+                "stage": stage, "exit": build_rc,
                 "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
     if llvm_suite:
         config = (root / "llvm-config.txt").read_text().splitlines()

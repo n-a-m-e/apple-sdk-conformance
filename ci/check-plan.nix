@@ -65,6 +65,7 @@ assert candidateCount "darling-control" == 4;
 assert candidateCount "isim-samples" == 5;
 assert candidateCount "optimisation-scalino" == 18;
 assert (focusedPlan "llvm-benchmarks").counts.regressions == 6;
+assert (focusedPlan "llvm-ctmark").counts.regressions == 3;
 assert builtins.length (import ./scenarios.nix).experimental.compilerSuites == 8;
 assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name + "-scalino"} == (suites.${name} // { sdk = "scalino-ios"; }))

@@ -12,6 +12,8 @@ import sys
 import tempfile
 import traceback
 
+from ninja_evidence import completed_paths, executable_paths
+
 
 def require(condition, message):
     if not condition:
@@ -283,27 +285,16 @@ def execute(case, work, log):
                 "-DTEST_SUITE_RUN_BENCHMARKS=OFF", "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
                 "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF")
             stage = "inventory"
-            # CMake's Ninja generator puts the primary output first on each
-            # target-specific executable-link rule; later outputs are byproducts.
             inventory = evidence / "ninja-targets.txt"
             run("ninja", "-t", "targets", "all", cwd=work, output=inventory)
-            primary = {}
-            for line in inventory.read_text().splitlines():
-                path, _, rule = line.partition(": ")
-                if re.match(r"[A-Za-z0-9_]+_EXECUTABLE_LINKER__", rule):
-                    primary.setdefault(rule, path)
-            paths = sorted(p for p in primary.values() if any(p.startswith(d + "/") for d in case["directories"]))
-            require(paths and len(paths) == len(set(paths)) and all(
-                re.fullmatch(r"([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+", p)
-                and not {".", ".."} & set(p.split("/")) for p in paths), "invalid Ninja executable inventory")
+            paths = executable_paths(inventory, case["directories"])
             stage = "build"
             rc = run("ninja", "-j", "2", "-v", "-k", "0", *paths, cwd=work, check=False)
             stage = "collect"
             ninja = work / ".ninja_log"
             if ninja.is_file():
                 shutil.copyfile(ninja, evidence / "ninja.log")
-                completed = {line.split("\t")[3] for line in ninja.read_text().splitlines()[1:] if len(line.split("\t")) == 5}
-                for p in sorted(completed & set(paths)):
+                for p in sorted(completed_paths(ninja) & set(paths)):
                     binary = work / p
                     if binary.is_file() and binary.resolve() == binary and binary.stat().st_size:
                         dest = evidence / "executables" / p

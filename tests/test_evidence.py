@@ -171,7 +171,8 @@ class EvidenceTests(unittest.TestCase):
         data = {"root": self.root, "manifest": verify_manifest(self.root), "stage": "build", "exit": 1}
         with patch("verify.inspect_unsigned") as inspect:
             result = regression(case, data)
-            self.assertEqual(result["status"], "complete")
+            self.assertEqual(result["status"], "build-failed")
+            self.assertEqual(result["stage"], "build")
             self.assertEqual(result["sha256"], {
                 "executables/suite/a": digest(self.root / "executables/suite/a"),
                 "executables/suite/b": None})

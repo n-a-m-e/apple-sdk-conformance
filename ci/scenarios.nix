@@ -131,6 +131,11 @@ in {
     }) ];
     regressions = []; compilerSuites = [];
   };
+  # Use upstream's maintained compile-time application collection unchanged.
+  llvm-ctmark = {
+    applications = []; regressions = [];
+    compilerSuites = [ "llvm-ctmark" "llvm-ctmark-scalino" ];
+  };
   llvm-benchmarks = {
     applications = []; regressions = [];
     compilerSuites = [
