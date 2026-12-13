@@ -1,5 +1,4 @@
 """Exercise real orchestration with controlled native command outcomes."""
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -57,18 +56,16 @@ class WorkerTests(unittest.TestCase):
             Path(args[args.index("-o") + 1]).write_bytes(b"executable")
             rc = int(self.fail_stage == "link")
         elif args[0] == "cmake" and "-S" in args:
-            reply = self.work / ".cmake/api/v1/reply"
-            reply.mkdir(parents=True)
-            (reply / "index-test.json").write_text(json.dumps({"reply": {"codemodel-v2": {"jsonFile": "model.json"}}}))
-            (reply / "model.json").write_text(json.dumps({"configurations": [
-                {"targets": [{"jsonFile": name + ".json"} for name in ("a", "b")]}
-            ]}))
-            for name in ("a", "b"):
-                (reply / (name + ".json")).write_text(json.dumps({
-                    "type": "EXECUTABLE", "name": name, "paths": {"source": "suite"},
-                    "artifacts": [{"path": "suite/" + name}],
-                }))
-        elif args[:2] == ["cmake", "--build"]:
+            pass
+        elif args == ["ninja", "-t", "targets", "all"]:
+            out = (b"suite/a: C_EXECUTABLE_LINKER__a_\n"
+                   b"suite/a.byproduct: C_EXECUTABLE_LINKER__a_\n"
+                   b"suite/b: CXX_EXECUTABLE_LINKER__b_\n"
+                   b"tools/helper: C_EXECUTABLE_LINKER__helper_\n"
+                   b"suite/phony: phony\n")
+        elif args[:2] == ["ninja", "-j"]:
+            self.assertEqual(args, ["ninja", "-j", "2", "-v", "-k", "0", "suite/a", "suite/b"])
+            self.assertEqual(kwargs["cwd"], self.work)
             (self.work / "suite").mkdir()
             for name in ("a", "b"):
                 (self.work / "suite" / name).write_bytes(name.encode())
@@ -133,7 +130,8 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
-        self.assertEqual(len(json.loads(Path("evidence/artifacts.json").read_text())), 2)
+        self.assertIn("suite/a.byproduct", Path("evidence/ninja-targets.txt").read_text())
+        self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
 
     def test_rejected_swift_project_keeps_native_tool_identities(self):
         case = dict(self.case, sdk="isim", target="simulator-x86_64", appDefinition={

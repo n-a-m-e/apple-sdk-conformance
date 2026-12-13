@@ -249,14 +249,15 @@ def regression(case, data):
     if compiler_suite:
         if data["exit"] and stage == "configure":
             return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
-        require("artifacts.json" in m, "missing CMake artifact inventory")
-        artifacts = read_json(root / "artifacts.json")
-        require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
-        paths = [a["path"] for a in artifacts]
-        names = [a["name"] for a in artifacts]
-        require(len(set(names)) == len(names) and len(set(paths)) == len(paths), "duplicate CMake artifact")
-        require(all(any(p.startswith(d + "/") for d in case["directories"]) and not Path(p).is_absolute()
-                    and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
+        require("ninja-targets.txt" in m, "missing native Ninja target inventory")
+        primary = {}
+        for path, rule in re.findall(r"^(.+): ([A-Za-z0-9_]+_EXECUTABLE_LINKER__\S+)$",
+                                     (root / "ninja-targets.txt").read_text(), re.MULTILINE):
+            primary.setdefault(rule, path)
+        paths = [p for p in primary.values() if any(p.startswith(d + "/") for d in case["directories"])]
+        require(paths and len(paths) == len(set(paths)) and all(
+            re.fullmatch(r"([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+", p)
+            and not {".", ".."} & set(p.split("/")) for p in paths), "invalid Ninja executable inventory")
         expected_files = {"executables/" + p for p in paths}
         retained = {p for p in m if p.startswith("executables/")}
         require(retained <= expected_files, "wrong retained executable inventory")
