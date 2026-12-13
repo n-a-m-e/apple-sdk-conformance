@@ -26,7 +26,7 @@ let
     if a.kind == "archive" then
       # Verified releases use the same native unpack phase, with the pinned
       # upstream verifier as its mandatory unpack command.
-      assert (a ? verifier) == (asset ? spec && asset ? manifest);
+      assert (asset ? spec) == (a ? verifier) && (asset ? manifest) == (a ? verifier);
       assemble (a // pkgs.lib.optionalAttrs (a ? verifier) {
         nativeBuildInputs = [ pkgs.python3 ];
         dontMakeSourcesWritable = false;
