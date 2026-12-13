@@ -22,6 +22,13 @@ let
   matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
     macho linker llvm (suite.tests ++ (if builtins.elem llvm suite.matchingAdditionalVersions then suite.matchingAdditional else []))) names;
   discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
+  codegenRegressions = llvm: [
+      { inherit llvm; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
+        "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
+        "arm64-tls-darwin.ll" "darwinpcs-tail.ll"
+      ]; }
+      { inherit llvm; project = "llvm"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
+    ];
   clangRegressions = llvm: [
       { inherit llvm; project = "clang"; directory = "CodeGen"; tests = [
         "darwin-sdk-version.c" "darwin-target-variant.c"
@@ -219,13 +226,11 @@ in {
   };
   llvm-codegen-regressions = {
     applications = []; compilerSuites = [];
-    regressions = [
-      { llvm = "22"; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
-        "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
-        "arm64-tls-darwin.ll" "darwinpcs-tail.ll"
-      ]; }
-      { llvm = "22"; project = "llvm"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
-    ];
+    regressions = codegenRegressions "22";
+  };
+  llvm-codegen-versions = {
+    applications = []; compilerSuites = [];
+    regressions = builtins.concatMap codegenRegressions suite.compilerSiteVersions;
   };
   clang-regressions = {
     applications = []; compilerSuites = [];

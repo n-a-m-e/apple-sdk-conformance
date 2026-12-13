@@ -163,6 +163,17 @@ assert builtins.all (c: c.project == "llvm" && c.tests == null
 assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
   (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
 assert (focusedPlan "llvm-codegen-regressions").counts.regressions == 2;
+assert (focusedPlan "llvm-codegen-versions").counts.regressions == 6;
+assert let cases = (focusedPlan "llvm-codegen-versions").cases;
+  versions = (import ./lit-suite.nix).compilerSiteVersions;
+  control = (focusedPlan "llvm-codegen-regressions").cases;
+in builtins.all (version:
+  let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
+      selection = cs: map (c: { inherit (c) project directory tests; }) cs;
+  in selection selected == selection control
+    && builtins.all (c: builtins.elem ("lit-llvm-" + version)
+      (focusedPlan "llvm-codegen-versions").dependencies) selected
+) versions;
 assert (focusedPlan "clang-regressions").counts.regressions == 3;
 assert (focusedPlan "clang-regression-versions").counts.regressions == 9;
 assert let cases = (focusedPlan "clang-regression-versions").cases;
