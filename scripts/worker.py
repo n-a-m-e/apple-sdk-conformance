@@ -160,9 +160,9 @@ def execute(case, work, log):
             if linker == "native":
                 ld = run("xcrun", "--find", "ld", capture=True)
             else:
-                tools = package(case["linker"]) / "bin"
-                ld = (run("find", "-L", tools, "-type", "f", "-name", "*-ld", "-print", "-quit", capture=True)
-                      if linker == "cctools" else tools / {"lld": "ld64.lld", "mold": "ld64.mold"}[linker])
+                ld = package(case["linker"]) / "bin" / {
+                    "lld": "ld64.lld", "mold": "ld64.mold", "cctools": "aarch64-apple-darwin14-ld",
+                }[linker]
             if run(ld, "--version", check=False):
                 run(ld, "-v", check=False)
             run("sha256sum", ld, output=evidence / "linker.sha256")
@@ -403,9 +403,7 @@ def execute(case, work, log):
 
         elif kind == "classic-ld64":
             cc = package("llvm22-clang") / "bin/clang"
-            ld = run("find", "-L", package("cctools") / "bin", "-maxdepth", "1", "-type", "f",
-                     "-name", "*-ld", "-print", "-quit", capture=True)
-            require(os.access(ld, os.X_OK), "missing classic linker")
+            ld = package("cctools") / "bin/aarch64-apple-darwin14-ld"
             nm = package("lit-llvm-22") / "bin/llvm-nm"
             run("sha256sum", cc, ld, nm, output=evidence / "tools.sha256")
             stage = "inventory"

@@ -79,11 +79,10 @@ let
       "--with-libdispatch=${dispatch}"
       "--with-libblocksruntime=${dispatch}"
       "--target=aarch64-apple-darwin14"
+      "--program-prefix=aarch64-apple-darwin14-"
     ];
     buildFlags = [ "-j2" ];
-    postInstall = ''
-      test -n "$(find -L "$out/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)"
-    '';
+    postInstall = ''test -x "$out/bin/aarch64-apple-darwin14-ld"'';
     passthru = { inherit tapi dispatch; };
   });
 in {
