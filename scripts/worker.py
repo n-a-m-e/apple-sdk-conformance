@@ -279,7 +279,6 @@ def execute(case, work, log):
             query.mkdir(parents=True)
             (query / "codemodel-v2").touch()
             run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
-                "-DARCH=" + case["architecture"], "-DENDIAN=" + case["endian"],
                 "-DTEST_SUITE_SUBDIRS=" + ";".join(case["directories"]),
                 *[f"-DTEST_SUITE_EXTRA_{k}_FLAGS=" + " ".join(case["flags"]) for k in ("C", "CXX", "EXE_LINKER")],
                 # Upstream xcode_sdk.cmake disables these false-positive static-library probes.
