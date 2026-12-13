@@ -95,12 +95,16 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
+  padmint-sdk = {
+    applications = [ (linux [ "padmint" ] [ "device" ] [ "llvm22-upstream" ]) ];
+  };
   partial-sdk-controls = {
     applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout"))
       (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
   };
   alternative-linkers = {
     applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" ]) ];
+    regressions = [{ linker = "cctools-current"; compiler = "llvm22-clang"; }];
   };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {

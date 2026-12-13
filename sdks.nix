@@ -72,6 +72,11 @@ in {
     vibedarling-headers = partial "vibedarling" [ "simulator" ] { "usr/include" = "basic-headers"; };
     noai-darling-headers = partial "noai-darling" [ "simulator" ] { "usr/include" = "basic-headers"; };
     rosemary-headers = partial "rosemary" [ "device" ] { "usr/include" = "crates/darwin/src/rosemary/example_extension"; };
+    # Use PadMint's original module SDK, without app-derived imports or header repairs.
+    padmint = {
+      host = "linux"; retargetMethod = "none"; targets = [ "device" ];
+      assembly = { kind = "padmint"; sourceKey = "padmint"; };
+    };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";

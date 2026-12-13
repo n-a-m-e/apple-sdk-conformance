@@ -48,6 +48,7 @@
     bald.url = "github:kevinheavey/bald/25b04fff5df061dfd91cfb33befba546f7f2c9ac";
     wild = { url = "github:wild-linker/wild/e28d932a5627ba0775ff841761fbc3c1c037bd5d"; flake = false; };
     mold-cpp-historical = { url = "github:rui314/mold/bd584ac05eb58c518cbf0551cfae6ae9c4cd9565"; flake = false; };
+    padmint = { url = "github:chrissotraidis/padmint/2b97cc091e591e18c2c853534196490f9013ed2c"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

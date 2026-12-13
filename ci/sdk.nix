@@ -64,6 +64,35 @@ let
           cp -L ${libc}/darwin/libSystem.tbd sdk/usr/lib/libSystem.tbd || exit 1
         '';
       })
+    else if a.kind == "padmint" then
+      let
+        # The upstream manifest is the single source of archive URLs, hashes and roots.
+        tools = (builtins.fromJSON (builtins.readFile (upstream.outPath + "/padmint/tools.lock.json"))).tools;
+        sdkTools = [ "libcxx" "apple-libc" "apple-xnu" "apple-libpthread"
+          "apple-libmalloc" "apple-libplatform" "apple-availability" ];
+        sdkInputs = builtins.listToAttrs (map (key:
+          let
+            tool = tools.${key};
+            asset = tool.hosts.x86_64-linux or tool.hosts.linux-x86_64;
+            variable = builtins.head (builtins.attrNames tool.env);
+          in assert builtins.length (builtins.attrNames tool.env) == 1;
+          {
+            name = variable;
+            value = import ./sdk-assembly.nix {
+              inherit pkgs;
+              name = "padmint-" + key;
+              assembly = { kind = "archive"; root = tool.env.${variable}; };
+              source = pkgs.fetchurl { inherit (asset) url sha256; };
+            };
+          }) sdkTools);
+      in assert !needsPatch;
+      pkgs.runCommand name (sdkInputs // {
+        nativeBuildInputs = [ pkgs.python3 ];
+        PYTHONPATH = upstream.outPath;
+      }) ''
+        python3 -c 'from pathlib import Path; from padmint.ios_module import assemble, source_roots; assemble(Path("sdk"), source_roots())'
+        mv sdk "$out"
+      ''
     else if a.kind == "bitten" then pkgs.stdenv.mkDerivation (generatedArgs // {
       nativeBuildInputs = patchArgs.nativeBuildInputs ++ [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
       makeFlags = [ "CC=gcc" "CLANG=clang" ];
