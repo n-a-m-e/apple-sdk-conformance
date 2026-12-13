@@ -39,7 +39,6 @@ let
     else if a.kind == "scalino" then
       assemble { kind = "tree"; root = a.triples.${target}; }
         (upstream.lib.${pkgs.system}.mkScalinoSysroot { triple = a.triples.${target}; })
-    else if builtins.elem a.kind [ "tree" "layout" ] then assemble a treeSource
     else if a.kind == "padmint" then
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.
@@ -78,7 +77,7 @@ let
         nativeBuildInputs = map (package:
           sources.packageFrom pkgs inputs { nixpkgs = "nixpkgs"; inherit package; }) a.tools;
       } upstream.outPath
-    else throw ("unknown SDK source adapter " + a.kind);
+    else assemble a treeSource;
   patches = import ./patches.nix { inherit pkgs; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
 if patches == [] then original else pkgs.applyPatches {

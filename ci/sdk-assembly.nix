@@ -18,7 +18,7 @@ let
       cp -aH ${quote "${root}/${path}"} "$out"/${quote dest}
     '') assembly.layout);
 in
-assert builtins.elem kind [ "archive" "tree" "layout" "make" ];
+assert builtins.elem kind [ "archive" "tree" "layout" "make" ] || throw ("unknown SDK source adapter " + kind);
 if kind == "make" then
   pkgs.stdenv.mkDerivation (cacheable // {
     inherit name;
@@ -47,7 +47,7 @@ else
     sourceRoot = assembly.root;
     patches = [];
     dontMakeSourcesWritable = assembly.dontMakeSourcesWritable or true;
-    nativeBuildInputs = assembly.nativeBuildInputs or (with pkgs; [ gnutar gzip xz unzip ]);
+    nativeBuildInputs = assembly.nativeBuildInputs or [ pkgs.unzip ];
   } // pkgs.lib.optionalAttrs (assembly ? unpackCmd) {
     inherit (assembly) unpackCmd;
   })
