@@ -41,6 +41,10 @@ let
   pristine = v: (upstream v) // { packagingPatches = false; };
   mold = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; runtime = {}; };
+  moldWithoutStubAlignment = mold // {
+    patches = builtins.filter (p: p != "patches/mold-modern-stub-alignment.patch") moldPatches;
+  };
+  nativeStubAlignment = [ "-sectalign" "__TEXT" "__stubs" "2" ];
   named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern";
@@ -50,6 +54,9 @@ in {
   mold = mold // { patches = moldPatches; };
   mold-upstream = mold;
   mold-main-upstream = mold // { sourceKey = "mold-main"; };
+  mold-no-stub-alignment = moldWithoutStubAlignment;
+  mold-native-stub-alignment = moldWithoutStubAlignment // { linkFlags = mold.linkFlags ++ nativeStubAlignment; };
+  mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
 } // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine

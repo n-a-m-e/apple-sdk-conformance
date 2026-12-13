@@ -3,6 +3,7 @@
 # Omitted test families select nothing; only declare nonempty selections.
 let
   basic = [ "minimal" "handmade" ];
+  handmadeOptimisations = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
   both = [ "device" "simulator" ];
   sim = [ "simulator" ];
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
@@ -80,6 +81,13 @@ in {
     applications = [ (linux [ "minidarwin-21" "scalino-ios" ] both
       [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
   };
+  # Native section alignment ablation; only Intel simulator uses the patched behaviour.
+  mold-stub-alignment = {
+    applications = [ (linux [ "minidarwin-21" "scalino-ios" ] sim [
+      "mold" "mold-no-stub-alignment" "mold-native-stub-alignment"
+      "mold-main-upstream" "mold-main-native-stub-alignment"
+    ]) ];
+  };
   # Focused only: establish native Zig CC driver compatibility before routine selection.
   zig = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
@@ -146,12 +154,12 @@ in {
   };
   optimisation = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+      apps = handmadeOptimisations;
     }) ];
   };
   zig-optimisation = {
     applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+      apps = handmadeOptimisations;
       compilers = [ "zig16-cc" "zig17-cc" ];
     }) ];
   };
@@ -160,7 +168,7 @@ in {
   };
   optimisation-scalino = {
     applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+      apps = handmadeOptimisations;
     }) ];
   };
   # Use upstream's maintained compile-time application collection unchanged.

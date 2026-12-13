@@ -58,7 +58,6 @@ in {
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
-  inherit handmade;
   zig-c = zigC;
   zig-c-embed = zigC // {
     leaf = "zig-c-embed"; file = "test/standalone/c_embed_path/test.c";
@@ -76,7 +75,6 @@ in {
   localized-it = increment french "it.lproj/localized.strings" "it.lproj/localized.strings";
   settings-root = settings;
   settings-localized = increment settings "settings_ios.bundle/Base.lproj/Root.strings" "Settings.bundle/Base.lproj/Root.strings";
-} // builtins.listToAttrs (map (mode: {
-  name = "handmade-" + builtins.replaceStrings [ "O" ] [ "o" ] mode;
-  value = handmade // { flags = map (flag: if flag == "-O0" then "-" + mode else flag) handmade.flags; };
-}) [ "O1" "O2" "O3" "Os" "Oz" ])
+} // builtins.mapAttrs (_: mode: handmade // {
+  flags = map (flag: if flag == "-O0" then mode else flag) handmade.flags;
+}) (import ../minimal-build-profiles.nix).handmadeOptimisations

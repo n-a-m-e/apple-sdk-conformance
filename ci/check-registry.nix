@@ -10,7 +10,8 @@ in
 assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
-  (builtins.attrValues registry.apps ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
+  (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
+    ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
 assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
   && builtins.elem d.retargetMethod [ "none" "stubs" "build" ]
   && (d.retargetMethod != "build" || (d ? assembly && d.assembly ? upstreamTriples
