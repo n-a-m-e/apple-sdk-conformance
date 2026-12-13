@@ -64,6 +64,9 @@ let
     postUnpack = ''sourceRoot="$sourceRoot/cctools"'';
     buildInputs = common.buildInputs ++ [ tapi dispatch ];
     dontConfigure = false;
+    dontUseNinjaBuild = true;
+    dontUseNinjaInstall = true;
+    dontUseNinjaCheck = true;
     # Retain the original configure flags and compiler rather than changing
     # the tested toolchain while adopting the standard Autoconf phases.
     dontFixLibtool = true;
