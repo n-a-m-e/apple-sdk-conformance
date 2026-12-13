@@ -124,17 +124,7 @@ def inspect_bundle_members(tar, main):
                 f"signed or unreadable embedded Mach-O: {member.name}")
 
 
-def sdk_inputs(case):
-    if case["host"] == "macos":
-        return {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
-    app = case.get("appDefinition", {})
-    return {"sdk.nar"} | {name + ".nar" for name in ("builder", "swift") if name + "Package" in app}
-
-
 # A single original-product validator for small fixtures, projects and CMake suites.
-LINK_INPUTS = {"linker.sha256"}
-
-
 def validate_products(case, data, products):
     root, m = data["root"], data["manifest"]
     valid, errors = {}, {}
@@ -148,7 +138,7 @@ def validate_products(case, data, products):
                 require(product in ("main.o", "executable") or product.startswith("executables/"),
                         "unknown declared application product")
                 if product == "executable" and "main.o" in case.get("products", []):
-                    require(LINK_INPUTS <= m.keys(), "missing link inputs")
+                    require("linker.sha256" in m, "missing link inputs")
                 inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
             valid[product] = m[product]
         except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
@@ -166,10 +156,6 @@ def build_outcome(data):
             "stage": stage, "exit": rc}
 
 
-def application_inputs(case):
-    return {"tools.sha256"} | sdk_inputs(case)
-
-
 def application(case, data):
     root, m = data["root"], data["manifest"]
     outcome = build_outcome(data)
@@ -179,7 +165,13 @@ def application(case, data):
                 or p.startswith("executables/")}
     if outcome["status"] == "unavailable" and not retained:
         return outcome
-    required = application_inputs(case)
+    required = {"tools.sha256"}
+    if case["host"] == "macos":
+        required.update(("xcode.txt", "sdk-version.txt", "sdk-build.txt"))
+    else:
+        required.add("sdk.nar")
+        required.update(name + ".nar" for name in ("builder", "swift")
+                        if name + "Package" in case.get("appDefinition", {}))
     if cmake:
         required.add("toolchain.cmake")
     require(required <= m.keys(), "missing application inputs")
@@ -198,7 +190,7 @@ def application(case, data):
     # products independently, without inventing hashes for absent outputs.
     products = expected if not data["exit"] else expected & completed
     valid, errors = validate_products(case, data, sorted(products))
-    if "main.o" in expected and data["stage"] == "link" and not LINK_INPUTS <= m.keys():
+    if "main.o" in expected and data["stage"] == "link" and "linker.sha256" not in m:
         errors["link-inputs"] = "missing failed link inputs"
     if errors:
         outcome["status"] = "invalid"
