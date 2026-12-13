@@ -97,31 +97,7 @@ if [ "$bundle" = true ]; then
   else
     install -m 644 "$plist" "$dest/Info.plist"
   fi
-  while IFS=
-else entry="$leaf"; exe="payload/$leaf"; fi
-frameworks=()
-framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
-if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
-if [ "$appkind" = objc ]; then frameworks+=(-lobjc); fi
-if [ "$kind" = native ]; then
-  nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
-  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o "${frameworks[@]}" -o "$exe")
-else
-  fixups=()
-  if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
-  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
-fi
-printf '%q ' "${cmd[@]}" > evidence/link-command.txt
-stage=link
-"${cmd[@]}"
-cp "$exe" evidence/executable
-stage=package
-chmod 755 "$exe"
-if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
-# Independently verified later using the original retained executable.
-tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  -cf evidence/payload.tar -C payload "$entry"
-\t' read -r from to; do
+  while IFS=$'\t' read -r from to; do
     resource=$(realpath "$srcroot/$from")
     [[ "$resource" == "$srcroot/"* ]]
     test "$to" != "$leaf" && test ! -e "$dest/$to"
