@@ -11,7 +11,8 @@ assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
-assert builtins.all (d: builtins.elem d.retargetMethod [ "none" "stubs" "build" ])
+assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
+  && builtins.elem d.retargetMethod [ "none" "stubs" "build" ])
   (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (name: let d = permanent.linkers.${name}; in

@@ -5,7 +5,7 @@ let
   sources = import ./sources.nix;
   a = def.assembly;
   # Architecture-independent release archives share the extraction derivation.
-  name = "${def.variantOf or sdk}" + (if def ? asset then "" else "-${target}") + "-original";
+  name = sdk + (if def ? asset then "" else "-${target}") + "-original";
   assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};

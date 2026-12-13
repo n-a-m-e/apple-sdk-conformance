@@ -22,13 +22,14 @@ let
     # Do not allow arbitrary environment variables in worker commands.
     assert builtins.all (key: builtins.match "CG_[A-Z0-9_]+" key != null
       && builtins.match "[0-9]+" runtime.${key} != null) (builtins.attrNames runtime);
-    definition // { inherit patches upstreamPatches runtime; };
+    { packageAttrs = {}; packagingPatches = true; } // definition // { inherit patches upstreamPatches runtime; };
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
       && !(builtins.hasAttr name defs)
       && (additions.${name}.host or "linux") == "linux"
-      && !(builtins.elem (additions.${name}.kind or "") [ "native" "installed" "xcrun" ]))
+      && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ]
+      && !(builtins.elem (additions.${name}.kind or "") [ "native" "xcrun" ]))
       (builtins.attrNames additions);
     builtins.mapAttrs (_: normalize) (defs // additions);
 in {

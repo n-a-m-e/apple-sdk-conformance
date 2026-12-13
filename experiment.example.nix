@@ -15,7 +15,6 @@
   # Ordinary Nix attribute merging; no separate variant schema.
   components = base: {
     linkers.llvm22-unwind = base.linkers.llvm22-upstream // {
-      variantOf = "llvm22-upstream";
       patches = [ "patches/llvm-18-runtime-includes.patch" "patches/llvm-22-compact-unwind.patch" ];
       runtime.CG_COMPACT_LAST_UNWIND = "8";
       # Optional native derivation attributes: packageAttrs.doCheck = true;
