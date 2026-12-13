@@ -56,12 +56,16 @@ let
   };
 in builtins.mapAttrs (_: definition: base // definition) ({
   llvm-c = { directories = c; };
-  llvm-float-llvm21 = paired.llvm-float // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; };
-  llvm-float-llvm23 = paired.llvm-float // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; };
   llvm-float-simulator = paired.llvm-float // {
     sdk = "scalino-ios"; target = "simulator-arm64";
   };
-} // paired // builtins.listToAttrs (map (name: {
+} // builtins.listToAttrs (map (version: {
+  name = "llvm-float-llvm" + version;
+  value = paired.llvm-float // {
+    compiler = "llvm" + version + "-clang";
+    linker = "llvm" + version + "-upstream";
+  };
+}) [ "21" "23" ]) // paired // builtins.listToAttrs (map (name: {
   name = name + "-scalino";
   value = paired.${name} // { sdk = "scalino-ios"; };
 }) (builtins.attrNames paired)))
