@@ -7,7 +7,6 @@ let
     processor = "aarch64";
     architecture = "AArch64";
     endian = "little";
-    inspectVersion = "22";
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
     flags = [];

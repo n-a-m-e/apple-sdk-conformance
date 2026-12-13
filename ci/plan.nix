@@ -83,13 +83,15 @@ let
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: r ? linker && linkers.${r.linker}.kind == "cctools") regressionRequests;
   classicCases = map (r:
+    let compiler = "llvm22-clang"; in
     assert builtins.attrNames r == [ "linker" ];
-    { id = "ld64-" + r.linker; inherit (r) linker; compiler = "llvm22-clang";
+    { id = "ld64-" + r.linker; inherit (r) linker; inherit compiler;
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
-      source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release; inspectVersion = "22"; };
+      source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;
+        inspectVersion = compilers.${compiler}.version; };
       runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker};
-      compilerDefinition = compilers.llvm22-clang; }
+      compilerDefinition = compilers.${compiler}; }
   ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
@@ -142,17 +144,19 @@ let
     referenceConfig = { inherit (s) sourceKey processor architecture endian directories flags;
       uri = sources.uri s.sourceKey; triple = targets.${s.target};
       compiler = baselineCompiler; linker = baselineLinker; };
-  in (builtins.removeAttrs s [ "sourceKey" "inspectVersion" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
+  in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";
-    source = { inherit (s) sourceKey inspectVersion; uri = sources.uri s.sourceKey; };
+    source = { inherit (s) sourceKey; uri = sources.uri s.sourceKey;
+      inspectVersion = compilers.${s.compiler}.version; };
   }) compilerRequests;
   compilerReferences = distinct (map (c: let
     compiler = compilers.${c.compiler}.baseline;
     linker = linkers.${c.linker}.baseline;
   in c // (toolchain { sdk = "apple"; inherit (c) target; inherit compiler linker; }) // {
     id = c.ref;
+    source = builtins.removeAttrs c.source [ "inspectVersion" ];
   }) compilerCases);
   cases = applicationCases ++ compilerCases ++ compilerReferences ++ linkerRegressions ++ llvmRegressions ++ classicCases;
   ids = cs: map (c: c.id) cs;
