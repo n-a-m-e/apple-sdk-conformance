@@ -5,7 +5,28 @@ let
   scopes = [ "smoke" "full" "experimental" ];
   example = import ../experiment.example.nix;
   resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
-  focusedNames = lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix));
+  scenarios = import ./scenarios.nix;
+  focusedNames = lib.subtractLists scopes (builtins.attrNames scenarios);
+  # Check the native request contract for every plan, not individual
+  # scenario names or a second list of expected upstream tests.
+  regressionCoverage = entry:
+    let
+      requests = builtins.concatMap (name: scenarios.${name}.regressions or []) entry.plan.selected
+        ++ (if entry.experiment == null then [] else entry.experiment.regressions or []);
+      cases = builtins.filter (c: !(c ? ref)) entry.plan.cases;
+      matches = r: c:
+        if r ? llvm then (c.suite or "") == "lit"
+          && c.source.inspectVersion == r.llvm && c.project == r.project
+          && c.directory == r.directory && (c.linker or null) == (r.linker or null)
+        else (c.suite or "") == "classic-ld64" && c.compiler == r.compiler && c.linker == r.linker;
+      ordered = xs: lib.sort builtins.lessThan (lib.unique xs);
+    in builtins.all (r: builtins.any (matches r) cases) requests
+      && builtins.all (c:
+        let selected = builtins.filter (r: matches r c) requests; in
+        selected != [] && (c.suite != "lit" ||
+          (if builtins.any (r: r.tests == null) selected then c.tests == null
+           else c.tests != null && ordered c.tests == ordered (builtins.concatMap (r: r.tests) selected)))
+      ) cases;
   focusedPlans = map (scenario: let e = {
     name = scenario; hypothesis = "Structural check of focused selection";
     scenarios = [ scenario ];
@@ -28,6 +49,7 @@ let
       replicas = builtins.concatMap (m: m.include) matrices;
     in
     builtins.deepSeq p true
+    && regressionCoverage entry
     && p.counts.applications + p.counts.regressions == builtins.length p.cases
     && p.counts.excluded == builtins.length p.excluded
     && builtins.all (row: row.reasons != []) p.excluded
@@ -60,6 +82,10 @@ let
       && builtins.elem c.host c.compilerDefinition.hosts))
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
+    && builtins.all (c: (c.project or "") != "clang"
+      || c.compilerDefinition.version == c.source.inspectVersion) p.cases
+    && builtins.all (c: (c.project or "") != "lld"
+      || c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version}) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
       (if c.host == "macos" then !(c.source ? inspectVersion)
        else c.source.inspectVersion == c.compilerDefinition.version)) p.cases
@@ -107,10 +133,11 @@ let
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
     cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
   };
-  nativeDiscovery = resolve "focused" {
+  discoverySelection = {
     name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
     regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; tests = null; }];
   };
+  nativeDiscovery = resolve "focused" discoverySelection;
   overlappingLit = {
     name = "overlapping-lit"; hypothesis = "A shared suite is measured once with the union of selections";
     regressions = map (tests: {
@@ -124,9 +151,10 @@ let
   };
   classicPlan = resolve "focused" classicSelection;
   mergedLit = resolve "focused" overlappingLit;
-  discoveredLit = resolve "focused" (overlappingLit // {
+  discoveryUnion = overlappingLit // {
     regressions = overlappingLit.regressions ++ [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
-  });
+  };
+  discoveredLit = resolve "focused" discoveryUnion;
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.selected == [ scenario ]) focusedPlans)).plan;
@@ -178,7 +206,7 @@ assert builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.exclude
 assert builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = null; plan = nativeOnly; };
-assert validate { experiment = null; plan = nativeDiscovery; };
+assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };
 assert builtins.length classicPlan.cases == 2;
@@ -188,10 +216,11 @@ assert (builtins.head mergedLit.cases).tests == [ "a.s" "b.s" "c.s" ];
 assert builtins.length discoveredLit.cases == 1;
 assert (builtins.head discoveredLit.cases).tests == null;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
+assert validate { experiment = discoveryUnion; plan = discoveredLit; };
 # All registered releases accept native discovery for every upstream project.
 assert let
   suite = import ./lit-suite.nix;
-  p = resolve "focused" {
+  selection = {
     name = "all-compiler-sites";
     hypothesis = "Native compiler regression site selection is release-independent";
     regressions = builtins.concatMap (llvm: [
@@ -199,8 +228,9 @@ assert let
       { inherit llvm; project = "clang"; directory = "CodeGenObjC"; tests = null; }
     ]) suite.versions;
   };
+  p = resolve "focused" selection;
 in builtins.length p.cases == 2 * builtins.length suite.versions
-  && validate { experiment = null; plan = p; };
+  && validate { experiment = selection; plan = p; };
 assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
 assert builtins.length (builtins.filter (c: c.host == "macos") matrixPlan.cases) == 2;
@@ -216,23 +246,6 @@ in candidateCount "sdk-comparison" == 2 * supported
 # A suite fixture owns its upstream directories and flags, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "directories" "flags" "sourceKey" ])
   (builtins.attrValues (import ./compiler-suites.nix));
-# The experimental sweep contains the same explicit test inventory for every
-# linker against both its own release and the common source release.
-assert let
-  suite = import ./lit-suite.nix;
-  linkers = import ./linkers.nix;
-  cases = (resolve "experimental" null).cases;
-in builtins.all (name: builtins.all (version: builtins.any (c:
-  (c.suite or "") == "lit" && c.project == "lld" && c.linker == name
-  && c.source.inspectVersion == version && c.tests == suite.tests) cases)
-  (lib.unique [ suite.commonVersion linkers.${name}.version ]))
-  (builtins.filter (name: linkers.${name}.executable == "ld64.lld") (builtins.attrNames linkers));
-assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).commonVersion
-  && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
-  (focusedPlan "macho-cross-discovery").cases;
-assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").cases)
-  == (let linkers = import ./linkers.nix; in
-    builtins.filter (name: linkers.${name}.executable == "ld64.lld") (builtins.attrNames linkers));
 assert let
   linkers = (import ./registry.nix { experiment = null; }).linkers;
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
@@ -248,15 +261,6 @@ in patched.patches == first.patches && patched.patches != []
 ) versions
   && linkers.mold-upstream == unpatched linkers.mold
   && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; executable = "ld64.mold"; });
-# Every release in each identical-file comparison must select the same
-# inventory; compare groups directly, without a separate single-release scenario.
-assert builtins.all (scenario: let
-  cases = (focusedPlan scenario).cases;
-  groups = builtins.attrValues (builtins.groupBy (c: c.source.inspectVersion) cases);
-  selection = rows: map (c: { inherit (c) project directory tests; }) rows;
-in groups != [] && builtins.all (rows: selection rows == selection (builtins.head groups)) groups
-  && builtins.all (c: c.project != "clang" || c.compilerDefinition.version == c.source.inspectVersion) cases
-) [ "llvm-codegen-versions" "clang-regression-versions" ];
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
