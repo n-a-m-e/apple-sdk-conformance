@@ -36,8 +36,10 @@ let
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      (toolchain { inherit sdk target compiler linker; }) // {
        inherit id app ref;
-       profile = { inherit (profile) metadataFlags deploymentVersion sdkVersion; };
-       appDefinition = builtins.removeAttrs a [ "sourceKey" ];
+       profile = { inherit (profile) deploymentVersion sdkVersion;
+         metadataFlags = lib.optionals (s.host == "linux" && a.kind != "asm") profile.metadataFlags; };
+       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" ]
+         // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
      };

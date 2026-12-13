@@ -27,10 +27,13 @@ class WorkerTests(unittest.TestCase):
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty"})
         env.start()
         self.addCleanup(env.stop)
+        Path("tests").mkdir()
+        Path("tests/minimal-arm64.s").touch()
         self.commands = []
         self.fail_stage = None
         self.case = {
-            "appDefinition": {"kind": "asm", "leaf": "minimal", "bundle": False},
+            "appDefinition": {"kind": "asm", "leaf": "minimal", "bundle": False,
+                              "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
             "sdk": "public", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix", "executable": "clang", "arguments": []},
@@ -138,6 +141,24 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-no_adhoc_codesign", link_args)
         self.assertIn("-fixup_chains", link_args)
         self.assertNotIn("RC_UUID_SALT", link_env)
+
+    def test_declared_source_flags_and_libraries(self):
+        src = self.root / "store/source-fixture/source"
+        src.mkdir(parents=True)
+        (src / "main.m").touch()
+        case = dict(self.case, source={"sourceKey": "fixture"},
+                    appDefinition={"kind": "objc", "file": "main.m", "flags": ["-fobjc-arc"],
+                                   "linkFlags": ["-framework", "Foundation", "-lobjc"],
+                                   "leaf": "fixture", "bundle": False},
+                    profile=dict(self.case["profile"], metadataFlags=["-Xclang", "-target-sdk-version=26.2"]))
+        self.assertEqual(self.measure(case), (None, 0))
+        compile_args = next(args for args, _, _ in self.commands if "-c" in args and args[0].endswith("/clang"))
+        self.assertEqual(compile_args[compile_args.index("-isysroot") + 2:],
+                         ["-fobjc-arc", "-Xclang", "-target-sdk-version=26.2", "-c",
+                          str(src / "main.m"), "-o", "payload/main.o"])
+        link_args = next(args for args, _, _ in self.commands if "-platform_version" in args)
+        self.assertEqual(link_args[link_args.index("-lSystem") + 1:],
+                         ["-framework", "Foundation", "-lobjc", "-o", "payload/fixture"])
 
     def test_failed_compile_does_not_publish(self):
         self.fail_stage = "compile"

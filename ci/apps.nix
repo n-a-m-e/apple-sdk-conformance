@@ -7,7 +7,7 @@ let
   bazel = objc // {
     sourceKey = "bazel"; file = resourceRoot + "/main.m";
     plist = resourceRoot + "/Info.plist"; leaf = "bazel-minimal";
-    framework = "Foundation";
+    linkFlags = [ "-framework" "Foundation" "-lobjc" ];
     template = true; resources = [];
   };
   increment = parent: from: to: parent // {
@@ -57,7 +57,9 @@ in {
   isim-core-data = isimSample "HelloCoreData";
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
-  minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
+  minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal";
+    files = { device = "tests/minimal-arm64.s"; simulator = "tests/minimal-x86_64.s";
+      simulator-arm64 = "tests/minimal-arm64.s"; }; };
   zig-c = zigC;
   zig-c-embed = zigC // {
     leaf = "zig-c-embed"; file = "test/standalone/c_embed_path/test.c";
@@ -68,7 +70,7 @@ in {
   handmade-uikit = objc // {
     sourceKey = "uikit"; file = "main.m";
     plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios";
-    framework = "UIKit";
+    linkFlags = [ "-framework" "UIKit" "-lobjc" ];
   };
   raw-resource = increment bazel "Another.plist" "Another.plist";
   localized-fr = french;

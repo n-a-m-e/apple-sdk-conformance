@@ -146,19 +146,16 @@ def execute(case, work, log):
             stage = "compiler"
             cc = tool("compiler")
             driver = case["compilerDefinition"]["arguments"]
-            extra = [] if sdk == "apple" else case["profile"]["metadataFlags"]
             run("sha256sum", cc, output=evidence / "compiler.sha256")
             stage = "source"
-            if kind == "asm":
-                source, flags, extra = f"tests/minimal-{arch}.s", [], []
-            else:
-                source, flags = src / app["file"], list(app["flags"])
-                if app.get("embedDir"):
-                    embed = src / app["embedDir"]
-                    require(embed.is_dir(), "missing embed directory")
-                    flags.append(f"--embed-dir={embed}")
+            source, flags = (src or Path(".")) / app["file"], list(app["flags"])
+            require(source.is_file() and source.resolve().is_relative_to(src or Path.cwd()), "missing or unsafe source")
+            if app.get("embedDir"):
+                embed = src / app["embedDir"]
+                require(embed.is_dir() and embed.resolve().is_relative_to(src), "missing or unsafe embed directory")
+                flags.append(f"--embed-dir={embed}")
             stage = "compile"
-            run(cc, *driver, "-target", triple, "-isysroot", root, *flags, *extra, "-c", source, "-o", "payload/main.o")
+            run(cc, *driver, "-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o")
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"
@@ -189,18 +186,16 @@ def execute(case, work, log):
                     require(source.is_relative_to(src) and not dest.is_absolute() and ".." not in dest.parts
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
-            frameworks = ["-framework", app["framework"]] if app.get("framework") else []
-            if kind == "objc":
-                frameworks.append("-lobjc")
+            libraries = app.get("linkFlags", [])
             if linker == "native":
                 cmd = [cc, "-target", triple, "-isysroot", root, *definition["linkFlags"], "-Wl,-no_adhoc_codesign",
-                       "evidence/main.o", *frameworks, "-o", exe]
+                       "evidence/main.o", *libraries, "-o", exe]
             else:
                 profile = case["profile"]
                 cmd = [ld, "-arch", arch, "-platform_version", "ios-simulator" if simulator else "ios",
                        profile["deploymentVersion"], profile["sdkVersion"], "-no_adhoc_codesign",
                        *definition["linkFlags"], "-syslibroot", root,
-                       "evidence/main.o", "-lSystem", *frameworks, "-o", exe]
+                       "evidence/main.o", "-lSystem", *libraries, "-o", exe]
             stage = "link"
             run(*cmd)
             publish(exe.resolve(), bundle.resolve() if bundle else None, normalize=True)
