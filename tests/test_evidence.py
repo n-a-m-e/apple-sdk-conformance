@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, completed_products, source_identity
+from evidence import digest, read_evidence, verify_manifest, product_matches, completed_products, source_identity
 
 
 class EvidenceTests(unittest.TestCase):
@@ -29,24 +29,21 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "SHA256SUMS").write_text("".join(f"{digest(p)}  ./{p.relative_to(self.root)}\n" for p in files))
 
     def read(self):
-        return safe_read(self.root, self.case, 1, self.identity)
+        return read_evidence(self.root, self.case, 1, self.identity)
 
     def invalid(self):
-        data, outcome = self.read()
-        self.assertIsNone(data)
-        self.assertEqual(outcome["status"], "invalid")
+        with self.assertRaises((OSError, ValueError, KeyError, TypeError)):
+            self.read()
 
     def test_shared_manifest(self):
         self.assertIn("object", verify_manifest(self.root))
 
     def test_valid(self):
-        data, outcome = self.read()
-        self.assertEqual(outcome["status"], "measured")
-        self.assertEqual(data["exit"], 0)
+        self.assertEqual(self.read()["exit"], 0)
 
     def test_missing_result(self):
         self.root = self.root / "missing"
-        self.assertEqual(self.read()[1]["status"], "missing")
+        self.assertIsNone(self.read())
 
     def test_tampered_object(self):
         (self.root / "object").write_bytes(b"tampered")

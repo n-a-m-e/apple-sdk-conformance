@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, product_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity)
+                      read_evidence, completed_products, source_identity)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     arch = triple.split("-", 1)[0]
@@ -264,11 +264,12 @@ def regression(case, data):
     return {"status": "complete", "exit": data["exit"]}
 
 def measure(case, replica):
-    data, outcome = read_worker_evidence(evidence_root(case, replica), case, replica, identity)
-    if data is None:
-        return outcome
-    root, manifest, rc = data["root"], data["manifest"], data["exit"]
+    rc = None
     try:
+        data = read_evidence(evidence_root(case, replica), case, replica, identity)
+        if data is None:
+            return {"status": "missing"}
+        root, manifest, rc = data["root"], data["manifest"], data["exit"]
         data["stage"] = (root / "failure-stage.txt").read_text().strip() if rc else None
         require(not rc or "failure-stage.txt" in manifest, "missing failure stage")
         if rc and data["stage"] == "setup":
@@ -277,7 +278,9 @@ def measure(case, replica):
             source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
             outcome = (regression if "suite" in case else application)(case, data)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
-        outcome = {"status": "invalid", "detail": str(exc), "exit": rc}
+        outcome = {"status": "invalid", "detail": str(exc)}
+        if rc is not None:
+            outcome["exit"] = rc
     return outcome
 
 

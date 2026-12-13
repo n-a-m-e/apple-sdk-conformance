@@ -38,16 +38,7 @@ while IFS= read -r id; do
   env "${runtime[@]}" CASE_TMP="$scratch" CASE_EVIDENCE="$PWD/evidence" bash -c '
     set -euo pipefail
     stage=setup
-    record_failure() {
-      if [ "$1" != 0 ]; then
-        case "$stage" in
-          compile) rm -f "$CASE_EVIDENCE/main.o";;
-          package) rm -f "$CASE_EVIDENCE/payload.tar";;
-        esac
-        printf "%s\n" "$stage" > "$CASE_EVIDENCE/failure-stage.txt"
-      fi
-    }
-    trap "record_failure \$?" EXIT
+    trap "if (( \$? )); then echo \"\$stage\" > \"\$CASE_EVIDENCE/failure-stage.txt\"; fi" EXIT
     if [ "$(jq -r .sdk evidence/case.json)" = apple ]; then
       policy=$(nix eval --json --file xcode-policy.nix)
       export DEVELOPER_DIR="$(jq -er .xcodePath <<< "$policy")"
