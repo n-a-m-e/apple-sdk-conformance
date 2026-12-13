@@ -288,6 +288,22 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(regression(case, data),
                          {"status": "unavailable", "stage": "prepare-site", "exit": 1})
 
+    def test_missing_regression_inputs_have_shared_outcome(self):
+        common = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
+        for project, required in {
+            "llvm": common,
+            "clang": common | {"clang-version.txt", "clang-resource-dir.txt"},
+            "lld": common | {"linker-version.txt"},
+        }.items():
+            for missing in required:
+                for exit_code, status in ((0, "invalid"), (1, "unavailable")):
+                    with self.subTest(project=project, missing=missing, exit=exit_code):
+                        case = {"suite": "lit", "project": project}
+                        data = {"root": self.root, "manifest": dict.fromkeys(required - {missing}, "hash"),
+                                "stage": "test" if exit_code else None, "exit": exit_code}
+                        self.assertEqual(regression(case, data), {
+                            "status": status, "exit": exit_code, "detail": "missing suite inputs"})
+
     def test_cross_version_lit_checks_selected_linker_not_test_release(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
                 "source": {"release": "llvmorg-18.1.8"},
