@@ -76,6 +76,9 @@ assert let suites = import ./compiler-suites.nix; in
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-llvm22").counts.regressions == 2;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
+assert (focusedPlan "llvm-mc-versions").counts.regressions == 3;
+assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
+  (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
 assert (focusedPlan "llvm-codegen-regressions").counts.regressions == 2;
 assert (focusedPlan "clang-regressions").counts.regressions == 3;
 assert excludedSample.counts.applications == sample.counts.applications;

@@ -73,32 +73,30 @@ let
     name = "lit-llvm-" + version;
     value = (llvmFor version).llvm;
   }) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
-  # Version-matched LLVM development outputs configure upstream's own test site.
-  lldSitePackages = builtins.listToAttrs (builtins.concatMap (version:
-    let llvm = llvmFor version; tblgen = llvm.tblgen or llvm.llvm; in [
-      { name = "lld-site-shell-" + version; value = pkgs.mkShell {
-          inputsFrom = [ llvm.lld ];
-          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ];
-        }; }
-      { name = "lld-site-tblgen-" + version; value = tblgen; }
-    ]) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
+  # Reuse native package build inputs to generate the original upstream test sites.
+  sitePackages = builtins.listToAttrs (builtins.concatMap (version:
+    let
+      llvm = llvmFor version;
+      tblgen = llvm.tblgen or llvm.llvm;
+      shell = project: {
+        name = project + "-site-shell-" + version;
+        value = pkgs.mkShell {
+          inputsFrom = [ llvm.${if project == "clang" then "clang-unwrapped" else project} ]
+            ++ pkgs.lib.optional (project == "clang") llvm.llvm;
+          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ]
+            ++ pkgs.lib.optional (project == "clang") pkgs.perl;
+        };
+      };
+    in [ (shell "lld") { name = "lld-site-tblgen-" + version; value = tblgen; } ]
+      ++ map shell (pkgs.lib.optionals (builtins.elem version [ "21" "22" "23" ]) [ "llvm" "clang" ])
+  ) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
 
 in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
-} // sourcePackages // (if linux then llvmTools // compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
+} // sourcePackages // (if linux then llvmTools // compilerPackages // linkerPackages // sdkPackages // sitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
-  # Configure upstream LLVM's own test site, using native package build inputs.
-  # The worker executes the already packaged tools, not a new LLVM build.
-  llvm-site-shell-22 = pkgs.mkShell {
-    inputsFrom = [ (llvmFor "22").llvm ];
-    packages = commonTools ++ [ pkgs.cmake pkgs.ninja ];
-  };
-  clang-site-shell-22 = pkgs.mkShell {
-    inputsFrom = [ (llvmFor "22").llvm (llvmFor "22").clang-unwrapped ];
-    packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl ];
-  };
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;

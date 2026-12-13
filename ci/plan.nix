@@ -100,12 +100,12 @@ let
     }
   ) (builtins.filter (r: r ? linker && r.linker != "cctools") regressionRequests);
   # Compiler/assembler regression tests need no Apple SDK or selected linker.
-  # Start with the packaged LLVM 22 control and original upstream site.
+  # Configure the selected packaged LLVM release using its original upstream site.
   llvmRegressions = map (r:
     let version = r.llvm; inherit (r) directory;
         project = r.project or "llvm";
         tests = r.tests or null;
-    in assert focused && version == "22";
+    in assert focused && builtins.elem version [ "21" "22" "23" ];
     assert builtins.all (k: builtins.elem k [ "llvm" "project" "directory" "tests" ]) (builtins.attrNames r);
     assert (project == "llvm" && builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ])
       || (project == "clang" && builtins.elem directory [ "CodeGen" "CodeGenObjC" "Driver" ] && tests != null);

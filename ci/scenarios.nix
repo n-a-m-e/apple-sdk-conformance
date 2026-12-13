@@ -165,6 +165,10 @@ in {
       [ "llvm22" "llvm22-upstream" ];
     compilerSuites = [];
   };
+  llvm-mc-versions = {
+    applications = []; compilerSuites = [];
+    regressions = map (llvm: { inherit llvm; directory = "MC/MachO"; }) [ "21" "22" "23" ];
+  };
   llvm-mc-regressions = {
     applications = []; compilerSuites = [];
     regressions = [{ llvm = "22"; directory = "MC/MachO"; }];
