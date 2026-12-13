@@ -11,7 +11,7 @@
   }];
   components = base: {
     linkers.llvm22-native-alignment = base.linkers.llvm22 // {
-      patches = builtins.filter (p: p != "patches/llvm-22-stub-alignment.patch")
+      patches = builtins.filter (p: p != "patches/llvm-stub-alignment.patch")
         base.linkers.llvm22.patches;
       linkFlags = base.linkers.llvm22.linkFlags ++ [ "-sectalign" "__TEXT" "__stubs" "2" ];
     };

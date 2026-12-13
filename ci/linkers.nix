@@ -16,11 +16,11 @@ let
   # One ordered patch series for every registered LLVM version.
   llvmPatches = map (name: "patches/llvm-" + name + ".patch")
     [ "compact-unwind"
-      "18-dylib-timestamp" "18-load-commands" "18-page-linkedit"
-      "22-header-reservation" "22-stub-alignment"
-      "18-symbol-strings" "18-indirect-symbols" "18-bind-only-offset"
+      "dylib-timestamp" "load-commands" "page-linkedit"
+      "header-reservation" "stub-alignment"
+      "symbol-strings" "indirect-symbols" "bind-only-offset"
       "chained-empty-string"
-      "18-export-trie" "18-stub-binder" ];
+      "export-trie" "stub-binder" ];
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: {
