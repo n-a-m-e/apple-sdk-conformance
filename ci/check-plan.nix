@@ -118,13 +118,13 @@ assert let
     registry = import ./registry.nix { experiment = null; };
   };
   sdks = (import ./registry.nix { experiment = null; }).sdks;
-  shared = builtins.filter (sdk: let d = sdks.${sdk}; in
-    d.host == "linux" && builtins.elem "device" d.targets && builtins.elem "simulator" d.targets
-    && (d ? asset || d.assembly.kind == "zig-darwin")) (builtins.attrNames sdks);
+  shared = lib.filterAttrs (_: d:
+    d.host == "linux" && !(d ? assets) && !(d.assembly ? triples)) sdks;
 in builtins.all (sdk:
-  packages.${"sdk-" + sdk + "-device"}.drvPath
-    == packages.${"sdk-" + sdk + "-simulator"}.drvPath
-) shared;
+  let paths = map (target: packages.${"sdk-" + sdk + "-" + target}.drvPath)
+    shared.${sdk}.targets;
+  in builtins.length (lib.unique paths) == 1
+) (builtins.attrNames shared);
 assert sample.counts.applications == 30;
 assert sample.counts.excluded == 0;
 assert builtins.length (builtins.filter (c: c.reference) sample.cases) == 6;

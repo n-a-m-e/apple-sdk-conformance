@@ -12,7 +12,8 @@ let
     name = if needsPatch then patchedName else name;
     patchArgs = pkgs.lib.optionalAttrs needsPatch patchArgs;
   };
-  tree = root: assemble { kind = "tree"; inherit root; };
+  tree = root: source: if root == "" then finish source
+    else assemble { kind = "tree"; inherit root; } source;
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
   archive = fetchAsset asset;
@@ -40,7 +41,7 @@ let
       (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
     else if a.kind == "upstream-package" then
       let package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
-      in if a.root == "" then finish package else tree a.root package
+      in tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "zig-darwin" then
       let libc = "${pkgs.${a.package}}/lib/zig/libc";
@@ -71,7 +72,7 @@ let
       '';
     })
     else if a.kind == "tinygo" then finish (pkgs.stdenvNoCC.mkDerivation {
-      name = if retargetMethod == "build" then "${sdk}-${target}-retargeted" else name;
+      name = if retargetMethod == "build" then patchedName else name;
       src = upstream.outPath;
       nativeBuildInputs = [ clang lld pkgs.gnumake ];
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
