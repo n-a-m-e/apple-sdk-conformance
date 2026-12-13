@@ -3,11 +3,9 @@ import json
 import os
 import plistlib
 import re
-import shutil
 from pathlib import Path
 import subprocess
 import tarfile
-import tempfile
 
 from evidence import (read_json, digest, require, product_matches,
                       read_evidence, source_identity)
@@ -32,30 +30,23 @@ def inspect_bundle_members(tar, main):
     magic = {bytes.fromhex(x) for x in (
         "feedface", "cefaedfe", "feedfacf", "cffaedfe",
         "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
-    with tempfile.TemporaryDirectory() as temp:
-        for member in tar.getmembers():
-            if not member.isfile() or member.name == main:
+    for member in tar.getmembers():
+        if not member.isfile() or member.name == main:
+            continue
+        with tar.extractfile(member) as stream:
+            prefix = stream.read(4)
+            if prefix not in magic:
                 continue
-            with tar.extractfile(member) as stream:
-                prefix = stream.read(4)
-                if prefix not in magic:
-                    continue
-                binary = Path(temp) / "member"
-                with binary.open("wb") as dest:
-                    dest.write(prefix)
-                    shutil.copyfileobj(stream, dest)
-                # Java class files share the big-endian fat Mach-O magic.
-                # Use libmagic's existing identification rather than a local
-                # binary format parser; other unreadable Mach-O candidates fail.
-                if prefix == bytes.fromhex("cafebabe"):
-                    kind = subprocess.check_output(["file", "-b", str(binary)], text=True, timeout=30)
-                    if kind.startswith("compiled Java class data"):
-                        continue
-                headers = subprocess.check_output(
-                    ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(binary)],
-                    text=True, timeout=30)
-                require(headers.strip() and "LC_CODE_SIGNATURE" not in headers,
-                        f"signed or unreadable embedded Mach-O: {member.name}")
+            binary = prefix + stream.read()
+        # Java class files share the big-endian fat Mach-O magic.
+        if prefix == bytes.fromhex("cafebabe") and subprocess.check_output(
+                ["file", "-b", "-"], input=binary, timeout=30).startswith(b"compiled Java class data"):
+            continue
+        headers = subprocess.check_output(
+            ["llvm-objdump", "--macho", "--arch=all", "--private-headers", "-"],
+            input=binary, timeout=30)
+        require(headers.strip() and b"LC_CODE_SIGNATURE" not in headers,
+                f"signed or unreadable embedded Mach-O: {member.name}")
 
 
 lock = read_json(Path("flake.lock"))
