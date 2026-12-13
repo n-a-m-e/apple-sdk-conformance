@@ -5,7 +5,7 @@
 , pkgs ? inputs.nixpkgs.legacyPackages.${system}
 }:
 let
-  inherit (pkgs.lib) filterAttrs;
+  inherit (pkgs.lib) concatMapAttrs filterAttrs genAttrs' nameValuePair;
   # Native Nix environments replace repeated workflow package lists.
   commonTools = with pkgs; [ bash coreutils gnutar jq python3 findutils gnugrep gnused diffutils ];
   environment = name: paths: pkgs.buildEnv {
@@ -164,28 +164,21 @@ let
     in import ./package-overrides.nix { inherit pkgs definition base; })
     (filterAttrs (_: d: builtins.elem "linux" d.hosts)
       (registry.compilers // registry.linkers));
-  sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
-    map (target:
-      { name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }
-    ) registry.sdks.${sdk}.targets
-  ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
+  sdkPackages = concatMapAttrs (sdk: def: genAttrs' def.targets (target:
+    nameValuePair ("sdk-" + sdk + "-" + target) (import ./sdk.nix {
+      inherit sdk target pkgs inputs distributionPackages def;
+    }))) (filterAttrs (_: d: d.host == "linux") registry.sdks);
   suite = import ./lit-suite.nix;
   llvmFor = version: (sources.packageSet pkgs inputs (sources.llvmNixpkgs version))."llvmPackages_${version}";
-  llvmTools = builtins.listToAttrs (map (version: {
-    name = "lit-llvm-" + version;
-    value = (llvmFor version).llvm;
-  }) (builtins.attrNames sources.llvmReleases));
+  llvmTools = genAttrs' (builtins.attrNames sources.llvmReleases) (version:
+    nameValuePair ("lit-llvm-" + version) (llvmFor version).llvm);
   # Reuse native package build inputs to generate the original upstream test sites.
-  sitePackages = builtins.listToAttrs (map (version:
-    let llvm = llvmFor version; in {
-      name = "llvm-site-shell-" + version;
-      value = pkgs.mkShell {
-        # Native LLVM installs its TableGen utility alongside the other tools.
-        inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
-        packages = commonTools ++ [ pkgs.perl llvm.llvm.dev llvm.llvm ];
-      };
-    }
-  ) suite.versions);
+  sitePackages = genAttrs' suite.versions (version:
+    let llvm = llvmFor version; in nameValuePair ("llvm-site-shell-" + version) (pkgs.mkShell {
+      # Native LLVM installs its TableGen utility alongside the other tools.
+      inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
+      packages = commonTools ++ [ pkgs.perl llvm.llvm.dev llvm.llvm ];
+    }));
 
 in
 {
