@@ -47,7 +47,7 @@ jobs:
       shard: ${{ matrix.shard }}
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
-      manifest-version: ${{ needs.dependencies.outputs.manifest-version || '0' }}
+      manifest-version: ${{ needs.dependencies.outputs.manifest-version }}
   verify:
     needs: [plan, dependencies, macos, linux]
     if: ${{ always() && needs.plan.result == 'success' }}
