@@ -68,10 +68,8 @@ assert (focusedPlan "llvm-benchmarks").counts.regressions == 6;
 assert (focusedPlan "llvm-ctmark").counts.regressions == 3;
 assert builtins.length (import ./scenarios.nix).experimental.compilerSuites == 8;
 assert let suites = import ./compiler-suites.nix; in
-  builtins.all (name: suites.${name + "-scalino"} == (suites.${name} // { sdk = "scalino-ios"; }))
-    [ "llvm-applications-c" "llvm-applications-cxx" "llvm-architecture"
-      "llvm-more-applications-c" "llvm-more-applications-cxx" "llvm-benchmarks-c"
-      "llvm-benchmarks-cxx" "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
+  builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
+    (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-llvm22").counts.regressions == 2;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;

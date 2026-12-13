@@ -41,6 +41,8 @@ let
   benchmarksCxx = map (name: "SingleSource/Benchmarks/" + name) [ "Adobe-C++" "SmallPT" ];
   # Keep paired controls identical except for the selected SDK.
   paired = {
+    llvm-cxx = base // { directories = cxx; };
+    llvm-float = base // { directories = [ float ]; };
     llvm-applications-c = base // { directories = applications; };
     llvm-applications-cxx = base // { directories = cxxApplications; };
     llvm-architecture = base // { directories = architecture; };
@@ -55,10 +57,6 @@ let
   };
 in {
   llvm-c = base // { directories = c; };
-  llvm-cxx = base // { directories = cxx; };
-  llvm-float = base // { directories = [ float ]; };
-  llvm-float-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; };
-  llvm-cxx-scalino = base // { sdk = "scalino-ios"; directories = cxx; };
   llvm-float-llvm21 = base // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; directories = [ float ]; };
   llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; directories = [ float ]; };
   llvm-float-simulator = base // {
