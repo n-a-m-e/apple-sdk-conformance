@@ -12,7 +12,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - run: test -f flake.lock && nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
+      - run: nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
       - name: Validate workflows and executable glue
         run: |
           set -euo pipefail

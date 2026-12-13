@@ -24,16 +24,14 @@ jobs:
         with:
           name: resolved-plan-${{ github.run_attempt }}
       - run: python3 scripts/worker.py --check-run
+      - name: Require reviewed lock before cache access
+        run: nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
       - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
           version: v3.1.0
           upstream-cache-filter: 'true'
           filter-drv-closures: 'true'
           drain-timeout: '600'
-      - name: Require reviewed lock for matrix evaluation
-        run: |
-          test -f flake.lock
-          nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
       - id: matrix
         uses: Mic92/hestia/matrix@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         with:
