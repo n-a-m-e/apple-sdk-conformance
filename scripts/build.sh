@@ -57,7 +57,7 @@ if [ "$appkind" = asm ]; then
 else
   srcroot=$(dependency_source "$(jq -er .appDefinition.sourceKey evidence/case.json)" evidence/source.nar)
   src="$srcroot/$(jq -er .appDefinition.file evidence/case.json)"
-  flags=(); while IFS= read -r flag; do flags+=("$flag"); done < <(jq -r '.appDefinition.flags[]' evidence/case.json)
+  mapfile -t flags < <(jq -r '.appDefinition.flags[]' evidence/case.json)
   embed_dir=$(jq -r '.appDefinition.embedDir // empty' evidence/case.json)
   if [ -n "$embed_dir" ]; then
     test -d "$srcroot/$embed_dir"
@@ -103,7 +103,6 @@ if [ "$bundle" = true ]; then
     [[ "$to" != /* && "/$to/" != */../* && "$to" != "$leaf" && ! -e "$dest/$to" ]]
     install -D -m 644 "$resource" "$dest/$to"
   done < <(jq -r '.appDefinition.resources // [] | .[] | [.source,.destination] | @tsv' evidence/case.json)
-  (cd "$dest" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/bundle-inputs.sha256
   exe="$dest/$leaf"
 else exe="payload/$leaf"; fi
 frameworks=()

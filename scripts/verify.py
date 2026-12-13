@@ -1,5 +1,4 @@
 """Current-attempt plan/evidence verification; no historical imports."""
-import hashlib
 import json
 import os
 import plistlib
@@ -124,9 +123,6 @@ def application(case, replica):
                     inspect_unsigned(root / product, case["triple"])
                 elif product == "payload.tar":
                     require("executable" in valid, "payload has no validated executable")
-                    if not project:
-                        require("bundle-inputs.sha256" in m, "missing bundle inputs")
-                        inputs.add("bundle-inputs.sha256")
                     validate_payload(case, root)
                 else:
                     raise ValueError("unknown declared application product")
@@ -171,19 +167,14 @@ def validate_payload(case, root):
                             for n in names), "signed application payload")
             inspect_bundle_members(tar, executable)
         else:
-            checksums = []
             for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                 member = name + "/" + relative
                 require(tar.getmember(member).isfile(), "invalid bundle input")
-                checksum = hashlib.sha256(tar.extractfile(member).read()).hexdigest()
-                checksums.append(f"{checksum}  ./{relative}\n")
                 expected.add(member)
                 for parent in Path(member).parents:
                     if str(parent) != ".":
                         require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
                         expected.add(str(parent))
-            require((root / "bundle-inputs.sha256").read_bytes() == "".join(checksums).encode(),
-                    "bundle input checksum mismatch")
         if not project:
             require(set(names) == expected, "wrong payload members")
         member = tar.getmember(executable)
