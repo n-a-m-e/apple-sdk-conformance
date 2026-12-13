@@ -47,7 +47,6 @@ else
     preferLocalBuild = false;
     src = source;
     sourceRoot = assembly.root;
-    patches = [];
     dontMakeSourcesWritable = assembly.dontMakeSourcesWritable or true;
     nativeBuildInputs = assembly.nativeBuildInputs or [ pkgs.unzip ];
   } // pkgs.lib.optionalAttrs (assembly ? unpackCmd) {

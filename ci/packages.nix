@@ -41,7 +41,6 @@ let
     buildInputs = with pkgs; [ openssl zlib zstd tbb mimalloc ];
     cmakeFlags = [
       "-DMOLD_USE_SYSTEM_TBB=ON" "-DMOLD_USE_SYSTEM_MIMALLOC=ON"
-      "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     ];
   };
   cargoTool = name: version: attrs: pkgs.rustPlatform.buildRustPackage ({
