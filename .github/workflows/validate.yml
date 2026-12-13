@@ -19,9 +19,8 @@ jobs:
           nix shell --no-update-lock-file .#actionlint -c actionlint -shellcheck=''
           # Upstream zizmor's default unpinned-uses audit requires SHA pins.
           # Other findings remain visible but are not a new conformance gate.
-          nix shell --no-update-lock-file .#zizmor -c zizmor --offline --no-exit-codes --format=json . > "$RUNNER_TEMP/zizmor.json"
-          cat "$RUNNER_TEMP/zizmor.json"
-          jq -e 'type == "array" and all(.[]; .ident != "unpinned-uses")' "$RUNNER_TEMP/zizmor.json"
+          nix shell --no-update-lock-file .#zizmor -c zizmor --offline --no-exit-codes --format=json . |
+            jq -e '., (type == "array" and all(.[]; .ident != "unpinned-uses"))'
           python3 -m compileall -q scripts tests
           PYTHONPATH=scripts python3 -m unittest discover -s tests -p 'test_*.py'
           nix build --no-link --no-update-lock-file .#checks.x86_64-linux.structure

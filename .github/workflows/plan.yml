@@ -4,7 +4,6 @@ on:
     inputs:
       scope:
         type: string
-        default: ''
     outputs:
       linux:
         value: ${{ jobs.plan.outputs.linux }}
@@ -40,8 +39,7 @@ jobs:
           git diff --quiet HEAD --
           nix eval --json --no-update-lock-file ".#lib.plan" --apply "plan: plan { scope = \"$scope\"; }" > plan.json
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
-          echo "linux=$(jq -c .linux plan.json)" >> "$GITHUB_OUTPUT"
-          echo "macos=$(jq -c .macos plan.json)" >> "$GITHUB_OUTPUT"
+          jq -r '"linux=\(.linux | tojson)", "macos=\(.macos | tojson)"' plan.json >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan-${{ github.run_attempt }}

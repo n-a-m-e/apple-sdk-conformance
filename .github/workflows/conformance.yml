@@ -19,7 +19,7 @@ jobs:
     needs: validate
     uses: ./.github/workflows/plan.yml
     with:
-      scope: ${{ inputs.scope || '' }}
+      scope: ${{ inputs.scope }}
   dependencies:
     needs: plan
     uses: ./.github/workflows/dependencies.yml
