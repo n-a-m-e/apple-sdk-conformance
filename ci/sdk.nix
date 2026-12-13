@@ -43,15 +43,14 @@ let
       in tree a.root (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package)
         (throw "missing upstream SDK package") upstream.legacyPackages.x86_64-linux)
     else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
-    else if a.kind == "zig-darwin" then pkgs.runCommand name { nativeBuildInputs = [ pkgs.findutils pkgs.coreutils ]; } ''
-      mapfile -t headers < <(find -L ${pkgs.${a.package}} -path '*/${a.headers}/unistd.h' -print | LC_ALL=C sort)
-      mapfile -t stubs < <(find -L ${pkgs.${a.package}} -path '*/libc/darwin/libSystem.tbd' -print | LC_ALL=C sort)
-      test "''${#headers[@]}" = 1
-      test "''${#stubs[@]}" = 1
-      mkdir -p "$out/usr/include" "$out/usr/lib"
-      cp -a "$(dirname "''${headers[0]}")/." "$out/usr/include/"
-      cp -L "''${stubs[0]}" "$out/usr/lib/libSystem.tbd"
-    ''
+    else if a.kind == "zig-darwin" then
+      let libc = "${pkgs.${a.package}}/lib/zig/libc";
+      in pkgs.runCommand name {} ''
+        test -f ${libc}/include/${a.headers}/unistd.h
+        mkdir -p "$out/usr/include" "$out/usr/lib"
+        cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"
+        cp -L ${libc}/darwin/libSystem.tbd "$out/usr/lib/libSystem.tbd"
+      ''
     else if a.kind == "bitten" then pkgs.stdenv.mkDerivation {
       inherit name;
       src = assert a.source == sources.uri "bitten"; inputs.bitten.outPath;
@@ -92,7 +91,6 @@ let
     inherit patches;
     allowSubstitutes = true;
     preferLocalBuild = false;
-    installPhase = ''mkdir -p "$out"; cp -a . "$out/"'';
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem def.stage [ "original" "retargeted" ];

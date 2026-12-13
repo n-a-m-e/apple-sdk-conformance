@@ -5,19 +5,21 @@ let
   root = assembly.root or "";
 in
 assert builtins.elem mode [ "archive" "tree" ];
-assert root == "find-unistd" || (builtins.match "[A-Za-z0-9._/-]*" root != null
+assert (mode == "archive" && root == "find-unistd") || (root != "find-unistd" &&builtins.match "[A-Za-z0-9._/-]*" root != null
   && !(builtins.elem ".." (pkgs.lib.splitString "/" root)));
-pkgs.runCommand name { nativeBuildInputs = with pkgs; [ gnutar gzip xz unzip findutils coreutils ]; } ''
-  ${if mode == "tree" then "ln -s ${source} extracted" else
-    "mkdir extracted; (cd extracted && unpackFile ${source})"}
-  if [ "${root}" = find-unistd ]; then
-    # Reject ambiguous layouts instead of picking an arbitrary SDK.
-    mapfile -t roots < <(find -L extracted -path '*/usr/include/unistd.h' -print | LC_ALL=C sort)
+pkgs.runCommand name {
+  nativeBuildInputs = with pkgs; lib.optionals (mode == "archive") [ gnutar gzip xz unzip ]
+    ++ lib.optional (root == "find-unistd") findutils;
+} ''
+  ${pkgs.lib.optionalString (mode == "archive") "mkdir extracted; (cd extracted && unpackFile ${source})"}
+  ${if root == "find-unistd" then ''
+    # The one archive without a reviewed fixed layout must have exactly one SDK root.
+    mapfile -t roots < <(find -L extracted -path '*/usr/include/unistd.h' -print)
     test "''${#roots[@]}" = 1
     root="''${roots[0]%/usr/include/unistd.h}"
-  else
-    root="extracted/${root}"
-  fi
+  '' else ''
+    root="${if mode == "tree" then toString source else "extracted"}/${root}"
+  ''}
   test -d "$root"
   mkdir -p "$out"
   cp -a "$root/." "$out/"
