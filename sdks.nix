@@ -142,7 +142,7 @@ in {
       "usr/include/IOKit/IOCFUnserialize.h" = "IOCFUnserialize.h";
       "usr/include/IOKit/IODataQueueClient.h" = "IODataQueueClient.h";
     };
-    apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; };
+    apple = { host = "macos"; targets = builtins.attrNames (import ./minimal-build-profiles.nix).handmade.targets; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; 
       assembly = { kind = "tree"; package = "isim-distribution"; root = "sdk"; };

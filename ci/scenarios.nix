@@ -5,6 +5,7 @@ let
   basic = [ "minimal" "handmade" ];
   handmadeOptimisations = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
   both = [ "device" "simulator" ];
+  allTargets = builtins.attrNames (import ../minimal-build-profiles.nix).handmade.targets;
   sim = [ "simulator" ];
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
@@ -58,7 +59,7 @@ let
     (linux [ "minidarwin-21" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
     (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ "llvm22" "cctools" ])
-    (linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22" "llvm22-upstream" "cctools" ])
+    (linux [ "scalino-ios" ] allTargets [ "llvm22" "llvm22-upstream" "cctools" ])
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
   ];
   experimental = [
@@ -71,7 +72,7 @@ let
     ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
-    ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+    ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
@@ -89,13 +90,13 @@ in {
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [
-      (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
+      (linux (sdkNames (d: d.host == "linux")) allTargets [ "llvm22-upstream" ])
     ];
   };
   framework-headers = {
     applications = [
       ((linux [ "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers" "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation" "apple-oss-iokituser" "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
-        (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+        allTargets [ "llvm22-upstream" ]) // {
         apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
       })
       ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
@@ -179,7 +180,7 @@ in {
     }) ];
   };
   zig-optimisation = {
-    applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+    applications = [ ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
       apps = handmadeOptimisations;
       compilers = [ "zig16-cc" "zig17-cc" ];
     }) ];
@@ -188,7 +189,7 @@ in {
     applications = pairedSuites [ "llvm-threads" "llvm-optimizer" "llvm-multisource-unit" ];
   };
   optimisation-scalino = {
-    applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+    applications = [ ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
       apps = handmadeOptimisations;
     }) ];
   };

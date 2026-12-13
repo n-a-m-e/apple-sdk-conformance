@@ -53,8 +53,7 @@ in {
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
   minimal = { inherit (direct) kind; flags = []; leaf = "minimal";
-    files = { device = "tests/minimal-arm64.s"; simulator = "tests/minimal-x86_64.s";
-      simulator-arm64 = "tests/minimal-arm64.s"; }; };
+    file = "tests/minimal-{arch}.s"; };
   minimal-c = direct // { flags = []; leaf = "minimal-c"; file = "tests/minimal.c"; metadataFlags = []; };
   zig-c = zigC;
   zig-c-embed = zigC // {

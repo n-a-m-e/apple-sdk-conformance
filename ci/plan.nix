@@ -50,8 +50,10 @@ let
        profile = { inherit (profile) sdkVersion;
          metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
-         "sourceKey" "files" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
-       ] // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
+         "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
+       ] // lib.optionalAttrs (a ? file) {
+         file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" targets.${target})) ] a.file;
+       };
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
      });

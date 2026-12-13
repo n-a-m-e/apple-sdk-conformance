@@ -1,6 +1,7 @@
 { inputs, pkgs ? inputs.nixpkgs.legacyPackages.x86_64-linux }:
 let
   inherit (pkgs) lib;
+  targets = (import ../minimal-build-profiles.nix).handmade.targets;
   active = import ./experiment.nix;
   scopes = [ "smoke" "full" "experimental" ];
   example = import ../experiment.example.nix;
@@ -66,9 +67,11 @@ let
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
       c.appDefinition == (builtins.removeAttrs a [
-        "sourceKey" "files" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
+        "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
       ]
-        // lib.optionalAttrs (a ? files) { file = a.files.${c.target}; })
+        // lib.optionalAttrs (a ? file) {
+          file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
+        })
       && c.profile.metadataFlags == lib.optionals (c.host == "linux") (a.metadataFlags or [])
       && builtins.elem a.kind [ "direct" "xcode-project" ]
       && builtins.elem "executable" c.products
@@ -76,7 +79,8 @@ let
       && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
       (builtins.filter (c: c ? appDefinition) p.cases)
     && builtins.all (c: builtins.elem c.host [ "linux" "macos" ]
-      && (!(c ? sdk) || c.host == registry.sdks.${c.sdk}.host)
+      && (!(c ? sdk) || (c.host == registry.sdks.${c.sdk}.host
+        && c.triple == targets.${c.target}))
       && (c ? sdk || c.host == "linux")) p.cases
     && builtins.all (c: (!(c ? compiler) || (c.compilerDefinition == registry.compilers.${c.compiler}
       && builtins.elem c.host c.compilerDefinition.hosts))
@@ -238,8 +242,8 @@ assert let
   supported = builtins.foldl' (n: d: n + builtins.length d.targets) 0 sdks;
   p = focusedPlan "sdk-comparison";
 in candidateCount "sdk-comparison" == 2 * supported
-  && p.counts.applications == 2 * supported + 6
-  && p.counts.excluded == 2 * (3 * builtins.length sdks - supported)
+  && p.counts.applications == 2 * supported + 2 * builtins.length (builtins.attrNames targets)
+  && p.counts.excluded == 2 * (builtins.length (builtins.attrNames targets) * builtins.length sdks - supported)
   && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
 # A suite fixture owns its upstream directories and flags, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "directories" "flags" "kind" "sourceKey" ])
