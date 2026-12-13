@@ -268,14 +268,13 @@ def regression(case, replica):
             if case["suite"] != "compiler-suite":
                 return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            required = {"source.json", "lit-source.json", "linker.sha256", "switches.json",
+            required = {"source.json", "linker.sha256", "switches.json",
                         sdk_identity, "tools.sha256", "toolchain.cmake", "configure.log"}
             require(required <= m.keys(), "missing rejected CMake configuration inputs")
             source = source_identity(root, m, {"source": case["source"]["uri"]})
-            lit_source = source_identity(root, m, {"source": case["lit"]}, "lit-source.json")
             require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
             return {"status": "build-failed", "stage": stage, "exit": data["exit"],
-                    "source": source, "litSource": lit_source,
+                    "source": source,
                     "inputs": {n: m[n] for n in sorted(required)}}
         llvm_suite = case["suite"] == "upstream-llvm"
         required = ({"source.json", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
@@ -301,13 +300,11 @@ def regression(case, replica):
                         in (root / "clang-version.txt").read_text(), "wrong Clang version")
                 build["clangVersion"] = m["clang-version.txt"]
                 build["clangResourceDir"] = m["clang-resource-dir.txt"]
-        prefix = ("test-suite :: " if compiler_suite else
-                  {"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
+        prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
                   if llvm_suite else "lld :: MachO/")
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            require({"artifacts.json", sdk_identity, "tools.sha256", "lit-source.json", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
-            lit_source = source_identity(root, m, {"source": case["lit"]}, "lit-source.json")
+            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "build.exit"} <= m.keys(), "incomplete compiler-suite evidence")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -319,7 +316,7 @@ def regression(case, replica):
             retained = {p for p in m if p.startswith("executables/")}
             require(retained <= expected_files, "wrong retained executable inventory")
             build_rc = int((root / "build.exit").read_text())
-            require(0 <= build_rc <= 255, "invalid CMake build exit")
+            require(0 <= build_rc <= 255 and data["exit"] == build_rc, "CMake build exit disagreement")
             # Missing successful outputs remain invalid, but other products survive.
             completed = set()
             if "ninja.log" in m:
@@ -331,7 +328,7 @@ def regression(case, replica):
             build = {"executables": dict.fromkeys(paths), "productErrors": {},
                      "buildExit": build_rc,
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
-                     "litSource": lit_source, "toolchain": m["toolchain.cmake"]}
+                     "toolchain": m["toolchain.cmake"]}
             # A successful Ninja edge must have an original retained product,
             # even when other independent targets failed.
             successful_files = expected_files if build_rc == 0 else (
@@ -344,8 +341,10 @@ def regression(case, replica):
                     build["executables"][path.removeprefix("executables/")] = m[path]
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     build["productErrors"][path] = str(exc)
-        # Reporting is a separate observation. Missing or malformed lit output
-        # must not erase independently verified CMake/Ninja products.
+            return {"status": "invalid" if build["productErrors"] else "complete",
+                    "exit": build_rc, "source": source, "host": m["host.txt"],
+                    "linker": m["linker.sha256"], "switches": m["switches.json"], **build}
+        # Only actual upstream regression suites need native lit results.
         require({"lit.exit", "lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
@@ -353,9 +352,7 @@ def regression(case, replica):
         require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
         discovered = {name.removeprefix(prefix) for name in names}
         require(len(discovered) == len(names), "duplicate discovered test")
-        if compiler_suite:
-            require(discovered == {p + ".test" for p in paths}, "CMake artifacts and lit inventory disagree")
-        elif not case["discover"]:
+        if not case["discover"]:
             require(discovered == set(case["tests"]), "wrong explicit lit inventory")
         tests = {}
         native_tests = read_json(root / "lit.json")["tests"]
@@ -373,9 +370,9 @@ def regression(case, replica):
             require(set(tests) == discovered, "incomplete discovered lit suite")
         rc = int((root / "lit.exit").read_text())
         require(0 <= rc <= 255, "invalid native lit exit status")
-        require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
+        require(data["exit"] == rc, "worker exit disagreement")
         linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"], "switches": m["switches.json"]}
-        return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests,
+        return {"status": "complete", "tests": tests,
                 "exit": rc, "source": source, "host": m["host.txt"], **linker_inputs, **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}

@@ -39,7 +39,7 @@ let
   }) (pkgs.lib.unique (
     [ suite.sourceKey (builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json)).source ]
     ++ map (s: s.sourceKey) (builtins.attrValues suite.matching)
-    ++ builtins.concatMap (s: [ s.sourceKey s.litSourceKey ]) (builtins.attrValues (import ./compiler-suites.nix))
+    ++ map (s: s.sourceKey) (builtins.attrValues (import ./compiler-suites.nix))
     ++ map (a: a.sourceKey) (builtins.filter (a: a ? sourceKey) (builtins.attrValues registry.apps))
   )));
   # Select native packages directly; retain only actual custom build recipes.

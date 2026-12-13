@@ -129,8 +129,7 @@ let
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON { inherit (s) directories flags; }));
     suite = "compiler-suite";
-    runner = "ubuntu-24.04"; discover = true; reference = false;
-    tests = null;
+    runner = "ubuntu-24.04"; reference = false;
     source = { inherit (s) sourceKey uri inspectVersion; };
     inherit (linkers.${s.linker}) runtime;
     linkerDefinition = linkers.${s.linker};
@@ -161,7 +160,6 @@ let
       ++ lib.optional (builtins.any (c: c.appDefinition.swift or false) candidates) "isim-swift"
       ++ map (c: "source-" + c.appDefinition.sourceKey) (builtins.filter (c: c.appDefinition ? sourceKey) candidates)
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
-      ++ map (c: "source-" + c.litSourceKey) compilerCases
       ++ map (c: c.linker) (builtins.filter (c: c ? linker && !(c.reference or false)) regressionCases)
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
       ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
