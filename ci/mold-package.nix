@@ -6,7 +6,7 @@ pkgs.rustPlatform.buildRustPackage {
     src = source.outPath;
     cargoLock.lockFile = source.outPath + "/Cargo.lock";
     nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
-    cargoBuildFlags = [ "-p" "mold-macho-cli" "--bin" "mold" ];
+    cargoBuildFlags = [ "-p" (builtins.fromTOML (builtins.readFile (source.outPath + "/cli/Cargo.toml"))).package.name "--bin" "mold" ];
     buildNoDefaultFeatures = true;
     buildFeatures = [ "macho-arm64" "macho-x86_64" ];
     # Qualification is the separately executed original-output regression matrix.

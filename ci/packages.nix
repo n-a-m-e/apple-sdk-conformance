@@ -49,10 +49,14 @@ let
     source = inputs.mold;
   };
   classic = (import ./cctools-packages.nix { inherit pkgs inputs; }).classic;
-  customLinkers = { inherit mold; cctools = classic; };
+  customLinkers = {
+    inherit mold;
+    mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
+    cctools = classic;
+  };
   linkerPackages = builtins.mapAttrs (_: definition:
-    import ./package-overrides.nix { inherit pkgs definition; base = customLinkers.${definition.kind}; })
-    (filterAttrs (_: d: builtins.hasAttr d.kind customLinkers) registry.linkers);
+    import ./package-overrides.nix { inherit pkgs definition; base = customLinkers.${definition.sourceKey or definition.kind}; })
+    (filterAttrs (_: d: builtins.hasAttr (d.sourceKey or d.kind) customLinkers) registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     builtins.concatMap (target:
       [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }]

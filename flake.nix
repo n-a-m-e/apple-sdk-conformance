@@ -4,6 +4,7 @@
     nixpkgs17.url = "github:NixOS/nixpkgs/205fd4226592cc83fd4c0885a3e4c9c400efabb5";
     nixpkgs = { url = "github:NixOS/nixpkgs/300bae71132bafa9129482de1f63f66e7dd22543";  };
     mold = { url = "github:rui314/mold-macho/03ee61e0954d031cea5deab3159e328b37626a98"; flake = false;  };
+    mold-main = { url = "github:rui314/mold/84882dcf3a014be860bdbb0bacf01c02477f4825"; flake = false; };
     cctools = { url = "github:tpoechtrager/cctools-port/c6fff8497ce090bd74dd1fdf71d59c02593223c9"; flake = false;  };
     tapi = { url = "github:tpoechtrager/apple-libtapi/2a5705470a92691520fa2ff589482ea6c4039740"; flake = false;  };
     dispatch = { url = "github:tpoechtrager/apple-libdispatch/75d416fbffb9ef05e94559d193917ffb007c6f0d"; flake = false;  };

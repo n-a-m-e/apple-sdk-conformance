@@ -13,6 +13,7 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
+  pairedSuites = names: builtins.concatMap (name: [ name (name + "-scalino") ]) names;
   linkerRegistry = import ./linkers.nix;
   lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
   # Explicit cross-version controls: no substitution if a selected variant disappears.
@@ -74,6 +75,11 @@ let
   ];
   };
 in {
+  # Compare the original fork, patched fork and merged upstream without porting patches.
+  mold-comparison = {
+    applications = [ (linux [ "minidarwin-21" "scalino-ios" ] both
+      [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
+  };
   # Focused only: establish native Zig CC driver compatibility before routine selection.
   zig = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
@@ -126,11 +132,7 @@ in {
     }) ];
   };
   llvm-lto = {
-
-    compilerSuites = [
-      "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full"
-      "llvm-lto-off-scalino" "llvm-lto-thin-scalino" "llvm-lto-full-scalino"
-    ];
+    compilerSuites = pairedSuites [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
@@ -154,12 +156,7 @@ in {
     }) ];
   };
   llvm-more-unit-tests = {
-
-    compilerSuites = [
-      "llvm-threads" "llvm-threads-scalino"
-      "llvm-optimizer" "llvm-optimizer-scalino"
-      "llvm-multisource-unit" "llvm-multisource-unit-scalino"
-    ];
+    compilerSuites = pairedSuites [ "llvm-threads" "llvm-optimizer" "llvm-multisource-unit" ];
   };
   optimisation-scalino = {
     applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
@@ -168,80 +165,56 @@ in {
   };
   # Use upstream's maintained compile-time application collection unchanged.
   llvm-ctmark = {
-
-    compilerSuites = [ "llvm-ctmark" "llvm-ctmark-scalino" ];
+    compilerSuites = pairedSuites [ "llvm-ctmark" ];
   };
   llvm-benchmarks = {
-
-    compilerSuites = [
-      "llvm-benchmarks-c" "llvm-benchmarks-c-scalino"
-      "llvm-benchmarks-cxx" "llvm-benchmarks-cxx-scalino"
-    ];
+    compilerSuites = pairedSuites [ "llvm-benchmarks-c" "llvm-benchmarks-cxx" ];
   };
   # Larger original applications use the same upstream CMake and lit route.
   llvm-applications = {
-
-    compilerSuites = [
-      "llvm-applications-c" "llvm-applications-c-scalino"
-      "llvm-applications-cxx" "llvm-applications-cxx-scalino"
-    ];
+    compilerSuites = pairedSuites [ "llvm-applications-c" "llvm-applications-cxx" ];
   };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
-
     regressions = discoverMatching
       lldVariants;
   };
   macho-llvm22 = {
-
     regressions = discoverMatching
       [ "llvm22" "llvm22-upstream" ];
   };
   llvm-mc-versions = {
-
     regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.compilerSiteVersions;
   };
   llvm-macho-inspection = {
-
     regressions = builtins.concatMap (llvm: map (directory: {
       inherit llvm directory; project = "llvm"; tests = null;
     }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.compilerSiteVersions;
   };
   llvm-mc-regressions = {
-
     regressions = [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
   };
   llvm-codegen-regressions = {
-
     regressions = codegenRegressions "22";
   };
   llvm-codegen-versions = {
-
     regressions = builtins.concatMap codegenRegressions suite.compilerSiteVersions;
   };
   clang-regressions = {
-
     regressions = clangRegressions "22";
   };
   clang-regression-versions = {
-
     regressions = builtins.concatMap clangRegressions suite.compilerSiteVersions;
   };
   macho-cross-discovery = {
-
     regressions = map (linker: macho linker suite.commonVersion null)
       crossControls;
   };
   llvm-architecture = {
-
-    compilerSuites = [ "llvm-architecture" "llvm-architecture-scalino" ];
+    compilerSuites = pairedSuites [ "llvm-architecture" ];
   };
   llvm-more-applications = {
-
-    compilerSuites = [
-      "llvm-more-applications-c" "llvm-more-applications-c-scalino"
-      "llvm-more-applications-cxx" "llvm-more-applications-cxx-scalino"
-    ];
+    compilerSuites = pairedSuites [ "llvm-more-applications-c" "llvm-more-applications-cxx" ];
   };
   smoke = { applications = applications.smoke; };
   full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching [ "llvm22" "llvm22-upstream" ]; };

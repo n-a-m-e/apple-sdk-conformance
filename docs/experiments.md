@@ -158,6 +158,10 @@ Focused `scenarios = [ "darling-control" ];` selects the original upstream Darli
 
 Focused iSim project experiments can select registered LLVM Clang and LLD versions 21 or newer (including patched and pristine variants), consistent with the pinned upstream README and its `isim cc` tool selection. Routine scenarios retain their original explicit controls. This is structural eligibility, not build qualification. The iSim SDK and Intel simulator restrictions remain, and the worker still verifies the selected linker is not displaced by a sibling or PATH tool.
 
+## Mold upstream merge control
+
+The standalone [mold-macho repository](https://github.com/rui314/mold-macho/tree/03ee61e0954d031cea5deab3159e328b37626a98) has been merged into [mold](https://github.com/rui314/mold/tree/84882dcf3a014be860bdbb0bacf01c02477f4825). Focused `scenarios = [ "mold-comparison" ];` compares both unmodified source revisions with the existing patched fork on MiniDarwin 21 and Scalino iOS, for device and Intel simulator, with minimal and Handmade C fixtures. All three candidates use the same native Nix Cargo build recipe; the package name comes from the upstream CLI manifest, with only the two Mach-O target features selected. The merged upstream uses UUID version 3 for content-derived UUIDs, but still hashes the salt and concatenated page hashes rather than the experimental local leaf and region scheme. Header-padding, stub alignment and single-record unwind implementations still differ. No patched behaviour is silently ported or retired. The merged candidate and its Cargo closure require qualification; this is not a routine scope or activation request.
+
 ## LLVM patch retirement: native layout options
 
 Source audit, 2026-12-13: compare the 15 local LLVM patches with [pinned LLVM 23.1.5](https://github.com/llvm/llvm-project/tree/392dfff97d29b59d77e5cac6d4b6ef2585fe7117/lld/MachO) and [LLVM main at a8d64261](https://github.com/llvm/llvm-project/tree/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO). Neither source inspection nor a passing upstream regression proves Apple byte parity. Do not remove a patch merely because its code has moved.

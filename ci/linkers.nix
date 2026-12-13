@@ -49,6 +49,7 @@ in {
     executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
   mold = mold // { patches = moldPatches; };
   mold-upstream = mold;
+  mold-main-upstream = mold // { sourceKey = "mold-main"; };
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
 } // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine
