@@ -44,7 +44,7 @@ let
        inherit (a) products;
      };
   referenceFor = c: {
-    inherit (c) app target;
+    inherit (c) target;
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
@@ -69,7 +69,7 @@ let
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
   paired = map (c: if c ? reasons then c else
-    let ref = makeCase (referenceFor c); in
+    let ref = makeCase (referenceFor c // { inherit (c) app; }); in
     if ref ? reasons then {
       inherit (c) id app target sdk compiler linker;
       reasons = map (r: "reference-" + r) ref.reasons;
@@ -77,7 +77,7 @@ let
   partitioned = builtins.partition (c: c ? reasons) paired;
   excluded = partitioned.right;
   eligible = partitioned.wrong;
-  applicationCases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
+  applicationCases = distinct (eligible ++ map (c: makeCase (referenceFor c // { inherit (c) app; })) eligible);
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
@@ -139,15 +139,14 @@ let
   compilerRequests = lib.unique (select "compilerSuites");
   compilerCases = map (name: let
     s = compilerSuites.${name};
-    baselineCompiler = compilers.${s.compiler}.baseline;
-    baselineLinker = linkers.${s.linker}.baseline;
+    baseline = referenceFor s;
     # CMake needs a target processor for its platform configuration; upstream
     # test-suite determines ARCH and ENDIAN from the selected compiler.
     arch = builtins.head (lib.splitString "-" targets.${s.target});
     processor = { arm64 = "aarch64"; x86_64 = "x86_64"; }.${arch};
     referenceConfig = { inherit processor; inherit (s) sourceKey directories flags;
       uri = sources.uri s.sourceKey; triple = targets.${s.target};
-      compiler = baselineCompiler; linker = baselineLinker; };
+      inherit (baseline) compiler linker; };
   in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
     inherit processor;
     id = "compiler-suite-" + name;
@@ -156,10 +155,7 @@ let
     source = { inherit (s) sourceKey; uri = sources.uri s.sourceKey;
       inspectVersion = compilers.${s.compiler}.version; };
   }) compilerRequests;
-  compilerReferences = distinct (map (c: let
-    compiler = compilers.${c.compiler}.baseline;
-    linker = linkers.${c.linker}.baseline;
-  in c // (toolchain { sdk = "apple"; inherit (c) target; inherit compiler linker; }) // {
+  compilerReferences = distinct (map (c: c // toolchain (referenceFor c) // {
     id = c.ref;
     source = builtins.removeAttrs c.source [ "inspectVersion" ];
   }) compilerCases);

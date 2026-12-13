@@ -43,8 +43,11 @@ let
     && builtins.all (c: !(c ? appDefinition && c.appDefinition ? builderPackage)
       || c.reference || !(c.sdkDefinition.assembly ? package)
       || c.sdkDefinition.assembly.package == c.appDefinition.builderPackage) p.cases
-    && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
-      && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
+    && builtins.all (c: (!(c ? compiler) || (c.compilerDefinition == registry.compilers.${c.compiler}
+      && !(c.compilerDefinition ? kind)
+      && builtins.elem (if c.reference or false then "macos" else "linux") c.compilerDefinition.hosts))
+      && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
+      && builtins.elem (if c.reference or false then "macos" else "linux") c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
       (!(c ? endian) && !(c ? architecture)
        && (if lib.hasPrefix "arm64-" c.triple then c.processor == "aarch64"

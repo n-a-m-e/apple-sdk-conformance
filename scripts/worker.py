@@ -84,7 +84,7 @@ def execute(case, work, log):
     def tool(role):
         definition = case[role + "Definition"]
         executable = definition["executable"]
-        if definition["kind"] in ("xcrun", "native"):
+        if case.get("reference", False):
             return Path(xcrun(executable))
         return package(case[role]) / "bin" / executable
 
@@ -162,7 +162,6 @@ def execute(case, work, log):
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"
             definition = case["linkerDefinition"]
-            linker = definition["kind"]
             ld = tool("linker")
             run("sha256sum", ld, output=evidence / "linker.sha256")
             stage = "prepare-bundle"
@@ -191,7 +190,7 @@ def execute(case, work, log):
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
             libraries = app.get("linkFlags", [])
-            if linker == "native":
+            if reference:
                 cmd = [cc, "-target", triple, "-isysroot", root, *definition["linkFlags"], "-Wl,-no_adhoc_codesign",
                        "evidence/main.o", *libraries, "-o", exe]
             else:

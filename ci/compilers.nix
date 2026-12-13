@@ -3,16 +3,16 @@ let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
 in {
-  apple-clang = { kind = "xcrun"; hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
+  apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
-  value = { kind = "nix"; hosts = [ "linux" ]; baseline = "apple-clang";
+  value = { hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit (sources.zigReleases.${version}) package release;
     executable = "zig"; arguments = [ "cc" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
   value = {
-    kind = "nix"; hosts = [ "linux" ]; baseline = "apple-clang";
+    hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = sources.llvmNixpkgs version;
     package = "llvmPackages_" + version + ".clang-unwrapped";
     inherit version;

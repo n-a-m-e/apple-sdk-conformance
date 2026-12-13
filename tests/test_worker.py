@@ -38,7 +38,7 @@ class WorkerTests(unittest.TestCase):
                               "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
             "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
-            "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix", "executable": "clang", "arguments": []},
+            "compiler": "llvm22-clang", "compilerDefinition": {"executable": "clang", "arguments": []},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"], "runtime": {"CG_SELECTED": "1"}},
             "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
         }
@@ -196,7 +196,7 @@ class WorkerTests(unittest.TestCase):
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", reference=True, compiler="apple-clang", linker="apple-modern",
-                    compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
+                    compilerDefinition={"executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", flags=[], directories=["suite"])
@@ -240,7 +240,7 @@ class WorkerTests(unittest.TestCase):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
-                    compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
+                    compilerDefinition={"executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",

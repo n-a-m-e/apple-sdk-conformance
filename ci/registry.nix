@@ -29,7 +29,7 @@ let
       && !(builtins.hasAttr name defs)
       && (additions.${name}.host or "linux") == "linux"
       && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ]
-      && !(builtins.elem (additions.${name}.kind or "") [ "native" "xcrun" ]))
+      && (additions.${name}.kind or "") != "native")
       (builtins.attrNames additions);
     builtins.mapAttrs (_: normalize) (defs // additions);
 in {
