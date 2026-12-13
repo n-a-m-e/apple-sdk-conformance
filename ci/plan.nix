@@ -126,10 +126,17 @@ let
     s = compilerSuites.${name};
     baselineCompiler = compilers.${s.compiler}.baseline;
     baselineLinker = linkers.${s.linker}.baseline;
-    referenceConfig = { inherit (s) sourceKey processor architecture endian directories flags;
+    # Match the upstream DetectArchitecture.c names and CMake processor
+    # spelling to the selected target, not to the runner architecture.
+    arch = builtins.head (lib.splitString "-" targets.${s.target});
+    platform = {
+      arm64 = { processor = "aarch64"; architecture = "AArch64"; };
+      x86_64 = { processor = "x86_64"; architecture = "x86"; };
+    }.${arch} // { endian = "little"; };
+    referenceConfig = platform // { inherit (s) sourceKey directories flags;
       uri = sources.uri s.sourceKey; triple = targets.${s.target};
       compiler = baselineCompiler; linker = baselineLinker; };
-  in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
+  in (builtins.removeAttrs s [ "sourceKey" ]) // platform // (toolchain { inherit (s) sdk target compiler linker; }) // {
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";

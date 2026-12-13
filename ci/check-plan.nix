@@ -29,9 +29,12 @@ let
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
       && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
-      (if c.reference then !(c.source ? inspectVersion)
-       else c.source.inspectVersion == c.compilerDefinition.version
-         && builtins.elem ("lit-llvm-" + c.compilerDefinition.version) p.dependencies)) p.cases
+      (c.endian == "little"
+       && (if lib.hasPrefix "arm64-" c.triple then c.processor == "aarch64" && c.architecture == "AArch64"
+           else lib.hasPrefix "x86_64-" c.triple && c.processor == "x86_64" && c.architecture == "x86")
+       && (if c.reference then !(c.source ? inspectVersion)
+           else c.source.inspectVersion == c.compilerDefinition.version
+             && builtins.elem ("lit-llvm-" + c.compilerDefinition.version) p.dependencies))) p.cases
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;

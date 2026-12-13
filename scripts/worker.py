@@ -260,7 +260,8 @@ def execute(case, work, log):
                 prepend_path(llvm)
                 cxx = cc.parent / "clang++"
                 ar, ranlib, strip = (llvm / name for name in ("llvm-ar", "llvm-ranlib", "llvm-strip"))
-                linkflags = f"--ld-path={ld} -Wl,-no_adhoc_codesign"
+                linkflags = shlex.join([f"--ld-path={ld}", "-Wl,-no_adhoc_codesign",
+                    *[arg for flag in definition["linkFlags"] for arg in ("-Xlinker", flag)]])
                 sysroot = work / ("iPhoneSimulator.sdk" if simulator else "iPhoneOS.sdk")
                 sysroot.symlink_to(root, target_is_directory=True)
             require(Path(sysroot).is_dir(), "missing sysroot")

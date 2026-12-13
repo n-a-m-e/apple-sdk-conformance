@@ -4,9 +4,6 @@ let
     sourceKey = "llvm-test-suite";
     sdk = "minidarwin-21";
     target = "device";
-    processor = "aarch64";
-    architecture = "AArch64";
-    endian = "little";
     compiler = "llvm22-clang";
     linker = "llvm22-upstream";
     flags = [];

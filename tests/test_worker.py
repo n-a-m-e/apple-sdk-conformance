@@ -136,6 +136,7 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
         self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
+        self.assertIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
@@ -149,6 +150,8 @@ class WorkerTests(unittest.TestCase):
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
+        self.assertIn("-Wl,-ld_new", Path("evidence/toolchain.cmake").read_text())
+        self.assertNotIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
                              for args, _, _ in self.commands))
         self.assertTrue(all("CG_SELECTED" not in env and "CG_STALE" not in env
