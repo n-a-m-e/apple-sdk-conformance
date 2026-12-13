@@ -9,14 +9,13 @@ let
   assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};
-  fetchAsset = file: pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${file.name}"; inherit (file) sha256; };
+  fetchAsset = sources.releaseAsset pkgs def;
   archive = fetchAsset asset;
   arch = builtins.head (pkgs.lib.splitString "-" triple);
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   upstream = assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey};
-  retarget = def.stage == "retargeted";
-  retargetMethod = if retarget then def.retargetMethod or "stubs" else "none";
+  inherit (def) retargetMethod;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   original =
     if a.kind == "verified-minidarwin" then
@@ -84,10 +83,9 @@ let
   patches = import ./patches.nix { inherit pkgs; definition = def; };
   retargetStubs = retargetMethod == "stubs";
 in assert def.host == "linux" && builtins.elem target def.targets;
-assert builtins.elem def.stage [ "original" "retargeted" ];
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
 if patches == [] && !retargetStubs then original else pkgs.applyPatches {
-  name = "${sdk}-${target}-" + (if retarget then "retargeted" else "patched");
+  name = "${sdk}-${target}-" + (if retargetMethod == "none" then "patched" else "retargeted");
   src = original;
   inherit patches;
   allowSubstitutes = true;

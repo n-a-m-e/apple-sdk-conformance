@@ -26,10 +26,7 @@ let
       inherit pkgs;
       name = "isim-distribution";
       assembly = { kind = "archive"; root = release.distributionRoot; };
-      source = pkgs.fetchurl {
-        url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
-        inherit (asset) sha256;
-      };
+      source = sources.releaseAsset pkgs release asset;
     };
   sourcePackages = pkgs.lib.mapAttrs' (key: _:
     pkgs.lib.nameValuePair ("source-" + key)

@@ -9,6 +9,8 @@ let
 in
 assert builtins.deepSeq registry true;
 assert builtins.deepSeq narLock true;
+assert builtins.all (d: builtins.elem d.retargetMethod [ "none" "stubs" "build" ])
+  (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (name: let d = permanent.linkers.${name}; in
   d.patches == [] && d.runtime == {}

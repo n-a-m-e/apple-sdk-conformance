@@ -9,6 +9,10 @@ let
   uri = name: flakeInputs.${name}.url;
 in {
   inherit lock uri flakeInputs;
+  releaseAsset = pkgs: release: asset: pkgs.fetchurl {
+    url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
+    inherit (asset) sha256;
+  };
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs or "nixpkgs";
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   sdkReleases = lock.sdk;

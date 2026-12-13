@@ -9,7 +9,7 @@ let
     name = "minidarwin-" + version;
     value = {
       inherit (mini) repo;
-      kind = "release"; host = "linux"; stage = "retargeted";
+      kind = "release"; host = "linux"; retargetMethod = "stubs";
       targets = [ "device" "simulator" ];
       assembly = { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; source = pin ("minidarwin" + version); };
     } // mini.versions.${version};
@@ -20,7 +20,7 @@ let
       name = "osxcross-open-" + (builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
       value = {
         inherit (open) repo tag;
-        kind = "release"; host = "linux"; stage = "retargeted";
+        kind = "release"; host = "linux"; retargetMethod = "stubs";
         targets = if builtins.substring 0 3 version == "10." then [ "simulator" ] else [ "device" "simulator" ];
         assembly = { kind = "archive"; root = "MacOSX" + version + ".sdk"; };
         asset = {
@@ -31,18 +31,18 @@ let
     }) (builtins.attrNames open.variants.${version})
   ) (builtins.attrNames open.variants));
   control = assembly: {
-    kind = "assembled"; host = "linux"; stage = "retargeted";
+    kind = "assembled"; host = "linux"; retargetMethod = "stubs";
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
 in {
-    apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; stage = "original"; };
+    apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
-      kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "original";
+      kind = "release"; host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
       assembly = { kind = "distribution"; root = "sdk"; };
     } // sources.sdkReleases.isim;
     ravynos = {
-      kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "retargeted";
+      kind = "release"; host = "linux"; targets = [ "simulator" ]; retargetMethod = "stubs";
       assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
@@ -53,7 +53,7 @@ in {
     # Upstream generates target-specific libc/Objective-C stubs from open Darwin headers;
     # these are not full iOS SDKs or evidence of UIKit/SwiftUI availability.
     scalino-ios = {
-      kind = "assembled"; host = "linux"; stage = "original";
+      kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "device" "simulator" "simulator-arm64" ];
       assembly = { kind = "scalino"; sourceKey = "scalino"; source = pin "scalino"; triples = {
         device = "aarch64-apple-ios";
@@ -64,7 +64,7 @@ in {
     # Darling supplies original Mach-O dylibs, not retargetable text stubs.
     # Its upstream Nix build disables i386; probe only the Intel simulator.
     darling = {
-      kind = "assembled"; host = "linux"; stage = "original";
+      kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "simulator" ];
       assembly = { kind = "upstream-package"; sourceKey = "darling";
         source = pin "darling"; package = "darlingPackages.sdk"; root = ""; };
@@ -83,7 +83,7 @@ in {
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
     llvm22-simulator-fixture = {
-      kind = "assembled"; host = "linux"; stage = "original";
+      kind = "assembled"; host = "linux"; retargetMethod = "none";
       targets = [ "simulator" "simulator-arm64" ];
       assembly = { kind = "source-tree"; sourceKey = "lit22"; source = pin "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
