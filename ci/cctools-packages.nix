@@ -16,7 +16,6 @@ let
   };
   cmakeInputs = {
     nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.cmake pkgs.ninja ];
-    CMAKE_POLICY_VERSION_MINIMUM = "3.5";
   };
   tapi = pkgs.stdenv.mkDerivation (common // cmakeInputs // {
     pname = "conformance-libtapi";
