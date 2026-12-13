@@ -57,8 +57,9 @@ let
     lib.mapCartesianProduct (c: c) dimensions;
   selected = if focused then experiment.scenarios or []
     else builtins.filter (level: levels.${level} <= levels.${scope}) [ "smoke" "full" "experimental" ];
-  select = key: builtins.concatMap (level: scenarios.${level}.${key}) selected;
-  applicationGroups = select "applications" ++ (if focused then experiment.applications or [] else []);
+  select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
+    ++ lib.optionals focused (experiment.${key} or []);
+  applicationGroups = select "applications";
   requestedRows = map makeCase (lib.unique (builtins.concatMap expand applicationGroups
     ++ (if focused then experiment.cases or [] else [])));
   requested = map (c: c.id) requestedRows;
@@ -78,7 +79,7 @@ let
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
     && !(builtins.elem "Inputs" (lib.splitString "/" path));
   validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
-  regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
+  regressionRequests = lib.unique (select "regressions");
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
   classicCases = map (r:
@@ -121,7 +122,7 @@ let
     }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
-  compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
+  compilerRequests = lib.unique (select "compilerSuites");
   compilerCases = map (name: let
     s = compilerSuites.${name};
     baselineCompiler = compilers.${s.compiler}.baseline;
@@ -186,7 +187,9 @@ let
   macos = matrix "macos-26";
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
-assert builtins.all (level: builtins.hasAttr level scenarios) selected;
+assert builtins.all (level: builtins.hasAttr level scenarios
+  && builtins.all (key: builtins.elem key [ "applications" "regressions" "compilerSuites" ])
+    (builtins.attrNames scenarios.${level})) selected;
 assert unique requested;
 assert unique compilerRequests;
 assert !focused || (requested != [] || cases != []);
