@@ -18,6 +18,7 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
+  sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ]) names;
   suites = apps: sdks: {
     inherit apps sdks; targets = [ "device" ];
     compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
@@ -132,14 +133,12 @@ in {
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
-    applications = [
-      (linux [ "osxcross-open-265-core" "osxcross-open-265-full" ] both [ "llvm22-upstream" "cctools" ])
-      (linux [ "bitten-darwin" "darling" ] sim [ "llvm22-upstream" "cctools" ])
-    ];
+    applications = sdkReleases
+      (sdkNames (d: (d.repo or null) == sources.sdkReleases.osxcross-open.repo)
+        ++ [ "bitten-darwin" "darling" ]);
   };
   minidarwin-releases = {
-    applications = map
-      (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ])
+    applications = sdkReleases
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   zig-sdks = {
