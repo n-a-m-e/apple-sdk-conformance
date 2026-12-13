@@ -26,6 +26,23 @@ let
     && builtins.all (row: row.reasons != []) p.excluded
     && (p.cases ++ p.excluded) != []
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
+    # Check the actual dependency contract for every resolved case, not
+    # individual named scenarios. Reference-only plans need no Linux roots.
+    && (builtins.elem "worker-tools" p.dependencies) == builtins.any (c: !(c.reference or false)) p.cases
+    && builtins.elem "verify-tools" p.dependencies
+    && builtins.all (c: let
+      app = c.appDefinition or {};
+      v = c.source.inspectVersion or null;
+      required = lib.optional (c ? sdk) ("sdk-" + c.sdk + "-" + c.target)
+        ++ lib.optional (c ? compiler) c.compiler
+        ++ lib.optional (c ? linker) c.linker
+        ++ lib.optional (c.source ? sourceKey) ("source-" + c.source.sourceKey)
+        ++ lib.optional (app ? builderPackage) app.builderPackage
+        ++ lib.optional (app ? swiftPackage) app.swiftPackage
+        ++ lib.optional (v != null) ("lit-llvm-" + v)
+        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) (c.project + "-site-shell-" + v) ];
+    in (c.reference or false) || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
+    && (builtins.any (c: !(c.reference or false)) p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? runtime) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
@@ -53,8 +70,7 @@ let
        && (if lib.hasPrefix "arm64-" c.triple then c.processor == "aarch64"
            else lib.hasPrefix "x86_64-" c.triple && c.processor == "x86_64")
        && (if c.reference then !(c.source ? inspectVersion)
-           else c.source.inspectVersion == c.compilerDefinition.version
-             && builtins.elem ("lit-llvm-" + c.compilerDefinition.version) p.dependencies))) p.cases
+           else c.source.inspectVersion == c.compilerDefinition.version))) p.cases
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;
@@ -139,19 +155,17 @@ assert projectToolchains.counts.applications == 5;
 assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
-assert nativeOnly.dependencies == [ "verify-tools" ];
+assert validate { experiment = null; plan = nativeOnly; };
+assert validate { experiment = null; plan = nativeDiscovery; };
 assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };
 assert builtins.length classicPlan.cases == 2;
-assert builtins.all (c: c.source.inspectVersion == c.compilerDefinition.version
-  && builtins.elem ("lit-llvm-" + c.source.inspectVersion) classicPlan.dependencies) classicPlan.cases;
+assert builtins.all (c: c.source.inspectVersion == c.compilerDefinition.version) classicPlan.cases;
 assert builtins.length mergedLit.cases == 1;
 assert (builtins.head mergedLit.cases).tests == [ "a.s" "b.s" "c.s" ];
 assert builtins.length discoveredLit.cases == 1;
 assert (builtins.head discoveredLit.cases).tests == null;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
-assert builtins.elem "clang-site-shell-22" nativeDiscovery.dependencies
-  && builtins.elem "llvm22-clang" nativeDiscovery.dependencies;
 # All registered releases accept native discovery for every upstream project.
 assert let
   suite = import ./lit-suite.nix;
@@ -164,9 +178,7 @@ assert let
     ]) suite.versions;
   };
 in builtins.length p.cases == 2 * builtins.length suite.versions
-  && builtins.all (version: builtins.all (project:
-    builtins.elem (project + "-site-shell-" + version) p.dependencies)
-    [ "llvm" "clang" ]) suite.versions;
+  && validate { experiment = null; plan = p; };
 assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
 assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;
@@ -179,8 +191,6 @@ in candidateCount "sdk-comparison" == 2 * supported
   && p.counts.applications == 2 * supported + 6
   && p.counts.excluded == 2 * (3 * builtins.length sdks - supported)
   && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
-assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").dependencies)
-  [ "sdk-isim-simulator" "isim-distribution" "swift-624" ];
 assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
@@ -213,12 +223,9 @@ in builtins.all (version:
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);
-assert builtins.elem "llvm-tblgen-22" (focusedPlan "macho-llvm22").dependencies;
 assert builtins.all (c: c.project == "llvm" && c.tests == null
   && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
   (focusedPlan "llvm-macho-inspection").cases;
-assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
-  (focusedPlan "llvm-mc-versions").dependencies) (import ./lit-suite.nix).versions;
 assert let cases = (focusedPlan "llvm-codegen-versions").cases;
   versions = lib.unique (map (c: c.source.inspectVersion) cases);
   control = (focusedPlan "llvm-codegen-regressions").cases;
@@ -226,8 +233,6 @@ in builtins.all (version:
   let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
       selection = cs: map (c: { inherit (c) project directory tests; }) cs;
   in selection selected == selection control
-    && builtins.all (c: builtins.elem ("lit-llvm-" + version)
-      (focusedPlan "llvm-codegen-versions").dependencies) selected
 ) versions;
 assert let cases = (focusedPlan "clang-regression-versions").cases;
   versions = lib.unique (map (c: c.source.inspectVersion) cases);
@@ -255,7 +260,6 @@ in d.patches == builtins.filter (p: !(builtins.elem p.path removed.${mode})) bas
     ++ lib.optionals (builtins.elem header removed.${mode}) [ "-headerpad" padding.${target} ]
     ++ lib.optionals (builtins.elem stub removed.${mode} && target == "simulator") [ "-sectalign" "__TEXT" "__stubs" "2" ]
   && builtins.removeAttrs d [ "patches" "linkFlags" ] == builtins.removeAttrs base [ "patches" "linkFlags" ]
-  && builtins.elem name sample.dependencies
 ) (builtins.attrNames removed)) (builtins.attrNames padding);
 {
   inherit registryChecks;
