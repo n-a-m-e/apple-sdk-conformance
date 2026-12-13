@@ -278,6 +278,15 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
             check("22.1.80")
 
+    def test_native_filecheck_ignores_inherited_options(self):
+        from verify import inspect_unsigned
+        with patch.dict("os.environ", {"FILECHECK_OPTS": "--allow-empty"}), \
+                patch("verify.subprocess.check_output", side_effect=["arm64\n", b"headers"]), \
+                patch("verify.subprocess.run") as run:
+            inspect_unsigned(self.root / "executable", "arm64-apple-ios17.0")
+        self.assertNotIn("FILECHECK_OPTS", run.call_args.kwargs["env"])
+        self.assertIn("--implicit-check-not=LC_CODE_SIGNATURE", run.call_args.args[0])
+
     def test_native_lit_exit_and_result_consistency(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
                 "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}

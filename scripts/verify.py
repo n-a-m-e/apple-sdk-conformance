@@ -90,7 +90,8 @@ def inspect_unsigned(executable, triple, mode="arch"):
         prefixes.append("SIM" if triple.endswith("-simulator") else "DEV")
     subprocess.run(["FileCheck", "tests/evidence/unsigned-macho.check", "--ignore-case",
                     "--implicit-check-not=LC_CODE_SIGNATURE", "--check-prefixes=" + ",".join(prefixes)],
-                   input=headers, check=True, timeout=30)
+                   input=headers, check=True, timeout=30,
+                   env={k: v for k, v in os.environ.items() if k != "FILECHECK_OPTS"})
 
 # Recognize the standard Mach-O/fat magic bytes only; LLVM parses all slices.
 # Never extract an untrusted archive path onto disk.
@@ -270,8 +271,9 @@ def regression(case, data):
         if case["project"] == "clang":
             require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
                     "missing packaged Clang identity")
-            require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
-                    in (root / "clang-version.txt").read_text(), "wrong Clang version")
+            release = case["source"]["release"].removeprefix("llvmorg-")
+            require(re.search(r"\bclang version " + re.escape(release) + r"(?![0-9.])",
+                              (root / "clang-version.txt").read_text()), "wrong Clang version")
     if not llvm_suite:
         release = case["linkerDefinition"]["release"]
         require(re.search(r"\bLLD " + re.escape(release) + r"(?![0-9.])",
