@@ -1,8 +1,11 @@
 name: Generate candidate NAR lock
 on:
   workflow_dispatch:
+  push:
+    branches: [lock-generation-9bea82c]
+    paths: [.github/workflows/update-locks.yml]
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   lock:
@@ -18,6 +21,19 @@ jobs:
           git add -N flake.lock
           nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
           nix flake metadata --json --no-update-lock-file >/dev/null
+      - name: Publish validated candidate only to isolated branch
+        if: github.ref == 'refs/heads/lock-generation-9bea82c'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF_NAME" = lock-generation-9bea82c
+          sha256sum flake.lock
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/flake.lock" \
+            -f branch="$GITHUB_REF_NAME" \
+            -f message="Record native Nix-generated candidate lock" \
+            -f content="$(base64 -w0 flake.lock)" --jq '.commit.sha'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: candidate-nar-lock-${{ github.run_attempt }}
