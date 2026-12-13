@@ -95,6 +95,12 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
+  public-framework-headers = {
+    applications = [ ((linux [ "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers" "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation" "apple-oss-iokituser" ]
+      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
+    }) ];
+  };
   upstream-framework-overlays = {
     applications = [ ((linux [ "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
       (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {

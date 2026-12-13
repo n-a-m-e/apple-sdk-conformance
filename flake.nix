@@ -67,6 +67,13 @@
     graphics-gd = { url = "github:quaadgras/graphics.gd/ee47783dabebc22945f5586ef4901a92c3aca14e"; flake = false; };
     xenolith = { url = "github:XenolithEngine/xenolith-engine/16f88a394bc751a67557e4ed286169b8dbaf7d97"; flake = false; };
     anyfs = { url = "github:xdqi/anyfs/f54109f43ae42acd1baaa0725c66b72867bbb495"; flake = false; };
+    apple-oss-libclosure = { url = "github:apple-oss-distributions/libclosure/b1a77ac277d4e266eaea1562cc34f1da63aeb82f"; flake = false; };
+    apple-oss-commoncrypto = { url = "github:apple-oss-distributions/CommonCrypto/d053964973f472248bf908d4425a96908d05514b"; flake = false; };
+    apple-oss-cctools-headers = { url = "github:apple-oss-distributions/cctools/7a5450708479bbff61527d5e0c32a3f7b7e4c1d0"; flake = false; };
+    apple-oss-dyld-headers = { url = "github:apple-oss-distributions/dyld/d552c40cd1de105f0ec95008e0e0c0972de43456"; flake = false; };
+    apple-oss-corefoundation = { url = "github:apple-oss-distributions/CF/dc54c6bb1c1e5e0b9486c1d26dd5bef110b20bf3"; flake = false; };
+    swift-corelibs-foundation = { url = "github:swiftlang/swift-corelibs-foundation/edfa17dd3623877a38967ae3edd356942fe4f655"; flake = false; };
+    apple-oss-iokituser = { url = "github:apple-oss-distributions/IOKitUser/7f351770710d3b93bcd894244d3824bcf2631afd"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

@@ -10,9 +10,9 @@ let
     hosts = [ "linux" ]; baseline = "apple-clang"; inherit sourceKey;
     executable = "cproc-qbe"; arguments = [];
     compileSteps = [
-      [ "cproc-qbe" "-t" "{cprocTarget}" "-o" "payload/main.qbe" "{source}" ]
-      [ backend "-t" "{qbeTarget}" "-o" "payload/main.s" "payload/main.qbe" ]
-      [ "rsasm" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "payload/main.s" ]
+      [ "cproc-qbe" "-t" "{cprocTarget}" "-o" "evidence/main.qbe" "{source}" ]
+      [ backend "-t" "{qbeTarget}" "-o" "evidence/main.s" "evidence/main.qbe" ]
+      [ "rsasm" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "evidence/main.s" ]
     ];
   };
 in {

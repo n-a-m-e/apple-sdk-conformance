@@ -105,6 +105,33 @@ in {
     anyfs-frameworks = partial "anyfs" [ "simulator" "simulator-arm64" ] {
       "System/Library/Frameworks" = "scripts/macho/sdk-stubs/Frameworks";
     };
+    # Public component headers, not complete SDKs or repaired sysroots.
+    apple-oss-blocks = partial "apple-oss-libclosure" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/Block.h" = "Block.h";
+      "usr/include/Block_private.h" = "Block_private.h";
+    };
+    apple-oss-commoncrypto = partial "apple-oss-commoncrypto" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/CommonCrypto" = "include";
+    };
+    apple-oss-cctools-headers = partial "apple-oss-cctools-headers" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/mach-o" = "include/mach-o";
+    };
+    apple-oss-dyld-headers = partial "apple-oss-dyld-headers" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/mach-o" = "include/mach-o";
+    };
+    apple-oss-corefoundation = partial "apple-oss-corefoundation" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/CoreFoundation" = ".";
+    };
+    swift-corefoundation = partial "swift-corelibs-foundation" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/CoreFoundation" = "Sources/CoreFoundation/include";
+    };
+    apple-oss-iokituser = partial "apple-oss-iokituser" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include/IOKit/IOKitLib.h" = "IOKitLib.h";
+      "usr/include/IOKit/IOCFPlugIn.h" = "IOCFPlugIn.h";
+      "usr/include/IOKit/IOCFSerialize.h" = "IOCFSerialize.h";
+      "usr/include/IOKit/IOCFUnserialize.h" = "IOCFUnserialize.h";
+      "usr/include/IOKit/IODataQueueClient.h" = "IODataQueueClient.h";
+    };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
