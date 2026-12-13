@@ -22,6 +22,9 @@ let
     in
     builtins.deepSeq p true
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
+    && builtins.all (c: c ? source && !(c ? sourceKey)
+      && !(c ? inspectVersion) && !(c ? appDefinition && c.appDefinition ? sourceKey))
+      (p.cases ++ p.regressionCases)
     && builtins.all (s:
       lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
   registryChecks = import ./check-registry.nix;

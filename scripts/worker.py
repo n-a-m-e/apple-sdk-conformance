@@ -113,7 +113,7 @@ def execute(case, work, log):
             require((evidence / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"], "wrong SDK version")
             if not simulator and policy["iosSDKBuild"] is not None:
                 require((evidence / "sdk-build.txt").read_text().strip() == policy["iosSDKBuild"], "wrong SDK build")
-        key = (app or case.get("source", {})).get("sourceKey")
+        key = case["source"].get("sourceKey")
         src = None
         if key:
             src = (package("source-" + key) / "source").resolve(strict=True)
@@ -254,7 +254,7 @@ def execute(case, work, log):
                 linkflags = " ".join(["-Wl,-no_adhoc_codesign", *definition["linkFlags"]])
                 sysroot = root
             else:
-                llvm = package("lit-llvm-" + case["inspectVersion"]) / "bin"
+                llvm = package("lit-llvm-" + case["source"]["inspectVersion"]) / "bin"
                 prepend_path(llvm)
                 compiler = package(case["compiler"]) / "bin"
                 cc, cxx = compiler / "clang", compiler / "clang++"
@@ -375,9 +375,9 @@ def execute(case, work, log):
             run("python3", lit, "-v", "-j", "2", "--order=lexical", "--time-tests", "--output", "evidence/lit.json", *tests)
 
         elif kind == "classic-ld64":
-            cc = package("llvm22-clang") / "bin/clang"
+            cc = package(case["compiler"]) / "bin/clang"
             ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
-            nm = package("lit-llvm-22") / "bin/llvm-nm"
+            nm = package("lit-llvm-" + case["source"]["inspectVersion"]) / "bin/llvm-nm"
             run("sha256sum", cc, ld, nm, output=evidence / "tools.sha256")
             stage = "inventory"
             tests = work / "unit-tests/test-cases"

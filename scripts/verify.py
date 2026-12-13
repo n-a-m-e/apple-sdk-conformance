@@ -329,7 +329,7 @@ def main():
             if rc and data["stage"] == "setup":
                 outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
             else:
-                source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
+                source_identity(root, manifest, case["source"], lock)
                 outcome = (regression if "suite" in case else application)(case, data)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
             outcome = {"status": "invalid", "detail": str(exc)}

@@ -28,6 +28,7 @@ class WorkerTests(unittest.TestCase):
         self.fail_stage = None
         self.case = {
             "appDefinition": {"kind": "asm", "leaf": "minimal", "bundle": False},
+            "source": {},
             "sdk": "public", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix"},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
@@ -128,7 +129,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_ninja_keeps_only_completed_edges(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
-        case.update(suite="compiler-suite", source={"sourceKey": "suite"}, inspectVersion="22",
+        case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
@@ -143,7 +144,7 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
-                    suite="compiler-suite", source={"sourceKey": "suite"}, inspectVersion="22",
+                    suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
@@ -153,8 +154,8 @@ class WorkerTests(unittest.TestCase):
                                      ("clang", "clang++", "ld", "ar", "ranlib", "strip")])
 
     def test_rejected_swift_project_keeps_native_tool_identities(self):
-        case = dict(self.case, sdk="isim", target="simulator-x86_64", appDefinition={
-            "kind": "xcode-project", "sourceKey": "isim", "directory": "fixture",
+        case = dict(self.case, sdk="isim", target="simulator-x86_64", source={"sourceKey": "isim"}, appDefinition={
+            "kind": "xcode-project", "directory": "fixture",
             "leaf": "Demo", "container": "Demo.xcodeproj", "scheme": "Demo",
             "configuration": "Release", "swift": True,
         })

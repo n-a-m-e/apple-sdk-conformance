@@ -22,7 +22,9 @@ let
      { inherit id app target sdk compiler linker ref;
        triple = targets.${target}; host = s.host;
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
-       runtime = l.runtime; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
+       runtime = l.runtime; appDefinition = builtins.removeAttrs a [ "sourceKey" "source" ];
+       source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = a.source; };
+       sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
        inherit profile;
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
        reference = s.host == "macos"; };
@@ -60,7 +62,6 @@ let
   eligible = builtins.filter (c: !(c ? reasons)) paired;
   cases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
   native = builtins.filter (c: c.reference) cases;
-  candidates = builtins.filter (c: !c.reference) cases;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
@@ -125,7 +126,7 @@ let
     baselineLinker = linkers.${s.linker}.baseline;
     referenceConfig = { inherit (s) sourceKey uri triple processor architecture endian directories flags;
       compiler = baselineCompiler; linker = baselineLinker; };
-  in s // {
+  in (builtins.removeAttrs s [ "sourceKey" "uri" "inspectVersion" ]) // {
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";
@@ -162,7 +163,7 @@ let
     ++ builtins.concatMap (c:
       let
         app = c.appDefinition or {};
-        source = c.appDefinition or c.source;
+        inherit (c) source;
         projectBuild = (app.kind or "") == "xcode-project";
         version = source.inspectVersion or null;
       in lib.optional (source ? sourceKey) ("source-" + source.sourceKey)
