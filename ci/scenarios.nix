@@ -88,55 +88,32 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
-  public-framework-headers = {
-    applications = [ ((linux [ "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers" "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation" "apple-oss-iokituser" ]
-      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-    }) ];
-  };
-  upstream-framework-overlays = {
-    applications = [ ((linux [ "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
-      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-    }) ];
-  };
-  open-objc-headers = {
-    applications = [ ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-    }) ];
-  };
-  padmint-sdk = {
-    applications = [ (linux [ "padmint" ] [ "device" ] [ "llvm22-upstream" ]) ];
-  };
-  partial-sdk-controls = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout" && !(d.assembly ? nixpkgs)))
-      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
+  framework-headers = {
+    applications = [
+      ((linux [ "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers" "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation" "apple-oss-iokituser" "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
+        (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+        apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
+      })
+      ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
+        apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
+      })
+    ];
   };
   alternative-linkers = {
-    applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" ]) ];
+    applications = [
+      (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" "bald" "wild" "mold-cpp-historical" "xold" "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" ])
+      (linux [ "minidarwin-21" ] [ "device" ] [ "zig-native" ])
+    ];
     regressions = [{ linker = "cctools-current"; compiler = "llvm22-clang"; }];
   };
-  xold-dynamic-control = {
-    applications = [ (linux [ "minidarwin-21" ] both [ "xold" ]) ];
-  };
   alternative-compilers = {
-    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; compilers = [ "tinycc" ];
-    }) ];
-  };
-  cproc-compilers = {
-    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "minimal-c" ]; compilers = [ "cproc-qbe12" "cproc-qbe13" "cproc-qbego" ];
-    }) ];
-  };
-  zig-native-linker = {
-    applications = [ (linux [ "minidarwin-21" ] [ "device" ] [ "zig-native" ]) ];
-  };
-  standalone-zig-linkers = {
-    applications = [ (linux [ "minidarwin-21" ] both [ "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" ]) ];
-  };
-  alternative-assemblers = {
     applications = [
+      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "handmade" ]; compilers = [ "tinycc" ];
+      })
+      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "minimal-c" ]; compilers = [ "cproc-qbe12" "cproc-qbe13" "cproc-qbego" ];
+      })
       ((linux [ "minidarwin-21" ] sim [ "llvm22-upstream" ]) // {
         apps = [ "minimal" ]; compilers = [ "nasm" "yasm" ];
       })
@@ -159,11 +136,6 @@ in {
     applications = map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ])
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
-  };
-  osxcross-releases = {
-    applications = map
-      (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])
-      (sdkNames (d: (d.repo or null) == sources.sdkReleases.osxcross-open.repo));
   };
   zig-sdks = {
     applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout" && d.assembly ? nixpkgs)) both [ "llvm22-upstream" "cctools" ]) ];

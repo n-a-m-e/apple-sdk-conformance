@@ -11,6 +11,11 @@ let
       name = scenario; hypothesis = "Structural check of focused selection";
       scenarios = [ scenario ];
     }; in { experiment = e; plan = resolve "focused" e; }) (lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix)))
+    ++ [ (let e = {
+      name = "combined-focused";
+      hypothesis = "Overlapping selections must share identical case identities";
+      scenarios = lib.subtractLists scopes (builtins.attrNames (import ./scenarios.nix));
+    }; in { experiment = e; plan = resolve "focused" e; }) ]
     ++ lib.optional (active != null) { experiment = active; plan = resolve "focused" active; };
   validate = entry:
     let
@@ -25,6 +30,8 @@ let
     && p.counts.excluded == builtins.length p.excluded
     && builtins.all (row: row.reasons != []) p.excluded
     && (p.cases ++ p.excluded) != []
+    && builtins.length (lib.unique (map (c: c.id) p.cases)) == builtins.length p.cases
+    && builtins.all (c: !(c ? ref) || builtins.any (r: r.id == c.ref && r.host == "macos") p.cases) p.cases
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     # Check the actual dependency contract for every resolved case, not
     # individual named scenarios. Reference-only plans need no Linux roots.
