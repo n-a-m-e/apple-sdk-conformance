@@ -41,13 +41,13 @@ else
     if assembly.root == "" then source else pkgs.runCommand name cacheable ''
       cp -a ${quote "${source}/${assembly.root}/."} "$out"
     ''
-  else pkgs.applyPatches {
+  else pkgs.applyPatches (cacheable // {
     inherit name;
     src = source;
     sourceRoot = assembly.root;
     patches = [];
-    allowSubstitutes = true;
-    preferLocalBuild = false;
-    dontMakeSourcesWritable = true;
-    nativeBuildInputs = with pkgs; [ gnutar gzip xz unzip ];
-  }
+    dontMakeSourcesWritable = assembly.dontMakeSourcesWritable or true;
+    nativeBuildInputs = assembly.nativeBuildInputs or (with pkgs; [ gnutar gzip xz unzip ]);
+  } // pkgs.lib.optionalAttrs (assembly ? unpackCmd) {
+    inherit (assembly) unpackCmd;
+  })

@@ -23,23 +23,20 @@ let
   # Assemble the original inputs first. All selected SDK modifications use
   # the same native patch phase on the resulting tree.
   original =
-    if a.kind == "verified-minidarwin" then
-      pkgs.applyPatches {
-        inherit name;
-        src = archive;
-        sourceRoot = "sdk";
-        allowSubstitutes = true;
-        preferLocalBuild = false;
+    if a.kind == "archive" then
+      # Verified releases use the same native unpack phase, with the pinned
+      # upstream verifier as its mandatory unpack command.
+      assert (a ? verifier) == (asset ? spec && asset ? manifest);
+      assemble (a // pkgs.lib.optionalAttrs (a ? verifier) {
         nativeBuildInputs = [ pkgs.python3 ];
-        # Never fall back to unverified native archive extraction.
+        dontMakeSourcesWritable = false;
         unpackCmd = ''
-          python3 ${upstream.outPath}/scripts/mdrootfs.py verify \
+          python3 ${upstream.outPath}/${a.verifier} verify \
             --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
-            --artifact "$curSrc" --extract-to sdk || exit 1
-          test -f sdk/usr/include/unistd.h || exit 1
+            --artifact "$curSrc" --extract-to ${a.root} || exit 1
+          test -f ${a.root}/usr/include/unistd.h || exit 1
         '';
-      }
-    else if a.kind == "archive" then assemble a archive
+      }) archive
     else if a.kind == "scalino" then
       assemble { kind = "tree"; root = a.triples.${target}; }
         (upstream.lib.${pkgs.system}.mkScalinoSysroot { triple = a.triples.${target}; })

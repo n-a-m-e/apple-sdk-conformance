@@ -14,7 +14,10 @@ let
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
     name = "minidarwin-" + version;
-    value = control { kind = "verified-minidarwin"; sourceKey = "minidarwin" + version; }
+    value = control {
+      kind = "archive"; root = "sdk"; sourceKey = "minidarwin" + version;
+      verifier = "scripts/mdrootfs.py";
+    }
       // mini.versions.${version} // {
         inherit (mini) repo;
         targets = builtins.attrNames mini.versions.${version}.assets;

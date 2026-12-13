@@ -19,6 +19,18 @@ assert builtins.all (d: (d.host == "linux") == (d ? assembly)
       && builtins.all (b: b.buildFlags != [] && b.layout != {})
         (builtins.attrValues d.assembly.builds))))
   (builtins.attrValues registry.sdks);
+# Verification metadata cannot be silently ignored by the archive assembler.
+assert builtins.all (d:
+  let a = d.assembly or {}; in
+  (a.kind or null) != "archive" ||
+  (let assets = if d ? asset then [ d.asset ] else builtins.attrValues d.assets;
+   in builtins.all (asset:
+     (asset ? spec) == (a ? verifier) && (asset ? manifest) == (a ? verifier)
+   ) assets
+   && (!(a ? verifier) || (a ? sourceKey && a.root == "sdk"
+     && builtins.match "[A-Za-z0-9_./-]+" a.verifier != null
+     && builtins.match "(.*[/])?[.][.](/.*)?" a.verifier == null)))
+) (builtins.attrValues registry.sdks);
 # Both original trees and selected layouts accept the same pinned sources.
 assert builtins.all (d: let a = d.assembly; in
   !(d ? assembly) || !(builtins.elem a.kind [ "tree" "layout" ]) ||
