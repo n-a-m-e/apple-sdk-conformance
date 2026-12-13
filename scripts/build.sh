@@ -39,7 +39,6 @@ else
     flags+=("--embed-dir=$srcroot/$embed_dir")
   fi
 fi
-mkdir -p payload
 stage=compile
 compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$sdk_root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o payload/main.o)
 "${compile[@]}"

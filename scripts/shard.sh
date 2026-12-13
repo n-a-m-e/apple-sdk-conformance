@@ -11,7 +11,7 @@ while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^CG_' || 
 while IFS= read -r id; do
   # Every case receives a fresh private scratch directory and evidence tree.
   rm -rf evidence payload
-  mkdir evidence
+  mkdir evidence payload
   cp run.json evidence/identity.json
   jq -ce --arg id "$id" --argjson replica "$REPLICA" \
     '(.cases[], .regressionCases[]) | select(.id==$id) | .+{replica:$replica}' plan.json > evidence/case.json
@@ -77,11 +77,11 @@ while IFS= read -r id; do
     # Trace only the reviewed adapter commands, not the inherited environment.
     PS4="+ "
     set -x
+    bundle_dir=
     source "$1"
     case "$1" in scripts/build.sh|scripts/project-build.sh)
       stage=collect
       publish="$CASE_EVIDENCE/../payload"
-      mkdir -p "$publish"
       cp "$exe" "$publish/executable.tmp"
       mv "$publish/executable.tmp" "$CASE_EVIDENCE/executable"
       if [ -n "${bundle_dir:-}" ]; then
