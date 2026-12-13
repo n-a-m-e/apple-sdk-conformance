@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Both builders consume the same committed Xcode workspace and local dependencies.
 set -euo pipefail
-umask 022
 source scripts/dependencies.sh
 evidence="$PWD/evidence"
 workspace="$PWD"
@@ -14,7 +13,6 @@ trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$evidence/failure
 cp -a "$src/$(jq -er .appDefinition.directory "$cfg")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"
-{ uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; } > "$evidence/host.txt"
 mapfile -t locks < <(jq -r '.appDefinition.lockfiles // [] | .[]' "$cfg")
 : > "$evidence/dependencies.sha256"
 if [ "${#locks[@]}" -gt 0 ]; then

@@ -58,6 +58,8 @@ in {
   isim-asset-symbols = isimSample "HelloAssetSymbols";
   isim-storyboards = isimSample "HelloStoryboards";
   isim-core-data = isimSample "HelloCoreData";
+  isim-core-ml = isimSample "HelloCoreMLModels";
+  isim-custom-intents = isimSample "HelloCustomIntents";
   minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal"; };
   inherit handmade;
   zig-c = zigC;

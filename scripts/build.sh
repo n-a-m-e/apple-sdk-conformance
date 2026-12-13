@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-umask 022
 source scripts/dependencies.sh
 mkdir -p evidence
-{ uname -srm; printf 'image=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"; if [ "$(uname -s)" = Darwin ]; then sw_vers; fi; } > evidence/host.txt
 stage=setup
 zig_cache=""
 trap 'rc=$?; if [ -n "$zig_cache" ]; then rm -rf "$zig_cache"; fi; if [ "$rc" != 0 ]; then

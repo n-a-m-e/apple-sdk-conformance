@@ -18,6 +18,7 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "identity.json").write_text(json.dumps(self.identity))
         (self.root / "case.json").write_text(json.dumps(self.case | {"replica": 1}))
         (self.root / "worker.exit").write_text("0\n")
+        (self.root / "host.txt").write_text("fixture host\n")
         (self.root / "object").write_bytes(b"test object")
         self.manifest()
 
@@ -83,6 +84,16 @@ class EvidenceTests(unittest.TestCase):
 
     def test_symlink(self):
         (self.root / "symlink").symlink_to("object")
+        self.manifest()
+        self.invalid()
+
+    def test_missing_host_evidence(self):
+        (self.root / "host.txt").unlink()
+        self.manifest()
+        self.invalid()
+
+    def test_empty_host_evidence(self):
+        (self.root / "host.txt").write_text("")
         self.manifest()
         self.invalid()
 

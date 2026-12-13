@@ -39,6 +39,8 @@ let
   architecture = map (name: "SingleSource/UnitTests/" + name) [ "AArch64" "Vector" "Matrix" ];
   moreApplications = map (name: "MultiSource/Applications/" + name) [ "Burg" "aha" "viterbi" "treecc" ];
   moreCxx = [ "MultiSource/Applications/hexxagon" ];
+  benchmarksC = map (name: "SingleSource/Benchmarks/" + name) [ "Stanford" "Shootout" ];
+  benchmarksCxx = map (name: "SingleSource/Benchmarks/" + name) [ "Adobe-C++" "SmallPT" ];
 in {
   llvm-c = base // { directories = c; };
   llvm-cxx = base // { directories = cxx; };
@@ -63,6 +65,10 @@ in {
   llvm-lto-off-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" ]; };
   llvm-lto-thin-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
   llvm-lto-full-scalino = base // { sdk = "scalino-ios"; directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
+  llvm-benchmarks-c = base // { directories = benchmarksC; };
+  llvm-benchmarks-cxx = base // { directories = benchmarksCxx; };
+  llvm-benchmarks-c-scalino = base // { sdk = "scalino-ios"; directories = benchmarksC; };
+  llvm-benchmarks-cxx-scalino = base // { sdk = "scalino-ios"; directories = benchmarksCxx; };
   llvm-float-simulator = base // {
     sdk = "scalino-ios"; target = "simulator-arm64";
     triple = profile.targets.simulator-arm64; directories = [ float ];

@@ -111,7 +111,7 @@ in {
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
     applications = [ ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
-      apps = [ "isim-asset-symbols" "isim-storyboards" "isim-core-data" ];
+      apps = [ "isim-asset-symbols" "isim-storyboards" "isim-core-data" "isim-core-ml" "isim-custom-intents" ];
     }) ];
     regressions = []; compilerSuites = [];
   };
@@ -120,6 +120,19 @@ in {
       apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
     }) ];
     regressions = []; compilerSuites = [];
+  };
+  optimisation-scalino = {
+    applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+    }) ];
+    regressions = []; compilerSuites = [];
+  };
+  llvm-benchmarks = {
+    applications = []; regressions = [];
+    compilerSuites = [
+      "llvm-benchmarks-c" "llvm-benchmarks-c-scalino"
+      "llvm-benchmarks-cxx" "llvm-benchmarks-cxx-scalino"
+    ];
   };
   # Larger original applications use the same upstream CMake and lit route.
   llvm-applications = {
@@ -193,7 +206,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
-    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture|lto).*" name == null)
+    compilerSuites = builtins.filter (name: builtins.match "llvm-(applications|more-applications|architecture|lto|benchmarks).*" name == null)
       (builtins.attrNames (import ./compiler-suites.nix));
   };
 }

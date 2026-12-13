@@ -106,7 +106,7 @@ def application(case, replica):
         inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | ({"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}))
-        require(inputs | {"host.txt"} <= m.keys(), "missing application inputs")
+        require(inputs <= m.keys(), "missing application inputs")
         valid, errors = {}, {}
         if not project and stage == "link" and data["exit"]:
             try:
@@ -245,7 +245,7 @@ def classic_regression(case, data):
     rc = int(any(code != "PASS" for code in tests.values()))
     require(rc == data["exit"], "classic Makefile exit mismatch")
     return {"status": "complete", "tests": tests, "exit": rc, "tools": m["tools.sha256"],
-            "source": source}
+            "source": source, "host": m["host.txt"]}
 
 
 def regression(case, replica):
@@ -375,7 +375,7 @@ def regression(case, replica):
         require(data["exit"] == (build.get("buildExit", 0) or rc), "worker exit disagreement")
         linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"], "switches": m["switches.json"]}
         return {"status": "invalid" if build.get("productErrors") else "complete", "tests": tests,
-                "exit": rc, "source": source, **linker_inputs, **build}
+                "exit": rc, "source": source, "host": m["host.txt"], **linker_inputs, **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 

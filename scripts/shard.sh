@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # One runner executes a disjoint shard; replica 1 and 2 never share products.
 set -euo pipefail
+# Apply the existing application umask consistently to all measurement routes.
+umask 022
 PLAN_SHA=$(sha256sum plan.json | cut -d' ' -f1)
 export PLAN_SHA
 bash scripts/check-run.sh
@@ -29,6 +31,14 @@ while IFS= read -r id; do
   mkdir evidence
   cp run.json evidence/identity.json
   printf '%s\n' "$CASE_JSON" > evidence/case.json
+  # Record only explicit non-secret environment fields, never a full env dump.
+  {
+    uname -srm
+    printf 'image=%s/%s\nrunner=%s/%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}" "${RUNNER_OS:-unknown}" "${RUNNER_ARCH:-unknown}"
+    printf 'locale=%s\ntimezone=%s\nzero_ar_date=%s\numask=%s\n' "${LC_ALL:-unset}" "${TZ:-unset}" "${ZERO_AR_DATE:-unset}" "$(umask)"
+    nix --version
+    if [ "$(uname -s)" = Darwin ]; then sw_vers; else cat /etc/os-release; fi
+  } > evidence/host.txt
   rc=0
   # Retain diagnostics for failed preparations and builds, not just their exit code.
   bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
