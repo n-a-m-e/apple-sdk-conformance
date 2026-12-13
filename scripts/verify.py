@@ -173,14 +173,12 @@ def validate_payload(case, root):
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require("tools.sha256" in m, "incomplete classic linker evidence")
-    tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
         status = int((root / (name + ".exit")).read_text())
         require(0 <= status <= 255, "invalid native make exit")
-        tests[name] = status
     require(data["exit"] == 0, "classic Makefile collection incomplete")
-    return {"status": "complete", "tests": tests, "exit": data["exit"]}
+    return {"status": "complete", "exit": data["exit"]}
 
 
 def regression(case, data):
@@ -255,17 +253,12 @@ def regression(case, data):
         require(len(discovered) == len(names), "duplicate discovered test")
     else:
         discovered = set(case["tests"])
-    tests = {}
     native_tests = read_json(root / "lit.json")["tests"]
-    require(native_tests, "empty native lit report")
-    for t in native_tests:
-        require(t["name"].startswith(prefix), "unexpected upstream suite name")
-        name = t["name"].removeprefix(prefix)
-        require(name not in tests, "duplicate test")
-        require(isinstance(t["code"], str) and t["code"], "missing native result code")
-        tests[name] = t["code"]
-    require(set(tests) == discovered, "incomplete discovered lit suite")
-    return {"status": "complete", "tests": tests, "exit": data["exit"]}
+    names = [t["name"] for t in native_tests]
+    require(names and len(names) == len(set(names)), "empty or duplicate native tests")
+    require(set(names) == {prefix + name for name in discovered}, "incomplete or unexpected lit suite")
+    require(all(isinstance(t["code"], str) and t["code"] for t in native_tests), "missing native result code")
+    return {"status": "complete", "exit": data["exit"]}
 
 def measure(case, replica):
     data, outcome = read_worker_evidence(evidence_root(case, replica), case, replica, identity)

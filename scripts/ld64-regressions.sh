@@ -2,8 +2,6 @@
 # Run upstream Makefiles unchanged, with explicit public compiler and linker tools.
 set -euo pipefail
 out="$PWD/evidence"
-tools=$(dependency_package classic-test-tools)
-export PATH="$tools/bin:$PATH"
 cc="$(dependency_package llvm22-clang)/bin/clang"
 package=$(dependency_package cctools)
 ld=$(find -L "$package/bin" -maxdepth 1 -type f -name '*-ld' -print -quit)

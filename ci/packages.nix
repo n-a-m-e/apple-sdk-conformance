@@ -92,9 +92,8 @@ let
 
 in
 {
-  worker-tools = environment "conformance-worker-tools" commonTools;
+  worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (commonTools ++ [ pkgs.llvmPackages_21.llvm pkgs.file ]);
-  compiler-suite-tools = environment "conformance-compiler-suite-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja ]);
 } // sourcePackages // llvmTools // (if linux then compilerPackages // linkerPackages // sdkPackages // lldSitePackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Configure upstream LLVM's own test site, using native package build inputs.
@@ -113,5 +112,4 @@ in
     in assert pkgs.lib.getVersion swift == "6.2.4"; swift;
   # The pinned upstream release contains its own builder and SDK; no local builder.
   isim-distribution = isimDistribution;
-  classic-test-tools = environment "conformance-classic-test-tools" (commonTools ++ [ pkgs.gnumake pkgs.perl ]);
 } else {})

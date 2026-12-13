@@ -12,8 +12,7 @@ sdkname=iphoneos
 sdkdir=iPhoneOS.sdk
 if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; sdkdir=iPhoneSimulator.sdk; fi
 llvm=$(dependency_package "lit-llvm-$(jq -er .inspectVersion "$cfg")")
-tools=$(dependency_package compiler-suite-tools)
-export PATH="$tools/bin:$llvm/bin:$PATH"
+export PATH="$llvm/bin:$PATH"
 if [ "$sdk_id" = apple ]; then
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
   cc=$(xcrun --sdk "$sdkname" --find clang)
