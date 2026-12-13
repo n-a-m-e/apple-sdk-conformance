@@ -218,7 +218,7 @@ in {
     applications = []; compilerSuites = [];
     regressions = builtins.concatMap (llvm: map (directory: {
       inherit llvm directory; project = "llvm"; tests = null;
-    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" ]) suite.compilerSiteVersions;
+    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.compilerSiteVersions;
   };
   llvm-mc-regressions = {
     applications = []; compilerSuites = [];

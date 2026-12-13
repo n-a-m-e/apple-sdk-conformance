@@ -156,9 +156,9 @@ assert builtins.all (c: c.suite == "lit" && c ? project)
 assert builtins.elem "llvm-tblgen-22" (focusedPlan "macho-llvm22").dependencies;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
 assert (focusedPlan "llvm-mc-versions").counts.regressions == 3;
-assert (focusedPlan "llvm-macho-inspection").counts.regressions == 6;
+assert (focusedPlan "llvm-macho-inspection").counts.regressions == 9;
 assert builtins.all (c: c.project == "llvm" && c.tests == null
-  && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" ])
+  && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
   (focusedPlan "llvm-macho-inspection").cases;
 assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
   (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
