@@ -14,7 +14,6 @@ stage=sdk
 if [ "$sdk" = apple ]; then
   root=$(xcrun --sdk "$sdkname" --show-sdk-path)
 else
-  export SDK_ID="$sdk" SDK_TARGET="$target"
   root=$(dependency_package "sdk-$sdk-$target")
   nix hash path "$root" > evidence/sdk.nar
 fi
@@ -23,7 +22,6 @@ driver=()
 case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
   xcrun) cc=$(xcrun --sdk "$sdkname" --find clang); extra_compile=();;
   nix)
-    export COMPILER_ID="$compiler"
     cc="$(dependency_package "$compiler")/bin/$(jq -r '.compilerDefinition.executable // "clang"' evidence/case.json)"
     mapfile -t driver < <(jq -r '.compilerDefinition.arguments // [] | .[]' evidence/case.json)
     if [ "$(basename "$cc")" = zig ]; then
@@ -55,7 +53,6 @@ printf '%q ' "${compile[@]}" > evidence/compile-command.txt
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
-  export LINKER_ID="$linker"
   package=$(dependency_package "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
 fi

@@ -68,7 +68,6 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 EOF
 toolchain="$PWD/evidence/toolchain.cmake"
 sha256sum "$cc" "$cxx" "$ld" "$ar" "$ranlib" "$strip" "$llvm/bin/llvm-objdump" > evidence/tools.sha256
-export LINKER_ID=$(jq -er .linker "$cfg")
 # CMake owns target discovery; the toolchain is retained as measured input.
 stage=configure
 mkdir -p "$build/.cmake/api/v1/query"

@@ -71,8 +71,7 @@ else
   project=lld
   directory=MachO
   site_root="$build/test"
-export LINKER_ID=$(jq -er .linker evidence/case.json)
-package=$(dependency_package "$LINKER_ID")
+package=$(dependency_package "$(jq -er .linker evidence/case.json)")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" > evidence/linker.sha256
