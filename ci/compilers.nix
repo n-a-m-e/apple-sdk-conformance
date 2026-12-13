@@ -3,10 +3,10 @@ let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
   # The driver prefix is part of the actual command, not extra metadata.
-  driver = prefix: [[ "{compiler}" ] ++ prefix ++ [
+  driver = prefix: [ ([ "{compiler}" ] ++ prefix ++ [
     "-target" "{triple}" "-isysroot" "{sdk}" "{flags}" "{metadataFlags}"
     "-c" "{source}" "-o" "{object}"
-  ]];
+  ]) ];
   native = package: executable: {
     hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
