@@ -161,7 +161,6 @@ def execute(case, work, log):
         if kind == "direct":
             stage = "compiler"
             cc = tool("compiler")
-            run("sha256sum", cc, output=evidence / "compiler.sha256")
             stage = "source"
             source, flags = (src or Path(".")) / app["file"], list(app["flags"])
             require(source.is_file() and source.resolve().is_relative_to(src or Path.cwd()), "missing or unsafe source")
@@ -169,15 +168,18 @@ def execute(case, work, log):
                 embed = src / app["embedDir"]
                 require(embed.is_dir() and embed.resolve().is_relative_to(src), "missing or unsafe embed directory")
                 flags.append(f"--embed-dir={embed}")
-            stage = "compile"
+            stage = "compiler"
             definition = case["compilerDefinition"]
             values = dict(compiler=str(cc), arch=arch, triple=triple, sdk=str(root),
                           source=str(source), object="payload/main.o", flags=flags,
                           metadataFlags=case["profile"]["metadataFlags"])
             values.update(definition["targetVariables"].get(arch, {}))
-            for index, argv in enumerate(definition["compileSteps"]):
-                cmd = command(argv, values, cc.parent)
-                run("sha256sum", cmd[0], output=evidence / f"compile-tool-{index}.sha256")
+            commands = [command(argv, values, cc.parent) for argv in definition["compileSteps"]]
+            # Record every actual compilation executable once, before measurement.
+            # Missing tools are preparation failures, not compiler failures.
+            run("sha256sum", *dict.fromkeys(cmd[0] for cmd in commands), output=evidence / "tools.sha256")
+            stage = "compile"
+            for cmd in commands:
                 run(*cmd)
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")

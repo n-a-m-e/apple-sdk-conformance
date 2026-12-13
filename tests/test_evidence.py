@@ -214,7 +214,7 @@ class EvidenceTests(unittest.TestCase):
     def test_staged_link_requires_linker_identity_but_retains_object(self):
         case = {"sdk": "public", "host": "linux", "appDefinition": {}, "products": ["main.o", "executable"],
                 "triple": "arm64-apple-ios17.0"}
-        data = {"root": self.root, "manifest": dict.fromkeys(("compiler.sha256", "sdk.nar", "main.o"), "hash"),
+        data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "main.o"), "hash"),
                 "stage": "link", "exit": 1}
         with patch("verify.inspect_unsigned"):
             outcome = application(case, data)

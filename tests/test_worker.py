@@ -38,8 +38,17 @@ class WorkerTests(unittest.TestCase):
                               "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
             "sdk": "public", "host": "linux", "target": "device", "triple": "arm64-apple-ios26.2",
-            "compiler": "llvm22-clang", "compilerDefinition": {"executable": "clang", "arguments": []},
-            "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
+            "compiler": "llvm22-clang", "compilerDefinition": {
+                "executable": "clang", "targetVariables": {},
+                "compileSteps": [["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
+                                  "{flags}", "{metadataFlags}", "-c", "{source}", "-o", "{object}"]],
+            },
+            "linker": "llvm22-upstream", "linkerDefinition": {
+                "kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"],
+                "linkCommand": ["{linker}", "-arch", "{arch}", "-platform_version", "{platform}",
+                                "{deployment}", "{sdkVersion}", "-no_adhoc_codesign", "{linkFlags}",
+                                "-syslibroot", "{sdk}", "{object}", "-lSystem", "{libraries}", "-o", "{output}"],
+            },
             "profile": {"metadataFlags": [], "sdkVersion": "26.2"},
         }
 
@@ -138,6 +147,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.measure(), (None, 0))
         self.assertEqual(Path("evidence/main.o").read_bytes(), b"object")
         self.assertEqual(Path("evidence/executable").read_bytes(), b"executable")
+        self.assertTrue(Path("evidence/tools.sha256").is_file())
+        self.assertTrue(Path("evidence/linker.sha256").is_file())
+        hashes = [args for args, _, _ in self.commands if args[0] == "sha256sum"]
+        self.assertEqual(hashes, [
+            ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")],
+            ["sha256sum", str(self.root / "store/llvm22-upstream/bin/ld64.lld")],
+        ])
         compile_args, compile_env, _ = next(c for c in self.commands if "-c" in c[0] and c[0][0].endswith("/clang"))
         self.assertEqual(compile_args[1:], ["-target", self.case["triple"], "-isysroot",
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
@@ -175,6 +191,15 @@ class WorkerTests(unittest.TestCase):
         link_args = next(args for args, _, _ in self.commands if "-platform_version" in args)
         self.assertEqual(link_args[link_args.index("-lSystem") + 1:],
                          ["-framework", "Foundation", "-lobjc", "-o", "payload/fixture"])
+
+    def test_shared_tool_inventory_covers_all_pipeline_stages(self):
+        case = dict(self.case, compilerDefinition=dict(self.case["compilerDefinition"],
+            compileSteps=self.case["compilerDefinition"]["compileSteps"] * 2))
+        self.assertEqual(self.measure(case), (None, 0))
+        hashes = [args for args, _, _ in self.commands if args[0] == "sha256sum"]
+        self.assertEqual(hashes[0], ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")])
+        self.assertEqual(len(hashes), 2)
+        self.assertEqual(sum("-c" in args for args, _, _ in self.commands), 2)
 
     def test_failed_compile_does_not_publish(self):
         self.fail_stage = "compile"
