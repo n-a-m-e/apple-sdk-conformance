@@ -72,12 +72,10 @@ class WorkerTests(unittest.TestCase):
             # Only a completed its Ninja edge; b is an incomplete output.
             (self.work / ".ninja_log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
             rc = 1
-        elif args[0] in ("cp", "chmod") or args[1:] == ["toolchain", "status"]:
+        elif args[0] in ("cp", "chmod"):
             pass
         elif args[0].endswith("/bin/isim") and args[1] == "build":
             rc = 1
-        elif args[-1] == "--version":
-            out = b"native tool version\n"
         else:
             self.fail(f"unexpected command {args}")
         stream = kwargs["stdout"]
@@ -148,7 +146,8 @@ class WorkerTests(unittest.TestCase):
         hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
         self.assertIn(str(self.root / "store/isim-distribution/bin/isim"), hashes)
         self.assertIn(str(self.root / "store/isim-swift/bin/swift-frontend"), hashes)
-        self.assertTrue(any(args[1:] == ["toolchain", "status"] for args, _, _ in self.commands))
+        self.assertFalse(any(args[-1] == "--version" or args[1:] == ["toolchain", "status"]
+                             for args, _, _ in self.commands))
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")

@@ -139,9 +139,6 @@ def execute(case, work, log):
                 extra = case["profile"]["metadataFlags"]
                 if Path(cc).name == "zig":
                     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
-            run(cc, *driver, "--version")
-            if Path(cc).name == "zig":
-                run(cc, "version")
             run("sha256sum", cc, output=evidence / "compiler.sha256")
             stage = "source"
             if kind == "asm":
@@ -164,8 +161,6 @@ def execute(case, work, log):
                 ld = package(case["linker"]) / "bin" / {
                     "lld": "ld64.lld", "mold": "ld64.mold", "cctools": "aarch64-apple-darwin14-ld",
                 }[linker]
-            if run(ld, "--version", check=False):
-                run(ld, "-v", check=False)
             run("sha256sum", ld, output=evidence / "linker.sha256")
             stage = "prepare-bundle"
             for name in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS"):
@@ -225,7 +220,6 @@ def execute(case, work, log):
                 tools = [xcrun("clang"), xcrun("ld")]
                 if app.get("swift"):
                     tools.append(xcrun("swiftc"))
-                    run(tools[-1], "--version")
                 cmd = ["xcodebuild", *flags, "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
                        "-derivedDataPath", work / "derived", "ARCHS=x86_64", "ONLY_ACTIVE_ARCH=NO",
                        *signing, "-disableAutomaticPackageResolution", "build"]
@@ -241,15 +235,11 @@ def execute(case, work, log):
                 tools = [cc, ld, dist / "bin/isim"]
                 run("nix", "hash", "path", dist, output=evidence / "isim.nar")
                 run("nix", "hash", "path", dist / "sdk", output=evidence / "sdk.nar")
-                run(cc, "--version")
-                run(ld, "--version")
                 if app.get("swift"):
                     swift = package("isim-swift")
                     env["ISIM_SWIFT_TOOLCHAIN"] = str(swift)
                     run("nix", "hash", "path", swift, output=evidence / "swift.nar")
                     tools.append(swift / "bin/swift-frontend")
-                    run(tools[-1], "--version")
-                    run(dist / "bin/isim", "toolchain", "status")
                 cmd = [dist / "bin/isim", "build", *flags, "-o", work / "products", "-disableAutomaticPackageResolution", *signing]
                 bundle = work / "products" / (leaf + ".app")
             run("sha256sum", *tools, output=evidence / "tools.sha256")
@@ -282,7 +272,7 @@ def execute(case, work, log):
                             FIND_ROOT_PATH_MODE_PROGRAM="NEVER", FIND_ROOT_PATH_MODE_LIBRARY="ONLY",
                             FIND_ROOT_PATH_MODE_INCLUDE="ONLY", FIND_ROOT_PATH_MODE_PACKAGE="ONLY")
             toolchain.write_text("".join(f'set(CMAKE_{k} "{v}")\n' for k, v in settings.items()))
-            run("sha256sum", cc, cxx, ld, ar, ranlib, strip, llvm / "llvm-objdump", output=evidence / "tools.sha256")
+            run("sha256sum", cc, cxx, ld, ar, ranlib, strip, output=evidence / "tools.sha256")
             stage = "configure"
             run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
                 "-DARCH=" + case["architecture"], "-DENDIAN=" + case["endian"],
