@@ -43,13 +43,16 @@ def read_evidence(root, case, replica, identity):
     if not root.exists() and not root.is_symlink():
         return None
     manifest = verify_manifest(root)
-    require({"identity.json", "case.json", "worker.exit", "worker.log", "host.txt"} <= manifest.keys(), "missing worker identity")
-    require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
-    require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")
+    require({"measurement.json", "worker.log", "host.txt"} <= manifest.keys(), "missing worker identity")
+    record = read_json(root / "measurement.json")
+    require({k: record[k] for k in ("identity", "case", "replica")} ==
+            {"identity": identity, "case": case["id"], "replica": replica}, "wrong measurement identity")
     require(all((root / name).stat().st_size > 0 for name in ("host.txt", "worker.log")), "empty host or command log")
-    rc = int((root / "worker.exit").read_text())
-    require(0 <= rc <= 255, "invalid worker exit")
-    return {"root": root, "manifest": manifest, "exit": rc}
+    rc, stage = record["exit"], record["stage"]
+    require(type(rc) is int and 0 <= rc <= 255, "invalid worker exit")
+    require((rc == 0 and stage is None) or (rc != 0 and isinstance(stage, str) and stage.strip()),
+            "inconsistent failure stage")
+    return {"root": root, "manifest": manifest, "exit": rc, "stage": stage}
 
 
 def equal(a, b):
@@ -336,9 +339,6 @@ def main():
             if data is None:
                 return {"status": "missing"}
             root, manifest, rc = data["root"], data["manifest"], data["exit"]
-            require(("failure-stage.txt" in manifest) == bool(rc), "inconsistent failure stage")
-            data["stage"] = (root / "failure-stage.txt").read_text().strip() if rc else None
-            require(not rc or data["stage"], "empty failure stage")
             if rc and data["stage"] == "setup":
                 outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
             else:

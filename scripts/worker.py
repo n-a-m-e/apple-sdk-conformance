@@ -36,6 +36,7 @@ def check_run():
         "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
         "plan": hashlib.sha256(Path("plan.json").read_bytes()).hexdigest(),
     }, "wrong run attempt or plan")
+    return identity
 
 
 def execute(case, work, log):
@@ -431,7 +432,7 @@ def write_manifest(root):
 
 
 def main():
-    check_run()
+    identity = check_run()
     if sys.argv[1:] == ["--check-run"]:
         return
     require(not sys.argv[1:], "expected no arguments or --check-run")
@@ -457,17 +458,15 @@ def main():
         evidence = Path("evidence")
         evidence.mkdir()
         Path("payload").mkdir()
-        shutil.copyfile("run.json", evidence / "identity.json")
-        write_json(evidence / "case.json", case | {"replica": replica})
         (evidence / "host.txt").write_text(host)
         with tempfile.TemporaryDirectory(prefix="conformance.", dir=os.environ["RUNNER_TEMP"]) as scratch:
             with (evidence / "worker.log").open("wb") as log:
                 stage, rc = execute(case, Path(scratch).resolve(), log)
         if rc < 0:
             rc = 128 - rc
-        (evidence / "worker.exit").write_text(f"{rc}\n")
-        if rc:
-            (evidence / "failure-stage.txt").write_text(stage + "\n")
+        write_json(evidence / "measurement.json", {
+            "identity": identity, "case": cid, "replica": replica, "exit": rc, "stage": stage,
+        })
         write_manifest(evidence)
         evidence.rename(results / f"result-{cid}-{replica}")
         shutil.rmtree("payload")

@@ -16,13 +16,15 @@ class EvidenceTests(unittest.TestCase):
         self.root.mkdir()
         self.identity = {"commit": "abc", "run": "1", "attempt": "2", "plan": "hash"}
         self.case = {"id": "fixture"}
-        (self.root / "identity.json").write_text(json.dumps(self.identity))
-        (self.root / "case.json").write_text(json.dumps(self.case | {"replica": 1}))
-        (self.root / "worker.exit").write_text("0\n")
+        self.record = {"identity": self.identity, "case": self.case["id"], "replica": 1, "exit": 0, "stage": None}
+        self.write_record()
         (self.root / "worker.log").write_text("native output\n")
         (self.root / "host.txt").write_text("fixture host\n")
         (self.root / "object").write_bytes(b"test object")
         self.manifest()
+
+    def write_record(self, **changes):
+        (self.root / "measurement.json").write_text(json.dumps(self.record | changes))
 
     def manifest(self):
         files = sorted((p for p in self.root.rglob("*") if p.is_file() and p != self.root / "SHA256SUMS"),
@@ -78,14 +80,29 @@ class EvidenceTests(unittest.TestCase):
         self.invalid()
 
     def test_wrong_attempt_even_with_valid_hashes(self):
-        (self.root / "identity.json").write_text(json.dumps(self.identity | {"attempt": "1"}))
+        self.write_record(identity=self.identity | {"attempt": "1"})
         self.manifest()
         self.invalid()
 
     def test_wrong_replica_even_with_valid_hashes(self):
-        (self.root / "case.json").write_text(json.dumps(self.case | {"replica": 2}))
+        self.write_record(replica=2)
         self.manifest()
         self.invalid()
+
+    def test_wrong_case_even_with_valid_hashes(self):
+        self.write_record(case="other")
+        self.manifest()
+        self.invalid()
+
+    def test_failure_stage_must_match_exit(self):
+        for changes in ({"exit": 1}, {"stage": "compile"}, {"exit": 1, "stage": ""}):
+            with self.subTest(changes=changes):
+                self.write_record(**changes)
+                self.manifest()
+                self.invalid()
+        self.write_record(exit=1, stage="compile")
+        self.manifest()
+        self.assertEqual(self.read()["stage"], "compile")
 
     def test_duplicate_manifest_record(self):
         p = self.root / "SHA256SUMS"
@@ -118,7 +135,7 @@ class EvidenceTests(unittest.TestCase):
         self.invalid()
 
     def test_invalid_exit(self):
-        (self.root / "worker.exit").write_text("-1")
+        self.write_record(exit=-1)
         self.manifest()
         self.invalid()
 
