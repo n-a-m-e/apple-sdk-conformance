@@ -119,19 +119,29 @@ let
   ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
-  compilerCases = map (name: let s = compilerSuites.${name}; in s // {
+  compilerCases = map (name: let
+    s = compilerSuites.${name};
+    baselineCompiler = compilers.${s.compiler}.baseline;
+    baselineLinker = linkers.${s.linker}.baseline;
+    referenceConfig = { inherit (s) sourceKey uri triple processor architecture endian directories flags;
+      compiler = baselineCompiler; linker = baselineLinker; };
+  in s // {
     id = "compiler-suite-" + name;
-    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON { inherit (s) sourceKey uri triple processor architecture endian directories flags; }));
+    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";
     runner = "ubuntu-24.04"; reference = false;
     source = { inherit (s) sourceKey uri inspectVersion; };
     inherit (linkers.${s.linker}) runtime;
     linkerDefinition = linkers.${s.linker};
   }) compilerRequests;
-  compilerReferences = distinct (map (c: c // {
+  compilerReferences = distinct (map (c: let
+    compiler = compilers.${c.compiler}.baseline;
+    linker = linkers.${c.linker}.baseline;
+  in c // {
     id = c.ref; reference = true; runner = "macos-26";
-    sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern";
-    runtime = {}; linkerDefinition = linkers.apple-modern;
+    sdk = "apple"; inherit compiler linker;
+    inherit (linkers.${linker}) runtime;
+    linkerDefinition = linkers.${linker};
   }) compilerCases);
   regressionCases = linkerRegressions ++ llvmRegressions ++ classicCases ++ compilerCases ++ compilerReferences;
   ids = cs: map (c: c.id) cs;

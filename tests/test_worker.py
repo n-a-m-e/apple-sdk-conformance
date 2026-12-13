@@ -142,6 +142,7 @@ class WorkerTests(unittest.TestCase):
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
+                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite"}, inspectVersion="22",
                     processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
