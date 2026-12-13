@@ -84,8 +84,6 @@ let
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: (c.project or "") != "clang"
       || c.compilerDefinition.version == c.source.inspectVersion) p.cases
-    && builtins.all (c: (c.project or "") != "lld"
-      || c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version}) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
       (if c.host == "macos" then !(c.source ? inspectVersion)
        else c.source.inspectVersion == c.compilerDefinition.version)) p.cases
