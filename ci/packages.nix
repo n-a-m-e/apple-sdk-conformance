@@ -50,17 +50,17 @@ let
     src = inputs.${name}.outPath;
     cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
   } // attrs);
-  # Both Rust Mold revisions use the common Cargo builder. The merged
-  # executable requires its documented ld64 name to select Mach-O.
-  moldCargo = name: crate: attrs: cargoTool name
-    (builtins.substring 0 12 inputs.${name}.rev) ({
-      nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
-      cargoBuildFlags = [ "-p" crate "--bin" "mold" ];
-      cargoInstallFlags = [ "-p" crate "--bin" "mold" ];
+  # Native Cargo installs the binaries selected by the build hook.
+  cargoBinary = name: version: crate: binary: features: attrs:
+    cargoTool name version ({
+      cargoBuildFlags = [ "-p" crate "--bin" binary ];
       buildNoDefaultFeatures = true;
-      buildFeatures = [ "macho-arm64" "macho-x86_64" ];
+      buildFeatures = features;
       doCheck = false;
     } // attrs);
+  revision = name: builtins.substring 0 12 inputs.${name}.rev;
+  moldFeatures = [ "macho-arm64" "macho-x86_64" ];
+  moldInputs = { nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ]; };
   # Old standalone Zig linkers use their native build system with the original
   # package cache entries from each upstream build.zig.zon. No network in builds.
   zigLinker = name: version: dependencies:
@@ -68,7 +68,7 @@ let
       zig = sources.packageFrom pkgs inputs sources.zigReleases.${version};
       cache = pkgs.linkFarm (name + "-dependencies") (builtins.mapAttrs (_: key: inputs.${key}.outPath) dependencies);
     in pkgs.stdenv.mkDerivation {
-      pname = name; version = builtins.substring 0 12 inputs.${name}.rev;
+      pname = name; version = revision name;
       src = inputs.${name}.outPath;
       # All three pinned Zig versions expose the native Nixpkgs hook.
       # Its build/install phases and baseline CPU flags are authoritative.
@@ -81,7 +81,7 @@ let
       '';
     };
   cprocFrontend = key: pkgs.stdenv.mkDerivation {
-    pname = key; version = builtins.substring 0 12 inputs.${key}.rev;
+    pname = key; version = revision key;
     src = inputs.${key}.outPath;
     # The original Makefile generates config.h and installs both executables.
     dontConfigure = true;
@@ -107,10 +107,11 @@ let
   ];
   # Every selected package uses one override path.
   customTools = {
-    mold = moldCargo "mold" "mold-macho-cli" {};
-    mold-main = moldCargo "mold-main" "mold" {
+    mold = cargoBinary "mold" (revision "mold") "mold-macho-cli" "mold" moldFeatures moldInputs;
+    # The merged executable selects Mach-O using its upstream ld64 name.
+    mold-main = cargoBinary "mold-main" (revision "mold-main") "mold" "mold" moldFeatures (moldInputs // {
       postInstall = ''mv "$out/bin/mold" "$out/bin/ld64.mold"'';
-    };
+    });
     cctools = import ./cctools-packages.nix {
       inherit pkgs inputs; sourceKey = "cctools"; version = "956.6";
     };
@@ -149,13 +150,7 @@ let
     cproc-qbego = cprocPipeline "cproc-qbego" "cproc13" qbeGo;
     xold = cargoTool "xold" "0.0.1" {};
     qld = cargoTool "qld" "0.1.1" {};
-    wild = cargoTool "wild" "0.11.0" {
-      cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];
-      cargoInstallFlags = [ "-p" "wild-linker" "--bin" "wild" ];
-      buildNoDefaultFeatures = true;
-      buildFeatures = [ "macho" ];
-      doCheck = false;
-    };
+    wild = cargoBinary "wild" "0.11.0" "wild-linker" "wild" [ "macho" ] {};
   };
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then
