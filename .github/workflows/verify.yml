@@ -26,10 +26,7 @@ jobs:
           upstream-cache-filter: 'true'
           read-only: 'true'
       - name: Independently verify using pinned LLVM inspection and FileCheck
-        run: |
-          set -euo pipefail
-          python3 scripts/worker.py --check-run
-          nix shell --no-update-lock-file ".#verify-tools" -c python3 scripts/verify.py
+        run: nix shell --no-update-lock-file ".#verify-tools" -c python3 scripts/verify.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

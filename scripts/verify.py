@@ -309,6 +309,9 @@ def regression(case, data):
     return {"status": "complete", "exit": data["exit"]}
 
 def main():
+    subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], check=True)
+    require(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+            == os.environ["GITHUB_SHA"], "wrong checkout")
     lock = read_json(Path("flake.lock"))
     plan = read_json(Path("plan.json"))
     identity = read_json(Path("run.json"))

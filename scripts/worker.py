@@ -1,4 +1,5 @@
 """Execute resolved cases using native tools; never cache measured outputs."""
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -35,7 +36,6 @@ def check_run():
         "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
         "plan": hashlib.sha256(Path("plan.json").read_bytes()).hexdigest(),
     }, "wrong run attempt or plan")
-    return identity
 
 
 def execute(case, work, log):
@@ -49,13 +49,8 @@ def execute(case, work, log):
         args = [str(arg) for arg in args]
         log.write(("+ " + (f"cd {shlex.quote(str(cwd))} && " if cwd else "") + shlex.join(args) + "\n").encode())
         log.flush()
-        if output is not None:
-            with Path(output).open("wb") as stream:
-                result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                        stdout=stream, stderr=log)
-        else:
-            result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE if capture else log, stderr=log)
+        with Path(output).open("wb") if output is not None else nullcontext(subprocess.PIPE if capture else log) as stream:
+            result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=log)
         if capture:
             log.write(result.stdout)
             log.flush()
@@ -452,7 +447,7 @@ def write_manifest(root):
 
 
 def main():
-    identity = check_run()
+    check_run()
     if sys.argv[1:] == ["--check-run"]:
         return
     require(not sys.argv[1:], "expected no arguments or --check-run")
@@ -465,6 +460,12 @@ def main():
     cases = {c["id"]: c for c in plan["cases"] + plan["regressionCases"]}
     results = Path("shard-evidence")
     results.mkdir()
+    host = subprocess.check_output(["uname", "-srm"], text=True)
+    for key, names in {"image": ("ImageOS", "ImageVersion"), "runner": ("RUNNER_OS", "RUNNER_ARCH"),
+                       "locale": ("LC_ALL",), "timezone": ("TZ",), "zero_ar_date": ("ZERO_AR_DATE",)}.items():
+        host += key + "=" + "/".join(os.environ.get(n, "unknown" if len(names) > 1 else "unset") for n in names) + "\n"
+    host += "umask=0022\n" + subprocess.check_output(["nix", "--version"], text=True)
+    host += subprocess.check_output(["sw_vers"] if sys.platform == "darwin" else ["cat", "/etc/os-release"], text=True)
     for cid in shard["caseIds"]:
         require(re.fullmatch(r"[a-zA-Z0-9_.+-]+", cid) and cid not in (".", ".."), "unsafe case ID")
         case = cases[cid]
@@ -474,15 +475,7 @@ def main():
         Path("payload").mkdir()
         shutil.copyfile("run.json", evidence / "identity.json")
         write_json(evidence / "case.json", case | {"replica": replica})
-        with (evidence / "host.txt").open("w") as host:
-            subprocess.run(["uname", "-srm"], stdout=host, check=True)
-            for key, names in {"image": ("ImageOS", "ImageVersion"), "runner": ("RUNNER_OS", "RUNNER_ARCH"),
-                               "locale": ("LC_ALL",), "timezone": ("TZ",), "zero_ar_date": ("ZERO_AR_DATE",)}.items():
-                host.write(key + "=" + "/".join(os.environ.get(n, "unknown" if len(names) > 1 else "unset") for n in names) + "\n")
-            host.write("umask=0022\n")
-            host.flush()
-            subprocess.run(["nix", "--version"], stdout=host, check=True)
-            subprocess.run(["sw_vers"] if sys.platform == "darwin" else ["cat", "/etc/os-release"], stdout=host, check=True)
+        (evidence / "host.txt").write_text(host)
         with tempfile.TemporaryDirectory(prefix="conformance.", dir=os.environ["RUNNER_TEMP"]) as scratch:
             with (evidence / "worker.log").open("wb") as log:
                 stage, rc = execute(case, Path(scratch).resolve(), log)
