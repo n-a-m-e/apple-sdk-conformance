@@ -1,6 +1,6 @@
 # Linux-host tools only. Reuse the original upstream revisions and build entry
 # points. No SDK, reference object or application output enters these derivations.
-{ pkgs, inputs }:
+{ pkgs, inputs, sourceKey ? "cctools", version ? "956.6" }:
 let
   source = name: inputs.${name}.outPath;
   clang = pkgs.llvmPackages_21.clang;
@@ -50,8 +50,8 @@ let
   });
   classic = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-cctools";
-    version = "956.6";
-    src = source "cctools";
+    inherit version;
+    src = source sourceKey;
     postUnpack = ''sourceRoot="$sourceRoot/cctools"'';
     buildInputs = common.buildInputs ++ [ tapi dispatch ];
     # Retain the original configure flags and compiler rather than changing

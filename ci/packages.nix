@@ -36,12 +36,34 @@ let
   # Select native packages directly; retain only actual custom build recipes.
   packageSet = name: if name == "nixpkgs" then pkgs
     else inputs.${name}.legacyPackages.${system};
-  # Only the two linker families without suitable native Linux packages
-  # require local build recipes. Every selected package uses one override path.
+  # Reuse native Cargo and CMake builders for source-only linker inputs.
+  cmakeLinker = name: pkgs.stdenv.mkDerivation {
+    pname = name; version = "1.11.0";
+    src = inputs.${name}.outPath;
+    nativeBuildInputs = with pkgs; [ cmake ninja pkg-config ];
+    buildInputs = with pkgs; [ openssl zlib zstd tbb mimalloc ];
+    cmakeFlags = [
+      "-DMOLD_LTO=OFF" "-DMOLD_USE_SYSTEM_TBB=ON"
+      "-DMOLD_USE_SYSTEM_MIMALLOC=ON" "-DBUILD_TESTING=OFF"
+      "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+    ];
+  };
+  # Every selected package uses one override path.
   customLinkers = {
     mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
     mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
     cctools = import ./cctools-packages.nix { inherit pkgs inputs; };
+    cctools-current = import ./cctools-packages.nix {
+      inherit pkgs inputs; sourceKey = "cctools-current"; version = "957.1";
+    };
+    sold = cmakeLinker "sold";
+    forged = cmakeLinker "forged";
+    qld = pkgs.rustPlatform.buildRustPackage {
+      pname = "qld"; version = "0.1.1";
+      src = inputs.qld.outPath;
+      cargoLock.lockFile = inputs.qld.outPath + "/Cargo.lock";
+      postInstall = ''ln -s qld "$out/bin/ld64.qld"'';
+    };
   };
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then

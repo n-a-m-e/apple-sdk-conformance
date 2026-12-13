@@ -34,6 +34,10 @@
     morpheus = { url = "github:johndpope/morpheus/9915957bd64e0bae8aa44bdad7b3454c84e7b883"; flake = false; };
     gnustep-libobjc2 = { url = "github:gnustep/libobjc2/bc03621032b5515ed4181a1587014ea34e265342"; flake = false; };
     gnustep-base = { url = "github:gnustep/libs-base/079d06c3f997a613c24bfc3276855dda30b9d083"; flake = false; };
+    qld = { url = "github:KarpelesLab/qld/5d3b6cb4a5cd34b42acece1c4557bffe17a8509b"; flake = false; };
+    sold = { url = "github:bluewhalesystems/sold/59577929295b33e80da9e901f09543b4c4446c11"; flake = false; };
+    forged = { url = "github:danielchristiancazares/forged/b24edfd5ed030543a3a5f4ecfe779cf39402a277"; flake = false; };
+    cctools-current = { url = "github:tpoechtrager/cctools-port/ef969083aecf77dee1814d6961a06b88af23edef"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

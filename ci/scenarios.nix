@@ -99,6 +99,9 @@ in {
     applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout"))
       (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
   };
+  alternative-linkers = {
+    applications = [ (linux [ "minidarwin-21" ] both [ "qld" "sold" "forged" "cctools-current" ]) ];
+  };
   alternative-compilers = {
     applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" "nasm" "yasm" ];
