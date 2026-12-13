@@ -19,8 +19,6 @@ let
   let
     a = apps.${app}; s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
-      ++ lib.optional (!(builtins.elem s.host (a.allowedHosts or [ "linux" "macos" ]))) "unsupported-fixture-host"
-      ++ lib.optional (!(builtins.elem sdk (a.allowedSdks or (builtins.attrNames sdks)))) "unsupported-fixture-sdk"
       ++ lib.optional (!(builtins.elem cc.executable (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
       ++ lib.optional (s.host == "linux" && a ? minimumLinuxLLVM

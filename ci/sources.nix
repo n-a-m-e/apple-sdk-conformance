@@ -7,8 +7,10 @@ let
   ) flakeInputs;
   lock = manifest // { git = corePins; };
   uri = name: flakeInputs.${name}.url;
+  packageSet = pkgs: inputs: name: if name == "nixpkgs" then pkgs
+    else inputs.${name}.legacyPackages.${pkgs.system};
 in {
-  inherit lock uri flakeInputs;
+  inherit lock uri flakeInputs packageSet;
   releaseAsset = pkgs: release: asset: pkgs.fetchurl {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;
@@ -16,9 +18,8 @@ in {
   # One resolver for pinned Nixpkgs packages, including historical releases.
   packageFrom = pkgs: inputs: definition:
     let
-      packageSet = if definition.nixpkgs == "nixpkgs" then pkgs
-        else inputs.${definition.nixpkgs}.legacyPackages.${pkgs.system};
-      package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package) packageSet;
+      package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
+        (packageSet pkgs inputs definition.nixpkgs);
     in assert !(definition ? release) || package.version == definition.release; package;
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;

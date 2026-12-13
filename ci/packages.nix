@@ -33,9 +33,6 @@ let
         source = inputs.${key}.outPath;
       }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; }))
   ) (filterAttrs (_: input: !(input.flake or true)) sources.flakeInputs);
-  # Select native packages directly; retain only actual custom build recipes.
-  packageSet = name: if name == "nixpkgs" then pkgs
-    else inputs.${name}.legacyPackages.${system};
   # Reuse native Cargo and CMake builders for source-only linker inputs.
   cmakeLinker = name: version: pkgs.stdenv.mkDerivation {
     pname = name; inherit version;
@@ -167,7 +164,7 @@ let
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;
-  llvmFor = version: (packageSet (sources.llvmNixpkgs version))."llvmPackages_${version}";
+  llvmFor = version: (sources.packageSet pkgs inputs (sources.llvmNixpkgs version))."llvmPackages_${version}";
   llvmTools = builtins.listToAttrs (map (version: {
     name = "lit-llvm-" + version;
     value = (llvmFor version).llvm;

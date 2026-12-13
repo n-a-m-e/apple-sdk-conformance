@@ -24,7 +24,7 @@ let
     sourceKey = "isim";
     configuration = "Release";
     builderPackage = "isim-distribution";
-    targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
+    targets = [ "simulator" ];
     compilerExecutables = [ "clang" ];
     linkerExecutables = [ "ld64.lld" "ld" ];
     minimumLinuxLLVM = "21";
