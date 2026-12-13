@@ -178,8 +178,8 @@ Remaining source differences at the audited upstream main commit:
 | Local patch suffix (LLVM prefix omitted) | Source finding |
 | --- | --- |
 | 18-bind-only-offset | [Driver.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Driver.cpp#L1342-L1362) now selects arm64e formats; ordinary arm64 and x86-64 still use DYLD_CHAINED_PTR_64, not the local bind-only offset format. |
-| 18/22-chained-empty-string | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L2895-L2911) still starts the import string table at offset zero, without the extra initial NUL. |
-| 18/22-compact-unwind | [UnwindInfoSection.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L540-L568) retains singleton common encodings and [allocates full second-level pages](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L628-L634). |
+| chained-empty-string | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L2895-L2911) still starts the import string table at offset zero, without the extra initial NUL. |
+| compact-unwind | [UnwindInfoSection.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L540-L568) retains singleton common encodings and [allocates full second-level pages](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/UnwindInfoSection.cpp#L628-L634). |
 | 18-dylib-timestamp | [Writer.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/Writer.cpp#L340-L346) still emits zero rather than two for ordinary LC_LOAD_DYLIB. |
 | 18-export-trie | [ExportTrie.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/ExportTrie.cpp#L304-L317) still iterates node offsets to convergence, not the local postorder serialization. |
 | 18-indirect-symbols | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L1821-L1858) still places GOT entries before stubs. New arm64e handling means this patch needs review before any future port. |
@@ -189,7 +189,7 @@ Remaining source differences at the audited upstream main commit:
 | 18-symbol-strings | [SyntheticSections.cpp](https://github.com/llvm/llvm-project/blob/a8d64261bc4d45209be621bd01a4349aa99e50dd/lld/MachO/SyntheticSections.cpp#L1625-L1706) still inserts names on encounter rather than sorting external and undefined symbols first. |
 | 18-runtime-includes | Non-behavioural include support for the remaining getenv/strtoul patches; do not remove until its consumers are gone. |
 
-The two compact-unwind files and the two chained-string files are version-specific variants of the same two behaviours, not four independent changes. There is no source-level justification yet for deleting the other behavioural patches across all registered versions.
+The compact-unwind and chained-string patch pairs now use one patch each: their added and removed lines were identical, and only one differing context line per pair needed removal. All eight shared hunks each have exactly one full preimage match in the pinned upstream LLVM 17–23 source files, without context fuzz. This is a source-context check, not a Nix package build or a parity measurement; LLVM 17 remains an unpatched control until the rest of the patch series is qualified. There is no source-level justification yet for deleting the other behavioural patches across all registered versions.
 
 ### Focused native layout ablation
 

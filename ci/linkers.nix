@@ -6,11 +6,11 @@ let
   # Native ordered patch lists. Version differences are explicit, not feature
   # dependencies resolved at evaluation time.
   llvmPatches = v: map (name: "patches/llvm-" + name + ".patch") (
-    [ "18-runtime-includes" (if builtins.elem v [ "18" "19" "20" ] then "18-compact-unwind" else "22-compact-unwind")
+    [ "18-runtime-includes" "compact-unwind"
       "18-dylib-timestamp" "18-load-commands" "18-page-linkedit" ]
     ++ (if v == "22" then [ "22-header-reservation" "22-stub-alignment" ] else [])
     ++ [ "18-symbol-strings" "18-indirect-symbols" "18-bind-only-offset"
-      (if v == "18" then "18-chained-empty-string" else "22-chained-empty-string")
+      "chained-empty-string"
       "18-export-trie" "18-stub-binder" ]);
   llvmRuntime = {
     CG_COMPACT_LAST_UNWIND = "8";
