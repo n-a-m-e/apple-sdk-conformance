@@ -260,13 +260,9 @@ assert builtins.length invalidReferencePlan.excluded == 2;
 assert builtins.all (c: c.linker == "invalid-baseline"
   && c.reasons == [ "reference-unsupported-linker-host" ]) invalidReferencePlan.excluded;
 assert builtins.length (builtins.filter (c: c.host == "macos") invalidReferencePlan.cases) == 1;
+# Generic regressionCoverage checks exact identities, union and discovery precedence.
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
-assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };
-assert builtins.length mergedLit.cases == 1;
-assert (builtins.head mergedLit.cases).tests == [ "a.s" "b.s" "c.s" ];
-assert builtins.length discoveredLit.cases == 1;
-assert (builtins.head discoveredLit.cases).tests == null;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
 assert validate { experiment = discoveryUnion; plan = discoveredLit; };
 # All registered releases accept native discovery for every upstream project.
