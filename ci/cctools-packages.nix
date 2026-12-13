@@ -3,26 +3,30 @@
 { pkgs, inputs }:
 let
   source = name: inputs.${name}.outPath;
+  clang = pkgs.llvmPackages_21.clang;
   common = {
     nativeBuildInputs = with pkgs; [
-      llvmPackages_21.clang cmake ninja gnumake python3 pkg-config
+      clang gnumake python3 pkg-config
       autoconf automake libtool bison flex perl git file which bash
     ];
     buildInputs = with pkgs; [ libuuid openssl zlib libxml2 libbsd ];
-    dontUseCmakeConfigure = true;
-    dontConfigure = true;
     CC = "clang";
     CXX = "clang++";
-    JOBS = "2";
-    NINJA = "1";
-    CMAKE_POLICY_VERSION_MINIMUM = "3.5";
     LC_ALL = "C";
     TZ = "UTC";
   };
-  tapi = pkgs.stdenv.mkDerivation (common // {
+  cmakeInputs = {
+    nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.cmake pkgs.ninja ];
+    CMAKE_POLICY_VERSION_MINIMUM = "3.5";
+  };
+  tapi = pkgs.stdenv.mkDerivation (common // cmakeInputs // {
     pname = "conformance-libtapi";
     version = "1600.0.11.8";
     src = source "tapi";
+    dontUseCmakeConfigure = true;
+    dontConfigure = true;
+    JOBS = "2";
+    NINJA = "1";
     buildPhase = ''
       runHook preBuild
       INSTALLPREFIX="$out" bash ./build.sh
@@ -34,15 +38,13 @@ let
       runHook postInstall
     '';
   });
-  dispatch = pkgs.stdenv.mkDerivation (common // {
+  dispatch = pkgs.stdenv.mkDerivation (common // cmakeInputs // {
     pname = "conformance-libdispatch";
     version = "1.3";
     src = source "dispatch";
-    dontConfigure = false;
-    dontUseCmakeConfigure = false;
     cmakeFlags = [
-      "-DCMAKE_C_COMPILER=${pkgs.llvmPackages_21.clang}/bin/clang"
-      "-DCMAKE_CXX_COMPILER=${pkgs.llvmPackages_21.clang}/bin/clang++"
+      "-DCMAKE_C_COMPILER=${clang}/bin/clang"
+      "-DCMAKE_CXX_COMPILER=${clang}/bin/clang++"
     ];
     ninjaFlags = [ "-j2" ];
   });
@@ -52,17 +54,13 @@ let
     src = source "cctools";
     postUnpack = ''sourceRoot="$sourceRoot/cctools"'';
     buildInputs = common.buildInputs ++ [ tapi dispatch ];
-    dontConfigure = false;
-    dontUseNinjaBuild = true;
-    dontUseNinjaInstall = true;
-    dontUseNinjaCheck = true;
     # Retain the original configure flags and compiler rather than changing
     # the tested toolchain while adopting the standard Autoconf phases.
     dontFixLibtool = true;
     dontDisableStatic = true;
     dontAddDisableDepTrack = true;
-    CC = "${pkgs.llvmPackages_21.clang}/bin/clang";
-    CXX = "${pkgs.llvmPackages_21.clang}/bin/clang++";
+    CC = "${clang}/bin/clang";
+    CXX = "${clang}/bin/clang++";
     configureFlags = [
       "--with-libtapi=${tapi}"
       "--with-libdispatch=${dispatch}"
