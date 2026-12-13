@@ -24,17 +24,22 @@ let
   inherit (def) retargetMethod;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
   finish = original: if !needsPatch then original else pkgs.applyPatches (patchArgs // {
-    name = patchedName;
     src = original;
   });
   prepared =
     if a.kind == "verified-minidarwin" then
-        finish (pkgs.runCommand name { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      pkgs.applyPatches (patchArgs // {
+        src = archive;
+        sourceRoot = "sdk";
+        nativeBuildInputs = [ pkgs.python3 ];
+        # Never fall back to unverified native archive extraction.
+        unpackCmd = ''
           python3 ${upstream.outPath}/scripts/mdrootfs.py verify \
             --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
-            --artifact ${archive} --extract-to "$out"
-          test -f "$out/usr/include/unistd.h"
-        '')
+            --artifact "$curSrc" --extract-to sdk || exit 1
+          test -f sdk/usr/include/unistd.h || exit 1
+        '';
+      })
     else if a.kind == "archive" then assemble a archive
     else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
     else if a.kind == "scalino" then tree a.triples.${target}
@@ -46,12 +51,16 @@ let
     else if a.kind == "zig-darwin" then
       let package = pkgs.${a.package}; libc = "${package}/lib/zig/libc";
       in assert package.version == a.release;
-      finish (pkgs.runCommand name {} ''
-        test -f ${libc}/include/${a.headers}/unistd.h
-        mkdir -p "$out/usr/include" "$out/usr/lib"
-        cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"
-        cp -L ${libc}/darwin/libSystem.tbd "$out/usr/lib/libSystem.tbd"
-      '')
+      pkgs.applyPatches (patchArgs // {
+        src = package;
+        sourceRoot = "sdk";
+        unpackCmd = ''
+          test -f ${libc}/include/${a.headers}/unistd.h &&
+          mkdir -p sdk/usr/include sdk/usr/lib &&
+          cp -a ${libc}/include/${a.headers}/. sdk/usr/include/ &&
+          cp -L ${libc}/darwin/libSystem.tbd sdk/usr/lib/libSystem.tbd || exit 1
+        '';
+      })
     else if a.kind == "bitten" then finish (pkgs.stdenv.mkDerivation {
       inherit name;
       src = upstream.outPath;
@@ -98,6 +107,8 @@ let
   needsPatch = patches != [] || retargetStubs;
   patchedName = sdk + "-" + (if retargetMethod == "none" then "patched" else "retargeted");
   patchArgs = {
+    name = if needsPatch then patchedName else name;
+    dontMakeSourcesWritable = !needsPatch;
     inherit patches;
     allowSubstitutes = true;
     preferLocalBuild = false;
