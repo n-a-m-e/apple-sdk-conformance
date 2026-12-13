@@ -257,8 +257,11 @@ def regression(case, data):
         required = {"tools.sha256", "make-recursive.txt"}
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
-        if case["project"] == "lld":
-            required.add("linker-version.txt")
+        required.update({
+            "llvm": (),
+            "clang": ("clang-version.txt", "clang-resource-dir.txt"),
+            "lld": ("linker-version.txt",),
+        }[case["project"]])
     if not required <= m.keys():
         return {"status": "unavailable" if data["exit"] else "invalid",
                 "exit": data["exit"], "detail": "missing suite inputs"}
@@ -276,8 +279,6 @@ def regression(case, data):
     release = case["source"]["release"].removeprefix("llvmorg-")
     require(len(config) == 7 and config[0] == release, "wrong packaged LLVM version")
     if case["project"] == "clang":
-        require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
-                "missing packaged Clang identity")
         require(re.search(r"\bclang version " + re.escape(release) + r"(?![0-9.])",
                           (root / "clang-version.txt").read_text()), "wrong Clang version")
     if case["project"] == "lld":
