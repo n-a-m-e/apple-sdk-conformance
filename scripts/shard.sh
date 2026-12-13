@@ -49,11 +49,11 @@ while IFS= read -r id; do
     }
     trap "record_failure \$?" EXIT
     source "$1"
-  ' bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
-  rm -rf "$scratch"
+  ' bash "$entry" </dev/null 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.
   (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
   mv evidence "shard-evidence/result-$id-$REPLICA"
+  rm -rf "$scratch"
 done < <(jq -r '.caseIds[]' <<< "$shard")
 # A recorded nonzero case exit is an observation, not a transport failure.

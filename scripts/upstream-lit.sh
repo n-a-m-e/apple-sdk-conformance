@@ -25,39 +25,34 @@ if [ "$(jq -er .suite evidence/case.json)" = upstream-llvm ]; then
     site_root="$build/tools/clang/test"
   fi
   llvm_config="$llvm_dev/bin/llvm-config"
-  test -x "$llvm_config"
+  # llvm-config emits these fields in argument order, with shared-mode last.
+  "$llvm_config" --version --targets-built --assertion-mode --build-mode \
+    --host-target --has-rtti --shared-mode > evidence/llvm-config.txt
+  mapfile -t config < evidence/llvm-config.txt
+  test "${#config[@]}" = 7
   release=$(jq -er .source.release evidence/case.json)
-  test "$("$llvm_config" --version)" = "${release#llvmorg-}"
-  targets=$("$llvm_config" --targets-built)
-  assertions=$("$llvm_config" --assertion-mode)
-  build_mode=$("$llvm_config" --build-mode)
-  host=$("$llvm_config" --host-target)
-  shared=$("$llvm_config" --shared-mode)
-  [[ "$assertions" = ON || "$assertions" = OFF ]]
-  [[ "$shared" = shared || "$shared" = static ]]
-  { printf 'version=%s\ntargets=%s\nassertions=%s\nbuild=%s\nhost=%s\nshared=%s\n' \
-      "${release#llvmorg-}" "$targets" "$assertions" "$build_mode" "$host" "$shared"; } > evidence/llvm-config.txt
+  test "${config[0]}" = "${release#llvmorg-}"
+  targets=${config[1]}
+  [[ "${config[2]}" = ON || "${config[2]}" = OFF ]]
+  dylib=OFF; if [ "${config[6]}" = shared ]; then dylib=ON; else test "${config[6]}" = static; fi
   tool_paths=("$llvm" "$llvm_dev" "$tblgen")
   if [ "$project" = clang ]; then tool_paths+=("$clang"); fi
-  for path in "${tool_paths[@]}"; do
-    printf '%s %s\n' "$path" "$(nix hash path "$path")"
-  done > evidence/llvm-tools.nar
+  nix path-info --json "${tool_paths[@]}" > evidence/llvm-tools.json
   # Generate the original LLVM test site with its actual target/assertion inputs.
   # Do not invoke a build target: only installed package tools execute tests.
   stage=configure
-  dylib=OFF; if [ "$shared" = shared ]; then dylib=ON; fi
   nix develop --no-update-lock-file "path:$PWD#$project-site-shell-$inspect" -c \
     cmake -G Ninja -S "$src/llvm" -B "$build" "${projects[@]}" \
       -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
-      -DLLVM_ENABLE_ASSERTIONS="$assertions" -DLLVM_TARGETS_TO_BUILD="${targets// /;}" \
-      -DLLVM_HOST_TRIPLE="$host" -DLLVM_DEFAULT_TARGET_TRIPLE="$host" \
-      -DLLVM_LINK_LLVM_DYLIB="$dylib" -DLLVM_ENABLE_RTTI=ON -DLLVM_ENABLE_FFI=ON \
+      -DLLVM_ENABLE_ASSERTIONS="${config[2]}" -DLLVM_TARGETS_TO_BUILD="${targets// /;}" \
+      -DLLVM_HOST_TRIPLE="${config[4]}" -DLLVM_DEFAULT_TARGET_TRIPLE="${config[4]}" \
+      -DLLVM_LINK_LLVM_DYLIB="$dylib" -DLLVM_ENABLE_RTTI="${config[5]}" -DLLVM_ENABLE_FFI=ON \
       -DLLVM_TABLEGEN="$tblgen/bin/llvm-tblgen" \
       -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
-      -DCMAKE_BUILD_TYPE="$build_mode"
+      -DCMAKE_BUILD_TYPE="${config[3]}"
   stage=inventory
   mkdir -p "$build/bin"
-  for tool in "$llvm"/bin/*; do ln -s "$tool" "$build/bin/"; done
+  ln -s "$llvm"/bin/* "$build/bin/"
   ln -sf "$llvm_config" "$build/bin/llvm-config"
   ln -sf "$tblgen/bin/llvm-tblgen" "$build/bin/llvm-tblgen"
   for tool in llvm-mc llc llvm-objdump llvm-readobj FileCheck not count split-file; do
@@ -111,10 +106,8 @@ config.environment.update({k: v for k, v in os.environ.items() if k.startswith("
 PY
 cp "$site" evidence/lit.site.cfg.py
 mkdir -p "$build/bin" "$build/test/MachO"
-for tool in ld.lld lld-link ld64.lld wasm-ld; do
-  test -x "$package/bin/$tool"
-  ln -s "$package/bin/$tool" "$build/bin/$tool"
-done
+for tool in "$package"/bin/{ld.lld,lld-link,ld64.lld,wasm-ld}; do test -x "$tool"; done
+ln -s "$package"/bin/{ld.lld,lld-link,ld64.lld,wasm-ld} "$build/bin/"
 test "$(readlink -f "$build/bin/ld64.lld")" = "$(readlink -f "$package/bin/ld64.lld")"
 fi
 test_root="$site_root/$directory"

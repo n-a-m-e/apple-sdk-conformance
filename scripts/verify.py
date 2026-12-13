@@ -227,7 +227,7 @@ def regression(case, replica):
                     "source": source,
                     "inputs": {n: m[n] for n in sorted(required)}}
         llvm_suite = case["suite"] == "upstream-llvm"
-        required = ({"source.nar", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
+        required = ({"source.nar", "llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"}
                     if llvm_suite else {"source.nar", "linker.sha256"})
         if not required <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
@@ -237,9 +237,9 @@ def regression(case, replica):
             require("lit.site.cfg.py" in m, "missing generated upstream site")
         if llvm_suite:
             config = (root / "llvm-config.txt").read_text().splitlines()
-            require("version=" + case["source"]["release"].removeprefix("llvmorg-") in config,
+            require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
                     "wrong packaged LLVM version")
-            build = {"tools": m["llvm-tools.nar"], "llvmConfig": m["llvm-config.txt"],
+            build = {"tools": m["llvm-tools.json"], "llvmConfig": m["llvm-config.txt"],
                      "cmakeCache": m["CMakeCache.txt"]}
             if case["project"] == "clang":
                 require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
