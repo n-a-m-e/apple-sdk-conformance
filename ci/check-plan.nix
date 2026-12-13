@@ -47,7 +47,7 @@ let
         ++ lib.optional (app ? builderPackage) app.builderPackage
         ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (v != null) ("lit-llvm-" + v)
-        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) (c.project + "-site-shell-" + v) ];
+        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) ("llvm-site-shell-" + v) ];
     in c.host == "macos" || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
     && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: c ? source && !(c ? sourceKey)

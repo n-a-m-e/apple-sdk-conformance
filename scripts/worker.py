@@ -372,7 +372,7 @@ def execute(case, work, log):
                 f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                 f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
             stage = "configure"
-            run("nix", "develop", "--no-update-lock-file", f".#{project}-site-shell-{inspect}", "-c",
+            run("nix", "develop", "--no-update-lock-file", f".#llvm-site-shell-{inspect}", "-c",
                 "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
                 "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
             stage = "inventory"

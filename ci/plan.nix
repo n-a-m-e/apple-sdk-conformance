@@ -184,7 +184,7 @@ let
         ++ lib.optional (app ? builderPackage) app.builderPackage
         ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (version != null) ("lit-llvm-" + version)
-        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + version) (c.project + "-site-shell-" + version) ]
+        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + version) ("llvm-site-shell-" + version) ]
     ) linuxCases);
   matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: s.runner == runner) shards); };

@@ -316,6 +316,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(effective, (self.work / "build/tools/lld/test/lit.site.cfg.py").read_text())
         self.assertIn(f'config.llvm_tools_dir = lit_config.substitute(path(r"{tools}"))', effective)
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
+        self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=lld", configure)
         self.assertEqual(configure[configure.index("-S") + 1], str(source.parents[2] / "llvm"))
         self.assertNotIn("-DLLVM_DIR=", " ".join(configure))
@@ -352,6 +353,9 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((tools / "llvm-tblgen").readlink(), store / "llvm-tblgen-22/bin/llvm-tblgen")
         self.assertEqual((tools / "llvm-mc").readlink(), store / "lit-llvm-22/bin/llvm-mc")
         self.assertTrue(Path("evidence/clang-resource-dir.txt").is_file())
+        configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
+        self.assertIn(".#llvm-site-shell-22", configure)
+        self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")

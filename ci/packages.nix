@@ -181,17 +181,18 @@ let
     let
       llvm = llvmFor version;
       tblgen = llvm.tblgen or llvm.llvm;
-      shell = project: {
-        name = project + "-site-shell-" + version;
+    in [
+      { name = "llvm-tblgen-" + version; value = tblgen; }
+      {
+        name = "llvm-site-shell-" + version;
         value = pkgs.mkShell {
-          inputsFrom = [ llvm.${if project == "clang" then "clang-unwrapped" else project} ]
-            ++ pkgs.lib.optional (project != "llvm") llvm.llvm;
-          packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ]
-            ++ pkgs.lib.optional (project == "clang") pkgs.perl;
+          # The original LLVM monorepo projects use one version-matched
+          # environment. CMake selects the project; no separate shell variants.
+          inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
+          packages = commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.perl llvm.llvm.dev tblgen ];
         };
-      };
-    in [{ name = "llvm-tblgen-" + version; value = tblgen; }]
-      ++ map shell [ "lld" "llvm" "clang" ]
+      }
+    ]
   ) suite.versions);
 
 in
