@@ -22,7 +22,6 @@ let
     inherit apps sdks; targets = [ "device" ];
     compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
   };
-  pairedSuites = apps: [ (suites apps [ "minidarwin-21" "scalino-ios" ]) ];
   linkerRegistry = import ./linkers.nix;
   lldVariants = builtins.filter (name: linkerRegistry.${name}.executable == "ld64.lld") (builtins.attrNames linkerRegistry);
   suite = import ./lit-suite.nix;
@@ -131,11 +130,8 @@ in {
   open-darwin-sdks = {
     applications = [
       (linux [ "osxcross-open-265-core" "osxcross-open-265-full" ] both [ "llvm22-upstream" "cctools" ])
-      (linux [ "bitten-darwin" ] sim [ "llvm22-upstream" "cctools" ])
+      (linux [ "bitten-darwin" "darling" ] sim [ "llvm22-upstream" "cctools" ])
     ];
-  };
-  darling-control = {
-    applications = [ (linux [ "darling" ] sim [ "llvm22-upstream" "cctools" ]) ];
   };
   minidarwin-releases = {
     applications = map
@@ -161,8 +157,16 @@ in {
       apps = [ "zig-c-embed" ]; compilers = [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
     }) ];
   };
-  llvm-lto = {
-    applications = pairedSuites [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
+  # Additional native LLVM test-suite fixtures share the same SDK and toolchain
+  # selection. Narrower experiments can select any of these apps directly.
+  llvm-test-suite = {
+    applications = [ (suites [
+      "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full"
+      "llvm-threads" "llvm-optimizer" "llvm-multisource-unit"
+      "llvm-ctmark" "llvm-benchmarks-c" "llvm-benchmarks-cxx"
+      "llvm-applications-c" "llvm-applications-cxx" "llvm-architecture"
+      "llvm-more-applications-c" "llvm-more-applications-cxx"
+    ] [ "minidarwin-21" "scalino-ios" ]) ];
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
@@ -175,34 +179,15 @@ in {
     }) ];
   };
   optimisation = {
-    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
-      apps = handmadeOptimisations;
-    }) ];
-  };
-  zig-optimisation = {
-    applications = [ ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
-      apps = handmadeOptimisations;
-      compilers = [ "zig16-cc" "zig17-cc" ];
-    }) ];
-  };
-  llvm-more-unit-tests = {
-    applications = pairedSuites [ "llvm-threads" "llvm-optimizer" "llvm-multisource-unit" ];
-  };
-  optimisation-scalino = {
-    applications = [ ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
-      apps = handmadeOptimisations;
-    }) ];
-  };
-  # Use upstream's maintained compile-time application collection unchanged.
-  llvm-ctmark = {
-    applications = pairedSuites [ "llvm-ctmark" ];
-  };
-  llvm-benchmarks = {
-    applications = pairedSuites [ "llvm-benchmarks-c" "llvm-benchmarks-cxx" ];
-  };
-  # Larger original applications use the same upstream CMake and lit route.
-  llvm-applications = {
-    applications = pairedSuites [ "llvm-applications-c" "llvm-applications-cxx" ];
+    applications = [
+      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+        apps = handmadeOptimisations;
+      })
+      ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
+        apps = handmadeOptimisations;
+        compilers = [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
+      })
+    ];
   };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
@@ -225,12 +210,6 @@ in {
   macho-cross-discovery = {
     regressions = map (linker: macho linker suite.commonVersion null)
       lldVariants;
-  };
-  llvm-architecture = {
-    applications = pairedSuites [ "llvm-architecture" ];
-  };
-  llvm-more-applications = {
-    applications = pairedSuites [ "llvm-more-applications-c" "llvm-more-applications-cxx" ];
   };
   smoke = { applications = applications.smoke; };
   full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching suite.tests [ "llvm22" "llvm22-upstream" ]; };
