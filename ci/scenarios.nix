@@ -13,12 +13,11 @@ let
     inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
   linkerRegistry = import ./linkers.nix;
-  primary = version: let name = "llvm" + version; in
-    if builtins.hasAttr name linkerRegistry then name else name + "-upstream";
-  common = versions: map (version: { linker = primary version; }) versions;
-  matching = versions: builtins.concatMap (version: map (suffix: {
-    linker = "llvm" + version + suffix; suite = "matching";
-  }) [ "" "-upstream" ]) versions;
+  lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
+  # Explicit cross-version controls: no substitution if a selected variant disappears.
+  crossControls = [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
+  cross = names: map (linker: { inherit linker; }) names;
+  matching = names: map (linker: { inherit linker; suite = "matching"; }) names;
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
@@ -34,7 +33,7 @@ let
   ];
   experimental = [
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ "minidarwin-21" ] both (map primary otherVersions))
+    (linux [ "minidarwin-21" ] both (builtins.filter (name: linkerRegistry.${name}.version != "22") lldVariants))
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
@@ -46,10 +45,7 @@ let
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-  ] ++ map (v: (linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions
-    # Hold the SDK and compiler constant for pristine and packaged controls.
-    ++ [ (linux [ "minidarwin-21" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
-         (linux [ "minidarwin-21" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: builtins.hasAttr ("llvm" + v) linkerRegistry) otherVersions))) ];
+  ] ++ map (v: (linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions;
   };
 in {
   # Focused only: establish native Zig CC driver compatibility before routine selection.
@@ -160,7 +156,7 @@ in {
   macho-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
-      (builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry));
+      lldVariants;
     compilerSuites = [];
   };
   macho-llvm22 = {
@@ -204,7 +200,7 @@ in {
   macho-cross-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; discover = true; })
-      (map primary versions);
+      crossControls;
     compilerSuites = [];
   };
   llvm-architecture = {
@@ -219,10 +215,11 @@ in {
     ];
   };
   smoke = { applications = applications.smoke; regressions = []; compilerSuites = []; };
-  full = { applications = applications.full; regressions = common [ "22" ] ++ matching [ "22" ]; compilerSuites = []; };
+  full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching [ "llvm22" "llvm22-upstream" ]; compilerSuites = []; };
   experimental = {
     applications = applications.experimental;
-    regressions = common [ "17" "18" "19" "20" "21" "23" ] ++ matching [ "23" ] ++ [{ linker = "cctools"; }];
+    regressions = cross (builtins.filter (name: name != "llvm22") crossControls)
+      ++ matching [ "llvm23" "llvm23-upstream" ] ++ cross [ "cctools" ];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
       "llvm-c" "llvm-cxx" "llvm-cxx-scalino"

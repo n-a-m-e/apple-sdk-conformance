@@ -26,25 +26,25 @@ let
   };
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
-  llvm = v: {
+  upstream = v: {
     kind = "lld"; version = v; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
-    patches = llvmPatches v; runtime = llvmRuntime;
-  };
-  upstream = v: (llvm v) // {
     patches = []; runtime = {};
   };
+  llvm = v: (upstream v) // {
+    patches = llvmPatches v; runtime = llvmRuntime;
+  };
   pristine = v: (upstream v) // { packagingPatches = false; };
+  mold = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
+    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; runtime = {}; };
   named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern";
     executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
   apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic";
     executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
-  mold = { patches = moldPatches; kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
-    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; };
-  mold-upstream = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {};
-    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; };
+  mold = mold // { patches = moldPatches; };
+  mold-upstream = mold;
   cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
 } // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine

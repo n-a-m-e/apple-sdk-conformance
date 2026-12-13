@@ -106,6 +106,9 @@ assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
+assert (focusedPlan "macho-cross-discovery").counts.regressions == 7;
+assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").regressionCases)
+  == [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
 assert (focusedPlan "macho-llvm22").counts.regressions == 2;
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").regressionCases ++ (focusedPlan "llvm-mc-versions").regressionCases
