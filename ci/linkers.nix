@@ -28,22 +28,19 @@ let
     nixpkgs = sources.llvmNixpkgs v;
     package = "llvmPackages_" + v + ".lld";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
-    patches = [];
   };
   llvmVariants = {
     "" = { patches = llvmPatches; };
     "-upstream" = {};
     "-pristine" = { packagingPatches = false; };
   };
-  mold = { linkCommand = direct; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
-    executable = "mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
   independent = sourceKey: executable: {
     linkCommand = direct; inherit sourceKey executable;
     hosts = [ "linux" ]; baseline = "apple-modern"; linkFlags = [];
   };
-  classic = sourceKey: {
-    linkCommand = direct; inherit sourceKey; hosts = [ "linux" ]; baseline = "apple-classic";
-    executable = "aarch64-apple-darwin14-ld"; linkFlags = [];
+  mold = independent "mold" "mold" // { linkFlags = [ "-fixup_chains" ]; };
+  classic = sourceKey: independent sourceKey "aarch64-apple-darwin14-ld" // {
+    baseline = "apple-classic";
   };
   llvmLinkers = builtins.listToAttrs (builtins.concatMap (version:
     map (suffix: {

@@ -2,6 +2,7 @@
 let
   registry = import ./registry.nix {};
   sources = import ./sources.nix;
+  tools = builtins.attrValues (registry.compilers // registry.linkers);
   narLock = import ./check-lock.nix;
   rejects = components: !(builtins.tryEval (builtins.deepSeq
     (import ./registry.nix { experiment = { inherit components; }; }) true)).success;
@@ -49,14 +50,14 @@ assert builtins.all (d: let a = d.assembly; in
 ) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (d: !(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
-  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
+  tools;
 assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
 assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
-  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
+  tools;
 assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand) (builtins.attrValues registry.linkers);
 assert builtins.all (d: builtins.isBool (d.packagingPatches or true))
-  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
+  tools;
 { inherit narLock; }
