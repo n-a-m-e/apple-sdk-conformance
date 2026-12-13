@@ -10,8 +10,8 @@ let
       autoconf automake libtool bison flex perl git file which bash
     ];
     buildInputs = with pkgs; [ libuuid openssl zlib libxml2 libbsd ];
-    CC = "clang";
-    CXX = "clang++";
+    CC = "${clang}/bin/clang";
+    CXX = "${clang}/bin/clang++";
     LC_ALL = "C";
     TZ = "UTC";
   };
@@ -23,18 +23,18 @@ let
     pname = "conformance-libtapi";
     version = "1600.0.11.8";
     src = source "tapi";
-    dontUseCmakeConfigure = true;
     dontConfigure = true;
     JOBS = "2";
     NINJA = "1";
+    INSTALLPREFIX = builtins.placeholder "out";
     buildPhase = ''
       runHook preBuild
-      INSTALLPREFIX="$out" bash ./build.sh
+      bash ./build.sh
       runHook postBuild
     '';
     installPhase = ''
       runHook preInstall
-      INSTALLPREFIX="$out" bash ./install.sh
+      bash ./install.sh
       runHook postInstall
     '';
   });
@@ -42,10 +42,6 @@ let
     pname = "conformance-libdispatch";
     version = "1.3";
     src = source "dispatch";
-    cmakeFlags = [
-      "-DCMAKE_C_COMPILER=${clang}/bin/clang"
-      "-DCMAKE_CXX_COMPILER=${clang}/bin/clang++"
-    ];
     ninjaFlags = [ "-j2" ];
   });
   classic = pkgs.stdenv.mkDerivation (common // {
@@ -59,8 +55,6 @@ let
     dontFixLibtool = true;
     dontDisableStatic = true;
     dontAddDisableDepTrack = true;
-    CC = "${clang}/bin/clang";
-    CXX = "${clang}/bin/clang++";
     configureFlags = [
       "--with-libtapi=${tapi}"
       "--with-libdispatch=${dispatch}"
