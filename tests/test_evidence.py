@@ -152,6 +152,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(completed_products(stage), ())
         self.assertEqual(completed_products("linker"), ("main.o",))
         self.assertEqual(completed_products("link"), ("main.o",))
+        self.assertEqual(completed_products("collect"), ("main.o",))
         self.assertEqual(completed_products("prepare-bundle"), ("main.o",))
         self.assertEqual(completed_products("package"), ("main.o", "executable"))
 

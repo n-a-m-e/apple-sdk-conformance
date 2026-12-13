@@ -103,6 +103,7 @@ fi
 printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=link
 "${cmd[@]}"
+stage=collect
 cp "$exe" evidence/executable
 if [ "$bundle" = true ]; then
   stage=package

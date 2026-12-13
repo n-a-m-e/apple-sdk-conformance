@@ -103,37 +103,34 @@ def validate_products(case, data, products):
 
 
 def application(case, data):
-    root, m = data["root"], data["manifest"]
+    m = data["manifest"]
     stage = data["stage"]
     failure = None
     if data["exit"]:
         failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
                    "stage": stage, "exit": data["exit"]}
-    try:
-        project = case["appDefinition"]["kind"] == "xcode-project"
-        products = case["products"]
-        if failure:
-            products = ("executable",) if project and stage == "package" else (
-                () if project else completed_products(stage))
-        if failure and not products and failure["status"] != "build-failed":
-            return failure
-        # Even a rejected compile or project build must establish its inputs.
-        inputs = ({"toolchain.txt", "build-command.txt"} if project else
-                  {"compiler.sha256", "compiler.txt", "compile-command.txt"}
-                  | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
-        if case["sdk"] == "apple":
-            inputs |= apple_inputs
-        require(inputs <= m.keys(), "missing application inputs")
-        valid, errors = validate_products(case, data, products)
-        if not project and stage == "link" and not LINK_INPUTS <= m.keys():
-            errors["link-inputs"] = "missing failed link inputs"
-        outcome = failure or {"status": "complete", "exit": 0}
-        if errors:
-            outcome = outcome | {"status": "invalid", "productErrors": errors}
-        outcome["sha256"] = valid
-        return outcome
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        return {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
+    project = case["appDefinition"]["kind"] == "xcode-project"
+    products = case["products"]
+    if failure:
+        products = ("executable",) if project and stage == "package" else (
+            () if project else completed_products(stage))
+    if failure and not products and failure["status"] != "build-failed":
+        return failure
+    # Even a rejected compile or project build must establish its inputs.
+    inputs = ({"toolchain.txt", "build-command.txt"} if project else
+              {"compiler.sha256", "compiler.txt", "compile-command.txt"}
+              | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
+    if case["sdk"] == "apple":
+        inputs |= apple_inputs
+    require(inputs <= m.keys(), "missing application inputs")
+    valid, errors = validate_products(case, data, products)
+    if not project and stage == "link" and not LINK_INPUTS <= m.keys():
+        errors["link-inputs"] = "missing failed link inputs"
+    outcome = failure or {"status": "complete", "exit": 0}
+    if errors:
+        outcome = outcome | {"status": "invalid", "productErrors": errors}
+    outcome["sha256"] = valid
+    return outcome
 
 
 def validate_payload(case, root):
@@ -189,95 +186,90 @@ def classic_regression(case, data):
 
 def regression(case, data):
     root, m = data["root"], data["manifest"]
-    build = {}
-    try:
-        if case["suite"] == "classic-ld64":
-            return classic_regression(case, data)
-        stage = data["stage"]
-        compiler_suite = case["suite"] == "compiler-suite"
-        llvm_suite = case["suite"] == "upstream-llvm"
-        if data["exit"] and stage == "configure" and not compiler_suite:
-            return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
-        if compiler_suite:
-            required = {"linker.sha256", "tools.sha256", "toolchain.cmake"}
-            required |= apple_inputs if case.get("reference") else {"sdk.nar"}
-        else:
-            required = {"lit.site.cfg.py"} | (
-                {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256"})
-        if not required <= m.keys():
-            status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
-            return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
-        if compiler_suite:
-            if data["exit"] and stage == "configure":
-                return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
-            require("artifacts.json" in m, "missing CMake artifact inventory")
-            artifacts = read_json(root / "artifacts.json")
-            require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
-            paths = [a["path"] for a in artifacts]
-            names = [a["name"] for a in artifacts]
-            require(len(set(names)) == len(names) and len(set(paths)) == len(paths), "duplicate CMake artifact")
-            require(all(any(p.startswith(d + "/") for d in case["directories"]) and not Path(p).is_absolute()
-                        and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
-            expected_files = {"executables/" + p for p in paths}
-            retained = {p for p in m if p.startswith("executables/")}
-            require(retained <= expected_files, "wrong retained executable inventory")
-            require(not data["exit"] or stage == "build", "incomplete CMake product collection")
-            build_rc = data["exit"]
-            # Missing successful outputs remain invalid, but other products survive.
-            completed = set()
-            if "ninja.log" in m:
-                for line in (root / "ninja.log").read_text().splitlines()[1:]:
-                    fields = line.split("\t")
-                    if len(fields) == 5:
-                        completed.add(fields[3])
-            require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
-            # A successful Ninja edge must retain its product, even after other targets fail.
-            successful_files = expected_files if build_rc == 0 else (
-                expected_files & {"executables/" + p for p in completed})
-            valid, errors = validate_products(case, data, sorted(successful_files))
-            return {"status": "invalid" if errors else "complete", "exit": build_rc,
-                    "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
-        if llvm_suite:
-            config = (root / "llvm-config.txt").read_text().splitlines()
-            require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
-                    "wrong packaged LLVM version")
-            if case["project"] == "clang":
-                require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
-                        "missing packaged Clang identity")
-                require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
-                        in (root / "clang-version.txt").read_text(), "wrong Clang version")
-        prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
-                  if llvm_suite else "lld :: MachO/")
-        # Only actual upstream regression suites need native lit results.
-        require("lit.json" in m, "missing native lit report")
-        require(not data["exit"] or stage == "test", "incomplete lit execution")
-        if case["discover"]:
-            require("discovered.txt" in m, "missing native discovery")
-            inventory = (root / "discovered.txt").read_text().splitlines()
-            require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
-            names = [line.strip() for line in inventory[1:] if line.strip()]
-            require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
-            discovered = {name.removeprefix(prefix) for name in names}
-            require(len(discovered) == len(names), "duplicate discovered test")
-        else:
-            discovered = set(case["tests"])
-        tests = {}
-        native_tests = read_json(root / "lit.json")["tests"]
-        require(native_tests, "empty native lit report")
-        for t in native_tests:
-            require(t["name"].startswith(prefix), "unexpected upstream suite name")
-            name = t["name"].removeprefix(prefix)
-            require(name not in tests, "duplicate test")
-            require(isinstance(t["code"], str) and t["code"], "missing native result code")
-            tests[name] = t["code"]
-        if "litPartition" in case:
-            require(set(tests) <= discovered, "unexpected partition test")
-            build["inventory"] = sorted(discovered)
-        else:
-            require(set(tests) == discovered, "incomplete discovered lit suite")
-        return {"status": "complete", "tests": tests, "exit": data["exit"], **build}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
-        return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
+    if case["suite"] == "classic-ld64":
+        return classic_regression(case, data)
+    stage = data["stage"]
+    compiler_suite = case["suite"] == "compiler-suite"
+    llvm_suite = case["suite"] == "upstream-llvm"
+    if data["exit"] and stage == "configure" and not compiler_suite:
+        return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
+    if compiler_suite:
+        required = {"linker.sha256", "tools.sha256", "toolchain.cmake"}
+        required |= apple_inputs if case.get("reference") else {"sdk.nar"}
+    else:
+        required = {"lit.site.cfg.py"} | (
+            {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256"})
+    if not required <= m.keys():
+        status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
+        return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
+    if compiler_suite:
+        if data["exit"] and stage == "configure":
+            return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+        require("artifacts.json" in m, "missing CMake artifact inventory")
+        artifacts = read_json(root / "artifacts.json")
+        require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
+        paths = [a["path"] for a in artifacts]
+        names = [a["name"] for a in artifacts]
+        require(len(set(names)) == len(names) and len(set(paths)) == len(paths), "duplicate CMake artifact")
+        require(all(any(p.startswith(d + "/") for d in case["directories"]) and not Path(p).is_absolute()
+                    and ".." not in Path(p).parts and Path(p).as_posix() == p for p in paths), "unsafe artifact path")
+        expected_files = {"executables/" + p for p in paths}
+        retained = {p for p in m if p.startswith("executables/")}
+        require(retained <= expected_files, "wrong retained executable inventory")
+        require(not data["exit"] or stage == "build", "incomplete CMake product collection")
+        build_rc = data["exit"]
+        # Missing successful outputs remain invalid, but other products survive.
+        completed = set()
+        if "ninja.log" in m:
+            for line in (root / "ninja.log").read_text().splitlines()[1:]:
+                fields = line.split("\t")
+                if len(fields) == 5:
+                    completed.add(fields[3])
+        require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
+        # A successful Ninja edge must retain its product, even after other targets fail.
+        successful_files = expected_files if build_rc == 0 else (
+            expected_files & {"executables/" + p for p in completed})
+        valid, errors = validate_products(case, data, sorted(successful_files))
+        return {"status": "invalid" if errors else "complete", "exit": build_rc,
+                "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
+    if llvm_suite:
+        config = (root / "llvm-config.txt").read_text().splitlines()
+        require(len(config) == 7 and config[0] == case["source"]["release"].removeprefix("llvmorg-"),
+                "wrong packaged LLVM version")
+        if case["project"] == "clang":
+            require({"clang-version.txt", "clang-resource-dir.txt"} <= m.keys(),
+                    "missing packaged Clang identity")
+            require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
+                    in (root / "clang-version.txt").read_text(), "wrong Clang version")
+    prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
+              if llvm_suite else "lld :: MachO/")
+    # Only actual upstream regression suites need native lit results.
+    require("lit.json" in m, "missing native lit report")
+    require(not data["exit"] or stage == "test", "incomplete lit execution")
+    if case["discover"]:
+        require("discovered.txt" in m, "missing native discovery")
+        inventory = (root / "discovered.txt").read_text().splitlines()
+        require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
+        names = [line.strip() for line in inventory[1:] if line.strip()]
+        require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
+        discovered = {name.removeprefix(prefix) for name in names}
+        require(len(discovered) == len(names), "duplicate discovered test")
+    else:
+        discovered = set(case["tests"])
+    tests = {}
+    native_tests = read_json(root / "lit.json")["tests"]
+    require(native_tests, "empty native lit report")
+    for t in native_tests:
+        require(t["name"].startswith(prefix), "unexpected upstream suite name")
+        name = t["name"].removeprefix(prefix)
+        require(name not in tests, "duplicate test")
+        require(isinstance(t["code"], str) and t["code"], "missing native result code")
+        tests[name] = t["code"]
+    if "litPartition" in case:
+        require(set(tests) <= discovered, "unexpected partition test")
+        return {"status": "complete", "tests": tests, "exit": data["exit"], "inventory": sorted(discovered)}
+    require(set(tests) == discovered, "incomplete discovered lit suite")
+    return {"status": "complete", "tests": tests, "exit": data["exit"]}
 
 def measure(case, replica):
     data, outcome = read_worker_evidence(evidence_root(case, replica), case, replica, identity)
@@ -292,7 +284,7 @@ def measure(case, replica):
         else:
             source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
             outcome = (regression if "suite" in case else application)(case, data)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         outcome = {"status": "invalid", "detail": str(exc), "exit": rc}
     return outcome | {"manifest": manifest}
 
