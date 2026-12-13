@@ -87,6 +87,22 @@ def execute(case, work, log):
             return Path(xcrun(executable))
         return package(case[role]) / "bin" / executable
 
+    def command(argv, values, directory):
+        # Whole-token list values expand to argv entries; scalar values can
+        # be embedded in a token. No shell, tool-name branches or fallbacks.
+        args = []
+        for token in argv:
+            value = values.get(token[1:-1]) if token.startswith("{") and token.endswith("}") else None
+            if isinstance(value, list):
+                args.extend(map(str, value))
+            else:
+                args.append(token.format_map(values))
+        require(bool(args), "empty component command")
+        executable = Path(args[0])
+        if not executable.is_absolute():
+            executable = directory / executable
+        return [executable, *args[1:]]
+
     def prepend_path(*paths):
         env["PATH"] = os.pathsep.join([*map(str, paths), env["PATH"]])
 
@@ -145,7 +161,6 @@ def execute(case, work, log):
         if kind == "direct":
             stage = "compiler"
             cc = tool("compiler")
-            driver = case["compilerDefinition"]["arguments"]
             run("sha256sum", cc, output=evidence / "compiler.sha256")
             stage = "source"
             source, flags = (src or Path(".")) / app["file"], list(app["flags"])
@@ -156,22 +171,14 @@ def execute(case, work, log):
                 flags.append(f"--embed-dir={embed}")
             stage = "compile"
             definition = case["compilerDefinition"]
-            values = dict(arch=arch, triple=triple, sdk=str(root), source=str(source), object="payload/main.o",
-                          assemblerArch={"arm64": "aarch64", "x86_64": "x86-64"}[arch],
-                          cprocTarget={"arm64": "aarch64", "x86_64": "x86_64-sysv"}[arch],
-                          qbeTarget={"arm64": "arm64_apple", "x86_64": "amd64_apple"}[arch])
-            if "compileSteps" in definition:
-                for index, (executable, *arguments) in enumerate(definition["compileSteps"]):
-                    executable = cc.parent / executable
-                    run("sha256sum", executable, output=evidence / f"compile-tool-{index}.sha256")
-                    run(executable, *[arg.format_map(values) for arg in arguments])
-            else:
-                arguments = definition.get("compileArguments")
-                if arguments is None:
-                    arguments = ["-target", triple, "-isysroot", root, *flags, *case["profile"]["metadataFlags"], "-c", source, "-o", "payload/main.o"]
-                else:
-                    arguments = [arg.format_map(values) for arg in arguments]
-                run(cc, *driver, *arguments)
+            values = dict(compiler=str(cc), arch=arch, triple=triple, sdk=str(root),
+                          source=str(source), object="payload/main.o", flags=flags,
+                          metadataFlags=case["profile"]["metadataFlags"])
+            values.update(definition["targetVariables"].get(arch, {}))
+            for index, argv in enumerate(definition["compileSteps"]):
+                cmd = command(argv, values, cc.parent)
+                run("sha256sum", cmd[0], output=evidence / f"compile-tool-{index}.sha256")
+                run(*cmd)
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"
@@ -203,20 +210,12 @@ def execute(case, work, log):
                     require(source.is_relative_to(src) and not dest.is_absolute() and ".." not in dest.parts
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
-            libraries = app.get("linkFlags", [])
-            if reference:
-                cmd = [cc, "-target", triple, "-isysroot", root, *definition["linkFlags"], "-Wl,-no_adhoc_codesign",
-                       "evidence/main.o", *libraries, "-o", exe]
-            else:
-                profile = case["profile"]
-                cmd = [ld, "-arch", arch, "-platform_version", "ios-simulator" if simulator else "ios",
-                       deployment, profile["sdkVersion"], "-no_adhoc_codesign",
-                       *definition["linkFlags"], "-syslibroot", root,
-                       "evidence/main.o", "-lSystem", *libraries, "-o", exe]
-            if "linkArguments" in definition:
-                values = dict(arch=arch, triple=triple, deployment=deployment, sdk=str(root),
-                              object="evidence/main.o", output=str(exe))
-                cmd = [ld, *[arg.format_map(values) for arg in definition["linkArguments"]]]
+            values = dict(compiler=str(cc), linker=str(ld), arch=arch, triple=triple,
+                          platform="ios-simulator" if simulator else "ios", deployment=deployment,
+                          sdk=str(root), sdkVersion=case["profile"]["sdkVersion"],
+                          object="evidence/main.o", output=str(exe),
+                          linkFlags=definition["linkFlags"], libraries=app.get("linkFlags", []))
+            cmd = command(definition["linkCommand"], values, ld.parent)
             stage = "link"
             run(*cmd)
             publish(exe.resolve(), bundle.resolve() if bundle else None)

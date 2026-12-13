@@ -55,7 +55,7 @@ in {
   mold-native-stub-alignment = moldWithoutStubAlignment // { linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   bald = independent "bald" "bald-macho";
-  wild = independent "wild" "ld64.wild";
+  wild = independent "wild" "wild";
   mold-cpp-historical = independent "mold-cpp-historical" "ld64.mold";
   zld-rexicon = independent "zld-rexicon" "ld64.zld";
   zld-luuk = independent "zld-luuk" "ld64.zld";
@@ -66,17 +66,17 @@ in {
     nixpkgs = "nixpkgs"; package = sources.zigReleases."17".package;
     release = sources.zigReleases."17".release;
     executable = "zig"; linkFlags = [];
-    linkArguments = [ "build-exe" "-fno-lld" "-target" "aarch64-ios.{deployment}"
+    linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "aarch64-ios.{deployment}"
       "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
-      "-fno-adhoc-codesign" "-femit-bin={output}" ];
+      "-fno-adhoc-codesign" "{libraries}" "-femit-bin={output}" ];
   };
   # The upstream Mach-O backend only supports static output. Request the
   # original dynamic application anyway, without an alternate static link.
-  xold = independent "xold" "ld64.xold" // {
-    linkArguments = [ "--dynamic-exec" "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib"
-      "{object}" "-l" "System" "-o" "{output}" ];
+  xold = independent "xold" "xold" // {
+    linkCommand = [ "{linker}" "--dynamic-exec" "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib"
+      "{object}" "-l" "System" "{libraries}" "-o" "{output}" ];
   };
-  qld = independent "qld" "ld64.qld";
+  qld = independent "qld" "qld";
   sold = independent "sold" "ld64.sold";
   forged = independent "forged" "ld64.sold";
   cctools = classic "cctools";

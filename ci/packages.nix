@@ -52,7 +52,6 @@ let
     pname = name; inherit version;
     src = inputs.${name}.outPath;
     cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
-    postInstall = ''ln -s ${name} "$out/bin/ld64.${name}"'';
   } // attrs);
   # Old standalone Zig linkers use their native build system with the original
   # package cache entries from each upstream build.zig.zon. No network in builds.

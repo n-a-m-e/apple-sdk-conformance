@@ -6,11 +6,19 @@ let
     hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit package executable; arguments = [];
   };
+  assemblerTargets = {
+    arm64 = { assemblerArch = "aarch64"; };
+    x86_64 = { assemblerArch = "x86-64"; };
+  };
   cproc = sourceKey: backend: {
     hosts = [ "linux" ]; baseline = "apple-clang"; inherit sourceKey;
     executable = "cproc-qbe"; arguments = [];
+    targetVariables = {
+      arm64 = assemblerTargets.arm64 // { cprocTarget = "aarch64"; qbeTarget = "arm64_apple"; };
+      x86_64 = assemblerTargets.x86_64 // { cprocTarget = "x86_64-sysv"; qbeTarget = "amd64_apple"; };
+    };
     compileSteps = [
-      [ "cproc-qbe" "-t" "{cprocTarget}" "-o" "evidence/main.qbe" "{source}" ]
+      [ "{compiler}" "-t" "{cprocTarget}" "-o" "evidence/main.qbe" "{source}" ]
       [ backend "-t" "{qbeTarget}" "-o" "evidence/main.s" "evidence/main.qbe" ]
       [ "rsasm" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "evidence/main.s" ]
     ];
@@ -21,12 +29,13 @@ in {
   cproc-qbe13 = cproc "cproc-qbe13" "qbe";
   cproc-qbego = cproc "cproc-qbego" "qbe-go";
   # Native assembler argument lists; the same original fixture is used on both hosts.
-  nasm = native "nasm" "nasm" // { compileArguments = [ "-f" "macho64" "-o" "{object}" "{source}" ]; };
-  yasm = native "yasm" "yasm" // { compileArguments = [ "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]; };
+  nasm = native "nasm" "nasm" // { compileSteps = [[ "{compiler}" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
+  yasm = native "yasm" "yasm" // { compileSteps = [[ "{compiler}" "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
   rsasm = {
     hosts = [ "linux" ]; baseline = "apple-clang"; sourceKey = "rsasm";
     executable = "rsasm"; arguments = [];
-    compileArguments = [ "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ];
+    targetVariables = assemblerTargets;
+    compileSteps = [[ "{compiler}" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ]];
   };
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; arguments = []; };
 } // builtins.listToAttrs (map (version: {

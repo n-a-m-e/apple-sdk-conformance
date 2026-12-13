@@ -25,6 +25,11 @@ assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeIn
   (builtins.attrNames sources.llvmReleases);
 assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
+assert builtins.all (d: d.compileSteps != [] && builtins.all
+  (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps
+  && !(d ? compileArguments)) (builtins.attrValues registry.compilers);
+assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand
+  && !(d ? linkArguments)) (builtins.attrValues registry.linkers);
 assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
 assert builtins.all (d: builtins.isBool d.packagingPatches)
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers ++ builtins.attrValues registry.sdks);
