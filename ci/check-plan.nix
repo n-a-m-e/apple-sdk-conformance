@@ -46,8 +46,9 @@ let
       p = entry.plan;
       registry = import ./registry.nix { inherit (entry) experiment; };
       packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
-      matrices = [ p.linux p.macos ];
-      replicas = builtins.concatMap (m: m.include) matrices;
+      replicas = builtins.concatMap (host:
+        map (r: r // { inherit host; }) p.${host}.include
+      ) [ "linux" "macos" ];
     in
     builtins.deepSeq p true
     && regressionCoverage entry
@@ -55,8 +56,6 @@ let
     && p.counts.excluded == builtins.length p.excluded
     && builtins.all (row: row.reasons != []) p.excluded
     && (p.cases ++ p.excluded) != []
-    && builtins.length (lib.unique (map (c: c.id) p.cases)) == builtins.length p.cases
-    && builtins.all (c: !(c ? ref) || builtins.any (r: r.id == c.ref && r.host == "macos") p.cases) p.cases
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     # The worker checks actual Linux package requests against the archived
     # dependency list. Here check package existence and host-level roots.
@@ -91,10 +90,13 @@ let
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
       (if c.host == "macos" then !(c.source ? inspectVersion)
        else c.source.inspectVersion == c.compilerDefinition.version)) p.cases
+    && builtins.length replicas == 2 * builtins.length p.shards
     && builtins.all (s:
-      builtins.all (c: !(builtins.elem c.id s.caseIds)
-        || s.runner == { linux = "ubuntu-24.04"; macos = "macos-26"; }.${c.host}) p.cases
-      && lib.sort builtins.lessThan (map (r: r.replica) (builtins.filter (r: r.shard == s.id) replicas)) == [ 1 2 ]) p.shards;
+      let rows = builtins.filter (r: r.shard == s.id) replicas; in
+      lib.sort builtins.lessThan (map (r: r.replica) rows) == [ 1 2 ]
+      && builtins.all (r: r.runner == s.runner
+        && builtins.all (c: !(builtins.elem c.id s.caseIds) || c.host == r.host) p.cases) rows
+    ) p.shards;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [

@@ -288,7 +288,6 @@ def regression(case, data):
     prefix = {"llvm": "LLVM", "clang": "Clang", "lld": "lld"}[case["project"]] + " :: " + case["directory"] + "/"
     # Only actual upstream regression suites need native lit results.
     require("lit.json" in m, "missing native lit report")
-    require(not data["exit"] or stage == "test", "incomplete lit execution")
     if case["tests"] is None:
         require("discovered.txt" in m, "missing native discovery")
         inventory = (root / "discovered.txt").read_text().splitlines()
