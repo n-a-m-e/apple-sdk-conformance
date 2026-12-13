@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from worker import execute, write_manifest
-from verify import verify_manifest
+from worker import check_run, execute, write_manifest
+from verify import digest, verify_manifest
 from test_evidence import cmake_reply
 
 
@@ -164,6 +164,23 @@ class WorkerTests(unittest.TestCase):
         with patch("worker.subprocess.run", side_effect=self.fake_run):
             with Path("evidence/worker.log").open("wb") as log:
                 return execute(case or self.case, self.work, log, dependencies)
+
+    def test_current_run_identity_rejects_changed_plan_and_attempt(self):
+        plan = Path("plan.json")
+        plan.write_text("{}")
+        identity = {"commit": "abc", "run": "1", "attempt": "2", "plan": digest(plan)}
+        Path("run.json").write_text(json.dumps(identity))
+        with patch.dict(os.environ, {"GITHUB_SHA": "abc", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "2"}), \
+                patch("verify.subprocess.run") as git, \
+                patch("verify.subprocess.check_output", return_value="abc\n"):
+            self.assertEqual(check_run(), identity)
+            git.assert_called_with(["git", "diff", "--quiet", "HEAD", "--"], check=True)
+            with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "3"}):
+                with self.assertRaisesRegex(ValueError, "wrong run attempt or plan"):
+                    check_run()
+            plan.write_text('{"changed": true}')
+            with self.assertRaisesRegex(ValueError, "wrong run attempt or plan"):
+                check_run()
 
     def test_unplanned_dependency_is_not_built(self):
         self.assertEqual(self.measure(dependencies=set()), ("setup", 1))

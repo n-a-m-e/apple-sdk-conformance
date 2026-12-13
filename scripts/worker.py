@@ -1,6 +1,5 @@
 """Execute resolved cases using native tools; never cache measured outputs."""
 from contextlib import nullcontext
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,7 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
+from verify import check_run
 
 
 def require(condition, message):
@@ -26,19 +26,6 @@ def read_json(path):
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n")
-
-
-def check_run():
-    subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], check=True)
-    require(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-            == os.environ["GITHUB_SHA"], "wrong checkout")
-    identity = read_json("run.json")
-    require(identity == {
-        "commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
-        "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-        "plan": hashlib.sha256(Path("plan.json").read_bytes()).hexdigest(),
-    }, "wrong run attempt or plan")
-    return identity
 
 
 def execute(case, work, log, dependencies):
