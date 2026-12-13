@@ -31,11 +31,12 @@ let
     sourceKey = "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
   };
-  # Build original upstream samples via their existing Xcode projects.
-  isimSample = name: isimProject // {
-    leaf = name; directory = "isim/samples/" + name;
+  # Build original upstream samples and fixtures via their existing Xcode projects.
+  swiftProject = directory: name: isimProject // {
+    leaf = name; directory = "isim/" + directory + "/" + name;
     container = name + ".xcodeproj"; scheme = name; swiftPackage = "swift-624";
   };
+  isimSample = swiftProject "samples";
   pods = isimProject // {
     leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
     container = "App.xcworkspace"; scheme = "App";
@@ -44,14 +45,8 @@ in {
   isim-pods = pods;
   isim-pods-debug = pods // { configuration = "Debug"; };
   # Focused only until the pinned source-built Swift compiler is qualified.
-  isim-build-phases = isimProject // {
-    leaf = "BuildPhases"; directory = "isim/tests/fixtures/BuildPhases";
-    container = "BuildPhases.xcodeproj"; scheme = "BuildPhases"; swiftPackage = "swift-624";
-  };
-  isim-absent-framework = isimProject // {
-    leaf = "AbsentFramework"; directory = "isim/tests/fixtures/AbsentFramework";
-    container = "AbsentFramework.xcodeproj"; scheme = "AbsentFramework"; swiftPackage = "swift-624";
-  };
+  isim-build-phases = swiftProject "tests/fixtures" "BuildPhases";
+  isim-absent-framework = swiftProject "tests/fixtures" "AbsentFramework";
   isim-asset-symbols = isimSample "HelloAssetSymbols";
   isim-storyboards = isimSample "HelloStoryboards";
   isim-core-data = isimSample "HelloCoreData";

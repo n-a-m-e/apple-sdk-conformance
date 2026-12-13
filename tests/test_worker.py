@@ -24,7 +24,8 @@ class WorkerTests(unittest.TestCase):
             Path(path).mkdir()
         env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "CG_STALE": "9", "RC_UUID_SALT": "stale",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
-                                     "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty"})
+                                     "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
+                                     "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift"})
         env.start()
         self.addCleanup(env.stop)
         Path("tests").mkdir()
@@ -108,6 +109,8 @@ class WorkerTests(unittest.TestCase):
             rc = 1
         elif args[0] in ("cp", "chmod"):
             pass
+        elif args[0] == "xcodebuild" and args[-1] == "build":
+            rc = 1
         elif args[0].endswith("/bin/isim") and args[1] == "build":
             rc = 1
         else:
@@ -212,11 +215,16 @@ class WorkerTests(unittest.TestCase):
             "leaf": "Demo", "container": "Demo.xcodeproj", "scheme": "Demo",
             "configuration": "Release", "builderPackage": "isim-distribution", "swiftPackage": "swift-624",
         })
+        (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
         ld = self.root / "store/llvm22-upstream/bin/ld64.lld"
         with patch("worker.shutil.which", return_value=str(ld)):
             self.assertEqual(self.measure(case), ("build", 1))
         build = next((args, env) for args, env, _ in self.commands if args[0].endswith("/bin/isim") and args[1] == "build")
         self.assertEqual(build[1]["ISIM_SDK"], str(self.root / "store/sdk-isim-simulator"))
+        self.assertNotIn("ISIM_PACKAGE_CACHE", build[1])
+        self.assertEqual(build[1]["ISIM_SWIFT_TOOLCHAIN"], str(self.root / "store/swift-624"))
+        self.assertEqual(build[0][build[0].index("-package-cache") + 1], str(self.work / "packages"))
+        self.assertIn("-disableAutomaticPackageResolution", build[0])
         for name in ("builder.nar", "sdk.nar", "swift.nar", "tools.sha256"):
             self.assertTrue((Path("evidence") / name).is_file())
         self.assertFalse(Path("evidence/executable").exists())
@@ -225,6 +233,24 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(str(self.root / "store/swift-624/bin/swift-frontend"), hashes)
         self.assertFalse(any(args[-1] == "--version" or args[1:] == ["toolchain", "status"]
                              for args, _, _ in self.commands))
+
+    def test_apple_project_uses_native_fresh_package_controls(self):
+        (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
+        case = dict(self.case, sdk="apple", target="simulator", triple="x86_64-apple-ios17.0-simulator",
+                    compiler="apple-clang", linker="apple-modern",
+                    compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
+                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
+                    source={"sourceKey": "isim"}, appDefinition={
+                        "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
+                        "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
+                        "builderPackage": "isim-distribution", "swiftPackage": "swift-624"})
+        self.assertEqual(self.measure(case), ("build", 1))
+        args, env, _ = next(c for c in self.commands if c[0][0] == "xcodebuild" and c[0][-1] == "build")
+        self.assertIn("-disablePackageRepositoryCache", args)
+        self.assertIn("-disableAutomaticPackageResolution", args)
+        self.assertEqual(args[args.index("-clonedSourcePackagesDirPath") + 1], str(self.work / "derived/SourcePackages"))
+        self.assertIn("ARCHS=x86_64", args)
+        self.assertFalse(any(k.startswith("ISIM_") for k in env))
 
     def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
         store = self.root / "store"

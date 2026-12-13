@@ -47,7 +47,7 @@ def execute(case, work, log):
     # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
     # through the environment. Do not let these override the archived plan.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CG_", "LIT_"))
+           if not k.startswith(("CG_", "LIT_", "ISIM_"))
            and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS")}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
@@ -202,13 +202,16 @@ def execute(case, work, log):
 
         elif kind == "xcode-project":
             stage = "source"
-            run("cp", "-a", str(src / app["directory"]) + "/.", work)
+            project_source = (src / app["directory"]).resolve(strict=True)
+            require(project_source.is_dir() and project_source.is_relative_to(src), "missing or unsafe project source")
+            run("cp", "-a", str(project_source) + "/.", work)
             run("chmod", "-R", "u+w", work)
             if (work / "Podfile.lock").is_file():
                 run("cmp", "Podfile.lock", "Pods/Manifest.lock", cwd=work)
             project, leaf, configuration = app["container"], app["leaf"], app["configuration"]
             container = [{".xcworkspace": "-workspace", ".xcodeproj": "-project"}[Path(project).suffix], project]
-            flags = [*container, "-scheme", app["scheme"], "-configuration", configuration]
+            flags = [*container, "-scheme", app["scheme"], "-configuration", configuration,
+                     "-disableAutomaticPackageResolution"]
             signing = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                        "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
             stage = "toolchain"
@@ -218,10 +221,10 @@ def execute(case, work, log):
                 signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
-                cmd = ["xcodebuild", *flags, "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
-                       "-derivedDataPath", work / "derived", "ARCHS=x86_64", "ONLY_ACTIVE_ARCH=NO",
-                       *signing, "-disableAutomaticPackageResolution", "build"]
-                bundle = work / "derived/Build/Products" / (configuration + "-iphonesimulator") / (leaf + ".app")
+                cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", "generic/platform=iOS Simulator",
+                       "-derivedDataPath", work / "derived", "-clonedSourcePackagesDirPath", work / "derived/SourcePackages",
+                       "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
+                bundle = work / "derived/Build/Products" / (configuration + "-" + sdkname) / (leaf + ".app")
             else:
                 dist = package(app["builderPackage"])
                 prepend_path(ld.parent, cc.parent)
@@ -236,7 +239,7 @@ def execute(case, work, log):
                     env["ISIM_SWIFT_TOOLCHAIN"] = str(swift)
                     run("nix", "hash", "path", swift, output=evidence / "swift.nar")
                     tools.append(swift / "bin/swift-frontend")
-                cmd = [dist / "bin/isim", "build", *flags, "-o", work / "products", "-disableAutomaticPackageResolution", *signing]
+                cmd = [dist / "bin/isim", "build", *flags, "-o", work / "products", "-package-cache", work / "packages", *signing]
                 bundle = work / "products" / (leaf + ".app")
             run("sha256sum", *tools, output=evidence / "tools.sha256")
             stage = "build"
