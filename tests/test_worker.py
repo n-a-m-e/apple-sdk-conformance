@@ -474,6 +474,23 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(cwd, self.work / "unit-tests/test-cases")
         self.assertTrue(Path("evidence/make-recursive.txt").is_file())
 
+    def test_manifest_inventory_rejects_unsafe_entries(self):
+        root = Path("evidence")
+        (root / "file").write_text("original")
+        write_manifest(root)
+        for name in ("line\nbreak", "back\\slash", "carriage\rreturn"):
+            with self.subTest(name=name):
+                path = root / name
+                path.touch()
+                for operation in (write_manifest, verify_manifest):
+                    with self.assertRaises(ValueError):
+                        operation(root)
+                path.unlink()
+        (root / "symlink").symlink_to("file")
+        for operation in (write_manifest, verify_manifest):
+            with self.assertRaises(ValueError):
+                operation(root)
+
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")
         (root / "nested").mkdir()

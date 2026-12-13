@@ -24,17 +24,23 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def verify_manifest(root):
+def manifest_names(root):
     require(root.is_dir() and not root.is_symlink(), "nonregular evidence directory")
     require(not any(parent.is_symlink() for parent in root.parents), "symlink evidence parent")
-    manifest_file = root / "SHA256SUMS"
     entries = list(root.rglob("*"))
     require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in entries), "nonregular evidence tree")
+    names = sorted((p.relative_to(root).as_posix() for p in entries
+                    if p.is_file() and p != root / "SHA256SUMS"), key=os.fsencode)
+    require(names and all(not any(c in name for c in "\\\n\r") for name in names), "invalid evidence filenames")
+    return names
+
+
+def verify_manifest(root):
+    # Recompute the canonical inventory from actual files; never interpret
+    # paths supplied by an uploaded checksum manifest.
+    names = manifest_names(root)
+    manifest_file = root / "SHA256SUMS"
     require(manifest_file.is_file(), "missing manifest")
-    # Recompute the worker's canonical checksum inventory from actual files.
-    # Never interpret a path supplied by the uploaded checksum manifest.
-    names = sorted((p.relative_to(root).as_posix() for p in entries if p.is_file() and p != manifest_file), key=os.fsencode)
-    require(all(not any(c in name for c in "\\\n\r") for name in names), "unsupported evidence filename")
     hashes = {name: digest(root / name) for name in names}
     require(manifest_file.read_bytes() == b"".join(
         h.encode("ascii") + b"  ./" + os.fsencode(n) + b"\n" for n, h in hashes.items()), "manifest or checksum mismatch")

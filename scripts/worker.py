@@ -12,7 +12,7 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import check_run
+from verify import check_run, manifest_names
 
 
 def require(condition, message):
@@ -427,11 +427,7 @@ def execute(case, work, log, dependencies):
 
 
 def write_manifest(root):
-    files = list(root.rglob("*"))
-    require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in files), "nonregular evidence tree")
-    names = sorted(os.fsencode("./" + p.relative_to(root).as_posix()) for p in files
-                   if p.is_file() and p != root / "SHA256SUMS")
-    require(names and all(not any(c in name for c in (b"\\", b"\n", b"\r")) for name in names), "invalid evidence filenames")
+    names = [os.fsencode("./" + name) for name in manifest_names(root)]
     with (root / "SHA256SUMS").open("wb") as stream:
         subprocess.run(["xargs", "-0", "sha256sum", "--"], cwd=root, input=b"\0".join(names) + b"\0",
                        stdout=stream, check=True)
