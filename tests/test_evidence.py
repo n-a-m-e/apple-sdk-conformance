@@ -146,16 +146,13 @@ class EvidenceTests(unittest.TestCase):
         for root, object_bytes in ((self.root, b"first"), (other, b"second")):
             (root / "object").write_bytes(object_bytes)
             (root / "executable").write_bytes(b"identical executable")
-        def artifact(root):
-            return {"root": root, "manifest": {p: digest(root / p) for p in ("object", "executable")}}
-        a, b = artifact(self.root), artifact(other)
+        a, b = ({p: root / p for p in ("object", "executable")} for root in (self.root, other))
         self.assertEqual(product_matches(a, b, ("object", "executable")),
                          {"object": False, "executable": True})
-        self.assertEqual(product_matches(a, None, ("object", "executable")),
+        self.assertEqual(product_matches(a, {}, ("object", "executable")),
                          {"object": None, "executable": None})
-        # A claimed matching digest is not sufficient: cmp still checks bytes.
-        b["manifest"]["object"] = a["manifest"]["object"]
-        self.assertIs(product_matches(a, b, ("object",))["object"], False)
+        self.assertEqual(product_matches(a, {"object": b["object"]}, ("object", "executable")),
+                         {"object": False, "executable": None})
 
     def test_native_ninja_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}

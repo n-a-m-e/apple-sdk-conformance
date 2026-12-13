@@ -62,11 +62,8 @@ def equal(a, b):
 
 
 def product_matches(a, b, products):
-    """Report exact original bytes independently of other products and input identities."""
-    return {key: (a["manifest"][key] == b["manifest"][key]
-                  and equal(Path(a["root"]) / key, Path(b["root"]) / key))
-            if a and b and key in a["manifest"] and key in b["manifest"] else None
-            for key in products}
+    """Compare validated original paths; absent products remain unknown."""
+    return {p: equal(a[p], b[p]) if p in a and p in b else None for p in products}
 
 
 def source_identity(root, manifest, definition, lock):
@@ -356,9 +353,9 @@ def main():
 
 
     def products(case, replica):
-        return {"root": evidence_root(case, replica), "manifest": {
-            p: h for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items() if h is not None
-        }}
+        return {p: evidence_root(case, replica) / p
+                for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items()
+                if h is not None}
 
 
     def product_names(case):
