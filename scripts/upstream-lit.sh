@@ -66,7 +66,7 @@ else
 package=$(dependency_package "$(jq -er .linker evidence/case.json)")
 export PATH="$package/bin:$llvm/bin:$PATH"
 sha256sum "$package/bin/ld64.lld" > evidence/linker.sha256
-ld64.lld --version > evidence/linker-version.txt
+"$package/bin/ld64.lld" --version > evidence/linker-version.txt
 # Configure the upstream CMake site against the version of LLVM supplying the tests.
 # The linker under test is independently selected; never rebuild it in this worker.
 stage=configure

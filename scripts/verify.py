@@ -252,16 +252,14 @@ def regression(case, data):
         require("discovered.txt" in m, "missing native discovery")
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
-        names = [line.strip() for line in inventory[1:] if line.strip()]
-        require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
-        discovered = {name.removeprefix(prefix) for name in names}
-        require(len(discovered) == len(names), "duplicate discovered test")
+        expected = [line.strip() for line in inventory[1:] if line.strip()]
+        require(all(name.startswith(prefix) for name in expected), "unexpected discovered suite")
     else:
-        discovered = set(case["tests"])
+        expected = [prefix + name for name in case["tests"]]
     native_tests = read_json(root / "lit.json")["tests"]
     names = [t["name"] for t in native_tests]
     require(names and len(names) == len(set(names)), "empty or duplicate native tests")
-    require(set(names) == {prefix + name for name in discovered}, "incomplete or unexpected lit suite")
+    require(sorted(names) == sorted(expected), "incomplete or unexpected lit suite")
     require(all(isinstance(t["code"], str) and t["code"] for t in native_tests), "missing native result code")
     return {"status": "complete", "exit": data["exit"]}
 
@@ -280,7 +278,7 @@ def measure(case, replica):
             outcome = (regression if "suite" in case else application)(case, data)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
         outcome = {"status": "invalid", "detail": str(exc), "exit": rc}
-    return outcome | {"manifest": manifest}
+    return outcome
 
 
 rows = {
