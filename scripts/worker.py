@@ -331,7 +331,6 @@ def execute(case, work, log):
             project = case.get("project", "lld")
             directory = case.get("directory", "MachO")
             site_root = build / ("tools/clang/test" if project == "clang" else "test")
-            common = ["-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}"]
             if kind == "upstream-llvm":
                 clang = package("llvm" + inspect + "-clang") if project == "clang" else None
                 if clang:
@@ -342,21 +341,29 @@ def execute(case, work, log):
                 version, targets, assertions, mode, host, rtti, linkage = (evidence / "llvm-config.txt").read_text().splitlines()
                 require(assertions in ("ON", "OFF") and linkage in ("shared", "static"), "invalid LLVM configuration")
                 run("nix", "path-info", "--json", llvm, dev, tblgen, *([clang] if clang else []), output=evidence / "llvm-tools.json")
-                stage = "configure"
-                run("nix", "develop", "--no-update-lock-file", f".#{project}-site-shell-{inspect}", "-c",
-                    "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
-                    *(["-DLLVM_ENABLE_PROJECTS=clang", "-DCLANG_INCLUDE_TESTS=ON"] if clang else []),
-                    *common, "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
+                options = [*(["-DLLVM_ENABLE_PROJECTS=clang", "-DCLANG_INCLUDE_TESTS=ON"] if clang else []),
+                    "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
                     "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
                     f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
                     f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
-                    f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}")
-                stage = "inventory"
-                bin_dir = build / "bin"
-                bin_dir.mkdir(exist_ok=True)
+                    f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
+            else:
+                linker = package(case["linker"]) / "bin"
+                prepend_path(linker, llvm / "bin")
+                run("sha256sum", linker / "ld64.lld", output=evidence / "linker.sha256")
+                run(linker / "ld64.lld", "--version", output=evidence / "linker-version.txt")
+                options = [f"-DLLVM_DIR={dev}/lib/cmake/llvm", f"-DLLVM_MAIN_SRC_DIR={dev}",
+                           f"-DLLVM_TABLEGEN_EXE={tblgen}/bin/llvm-tblgen", "-DCMAKE_BUILD_TYPE=Release"]
+            stage = "configure"
+            run("nix", "develop", "--no-update-lock-file", f".#{project}-site-shell-{inspect}", "-c",
+                "cmake", "-G", "Ninja", "-S", src / ("llvm" if kind == "upstream-llvm" else "lld"), "-B", build,
+                "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
+            stage = "inventory"
+            bin_dir = build / "bin"
+            bin_dir.mkdir(exist_ok=True)
+            if kind == "upstream-llvm":
                 run("ln", "-s", *sorted((llvm / "bin").glob("*")), bin_dir)
-                run("ln", "-sf", llvm_config, bin_dir / "llvm-config")
-                run("ln", "-sf", tblgen / "bin/llvm-tblgen", bin_dir / "llvm-tblgen")
+                run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
                 if clang:
                     for tool in sorted((clang / "bin").glob("*")):
                         if not (bin_dir / tool.name).exists():
@@ -368,20 +375,9 @@ def execute(case, work, log):
                 shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
                 prepend_path(bin_dir)
             else:
-                linker = package(case["linker"]) / "bin"
-                prepend_path(linker, llvm / "bin")
-                run("sha256sum", linker / "ld64.lld", output=evidence / "linker.sha256")
-                run(linker / "ld64.lld", "--version", output=evidence / "linker-version.txt")
-                stage = "configure"
-                run("nix", "develop", "--no-update-lock-file", f".#lld-site-shell-{inspect}", "-c",
-                    "cmake", "-G", "Ninja", "-S", src / "lld", "-B", build,
-                    f"-DLLVM_DIR={dev}/lib/cmake/llvm", f"-DLLVM_MAIN_SRC_DIR={dev}", *common,
-                    f"-DLLVM_TABLEGEN_EXE={tblgen}/bin/llvm-tblgen", "-DCMAKE_BUILD_TYPE=Release")
-                stage = "inventory"
                 with (site_root / "lit.site.cfg.py").open("a") as stream:
                     stream.write('\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n')
-                (build / "bin").mkdir(exist_ok=True)
-                run("ln", "-s", *[linker / n for n in ("ld.lld", "lld-link", "ld64.lld", "wasm-ld")], build / "bin")
+                run("ln", "-s", *[linker / n for n in ("ld.lld", "lld-link", "ld64.lld", "wasm-ld")], bin_dir)
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
             test_root.mkdir(parents=True, exist_ok=True)
