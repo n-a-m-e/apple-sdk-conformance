@@ -7,7 +7,11 @@ let
   # Actual derivation inputs distinguish target-specific assemblies. Do not
   # manufacture different store paths for identical SDK inputs.
   name = sdk + "-original";
-  assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
+  assemble = assembly: source: import ./sdk-assembly.nix {
+    inherit pkgs assembly source;
+    name = if needsPatch then patchedName else name;
+    patchArgs = pkgs.lib.optionalAttrs needsPatch patchArgs;
+  };
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
@@ -18,30 +22,35 @@ let
   upstream = inputs.${a.sourceKey};
   inherit (def) retargetMethod;
   triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
-  original =
+  finish = original: if !needsPatch then original else pkgs.applyPatches (patchArgs // {
+    name = patchedName;
+    src = original;
+  });
+  prepared =
     if a.kind == "verified-minidarwin" then
-        pkgs.runCommand name { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        finish (pkgs.runCommand name { nativeBuildInputs = [ pkgs.python3 ]; } ''
           python3 ${upstream.outPath}/scripts/mdrootfs.py verify \
             --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
             --artifact ${archive} --extract-to "$out"
           test -f "$out/usr/include/unistd.h"
-        ''
+        '')
+    else if a.kind == "archive" then assemble a archive
     else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
     else if a.kind == "scalino" then tree a.triples.${target}
       (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
     else if a.kind == "upstream-package" then
       let package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
-      in if a.root == "" then package else tree a.root package
+      in if a.root == "" then finish package else tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "zig-darwin" then
       let libc = "${pkgs.${a.package}}/lib/zig/libc";
-      in pkgs.runCommand name {} ''
+      in finish (pkgs.runCommand name {} ''
         test -f ${libc}/include/${a.headers}/unistd.h
         mkdir -p "$out/usr/include" "$out/usr/lib"
         cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"
         cp -L ${libc}/darwin/libSystem.tbd "$out/usr/lib/libSystem.tbd"
-      ''
-    else if a.kind == "bitten" then pkgs.stdenv.mkDerivation {
+      '')
+    else if a.kind == "bitten" then finish (pkgs.stdenv.mkDerivation {
       inherit name;
       src = upstream.outPath;
       nativeBuildInputs = [ pkgs.llvmPackages_22.clang pkgs.gnumake ];
@@ -60,8 +69,8 @@ let
         cp build/sdk/libSystem.tbd "$out/usr/lib/"
         runHook postInstall
       '';
-    }
-    else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation {
+    })
+    else if a.kind == "tinygo" then finish (pkgs.stdenvNoCC.mkDerivation {
       name = if retargetMethod == "build" then "${sdk}-${target}-retargeted" else name;
       src = upstream.outPath;
       nativeBuildInputs = [ clang lld pkgs.gnumake ];
@@ -80,7 +89,7 @@ let
         cp -a "sysroot-macos-${arch}" "$out"
         runHook postInstall
       '';
-    }
+    })
     else throw ("unknown SDK source adapter " + a.kind);
   patches = import ./patches.nix { inherit pkgs; definition = def; };
   retargetStubs = retargetMethod == "stubs";
@@ -97,14 +106,4 @@ let
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
-if a.kind == "archive" then import ./sdk-assembly.nix {
-  inherit pkgs;
-  name = if needsPatch then patchedName else name;
-  assembly = a;
-  source = archive;
-  patchArgs = pkgs.lib.optionalAttrs needsPatch patchArgs;
-}
-else if !needsPatch then original else pkgs.applyPatches (patchArgs // {
-  name = patchedName;
-  src = original;
-})
+prepared
