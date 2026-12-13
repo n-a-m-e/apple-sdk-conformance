@@ -174,7 +174,7 @@ let
   llvmTools = builtins.listToAttrs (map (version: {
     name = "lit-llvm-" + version;
     value = (llvmFor version).llvm;
-  }) suite.versions);
+  }) (builtins.attrNames sources.llvmReleases));
   # Reuse native package build inputs to generate the original upstream test sites.
   sitePackages = builtins.listToAttrs (map (version:
     let llvm = llvmFor version; in {

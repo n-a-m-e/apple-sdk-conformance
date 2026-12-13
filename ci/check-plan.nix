@@ -106,8 +106,9 @@ let
       && builtins.elem c.host c.compilerDefinition.hosts))
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
-    && builtins.all (c: !(c ? compiler && c.source ? inspectVersion)
-      || c.compilerDefinition.version == c.source.inspectVersion) p.cases
+    && builtins.all (c: !(c.source ? inspectVersion)
+      || (builtins.hasAttr c.source.inspectVersion llvmReleases
+        && (!(c ? compiler) || c.compilerDefinition.version == c.source.inspectVersion))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite"
       || (c.source ? inspectVersion) == (c.host == "linux")) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
@@ -118,6 +119,7 @@ let
         && builtins.all (id: casesById.${id}.host == r.host) s.caseIds) rows
     ) p.shards;
   registryChecks = import ./check-registry.nix;
+  llvmReleases = (import ./sources.nix).llvmReleases;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }

@@ -21,6 +21,7 @@ let
   referenceFor = c: selection c // {
     sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
+  hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
   makeCase = request:
   let
     inherit (request) app target sdk compiler linker;
@@ -31,7 +32,7 @@ let
       ++ lib.optional (!(builtins.elem cc.executable
         (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
-      ++ lib.optional (isSuite && s.host == "linux" && !(cc ? version)) "missing-compiler-llvm-tools"
+      ++ lib.optional (isSuite && s.host == "linux" && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
       ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
       ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
@@ -103,7 +104,7 @@ let
     assert builtins.attrNames r == [ "compiler" "linker" ];
     assert linkers.${linker}.executable == "aarch64-apple-darwin14-ld"
       && builtins.elem "linux" linkers.${linker}.hosts;
-    assert cc.executable == "clang" && cc ? version && builtins.elem "linux" cc.hosts;
+    assert cc.executable == "clang" && hasLLVMTools cc && builtins.elem "linux" cc.hosts;
     { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;
       host = "linux"; suite = "classic-ld64";
       tests = classic.tests; target = classic.target;
