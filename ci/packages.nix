@@ -80,9 +80,6 @@ let
   cprocFrontend = key: pkgs.stdenv.mkDerivation {
     pname = key; version = revision key;
     src = inputs.${key}.outPath;
-    # The original Makefile generates config.h and installs both executables.
-    dontConfigure = true;
-    makeFlags = [ "PREFIX=${builtins.placeholder "out"}" ];
   };
   qbe13 = pkgs.qbe.overrideAttrs (finalAttrs: _: {
     version = "1.3";
