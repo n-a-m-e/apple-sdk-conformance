@@ -290,15 +290,17 @@ class EvidenceTests(unittest.TestCase):
 
     def test_missing_regression_inputs_have_shared_outcome(self):
         common = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
-        for project, required in {
-            "llvm": common,
-            "clang": common | {"clang-version.txt", "clang-resource-dir.txt"},
-            "lld": common | {"linker-version.txt"},
-        }.items():
+        for roles, required in (
+            ({}, common),
+            ({"compiler": "llvm22-clang"}, common | {"clang-version.txt", "clang-resource-dir.txt"}),
+            ({"linker": "llvm22-upstream"}, common | {"linker-version.txt"}),
+            ({"compiler": "llvm22-clang", "linker": "llvm22-upstream"},
+             common | {"clang-version.txt", "clang-resource-dir.txt", "linker-version.txt"}),
+        ):
             for missing in required:
                 for exit_code, status in ((0, "invalid"), (1, "unavailable")):
-                    with self.subTest(project=project, missing=missing, exit=exit_code):
-                        case = {"suite": "lit", "project": project}
+                    with self.subTest(roles=roles, missing=missing, exit=exit_code):
+                        case = {"suite": "lit", **roles}
                         data = {"root": self.root, "manifest": dict.fromkeys(required - {missing}, "hash"),
                                 "stage": "test" if exit_code else None, "exit": exit_code}
                         self.assertEqual(regression(case, data), {
@@ -307,7 +309,7 @@ class EvidenceTests(unittest.TestCase):
     def test_cross_version_lit_checks_selected_linker_not_test_release(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
                 "source": {"release": "llvmorg-18.1.8"},
-                "linkerDefinition": {"release": "22.1.8"},
+                "linker": "llvm22-upstream", "linkerDefinition": {"release": "22.1.8"},
                 "tests": ["arch.s"]}
         for name in ("lit.site.cfg.py", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence")
@@ -348,7 +350,7 @@ class EvidenceTests(unittest.TestCase):
     def test_native_lit_exit_and_result_consistency(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
                 "source": {"release": "llvmorg-22.1.8"},
-                "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}
+                "linker": "llvm22-upstream", "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}
         for name in ("lit.site.cfg.py", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence")
         packages = {"/nix/store/" + name: {"narHash": "sha256-" + "A" * 43 + "=", "narSize": 100}

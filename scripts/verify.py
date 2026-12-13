@@ -257,11 +257,10 @@ def regression(case, data):
         required = {"tools.sha256", "make-recursive.txt"}
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
-        required.update({
-            "llvm": (),
-            "clang": ("clang-version.txt", "clang-resource-dir.txt"),
-            "lld": ("linker-version.txt",),
-        }[case["project"]])
+        if "compiler" in case:
+            required.update(("clang-version.txt", "clang-resource-dir.txt"))
+        if "linker" in case:
+            required.add("linker-version.txt")
     if not required <= m.keys():
         return {"status": "unavailable" if data["exit"] else "invalid",
                 "exit": data["exit"], "detail": "missing suite inputs"}
@@ -278,10 +277,10 @@ def regression(case, data):
     config = (root / "llvm-config.txt").read_text().splitlines()
     release = case["source"]["release"].removeprefix("llvmorg-")
     require(len(config) == 7 and config[0] == release, "wrong packaged LLVM version")
-    if case["project"] == "clang":
-        require(re.search(r"\bclang version " + re.escape(release) + r"(?![0-9.])",
+    if "compiler" in case:
+        require(re.search(r"\bclang version " + re.escape(case["compilerDefinition"]["release"]) + r"(?![0-9.])",
                           (root / "clang-version.txt").read_text()), "wrong Clang version")
-    if case["project"] == "lld":
+    if "linker" in case:
         release = case["linkerDefinition"]["release"]
         require(re.search(r"\bLLD " + re.escape(release) + r"(?![0-9.])",
                           (root / "linker-version.txt").read_text()),
