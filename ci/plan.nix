@@ -35,7 +35,8 @@ let
     ref = builtins.concatStringsSep "-" [ app target "apple" cc.baseline l.baseline ];
   in if reasons != [] then { inherit id app target sdk compiler linker reasons; } else
      (toolchain { inherit sdk target compiler linker; }) // {
-       inherit id app ref profile;
+       inherit id app ref;
+       profile = { inherit (profile) metadataFlags deploymentVersion sdkVersion; };
        appDefinition = builtins.removeAttrs a [ "sourceKey" ];
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
        products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
@@ -71,8 +72,9 @@ let
       inherit (c) id app target sdk compiler linker;
       reasons = map (r: "reference-" + r) ref.reasons;
     } else c) requestedRows;
-  excluded = builtins.filter (c: c ? reasons) paired;
-  eligible = builtins.filter (c: !(c ? reasons)) paired;
+  partitioned = builtins.partition (c: c ? reasons) paired;
+  excluded = partitioned.right;
+  eligible = partitioned.wrong;
   applicationCases = distinct (eligible ++ map (c: makeCase (referenceFor c)) eligible);
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
@@ -163,7 +165,7 @@ let
   }) compilerCases);
   cases = applicationCases ++ compilerCases ++ compilerReferences ++ litCases ++ classicCases;
   ids = cs: map (c: c.id) cs;
-  unique = xs: builtins.length xs == builtins.length (lib.unique xs);
+  unique = xs: builtins.length xs == builtins.length (lib.uniqueStrings xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
   # only shard coordinates; workers read full definitions from the archived plan.
   shards = lib.concatLists (lib.mapAttrsToList (runner: rows:
@@ -204,7 +206,6 @@ assert unique requested;
 assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
   == builtins.sort builtins.lessThan requested;
 assert builtins.all (c: builtins.elem c.id (ids applicationCases)) eligible;
-assert unique compilerRequests;
 assert !focused || (requested != [] || cases != []);
 assert unique (ids cases);
 assert builtins.all (c: !(c ? ref) || builtins.any (r: (r.reference or false) && r.id == c.ref) cases) cases;

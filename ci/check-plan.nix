@@ -29,6 +29,7 @@ let
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? runtime) && !(c ? appDefinition && c.appDefinition ? sourceKey))
       p.cases
+    && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "deploymentVersion" "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
       && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
