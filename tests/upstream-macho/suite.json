@@ -1,14 +1,15 @@
 {
   "commonVersion": "18",
-  "compilerSiteVersions": ["21", "22", "23"],
-  "matchingAdditionalVersions": ["22", "23"],
+  "compilerSiteVersions": [
+    "21",
+    "22",
+    "23"
+  ],
   "tests": [
     "arch.s",
     "uuid.s",
     "headerpad.s",
-    "weak-binding.s"
-  ],
-  "matchingAdditional": [
+    "weak-binding.s",
     "platform-version.s",
     "dylib-version.s",
     "load-commands.s",

@@ -164,6 +164,17 @@ assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").depen
 assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
+# The experimental sweep contains the same explicit test inventory for every
+# linker against both its own release and the common source release.
+assert let
+  suite = import ./lit-suite.nix;
+  linkers = import ./linkers.nix;
+  cases = (resolve "experimental" null).cases;
+in builtins.all (name: builtins.all (version: builtins.any (c:
+  (c.suite or "") == "lit" && c.project == "lld" && c.linker == name
+  && c.source.inspectVersion == version && c.tests == suite.tests) cases)
+  (lib.unique [ suite.commonVersion linkers.${name}.version ]))
+  (builtins.filter (name: linkers.${name}.kind == "lld") (builtins.attrNames linkers));
 assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).commonVersion
   && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
   (focusedPlan "macho-cross-discovery").cases;

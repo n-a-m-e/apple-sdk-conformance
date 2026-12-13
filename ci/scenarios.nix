@@ -23,7 +23,7 @@ let
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
   matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
-    macho linker llvm (suite.tests ++ (if builtins.elem llvm suite.matchingAdditionalVersions then suite.matchingAdditional else []))) names;
+    macho linker llvm suite.tests) names;
   discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
   codegenRegressions = llvm: [
       { inherit llvm; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
@@ -116,7 +116,7 @@ in {
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   osxcross-releases = {
-    applications = let sdks = import ../sdks.nix; in map
+    applications = map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.osxcross-open.repo));
   };
@@ -228,7 +228,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = cross lldVariants
-      ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
+      ++ matching lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
       "llvm-c" "llvm-cxx" "llvm-cxx-scalino"
