@@ -7,9 +7,8 @@ workspace="$PWD"
 cfg="$evidence/case.json"
 src=$(dependency_source "$(jq -er .appDefinition.sourceKey "$cfg")" "$evidence/source.nar")
 test "$(cat "$evidence/source.nar")" = "$(jq -er .appDefinition.sourceNarHash "$cfg")"
-work=$(mktemp -d "$RUNNER_TEMP/project.XXXXXX")
+work="$CASE_TMP"
 stage=source
-trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > "$evidence/failure-stage.txt"; fi; rm -rf "$work"' EXIT
 cp -a "$src/$(jq -er .appDefinition.directory "$cfg")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"

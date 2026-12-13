@@ -3,9 +3,6 @@
 set -euo pipefail
 source scripts/dependencies.sh
 cfg=evidence/case.json
-stage=setup
-build=""
-trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; if [ -n "$build" ]; then rm -rf "$build"; fi' EXIT
 src=$(dependency_source "$(jq -er .sourceKey "$cfg")" evidence/source.nar)
 sdk_id=$(jq -er .sdk "$cfg")
 target=$(jq -er .target "$cfg")
@@ -45,8 +42,7 @@ else
 fi
 # CMake's native iOS platform recognizes conventional SDK path names.
 # On Linux the alias points only to the selected public dependency.
-build=$(mktemp -d "$RUNNER_TEMP/compiler-suite.XXXXXX")
-build=$(realpath "$build")
+build="$CASE_TMP"
 sysroot="$sdk"
 if [ "$sdk_id" != apple ]; then
   ln -s "$sdk" "$build/$sdkdir"

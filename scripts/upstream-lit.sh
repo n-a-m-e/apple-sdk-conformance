@@ -2,10 +2,6 @@
 # Fresh original LLVM/Clang/LLD lit tests; no historical results or new toolchain build.
 set -euo pipefail
 source scripts/dependencies.sh
-mkdir -p evidence
-suite=$(mktemp -d "$RUNNER_TEMP/macho-suite.XXXXXX")
-stage=setup
-trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$stage" > evidence/failure-stage.txt; fi; chmod -R u+w "$suite"; rm -rf "$suite"' EXIT
 # Fetch the immutable upstream tree and retain only its actual source identity.
 src=$(dependency_source "$(jq -er .source.sourceKey evidence/case.json)" evidence/source.nar)
 lit=(python3 "$src/llvm/utils/lit/lit.py")
@@ -14,10 +10,10 @@ llvm=$(dependency_package "lit-llvm-$inspect")
 llvm_dev=$(dependency_package "lld-site-llvm-dev-$inspect" dev)
 tblgen=$(dependency_package "lld-site-tblgen-$inspect")
 test -x "$tblgen/bin/llvm-tblgen"
-build="$suite/build"
-if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
-  project=$(jq -er .project <<< "$CASE_JSON")
-  directory=$(jq -er .directory <<< "$CASE_JSON")
+build="$CASE_TMP/build"
+if [ "$(jq -er .suite evidence/case.json)" = upstream-llvm ]; then
+  project=$(jq -er .project evidence/case.json)
+  directory=$(jq -er .directory evidence/case.json)
   case "$project" in llvm|clang) ;; *) exit 2;; esac
   projects=()
   site_root="$build/test"
@@ -83,13 +79,13 @@ else
   project=lld
   directory=MachO
   site_root="$build/test"
-export LINKER_ID=$(jq -er .linker <<< "$CASE_JSON")
+export LINKER_ID=$(jq -er .linker evidence/case.json)
 package=$(dependency_package "$LINKER_ID")
 export PATH="$package/bin:$llvm/bin:$PATH"
 test "$(command -v ld64.lld)" = "$package/bin/ld64.lld"
 sha256sum "$package/bin/ld64.lld" | awk '{print $1}' > evidence/linker.sha256
 ld64.lld --version > evidence/linker-version.txt
-if [ "$(jq -r .mode <<< "$CASE_JSON")" = matching ]; then
+if [ "$(jq -r .mode evidence/case.json)" = matching ]; then
   release=$(jq -er .source.release evidence/case.json)
   grep -F "LLD ${release#llvmorg-}" evidence/linker-version.txt
 fi
@@ -124,20 +120,20 @@ fi
 test_root="$site_root/$directory"
 mkdir -p "$test_root"
 tests=()
-if jq -e .discover <<< "$CASE_JSON" >/dev/null; then
+if jq -e .discover evidence/case.json >/dev/null; then
   tests=("$test_root")
 else
   while IFS= read -r file; do
     test -f "$src/$project/test/$directory/$file"
     tests+=("$test_root/$file")
-  done < <(jq -er '.tests[]' <<< "$CASE_JSON")
+  done < <(jq -er '.tests[]' evidence/case.json)
 fi
 test "${#tests[@]}" -gt 0
 "${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
 # Keep the full discovery inventory; native lit selects the partition.
 partition=()
-if jq -e '.litPartition != null' <<< "$CASE_JSON" >/dev/null; then
-  partition=(--num-shards "$(jq -er .litPartition.count <<< "$CASE_JSON")" --run-shard "$(jq -er .litPartition.index <<< "$CASE_JSON")")
+if jq -e '.litPartition != null' evidence/case.json >/dev/null; then
+  partition=(--num-shards "$(jq -er .litPartition.count evidence/case.json)" --run-shard "$(jq -er .litPartition.index evidence/case.json)")
 fi
 stage=test
 "${lit[@]}" -v -j 2 --order=lexical --time-tests "${partition[@]}" --output evidence/lit.json "${tests[@]}"

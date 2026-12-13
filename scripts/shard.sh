@@ -9,9 +9,13 @@ mkdir -p shard-evidence
 # Clear inherited experiment controls once; each worker gets only its own runtime.
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^CG_' || true)
 while IFS= read -r id; do
-  CASE_JSON=$(jq -ce --arg id "$id" --argjson replica "$REPLICA"     '(.cases[] | select(.id==$id)), (.regressionCases[] | select(.id==$id)) | .+{replica:$replica}' plan.json)
-  export CASE_JSON
-  case "$(jq -er '.suite // .appDefinition.kind' <<< "$CASE_JSON")" in
+  # Every case receives a fresh private scratch directory and evidence tree.
+  rm -rf evidence payload
+  mkdir evidence
+  cp run.json evidence/identity.json
+  jq -ce --arg id "$id" --argjson replica "$REPLICA" \
+    '(.cases[], .regressionCases[]) | select(.id==$id) | .+{replica:$replica}' plan.json > evidence/case.json
+  case "$(jq -er '.suite // .appDefinition.kind' evidence/case.json)" in
     upstream-macho|upstream-llvm) entry=scripts/upstream-lit.sh;;
     compiler-suite) entry=scripts/compiler-suite.sh;;
     classic-ld64) entry=scripts/ld64-regressions.sh;;
@@ -19,11 +23,6 @@ while IFS= read -r id; do
     asm|c|objc) entry=scripts/build.sh;;
     *) exit 2;;
   esac
-  # Separate scratch/evidence for every case, no prior compiled object reuse.
-  rm -rf evidence payload "$RUNNER_TEMP/macho-suite" "$RUNNER_TEMP/macho-exec"
-  mkdir evidence
-  cp run.json evidence/identity.json
-  printf '%s\n' "$CASE_JSON" > evidence/case.json
   mapfile -t runtime < <(jq -r '.runtime // {} | to_entries[] | "\(.key)=\(.value)"' evidence/case.json)
   # Record only explicit non-secret environment fields, never a full env dump.
   {
@@ -35,7 +34,23 @@ while IFS= read -r id; do
   } > evidence/host.txt
   rc=0
   # Retain diagnostics for failed preparations and builds, not just their exit code.
-  env "${runtime[@]}" bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
+  scratch=$(realpath "$(mktemp -d "$RUNNER_TEMP/conformance.XXXXXX")")
+  env "${runtime[@]}" CASE_TMP="$scratch" CASE_EVIDENCE="$PWD/evidence" bash -c '
+    set -euo pipefail
+    stage=setup
+    record_failure() {
+      if [ "$1" != 0 ]; then
+        case "$stage" in
+          compile) rm -f "$CASE_EVIDENCE/main.o";;
+          package) rm -f "$CASE_EVIDENCE/payload.tar";;
+        esac
+        printf "%s\n" "$stage" > "$CASE_EVIDENCE/failure-stage.txt"
+      fi
+    }
+    trap "record_failure \$?" EXIT
+    source "$1"
+  ' bash "$entry" 2>&1 | tee evidence/worker.log || rc=$?
+  rm -rf "$scratch"
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.
   (cd evidence && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)

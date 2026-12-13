@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source scripts/dependencies.sh
-mkdir -p evidence
-stage=setup
-zig_cache=""
-trap 'rc=$?; if [ -n "$zig_cache" ]; then rm -rf "$zig_cache"; fi; if [ "$rc" != 0 ]; then
-  case "$stage" in
-    compile) rm -f evidence/main.o ;;
-    package) rm -f evidence/payload.tar ;;
-  esac
-  printf "%s\n" "$stage" > evidence/failure-stage.txt
-fi' EXIT
-sdk=$(jq -er .sdk <<< "$CASE_JSON"); target=$(jq -er .target <<< "$CASE_JSON"); linker=$(jq -er .linker <<< "$CASE_JSON");
-compiler=$(jq -er .compiler <<< "$CASE_JSON")
-triple=$(jq -er .triple <<< "$CASE_JSON"); arch=${triple%%-*}
+sdk=$(jq -er .sdk evidence/case.json); target=$(jq -er .target evidence/case.json); linker=$(jq -er .linker evidence/case.json);
+compiler=$(jq -er .compiler evidence/case.json)
+triple=$(jq -er .triple evidence/case.json); arch=${triple%%-*}
 min=$(jq -er .profile.deploymentVersion evidence/case.json); ver=$(jq -er .profile.sdkVersion evidence/case.json)
 leaf=$(jq -er .appDefinition.leaf evidence/case.json)
 appkind=$(jq -er .appDefinition.kind evidence/case.json)
@@ -42,8 +32,7 @@ case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
     cc="$(dependency_package "$compiler")/bin/$(jq -r '.compilerDefinition.executable // "clang"' evidence/case.json)"
     mapfile -t driver < <(jq -r '.compilerDefinition.arguments // [] | .[]' evidence/case.json)
     if [ "$(basename "$cc")" = zig ]; then
-      zig_cache=$(mktemp -d "$RUNNER_TEMP/zig-compile.XXXXXX")
-      export ZIG_GLOBAL_CACHE_DIR="$zig_cache/global" ZIG_LOCAL_CACHE_DIR="$zig_cache/local"
+      export ZIG_GLOBAL_CACHE_DIR="$CASE_TMP/global" ZIG_LOCAL_CACHE_DIR="$CASE_TMP/local"
     fi
     mapfile -t extra_compile < <(jq -r '.profile.metadataFlags[]' evidence/case.json);;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
