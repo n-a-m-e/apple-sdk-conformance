@@ -76,8 +76,8 @@ let
       dontConfigure = true;
       preBuild = ''
         mkdir -p "$ZIG_GLOBAL_CACHE_DIR/p"
-        cp -aL ${cache}/. "$ZIG_GLOBAL_CACHE_DIR/p/"
-        chmod -R u+w "$ZIG_GLOBAL_CACHE_DIR/p"
+        # Keep pinned package trees immutable; Zig opens cache hits as sources.
+        cp -RP ${cache}/. "$ZIG_GLOBAL_CACHE_DIR/p/"
       '';
     };
   cprocFrontend = key: pkgs.stdenv.mkDerivation {
