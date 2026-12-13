@@ -269,7 +269,7 @@ class WorkerTests(unittest.TestCase):
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
-                    compilerDefinition={"executable": "clang", "arguments": []},
+                    compilerDefinition=self.case["compilerDefinition"],
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
@@ -313,7 +313,7 @@ class WorkerTests(unittest.TestCase):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
-                    compilerDefinition={"executable": "clang", "arguments": []},
+                    compilerDefinition=self.case["compilerDefinition"],
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",

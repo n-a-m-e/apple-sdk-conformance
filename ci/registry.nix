@@ -14,10 +14,6 @@ let
     { inherit path; sha256 = builtins.hashFile "sha256" (../. + "/${path}"); };
   # All direct application commands use one ordered argv contract. Keep
   # native tool differences in the registry, never in the execution worker.
-  compileCommand = definition: [[ "{compiler}" ] ++ definition.arguments ++ [
-    "-target" "{triple}" "-isysroot" "{sdk}" "{flags}" "{metadataFlags}"
-    "-c" "{source}" "-o" "{object}"
-  ]];
   linkCommand = definition:
     if definition.hosts == [ "macos" ] then [
       "{compiler}" "-target" "{triple}" "-isysroot" "{sdk}" "{linkFlags}"
@@ -33,9 +29,8 @@ let
       upstreamPatches = definition.upstreamPatches or [];
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
-    { packageAttrs = {}; packagingPatches = true; } //
+    (if family == "sdks" then {} else { packageAttrs = {}; packagingPatches = true; }) //
     (if family == "compilers" then {
-      compileSteps = compileCommand definition;
       targetVariables = {};
     } else if family == "linkers" then {
       linkCommand = linkCommand definition;

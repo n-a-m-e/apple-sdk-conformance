@@ -31,7 +31,9 @@ let
        inherit id app ref;
        profile = { inherit (profile) sdkVersion;
          metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
-       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" ]
+       appDefinition = builtins.removeAttrs a [
+         "sourceKey" "files" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
+       ]
          // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
