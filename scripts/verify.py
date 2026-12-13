@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from evidence import (read_json, digest, require, equal, product_matches,
+from evidence import (read_json, digest, require, product_matches,
                       safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions)
 
 def inspect_unsigned(executable, triple, mode="arch"):

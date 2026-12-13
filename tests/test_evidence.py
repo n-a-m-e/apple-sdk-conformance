@@ -23,7 +23,8 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
 
     def manifest(self):
-        files = sorted(p for p in self.root.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
+        files = sorted((p for p in self.root.rglob("*") if p.is_file() and p.name != "SHA256SUMS"),
+                       key=lambda p: p.relative_to(self.root).as_posix())
         (self.root / "SHA256SUMS").write_text("".join(f"{digest(p)}  ./{p.relative_to(self.root)}\n" for p in files))
 
     def read(self):
@@ -53,6 +54,18 @@ class EvidenceTests(unittest.TestCase):
     def test_unlisted_file(self):
         (self.root / "unexpected").write_text("extra")
         self.invalid()
+
+    def test_manifest_order_is_canonical(self):
+        manifest = self.root / "SHA256SUMS"
+        manifest.write_text("\n".join(reversed(manifest.read_text().splitlines())) + "\n")
+        self.invalid()
+
+    def test_nested_inventory(self):
+        (self.root / "a").mkdir()
+        (self.root / "a" / "object").write_bytes(b"nested")
+        (self.root / "a.txt").write_bytes(b"flat")
+        self.manifest()
+        self.assertIn("a/object", verify_manifest(self.root))
 
     def test_missing_file(self):
         (self.root / "object").unlink()
@@ -132,18 +145,6 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
         with self.assertRaises(ValueError):
             source_identity(self.root, verify_manifest(self.root), definition)
-
-    def test_alternate_source_record(self):
-        definition = {"source": "github:owner/project/revision"}
-        record = {"uri": definition["source"], "hash": "sha256-" + "A" * 43 + "="}
-        (self.root / "lit-source.json").write_text(json.dumps(record))
-        self.manifest()
-        self.assertEqual(source_identity(self.root, verify_manifest(self.root), definition, "lit-source.json"), record["hash"])
-        record["hash"] = "sha256-invalid"
-        (self.root / "lit-source.json").write_text(json.dumps(record))
-        self.manifest()
-        with self.assertRaises(ValueError):
-            source_identity(self.root, verify_manifest(self.root), definition, "lit-source.json")
 
     def test_partial_outputs_follow_completed_stages(self):
         for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):

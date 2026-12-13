@@ -20,29 +20,20 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def verify_manifest(root, filename="SHA256SUMS"):
+def verify_manifest(root):
     require(root.is_dir() and not root.is_symlink(), "nonregular evidence directory")
     require(not any(parent.is_symlink() for parent in root.parents), "symlink evidence parent")
-    manifest_file = root / filename
-    require(manifest_file.is_file() and not manifest_file.is_symlink(), "missing or nonregular manifest")
-    manifest = {}
-    for line in manifest_file.read_text().splitlines():
-        match = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
-        require(match is not None, "invalid manifest record")
-        h, n = match.groups()
-        n = n.removeprefix("./")
-        relative = Path(n)
-        require(n not in manifest and not relative.is_absolute() and ".." not in relative.parts
-                and n == relative.as_posix() and n != filename, "unsafe or duplicate manifest path")
-        p = root / relative
-        require(p.is_file() and not p.is_symlink() and not any(parent.is_symlink() for parent in p.parents),
-                "nonregular evidence")
-        require(digest(p) == h, f"checksum mismatch: {n}")
-        manifest[n] = h
+    manifest_file = root / "SHA256SUMS"
     entries = list(root.rglob("*"))
     require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in entries), "nonregular evidence tree")
-    require(set(manifest) == {str(p.relative_to(root)) for p in entries if p.is_file() and p != manifest_file},
-            "incomplete manifest")
+    require(manifest_file.is_file(), "missing manifest")
+    # Recompute the worker's canonical checksum inventory from actual files.
+    # Never interpret a path supplied by the uploaded checksum manifest.
+    manifest = {p.relative_to(root).as_posix(): digest(p)
+                for p in entries if p.is_file() and p != manifest_file}
+    require(all(not any(c in name for c in "\\\n\r") for name in manifest), "unsupported evidence filename")
+    expected = "".join(f"{manifest[n]}  ./{n}\n" for n in sorted(manifest))
+    require(manifest_file.read_bytes() == expected.encode(), "manifest or checksum mismatch")
     return manifest
 
 
@@ -80,11 +71,11 @@ def product_matches(a, b, products):
             for key in products}
 
 
-def source_identity(root, manifest, definition, filename="source.json"):
+def source_identity(root, manifest, definition):
     if "source" not in definition:
         return None
-    require(filename in manifest, "missing upstream source record")
-    record = read_json(root / filename)
+    require("source.json" in manifest, "missing upstream source record")
+    record = read_json(root / "source.json")
     require(record["uri"] == definition["source"], "wrong source URI")
     require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", record["hash"]) is not None,
             "invalid source NAR hash")
