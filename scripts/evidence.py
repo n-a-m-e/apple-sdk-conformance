@@ -80,22 +80,6 @@ def product_matches(a, b, products):
             for key in products}
 
 
-def equality_groups(entries):
-    """Group validated original products by digest, confirming each with cmp."""
-    groups = {}
-    for label, artifact, product in entries:
-        if artifact is None or product not in artifact["manifest"]:
-            continue
-        checksum = artifact["manifest"][product]
-        path = Path(artifact["root"]) / product
-        if checksum not in groups:
-            groups[checksum] = (path, [])
-        representative, members = groups[checksum]
-        require(equal(representative, path), "digest collision or changed product")
-        members.append(label)
-    return [{"sha256": h, "members": members} for h, (_, members) in sorted(groups.items())]
-
-
 def source_identity(root, manifest, definition, filename="source.json"):
     if "source" not in definition:
         return None

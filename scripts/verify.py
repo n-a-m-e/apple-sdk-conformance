@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, equal, product_matches, all_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, equality_groups, complete_partitions, reference_reproduced)
+                      safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions, reference_reproduced)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     # Native llvm-lipo checks the complete architecture inventory, not just
@@ -403,7 +403,7 @@ def suite_products(row, replica):
         return None
     # regression() already checked the entire evidence manifest and each
     # product. Reuse those validated hashes, rather than rehashing the suite
-    # for every replica pair and cross-implementation cohort.
+    # for every replica pair.
     return {"root": evidence_root(row["case"], replica), "manifest": {
         "executables/" + p: h for p, h in outcome["executables"].items() if h is not None
     }}
@@ -434,33 +434,8 @@ all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(
 references_reproduced = all_matches(
     reference_reproduced(r["replicas"], r["independentMatches"])
     for r in [*observed.values(), *suite_rows.values()] if r["case"]["reference"])
-# WPT-style shared comparisons: report exact byte classes for the same
-# application and target, including every validated replica and partial product.
-# This is byte equality, not a claim that all build inputs are identical.
-cohorts = {}
-for row in observed.values():
-    case = row["case"]
-    for product in case["products"]:
-        key = (case["app"], case["target"], product)
-        for replica, name in enumerate(("first", "second"), 1):
-            cohorts.setdefault(key, []).append(
-                ({"case": case["id"], "replica": replica}, row[name], product))
-for row in suite_rows.values():
-    case = row["case"]
-    for replica in (1, 2):
-        artifact = suite_products(row, replica)
-        if artifact is None:
-            continue
-        for product in artifact["manifest"]:
-            key = ("llvm-test-suite", case["target"], product)
-            cohorts.setdefault(key, []).append(
-                ({"case": case["id"], "replica": replica}, artifact, product))
-cross_implementation = [
-    {"app": app, "target": target, "product": product, "groups": equality_groups(entries)}
-    for (app, target, product), entries in sorted(cohorts.items())
-]
 # The resolved plan is already included once; reference its case IDs.
-summary = {"plan": plan, "identity": identity, "crossImplementation": cross_implementation,
+summary = {"plan": plan, "identity": identity,
            "observations": {cid: {k: v for k, v in row.items() if k not in ("case", "first", "second")}
                             for cid, row in observed.items()},
            "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, equality_groups, complete_partitions, reference_reproduced
+from evidence import digest, safe_read, verify_manifest, product_matches, all_matches, completed_products, source_identity, complete_partitions, reference_reproduced
 
 
 class EvidenceTests(unittest.TestCase):
@@ -119,20 +119,6 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
-
-    def test_cross_implementation_groups(self):
-        other = self.root.parent / "other"
-        other.mkdir()
-        (other / "object").write_bytes((self.root / "object").read_bytes())
-        h = digest(self.root / "object")
-        a = {"root": self.root, "manifest": {"object": h}}
-        b = {"root": other, "manifest": {"object": h}}
-        self.assertEqual(equality_groups([
-            ("a", a, "object"), ("b", b, "object"), ("missing", None, "object"),
-        ]), [{"sha256": h, "members": ["a", "b"]}])
-        (other / "object").write_bytes(b"different")
-        with self.assertRaises(ValueError):
-            equality_groups([("a", a, "object"), ("b", b, "object")])
 
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
