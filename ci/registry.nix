@@ -19,14 +19,17 @@ let
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
     definition // { inherit patches upstreamPatches; };
+  extendable = builtins.removeAttrs base [ "apps" ];
   merge = family: defs:
     let additions = extra.${family} or {}; in
+    assert builtins.intersectAttrs defs additions == {};
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
-      && !(builtins.hasAttr name defs)
       && (additions.${name}.host or "linux") == "linux"
       && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ])
       (builtins.attrNames additions);
     builtins.mapAttrs (_: normalize) (defs // additions);
-in {
-  inherit (base) apps;
-} // builtins.mapAttrs merge (builtins.removeAttrs base [ "apps" ])
+  resolved = { inherit (base) apps; } // builtins.mapAttrs merge extendable;
+in
+assert builtins.attrNames (builtins.intersectAttrs extendable extra) == builtins.attrNames extra;
+assert builtins.intersectAttrs resolved.compilers resolved.linkers == {};
+resolved

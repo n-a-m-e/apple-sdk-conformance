@@ -3,8 +3,15 @@ let
   registry = import ./registry.nix {};
   sources = import ./sources.nix;
   narLock = import ./check-lock.nix;
+  rejects = components: !(builtins.tryEval (builtins.deepSeq
+    (import ./registry.nix { experiment = { inherit components; }; }) true)).success;
 in
 assert builtins.deepSeq registry true;
+# Unknown families and colliding identities must never be silently ignored.
+assert rejects (_: { unknown = {}; });
+assert rejects (_: { apps = {}; });
+assert rejects (base: { linkers.llvm22 = base.linkers.llvm22; });
+assert rejects (base: { linkers."llvm22-clang" = base.linkers.llvm22; });
 assert builtins.deepSeq narLock true;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
@@ -50,7 +57,6 @@ assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? s
 assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand) (builtins.attrValues registry.linkers);
-assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
 assert builtins.all (d: builtins.isBool (d.packagingPatches or true))
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 { inherit narLock; }
