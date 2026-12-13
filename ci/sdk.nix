@@ -10,19 +10,16 @@ let
   assemble = assembly: source: import ./sdk-assembly.nix {
     inherit pkgs name assembly source;
   };
-  tree = root: source: if root == "" then source
-    else assemble { kind = "tree"; inherit root; } source;
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
   archive = fetchAsset asset;
   upstream = inputs.${a.sourceKey};
   # Source identity is independent of whether a tree or selected paths are staged.
   treeSource =
-    if a ? nixpkgs then sources.packageFrom pkgs inputs a
-    else if a ? sourceKey && a ? package then
-      pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.${pkgs.system}
-    else if a ? sourceKey then upstream.outPath
-    else distributionPackages.${a.package};
+    if a ? package then
+      if a ? nixpkgs || a ? sourceKey then sources.packageFrom pkgs inputs a
+      else distributionPackages.${a.package}
+    else upstream.outPath;
   # Assemble the original inputs first. All selected SDK modifications use
   # the same native patch phase on the resulting tree.
   original =
@@ -43,11 +40,10 @@ let
         '';
       }
     else if a.kind == "archive" then assemble a archive
-    else if a.kind == "scalino" then tree a.triples.${target}
-      (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
-    else if a.kind == "tree" then tree a.root treeSource
-    else if a.kind == "source-layout" then
-      assemble { kind = "layout"; inherit (a) layout; } treeSource
+    else if a.kind == "scalino" then
+      assemble { kind = "tree"; root = a.triples.${target}; }
+        (upstream.lib.${pkgs.system}.mkScalinoSysroot { triple = a.triples.${target}; })
+    else if builtins.elem a.kind [ "tree" "layout" ] then assemble a treeSource
     else if a.kind == "padmint" then
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.

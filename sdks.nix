@@ -3,7 +3,7 @@ let
   zigReleases = builtins.listToAttrs (map (version: {
     name = "zig-darwin-0" + version;
     value = let release = sources.zigReleases.${version}; in control {
-      kind = "source-layout";
+      kind = "layout";
       inherit (release) nixpkgs package release;
       layout = {
         "usr/include" = "lib/zig/libc/include/" + release.headers;
@@ -43,7 +43,7 @@ let
   # Partial controls retain original headers and exports without completion or retargeting.
   partial = sourceKey: targets: layout: {
     host = "linux"; inherit targets;
-    assembly = { kind = "source-layout"; inherit sourceKey layout; };
+    assembly = { kind = "layout"; inherit sourceKey layout; };
   };
 in {
     gamepack-mini = partial "gamepack-mini" [ "device" "simulator" ] { "usr/include" = "tools/winbuild/darwin-stubs/include"; };

@@ -37,9 +37,11 @@ else if kind == "layout" then
   pkgs.runCommand name cacheable (installLayout source)
 else
   assert safePath assembly.root;
-  if kind == "tree" then pkgs.runCommand name cacheable ''
-    cp -a ${source}/${assembly.root}/. "$out"
-  '' else pkgs.applyPatches {
+  if kind == "tree" then
+    if assembly.root == "" then source else pkgs.runCommand name cacheable ''
+      cp -a ${quote "${source}/${assembly.root}/."} "$out"
+    ''
+  else pkgs.applyPatches {
     inherit name;
     src = source;
     sourceRoot = assembly.root;

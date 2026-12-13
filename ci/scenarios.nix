@@ -142,7 +142,7 @@ in {
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   zig-sdks = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout" && d.assembly ? nixpkgs)) both [ "llvm22-upstream" "cctools" ]) ];
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "layout" && d.assembly ? nixpkgs)) both [ "llvm22-upstream" "cctools" ]) ];
   };
   zig-compilers = {
     applications = [

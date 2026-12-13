@@ -15,11 +15,11 @@ in {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;
   };
-  # One resolver for pinned Nixpkgs packages, including historical releases.
+  # One resolver for native packages from pinned flake package sets.
   packageFrom = pkgs: inputs: definition:
     let
       package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
-        (packageSet pkgs inputs definition.nixpkgs);
+        (packageSet pkgs inputs (definition.nixpkgs or definition.sourceKey));
     in assert !(definition ? release) || package.version == definition.release; package;
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
