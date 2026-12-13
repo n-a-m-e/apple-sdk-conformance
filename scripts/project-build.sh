@@ -32,12 +32,9 @@ configuration=$(jq -er .appDefinition.configuration "$cfg")
 cd "$workspace"
 stage=toolchain
 if [ "$(jq -er .sdk "$cfg")" = apple ]; then
-  nix eval --json --file xcode-policy.nix > "$evidence/xcode-policy.json"
-  source scripts/select-official-xcode.sh "$evidence/xcode-policy.json" iphonesimulator
   cc=$(xcrun --sdk iphonesimulator --find clang)
   ld=$(xcrun --sdk iphonesimulator --find ld)
-  { xcodebuild -version; xcrun --sdk iphonesimulator --show-sdk-build-version; } > "$evidence/toolchain.txt"
-  sha256sum "$cc" "$ld" | awk '{print $1}' >> "$evidence/toolchain.txt"
+  sha256sum "$cc" "$ld" | awk '{print $1}' > "$evidence/toolchain.txt"
   if [ "$swift" = true ]; then
     swiftc=$(xcrun --sdk iphonesimulator --find swiftc)
     "$swiftc" --version >> "$evidence/toolchain.txt"

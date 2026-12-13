@@ -17,13 +17,10 @@ llvm=$(dependency_package "lit-llvm-$(jq -er .inspectVersion "$cfg")")
 tools=$(dependency_package compiler-suite-tools)
 export PATH="$tools/bin:$llvm/bin:$PATH"
 if [ "$sdk_id" = apple ]; then
-  nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
-  source scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
   cc=$(xcrun --sdk "$sdkname" --find clang)
   cxx=$(xcrun --sdk "$sdkname" --find clang++)
   ld=$(xcrun --sdk "$sdkname" --find ld)
-  { xcodebuild -version; xcrun --sdk "$sdkname" --show-sdk-build-version; } > evidence/apple-sdk.txt
   ar=$(xcrun --sdk "$sdkname" --find ar)
   ranlib=$(xcrun --sdk "$sdkname" --find ranlib)
   strip=$(xcrun --sdk "$sdkname" --find strip)

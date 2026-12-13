@@ -64,6 +64,7 @@ identity = read_json(Path("run.json"))
 require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                      "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
         "resolved plan belongs to another run attempt")
+apple_inputs = {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
 applications = plan["cases"]
 planned_ids = [c["id"] for c in applications + plan["regressionCases"]]
 assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
@@ -100,7 +101,9 @@ def application(case, replica):
         source = source_identity(root, m, case["appDefinition"], lock)
         inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
-                  | ({"xcode.txt", "sdk-build.txt"} if case["sdk"] == "apple" else {"sdk.nar"}))
+                  | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
+        if case["sdk"] == "apple":
+            inputs |= apple_inputs
         require(inputs <= m.keys(), "missing application inputs")
         valid, errors = {}, {}
         if not project and stage == "link" and data["exit"]:
@@ -215,9 +218,11 @@ def regression(case, replica):
         if data["exit"] and stage == "configure":
             if case["suite"] != "compiler-suite":
                 return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
-            sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
+            sdk_identity = "sdk-build.txt" if case.get("reference") else "sdk.nar"
             required = {"source.nar", "linker.sha256",
                         sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
+            if case.get("reference"):
+                required |= apple_inputs
             require(required <= m.keys(), "missing rejected CMake configuration inputs")
             source = source_identity(root, m, case["source"], lock)
             return {"status": "build-failed", "stage": stage, "exit": data["exit"],
@@ -248,8 +253,9 @@ def regression(case, replica):
         prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
                   if llvm_suite else "lld :: MachO/")
         if compiler_suite:
-            sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"} <= m.keys(), "incomplete compiler-suite evidence")
+            sdk_identity = "sdk-build.txt" if case.get("reference") else "sdk.nar"
+            required = {"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
+            require(required | (apple_inputs if case.get("reference") else set()) <= m.keys(), "incomplete compiler-suite evidence")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]

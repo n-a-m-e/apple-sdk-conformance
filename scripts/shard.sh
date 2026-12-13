@@ -48,6 +48,23 @@ while IFS= read -r id; do
       fi
     }
     trap "record_failure \$?" EXIT
+    if [ "$(jq -r .sdk evidence/case.json)" = apple ]; then
+      policy=$(nix eval --json --file xcode-policy.nix)
+      export DEVELOPER_DIR="$(jq -er .xcodePath <<< "$policy")"
+      test -d "$DEVELOPER_DIR"
+      sdkname=iphoneos
+      case "$(jq -er .target evidence/case.json)" in simulator*) sdkname=iphonesimulator;; esac
+      xcodebuild -version > evidence/xcode.txt
+      grep -Fx "Xcode $(jq -er .xcodeVersion <<< "$policy")" evidence/xcode.txt
+      grep -Fx "Build version $(jq -er .xcodeBuild <<< "$policy")" evidence/xcode.txt
+      xcrun --sdk "$sdkname" --show-sdk-version > evidence/sdk-version.txt
+      xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
+      test "$(cat evidence/sdk-version.txt)" = "$(jq -er .iosSDKVersion <<< "$policy")"
+      expected=$(jq -r .iosSDKBuild <<< "$policy")
+      if [ "$sdkname" = iphoneos ] && [ "$expected" != null ]; then
+        test "$(cat evidence/sdk-build.txt)" = "$expected"
+      fi
+    fi
     source "$1"
   ' bash "$entry" </dev/null 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit

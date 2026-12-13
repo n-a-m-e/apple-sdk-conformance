@@ -13,11 +13,7 @@ if [[ "$target" == simulator* ]]; then platform=ios-simulator; sdkname=iphonesim
 kind=$(jq -er .linkerDefinition.kind evidence/case.json)
 stage=sdk
 if [ "$sdk" = apple ]; then
-  nix eval --json --file xcode-policy.nix > evidence/xcode-policy.json
-  source scripts/select-official-xcode.sh evidence/xcode-policy.json "$sdkname"
   root=$(xcrun --sdk "$sdkname" --show-sdk-path)
-  xcodebuild -version > evidence/xcode.txt
-  xcrun --sdk "$sdkname" --show-sdk-build-version > evidence/sdk-build.txt
 else
   export SDK_ID="$sdk" SDK_TARGET="$target"
   root=$(dependency_package "sdk-$sdk-$target")
