@@ -408,7 +408,7 @@ def execute(case, work, log):
             prepend_path(work / "bin")
             env["LD_UNIT_TEST_CONCURRENCY"] = "2"
             stage = "test"
-            run("timeout", "360", "perl", "../bin/make-recursive.pl", "all", "ARCH=x86_64",
+            run("timeout", "360", "perl", "../bin/make-recursive.pl", "all", "ARCH=" + target.split("-", 1)[0],
                 f"BUILT_PRODUCTS_DIR={work}/bin", f"CC={cc} -target {target} -nostdinc -isystem {resource}/include",
                 f"LD={ld}", "OSX_SDK=", "IOS_SDK=", "SDK=", cwd=tests, output=evidence / "make-recursive.txt")
         else:

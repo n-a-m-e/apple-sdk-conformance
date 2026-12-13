@@ -89,6 +89,12 @@ let
       llvm = "22"; project = "llvm"; directory = "MC/MachO"; inherit tests;
     }) [ [ "a.s" "b.s" ] [ "b.s" "c.s" ] ];
   };
+  classicSelection = {
+    name = "classic-toolchains"; hypothesis = "The same native tests can select distinct compiler versions";
+    regressions = map (compiler: { inherit compiler; linker = "cctools"; })
+      [ "llvm21-clang" "llvm22-clang" ];
+  };
+  classicPlan = resolve "focused" classicSelection;
   mergedLit = resolve "focused" overlappingLit;
   discoveredLit = resolve "focused" (overlappingLit // {
     regressions = overlappingLit.regressions ++ [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
@@ -133,6 +139,10 @@ assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ])
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert nativeOnly.dependencies == [ "verify-tools" ];
 assert (builtins.head nativeDiscovery.cases).tests == null;
+assert validate { experiment = classicSelection; plan = classicPlan; };
+assert builtins.length classicPlan.cases == 2;
+assert builtins.all (c: c.source.inspectVersion == c.compilerDefinition.version
+  && builtins.elem ("lit-llvm-" + c.source.inspectVersion) classicPlan.dependencies) classicPlan.cases;
 assert builtins.length mergedLit.cases == 1;
 assert (builtins.head mergedLit.cases).tests == [ "a.s" "b.s" "c.s" ];
 assert builtins.length discoveredLit.cases == 1;

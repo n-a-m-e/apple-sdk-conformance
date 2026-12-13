@@ -87,9 +87,10 @@ let
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
   classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
   classicCases = map (r:
-    let compiler = "llvm22-clang"; in
-    assert builtins.attrNames r == [ "linker" ] && linkers.${r.linker}.kind == "cctools";
-    { id = "ld64-" + r.linker; inherit (r) linker; inherit compiler;
+    let inherit (r) compiler linker; cc = compilers.${compiler}; in
+    assert builtins.attrNames r == [ "compiler" "linker" ] && linkers.${linker}.kind == "cctools";
+    assert cc.executable == "clang" && cc ? version && builtins.elem "linux" cc.hosts;
+    { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;

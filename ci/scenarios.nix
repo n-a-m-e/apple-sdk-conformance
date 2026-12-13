@@ -6,7 +6,10 @@ let
   handmadeOptimisations = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
   both = [ "device" "simulator" ];
   sim = [ "simulator" ];
-  versions = builtins.attrNames (import ./sources.nix).llvmReleases;
+  sources = import ./sources.nix;
+  versions = builtins.attrNames sources.llvmReleases;
+  sdks = import ../sdks.nix;
+  sdkNames = predicate: builtins.filter (name: predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
     inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
@@ -95,9 +98,8 @@ in {
   };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
-    applications = let sdks = import ../sdks.nix; in [
-      (linux (builtins.filter (name: sdks.${name}.host == "linux")
-        (builtins.attrNames sdks)) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
+    applications = [
+      (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
@@ -111,17 +113,17 @@ in {
     applications = [ (linux [ "darling" ] sim [ "llvm22-upstream" "cctools" ]) ];
   };
   minidarwin-releases = {
-    applications = let sdks = import ../sdks.nix; in map
+    applications = map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ])
-      (builtins.filter (name: builtins.match "minidarwin-.*" name != null) (builtins.attrNames sdks));
+      (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   osxcross-releases = {
     applications = let sdks = import ../sdks.nix; in map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])
-      (builtins.filter (name: builtins.match "osxcross-open-.*" name != null) (builtins.attrNames sdks));
+      (sdkNames (d: (d.repo or null) == sources.sdkReleases.osxcross-open.repo));
   };
   zig-sdks = {
-    applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-017" ] both [ "llvm22-upstream" "cctools" ]) ];
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "zig-darwin")) both [ "llvm22-upstream" "cctools" ]) ];
   };
   zig-compilers = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
@@ -228,7 +230,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = cross crossControls
-      ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; }];
+      ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
       "llvm-c" "llvm-cxx" "llvm-cxx-scalino"
