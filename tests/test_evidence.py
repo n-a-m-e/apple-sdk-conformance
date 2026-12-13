@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from verify import digest, read_evidence, verify_manifest, product_matches, source_identity
+from verify import application, digest, read_evidence, verify_manifest, product_matches, source_identity
 
 
 class EvidenceTests(unittest.TestCase):
@@ -138,6 +138,16 @@ class EvidenceTests(unittest.TestCase):
         # A claimed matching digest is not sufficient: cmp still checks bytes.
         b["manifest"]["object"] = a["manifest"]["object"]
         self.assertIs(product_matches(a, b, ("object",))["object"], False)
+
+    def test_rejected_project_requires_all_native_inputs(self):
+        case = {"sdk": "isim", "appDefinition": {"kind": "xcode-project", "swift": True},
+                "products": ["executable", "payload.tar"]}
+        data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "isim.nar"), "hash"),
+                "stage": "build", "exit": 1}
+        with self.assertRaisesRegex(ValueError, "missing application inputs"):
+            application(case, data)
+        data["manifest"]["swift.nar"] = "hash"
+        self.assertEqual(application(case, data)["status"], "build-failed")
 
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
