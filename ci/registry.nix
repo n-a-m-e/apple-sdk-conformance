@@ -30,7 +30,4 @@ let
     builtins.mapAttrs (_: normalize) (defs // additions);
 in {
   inherit (base) apps;
-  sdks = merge "sdks" base.sdks;
-  compilers = merge "compilers" base.compilers;
-  linkers = merge "linkers" base.linkers;
-}
+} // builtins.mapAttrs merge (builtins.removeAttrs base [ "apps" ])

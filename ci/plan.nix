@@ -59,13 +59,12 @@ let
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
   selected = if focused then experiment.scenarios or []
-    else builtins.filter (level: levels.${level} <= levels.${scope}) [ "smoke" "full" "experimental" ];
+    else builtins.filter (level: levels.${level} <= levels.${scope}) (lib.sort (a: b: levels.${a} < levels.${b}) (builtins.attrNames levels));
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
-  applicationGroups = select "applications";
-  requestedRows = map makeCase (lib.unique (builtins.concatMap expand applicationGroups
-    ++ (if focused then experiment.cases or [] else [])));
-  requested = map (c: c.id) requestedRows;
+  requestedRows = map makeCase (lib.unique (builtins.concatMap expand (select "applications")
+    ++ lib.optionals focused (experiment.cases or [])));
+  requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
   applicationReference = c: makeCase (referenceFor c // { inherit (c) app; });

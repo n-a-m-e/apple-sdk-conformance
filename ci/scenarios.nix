@@ -23,9 +23,7 @@ let
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
-  matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
-    macho linker llvm suite.tests) names;
-  discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
+  matching = tests: map (linker: macho linker linkerRegistry.${linker}.version tests);
   # Deliberate identical-file controls: some files do not exist in older releases.
   compilerFileControls = [ "21" "22" "23" ];
   codegenRegressions = llvm: [
@@ -141,7 +139,7 @@ in {
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
-    applications = [ ((linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ "llvm22-upstream" "llvm22" ]) // { apps = [ "minimal" "handmade" ]; }) ];
+    applications = [ (linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ "llvm22-upstream" "llvm22" ]) ];
   };
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
@@ -181,8 +179,7 @@ in {
   };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
-    regressions = discoverMatching
-      lldVariants;
+    regressions = matching null lldVariants;
   };
   llvm-mc-versions = {
     regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.versions;
@@ -209,11 +206,11 @@ in {
     compilerSuites = pairedSuites [ "llvm-more-applications-c" "llvm-more-applications-cxx" ];
   };
   smoke = { applications = applications.smoke; };
-  full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching [ "llvm22" "llvm22-upstream" ]; };
+  full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching suite.tests [ "llvm22" "llvm22-upstream" ]; };
   experimental = {
     applications = applications.experimental;
     regressions = cross lldVariants
-      ++ matching lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
+      ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
       "llvm-c" "llvm-cxx" "llvm-cxx-scalino"
