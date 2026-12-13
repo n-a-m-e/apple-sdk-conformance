@@ -30,7 +30,7 @@ class WorkerTests(unittest.TestCase):
             "appDefinition": {"kind": "asm", "leaf": "minimal", "bundle": False},
             "source": {},
             "sdk": "public", "target": "device", "triple": "arm64-apple-ios26.2",
-            "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix"},
+            "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix", "executable": "clang", "arguments": []},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"]},
             "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
             "runtime": {"CG_SELECTED": "1"},

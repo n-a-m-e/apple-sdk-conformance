@@ -24,8 +24,9 @@ let
     configuration = "Release";
     builderPackage = "isim-distribution";
     targets = [ "simulator" ]; allowedSdks = [ "isim" "apple" ];
-    allowedCompilers = [ "llvm22-clang" "apple-clang" ];
-    allowedLinkers = [ "llvm22-upstream" "apple-modern" ];
+    compilerExecutables = [ "clang" ];
+    linkerExecutables = [ "ld64.lld" "ld" ];
+    minimumLinuxLLVM = "21";
   };
   handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; source = sources.uri "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";

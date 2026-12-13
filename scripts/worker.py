@@ -132,12 +132,12 @@ def execute(case, work, log):
             stage = "compiler"
             driver, extra = [], []
             if case["compilerDefinition"]["kind"] == "xcrun":
-                cc = xcrun("clang")
+                cc = xcrun(case["compilerDefinition"]["executable"])
             else:
                 definition = case["compilerDefinition"]
                 require(definition["kind"] == "nix", "unsupported compiler")
-                cc = package(case["compiler"]) / "bin" / definition.get("executable", "clang")
-                driver = definition.get("arguments", [])
+                cc = package(case["compiler"]) / "bin" / definition["executable"]
+                driver = definition["arguments"]
                 extra = case["profile"]["metadataFlags"]
                 if Path(cc).name == "zig":
                     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
@@ -217,7 +217,8 @@ def execute(case, work, log):
                        "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
             stage = "toolchain"
             if sdk == "apple":
-                tools = [xcrun("clang"), xcrun("ld")]
+                tools = [xcrun(case["compilerDefinition"]["executable"]), xcrun(case["linkerDefinition"]["executable"])]
+                signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
                 cmd = ["xcodebuild", *flags, "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
@@ -226,7 +227,7 @@ def execute(case, work, log):
                 bundle = work / "derived/Build/Products" / (configuration + "-iphonesimulator") / (leaf + ".app")
             else:
                 dist = package(app["builderPackage"])
-                cc = package(case["compiler"]) / "bin" / case["compilerDefinition"].get("executable", "clang")
+                cc = package(case["compiler"]) / "bin" / case["compilerDefinition"]["executable"]
                 ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
                 prepend_path(ld.parent, cc.parent)
                 env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_BUILD_VERBOSE="1")

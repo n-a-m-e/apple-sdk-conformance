@@ -45,6 +45,14 @@ let
       compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
   };
   matrixPlan = resolve "focused" matrixExample;
+  projectToolchains = resolve "focused" {
+    name = "project-toolchains"; hypothesis = "Select project tools by upstream requirements";
+    applications = [{
+      apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" ];
+      compilers = [ "llvm20-clang" "llvm21-clang" "llvm23-clang" ];
+      linkers = [ "llvm21-upstream" "llvm23-pristine" ];
+    }];
+  };
   nativeOnly = resolve "focused" {
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
     cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
@@ -69,6 +77,9 @@ assert let sdks = import ../sdks.nix; in
     a.kind != "scalino" || builtins.attrNames a.triples == lib.sort builtins.lessThan sdks.${name}.targets)
     (builtins.filter (name: sdks.${name} ? assembly) (builtins.attrNames sdks));
 assert sample.counts.applications == 3;
+assert projectToolchains.counts.applications == 5;
+assert projectToolchains.counts.excluded == 2;
+assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert nativeOnly.dependencies == [ "verify-tools" ];
 assert (builtins.head nativeDiscovery.regressionCases).discover;
