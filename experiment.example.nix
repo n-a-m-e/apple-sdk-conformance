@@ -3,12 +3,12 @@
   name = "llvm-unwind";
   hypothesis = "Does compact unwind alone change the minimal device output?";
   cases = [
-    { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
-    { app = "minimal"; target = "device"; sdk = "minidarwin"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; }
+    { app = "minimal"; target = "device"; sdk = "minidarwin-21"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+    { app = "minimal"; target = "device"; sdk = "minidarwin-21"; compiler = "llvm22-clang"; linker = "llvm22-unwind"; }
   ];
   # Alternatively select explicit dimensions using the same routine scenario format:
   # applications = [{
-  #   apps = [ "minimal" ]; targets = [ "device" ]; sdks = [ "minidarwin" ];
+  #   apps = [ "minimal" ]; targets = [ "device" ]; sdks = [ "minidarwin-21" ];
   #   compilers = [ "llvm21-clang" "llvm22-clang" ];
   #   linkers = [ "llvm22-upstream" "llvm22-unwind" ];
   # }];

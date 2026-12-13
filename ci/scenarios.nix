@@ -22,39 +22,39 @@ let
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
-    (linux [ "minidarwin" ] both [ "mold" ])
+    (linux [ "minidarwin-21" ] both [ "mold" ])
   ];
   full = [
     (native basic both [ "apple-classic" ])
-    (linux [ "minidarwin" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
+    (linux [ "minidarwin-21" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
-    (linux [ "scalino" "puredarwin" "zig-darwin-full" "tinygo-macos" ] both [ "llvm22" "cctools" ])
+    (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ "llvm22" "cctools" ])
     (linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22" "llvm22-upstream" "cctools" ])
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
   ];
   experimental = [
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ "minidarwin" ] both (map primary otherVersions))
+    (linux [ "minidarwin-21" ] both (map primary otherVersions))
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
     # Framework/header coverage probes; unsupported SDK contents are measured failures.
-    ((linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // {
+    ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-  ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions
+  ] ++ map (v: (linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions
     # Hold the SDK and compiler constant for pristine and packaged controls.
-    ++ [ (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
-         (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: builtins.hasAttr ("llvm" + v) linkerRegistry) otherVersions))) ];
+    ++ [ (linux [ "minidarwin-21" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
+         (linux [ "minidarwin-21" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: builtins.hasAttr ("llvm" + v) linkerRegistry) otherVersions))) ];
   };
 in {
   # Focused only: establish native Zig CC driver compatibility before routine selection.
   zig = {
-    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" ]; compilers = [ compiler ];
     }) [ "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
@@ -62,7 +62,7 @@ in {
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
     applications = [
-      (linux [ "osxcross-open-core" "osxcross-open-full" ] both [ "llvm22-upstream" "cctools" ])
+      (linux [ "osxcross-open-265-core" "osxcross-open-265-full" ] both [ "llvm22-upstream" "cctools" ])
       (linux [ "bitten-darwin" ] sim [ "llvm22-upstream" "cctools" ])
     ];
     regressions = []; compilerSuites = [];
@@ -72,7 +72,9 @@ in {
     regressions = []; compilerSuites = [];
   };
   minidarwin-releases = {
-    applications = [ (linux [ "minidarwin-18" "minidarwin-20" "minidarwin" ] both [ "llvm22-upstream" "cctools" ]) ];
+    applications = let sdks = import ../sdks.nix; in map
+      (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ])
+      (builtins.filter (name: builtins.match "minidarwin-.*" name != null) (builtins.attrNames sdks));
     regressions = []; compilerSuites = [];
   };
   osxcross-releases = {
@@ -82,23 +84,23 @@ in {
     regressions = []; compilerSuites = [];
   };
   zig-sdks = {
-    applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-full" ] both [ "llvm22-upstream" "cctools" ]) ];
+    applications = [ (linux [ "zig-darwin-014" "zig-darwin-015" "zig-darwin-016" "zig-darwin-017" ] both [ "llvm22-upstream" "cctools" ]) ];
     regressions = []; compilerSuites = [];
   };
   zig-compilers = {
-    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" "zig-c" ]; compilers = [ compiler ];
     }) [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
   zig-fixtures = {
-    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
       apps = [ "zig-c" ]; compilers = [ compiler ];
     }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
   zig-embed = {
-    applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
       apps = [ "zig-c-embed" ]; compilers = [ compiler ];
     }) [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
@@ -123,7 +125,7 @@ in {
     regressions = []; compilerSuites = [];
   };
   optimisation = {
-    applications = [ ((linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // {
+    applications = [ ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
       apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
     }) ];
     regressions = []; compilerSuites = [];

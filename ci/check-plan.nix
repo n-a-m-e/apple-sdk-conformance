@@ -34,11 +34,11 @@ let
     name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
     applications = [{
       apps = [ "handmade" ]; targets = [ "device" "simulator" ];
-      sdks = [ "minidarwin" "isim" ]; compilers = [ "llvm21-clang" "llvm22-clang" ];
+      sdks = [ "minidarwin-21" "isim" ]; compilers = [ "llvm21-clang" "llvm22-clang" ];
       linkers = [ "llvm22-upstream" ];
     }];
     # An overlapping exact case must not be measured twice.
-    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin";
+    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin-21";
       compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
   };
   matrixPlan = resolve "focused" matrixExample;

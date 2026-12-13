@@ -5,7 +5,7 @@ let
   base = {
     sourceKey = "llvm-test-suite";
     uri = sources.uri "llvm-test-suite";
-    sdk = "minidarwin";
+    sdk = "minidarwin-21";
     target = "device";
     triple = profile.targets.device;
     processor = "aarch64";

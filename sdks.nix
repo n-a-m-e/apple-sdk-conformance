@@ -6,7 +6,7 @@ let
   };
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
-    name = if version == "21" then "minidarwin" else "minidarwin-" + version;
+    name = "minidarwin-" + version;
     value = {
       inherit (mini) repo;
       kind = "release"; host = "linux"; stage = "retargeted";
@@ -17,7 +17,7 @@ let
   open = sources.sdkReleases.osxcross-open;
   openReleases = builtins.listToAttrs (builtins.concatMap (version:
     map (variant: {
-      name = "osxcross-open-" + (if version == "26.5" then "" else builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
+      name = "osxcross-open-" + (builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
       value = {
         inherit (open) repo tag;
         kind = "release"; host = "linux"; stage = "retargeted";
@@ -43,7 +43,7 @@ in {
     } // sources.sdkReleases.isim;
     ravynos = {
       kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "retargeted";
-      assembly = { kind = "archive"; root = "find-unistd"; };
+      assembly = { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; };
     } // sources.sdkReleases.ravynos;
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
     scalino = control { kind = "scalino"; source = pin "scalino"; };
@@ -70,7 +70,7 @@ in {
     zig-darwin-014 = zig "14" "any-macos-any";
     zig-darwin-015 = zig "15" "any-macos-any";
     zig-darwin-016 = zig "16" "any-darwin-any";
-    zig-darwin-full = zig "17" "any-darwin-any";
+    zig-darwin-017 = zig "17" "any-darwin-any";
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = (control { kind = "bitten"; source = pin "bitten"; }) // {
       targets = [ "simulator" ];

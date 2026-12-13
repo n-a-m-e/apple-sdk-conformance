@@ -68,7 +68,7 @@ Focused `scenarios = [ "zig-embed" ];` uses the original Zig C23 `c_embed_path/t
 
 Focused `scenarios = [ "llvm-lto" ];` compares the upstream LLVM Float directory at -O2 with LTO off, ThinLTO and full LTO on MiniDarwin and Scalino iOS. The upstream CMake TEST_SUITE_EXTRA_C_FLAGS, TEST_SUITE_EXTRA_CXX_FLAGS and TEST_SUITE_EXTRA_EXE_LINKER_FLAGS options carry the exact flags. Apple reference identity includes directories and flags; no non-LTO reference is substituted for LTO. Only original final Mach-O executables are compared; LLVM bitcode intermediates are not asserted to be Mach-O objects. Inspect native worker.log command traces and verbose build output for effective flags; upstream per-target flags can override them.
 
-For a separately authorised dependency reproducibility check, use native Nix from a reviewed locked Linux checkout, e.g. `nix build --no-update-lock-file --no-link .#sdk-minidarwin-device` followed by `nix build --no-update-lock-file --no-link --rebuild .#sdk-minidarwin-device`. Nix compares the rebuilt derivation output with the existing store output. This is not an independent application build or Apple comparison and must not be counted as one. Do not add dependency rebuilds to routine measurement jobs or cache measured application products.
+For a separately authorised dependency reproducibility check, use native Nix from a reviewed locked Linux checkout, e.g. `nix build --no-update-lock-file --no-link .#sdk-minidarwin-21-device` followed by `nix build --no-update-lock-file --no-link --rebuild .#sdk-minidarwin-21-device`. Nix compares the rebuilt derivation output with the existing store output. This is not an independent application build or Apple comparison and must not be counted as one. Do not add dependency rebuilds to routine measurement jobs or cache measured application products.
 
 ### Evidence retention
 
@@ -80,7 +80,7 @@ Focused `scenarios = [ "open-darwin-sdks" ];` selects two OSXCross Open SDK 26.5
 
 Focused `scenarios = [ "osxcross-releases" ];` compares all 23 published archives of the same pinned OSXCross Open SDK release 232a9d8. The nine macOS 10.x archives are Intel simulator controls only (no i386 target is introduced); the 14 archives for 11.3–26.5 select both device and Intel simulator. Clang 22 and packaged LLD 22 are held constant; minimal assembly and Handmade C produce 74 planned Linux cases and 148 independent candidate executions. Core and full variants retain their individual SHA-256 digests. A common release catalog replaces repeated target-specific archive records, and one architecture-independent original extraction is shared by both target derivations. Original macOS stubs are retargeted by the existing explicit mechanism, not claimed to be native iOS stubs. Old TBD formats, symlinks, minimum platform versions and actual compile/link results require qualification; no assumption that old SDKs can target modern iOS is made.
 
-Focused `scenarios = [ "minidarwin-releases" ];` compares all three published MiniDarwin SDK releases (18, 20 and 21; release 19 has no SDK archives). Select minimal assembly and Handmade C, device and Intel simulator, packaged LLVM 22 and cctools (24 planned Linux cases, 48 independent candidate executions). Each original SDK is extracted by its own revision-pinned upstream mdrootfs.py verify command, using separately fixed SHA-256 digests for archive, spec and manifest. The generic unpacking path is no longer used for MiniDarwin. Retargeting occurs only after verification; its modified tree is not claimed to match the original manifest. The existing minidarwin identifier still selects release 21. Nix dependency build logs retain the native verifier output; no new evidence parser or release verifier is maintained. All new release inputs and their build outcomes remain execution-unqualified.
+Focused `scenarios = [ "minidarwin-releases" ];` compares all three published MiniDarwin SDK releases (18, 20 and 21; release 19 has no SDK archives). Select minimal assembly and Handmade C, device and Intel simulator, packaged LLVM 22 and cctools (24 planned Linux cases, 48 independent candidate executions). Each original SDK is extracted by its own revision-pinned upstream mdrootfs.py verify command, using separately fixed SHA-256 digests for archive, spec and manifest. The generic unpacking path is no longer used for MiniDarwin. Retargeting occurs only after verification; its modified tree is not claimed to match the original manifest. All SDK release identifiers explicitly include the version, including minidarwin-21. Nix dependency build logs retain the native verifier output; no new evidence parser or release verifier is maintained. All new release inputs and their build outcomes remain execution-unqualified.
 
 Focused `scenarios = [ "llvm-mc-versions" ];` discovers the complete native MC/MachO regression directory separately at the pinned LLVM 21, 22 and 23 revisions. Each release uses its matching packaged tools and upstream CMake site, with two fresh replicas per release. These are native upstream assertions, not comparisons of application payloads against Apple. The original directory exists in all three selected source revisions; configuration and execution remain unqualified. No new worker, workflow or test inventory is maintained.
 
@@ -94,7 +94,7 @@ Use the same application group format as routine scenarios. For example:
 applications = [{
   apps = [ "handmade" ];
   targets = [ "device" "simulator" ];
-  sdks = [ "minidarwin" "isim" ];
+  sdks = [ "minidarwin-21" "isim" ];
   compilers = [ "llvm21-clang" "llvm22-clang" ];
   linkers = [ "llvm22-upstream" ];
 }];
@@ -139,7 +139,7 @@ jq -e --arg run "$new_run" --arg attempt "$new_attempt" \\
 Inspect both identities (commit, run, attempt and plan digest), check each downloaded plan.json with sha256sum against .identity.plan in results.json, and retrieve original shard artifacts when needed. To compare a selected case, include its exact resolved definition alongside the original observations rather than treating a reused case ID as proof of identical inputs:
 
 ```sh
-case_id=handmade-device-minidarwin-llvm22-clang-llvm22-upstream
+case_id=handmade-device-minidarwin-21-llvm22-clang-llvm22-upstream
 for run in old new; do
   jq -S --arg id "$case_id" --slurpfile plan "$run/plan.json" '
     {definition: ([$plan[0].cases[], $plan[0].regressionCases[]]
