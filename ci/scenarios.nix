@@ -12,7 +12,10 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compiler = "llvm22-clang";
   };
-  common = versions: map (version: { linker = "llvm" + version; }) versions;
+  linkerRegistry = import ./linkers.nix;
+  primary = version: let name = "llvm" + version; in
+    if builtins.hasAttr name linkerRegistry then name else name + "-upstream";
+  common = versions: map (version: { linker = primary version; }) versions;
   matching = versions: builtins.concatMap (version: map (suffix: {
     linker = "llvm" + version + suffix; suite = "matching";
   }) [ "" "-upstream" ]) versions;
@@ -31,7 +34,7 @@ let
   ];
   experimental = [
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ "minidarwin" ] both [ "llvm17" "llvm18" "llvm19" "llvm20" "llvm21" "llvm23" ])
+    (linux [ "minidarwin" ] both (map primary otherVersions))
     ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
@@ -46,7 +49,7 @@ let
   ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compiler = "llvm" + v + "-clang"; }) otherVersions
     # Hold the SDK and compiler constant for pristine and packaged controls.
     ++ [ (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
-         (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: v != "17") otherVersions))) ];
+         (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: builtins.hasAttr ("llvm" + v) linkerRegistry) otherVersions))) ];
   };
 in {
   # Focused only: establish native Zig CC driver compatibility before routine selection.
@@ -154,9 +157,8 @@ in {
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
     applications = [];
-    regressions = builtins.concatMap (version: map (suffix: {
-      linker = "llvm" + version + suffix; suite = "matching"; discover = true;
-    }) (if version == "17" then [ "" "-pristine" ] else [ "" "-upstream" "-pristine" ])) (import ./lit-suite.nix).matchingVersions;
+    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
+      (builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry));
     compilerSuites = [];
   };
   macho-llvm22 = {
@@ -200,7 +202,7 @@ in {
   macho-cross-discovery = {
     applications = [];
     regressions = map (linker: { inherit linker; discover = true; })
-      (map (v: "llvm" + v) versions);
+      (map primary versions);
     compilerSuites = [];
   };
   llvm-architecture = {

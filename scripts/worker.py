@@ -156,13 +156,12 @@ def execute(case, work, log):
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
             stage = "linker"
-            linker = case["linkerDefinition"]["kind"]
+            definition = case["linkerDefinition"]
+            linker = definition["kind"]
             if linker == "native":
-                ld = run("xcrun", "--find", "ld", capture=True)
+                ld = xcrun(definition["executable"])
             else:
-                ld = package(case["linker"]) / "bin" / {
-                    "lld": "ld64.lld", "mold": "ld64.mold", "cctools": "aarch64-apple-darwin14-ld",
-                }[linker]
+                ld = package(case["linker"]) / "bin" / definition["executable"]
             run("sha256sum", ld, output=evidence / "linker.sha256")
             stage = "prepare-bundle"
             for name in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS"):
@@ -193,14 +192,13 @@ def execute(case, work, log):
             if kind == "objc":
                 frameworks.append("-lobjc")
             if linker == "native":
-                flag = "-ld_classic" if case["linker"] == "apple-classic" else "-ld_new"
-                cmd = [cc, "-target", triple, "-isysroot", root, "-Wl," + flag, "-Wl,-no_adhoc_codesign",
+                cmd = [cc, "-target", triple, "-isysroot", root, *definition["linkFlags"], "-Wl,-no_adhoc_codesign",
                        "evidence/main.o", *frameworks, "-o", exe]
             else:
                 profile = case["profile"]
                 cmd = [ld, "-arch", arch, "-platform_version", "ios-simulator" if simulator else "ios",
                        profile["deploymentVersion"], profile["sdkVersion"], "-no_adhoc_codesign",
-                       *([] if linker == "cctools" else ["-fixup_chains"]), "-syslibroot", root,
+                       *definition["linkFlags"], "-syslibroot", root,
                        "evidence/main.o", "-lSystem", *frameworks, "-o", exe]
             stage = "link"
             run(*cmd)
@@ -371,7 +369,7 @@ def execute(case, work, log):
 
         elif kind == "classic-ld64":
             cc = package("llvm22-clang") / "bin/clang"
-            ld = package("cctools") / "bin/aarch64-apple-darwin14-ld"
+            ld = package(case["linker"]) / "bin" / case["linkerDefinition"]["executable"]
             nm = package("lit-llvm-22") / "bin/llvm-nm"
             run("sha256sum", cc, ld, nm, output=evidence / "tools.sha256")
             stage = "inventory"

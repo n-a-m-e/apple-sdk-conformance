@@ -28,6 +28,7 @@ let
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   llvm = v: {
     kind = "lld"; version = v; hosts = [ "linux" ]; baseline = "apple-modern";
+    executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
     patches = llvmPatches v; runtime = llvmRuntime;
   };
   upstream = v: (llvm v) // {
@@ -36,10 +37,14 @@ let
   pristine = v: (upstream v) // { packagingPatches = false; };
   named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
 in {
-  apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern"; };
-  apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic"; };
-  mold = { patches = moldPatches; kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; };
-  mold-upstream = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {}; };
-  cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic"; };
-} // named patchedVersions "" llvm // named patchedVersions "-upstream" upstream // named versions "-pristine" pristine
-  // { llvm17 = upstream "17"; }
+  apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern";
+    executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
+  apple-classic = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-classic";
+    executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
+  mold = { patches = moldPatches; kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
+    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; };
+  mold-upstream = { kind = "mold"; hosts = [ "linux" ]; baseline = "apple-modern"; patches = []; runtime = {};
+    executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; };
+  cctools = { kind = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
+    executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
+} // named patchedVersions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine

@@ -65,14 +65,14 @@ let
   suite = import ./lit-suite.nix;
   regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  classicRequests = builtins.filter (r: (r.linker or "") == "cctools") regressionRequests;
+  classicRequests = builtins.filter (r: r ? linker && linkers.${r.linker}.kind == "cctools") regressionRequests;
   classicCases = map (r:
     assert builtins.attrNames r == [ "linker" ];
-    { id = "ld64-cctools"; linker = "cctools"; compiler = "llvm22-clang";
+    { id = "ld64-" + r.linker; inherit (r) linker; compiler = "llvm22-clang";
       runner = "ubuntu-24.04"; suite = "classic-ld64";
       discover = false; tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = (import ./sources.nix).uri classic.source; inherit (classic) release; inspectVersion = "22"; };
-      runtime = linkers.cctools.runtime; }
+      runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker}; }
   ) classicRequests;
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
@@ -98,7 +98,7 @@ let
       inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker};
     }
-  ) (builtins.filter (r: r ? linker && r.linker != "cctools") regressionRequests);
+  ) (builtins.filter (r: r ? linker && linkers.${r.linker}.kind != "cctools") regressionRequests);
   # Compiler/assembler regression tests need no Apple SDK or selected linker.
   # Configure the selected packaged LLVM release using its original upstream site.
   llvmRegressions = map (r:
