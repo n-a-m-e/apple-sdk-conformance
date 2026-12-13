@@ -263,6 +263,32 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
             check("22.1.80")
 
+    def test_native_lit_exit_and_result_consistency(self):
+        case = {"suite": "lit", "project": "lld", "directory": "MachO",
+                "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}
+        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256"):
+            (self.root / name).write_text("native evidence")
+        (self.root / "linker-version.txt").write_text("LLD 22.1.8")
+        def check(code, exit):
+            (self.root / "lit.json").write_text(json.dumps({"tests": [
+                {"name": "lld :: MachO/arch.s", "code": code}]}))
+            self.manifest()
+            return regression(case, {"root": self.root, "manifest": verify_manifest(self.root),
+                                     "stage": "test", "exit": exit})
+        for code in ("PASS", "XFAIL", "UNSUPPORTED", "FLAKYPASS", "FIXED"):
+            self.assertEqual(check(code, 0)["status"], "complete")
+            with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
+                check(code, 1)
+        for code in ("FAIL", "XPASS", "UNRESOLVED", "TIMEOUT"):
+            self.assertEqual(check(code, 1)["status"], "complete")
+            with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
+                check(code, 0)
+        self.assertEqual(check("PASS", 2)["status"], "unavailable")
+        with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
+            check("PASS", 137)
+        with self.assertRaisesRegex(ValueError, "unknown native lit"):
+            check("UNKNOWN", 0)
+
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
         definition = {"sourceKey": "upstream"}

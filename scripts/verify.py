@@ -293,7 +293,15 @@ def regression(case, data):
     names = [t["name"] for t in native_tests]
     require(names and len(names) == len(set(names)), "empty or duplicate native tests")
     require(sorted(names) == sorted(expected), "incomplete or unexpected lit suite")
-    require(all(isinstance(t["code"], str) and t["code"] for t in native_tests), "missing native result code")
+    # Native lit Test.py ResultCode.isFailure and main.py exit semantics.
+    # FIXED is a newer native success code; retain it without remapping.
+    failures = {"UNRESOLVED", "TIMEOUT", "FAIL", "XPASS"}
+    successes = {"EXCLUDED", "SKIPPED", "UNSUPPORTED", "PASS", "FLAKYPASS", "XFAIL", "FIXED"}
+    codes = {t["code"] for t in native_tests}
+    require(codes <= failures | successes, "unknown native lit result code")
+    if data["exit"] == 2:
+        return {"status": "unavailable", "stage": stage, "exit": 2}
+    require(data["exit"] == int(bool(codes & failures)), "lit exit disagrees with native results")
     return {"status": "complete", "exit": data["exit"]}
 
 def main():
