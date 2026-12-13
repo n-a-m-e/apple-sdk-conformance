@@ -77,7 +77,7 @@ def evidence_root(case, replica):
 
 
 # A single original-product validator for small fixtures, projects and CMake suites.
-LINK_INPUTS = {"linker.sha256", "linker-version.txt", "link-command.txt"}
+LINK_INPUTS = {"linker.sha256"}
 
 
 def validate_products(case, data, products):
@@ -117,8 +117,8 @@ def application(case, data):
     if failure and not products and failure["status"] != "build-failed":
         return failure
     # Even a rejected compile or project build must establish its inputs.
-    inputs = ({"toolchain.txt", "build-command.txt"} if project else
-              {"compiler.sha256", "compiler.txt", "compile-command.txt"}
+    inputs = ({"toolchain.txt"} if project else
+              {"compiler.sha256"}
               | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
     if case["sdk"] == "apple":
         inputs |= apple_inputs

@@ -30,8 +30,8 @@ case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
     mapfile -t extra_compile < <(jq -r '.profile.metadataFlags[]' evidence/case.json);;
   *) echo "Unsupported compiler adapter" >&2; exit 2;;
 esac
-"$cc" "${driver[@]}" --version > evidence/compiler.txt
-if [ "$(basename "$cc")" = zig ]; then "$cc" version >> evidence/compiler.txt; fi
+"$cc" "${driver[@]}" --version
+if [ "$(basename "$cc")" = zig ]; then "$cc" version; fi
 sha256sum "$cc" > evidence/compiler.sha256
 stage=source
 if [ "$appkind" = asm ]; then
@@ -48,7 +48,6 @@ else
 fi
 stage=compile
 compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
-printf '%q ' "${compile[@]}" > evidence/compile-command.txt
 "${compile[@]}"
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
@@ -56,7 +55,7 @@ else
   package=$(dependency_package "$linker")
   case "$kind" in mold) ld="$package/bin/ld64.mold";; lld) ld="$package/bin/ld64.lld";; cctools) ld=$(find -L "$package/bin" -type f -name '*-ld' -print -quit);; esac
 fi
-{ "$ld" --version || "$ld" -v || true; } > evidence/linker-version.txt 2>&1
+"$ld" --version || "$ld" -v || true
 sha256sum "$ld" > evidence/linker.sha256
 stage=prepare-bundle
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
@@ -96,7 +95,6 @@ else
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
   cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
 fi
-printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=link
 "${cmd[@]}"
 stage=collect

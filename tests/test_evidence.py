@@ -111,6 +111,11 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
         self.invalid()
 
+    def test_empty_worker_log(self):
+        (self.root / "worker.log").write_text("")
+        self.manifest()
+        self.invalid()
+
     def test_invalid_exit(self):
         (self.root / "worker.exit").write_text("-1")
         self.manifest()

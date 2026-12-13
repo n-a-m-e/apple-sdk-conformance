@@ -73,6 +73,9 @@ while IFS= read -r id; do
       test -d "$src"
       nix hash path "$src" > evidence/source.nar
     fi
+    # Trace only the reviewed adapter commands, not the inherited environment.
+    PS4="+ "
+    set -x
     source "$1"
   ' bash "$entry" </dev/null 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit

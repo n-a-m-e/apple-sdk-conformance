@@ -62,7 +62,6 @@ else
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 'OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign')
   product="$work/products/$leaf.app"
 fi
-printf '%q ' "${cmd[@]}" > "$evidence/build-command.txt"
 cd "$work"
 stage=build
 "${cmd[@]}"
