@@ -409,7 +409,6 @@ class WorkerTests(unittest.TestCase):
                 (directory / name).touch()
         resources = store / "llvm22-clang/lib/clang/22/include"
         resources.mkdir(parents=True)
-        (resources / "stddef.h").touch()
         source = store / "source-lit22/source/clang/test/CodeGen"
         source.mkdir(parents=True)
         (source / "a.c").touch()
@@ -428,6 +427,8 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
+        self.assertIn("-DLLVM_INCLUDE_TESTS=ON", configure)
+        self.assertNotIn("-DCLANG_INCLUDE_TESTS=ON", configure)
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/clang/test/CodeGen/a.c")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/discovered.txt").is_file())

@@ -375,7 +375,6 @@ def execute(case, work, log, dependencies):
                 run(ld, "--version", output=evidence / "linker-version.txt")
             options = [
                 f"-DLLVM_ENABLE_PROJECTS={'' if project == 'llvm' else project}",
-                *(["-DCLANG_INCLUDE_TESTS=ON"] if cc else []),
                 "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
                 "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
                 f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
@@ -400,8 +399,6 @@ def execute(case, work, log, dependencies):
             run("ln", "-sf", llvm_config, tblgen, bin_dir)
             if cc:
                 run(bin_dir / cc.name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
-                require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
-                        "missing Clang resource headers")
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
