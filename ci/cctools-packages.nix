@@ -42,20 +42,13 @@ let
     pname = "conformance-libdispatch";
     version = "1.3";
     src = source "dispatch";
-    buildPhase = ''
-      runHook preBuild
-      cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out" \
-        -DCMAKE_C_COMPILER="${pkgs.llvmPackages_21.clang}/bin/clang" \
-        -DCMAKE_CXX_COMPILER="${pkgs.llvmPackages_21.clang}/bin/clang++"
-      grep -F 'CMAKE_C_COMPILER:STRING=${pkgs.llvmPackages_21.clang}/bin/clang' build/CMakeCache.txt || grep -F 'CMAKE_C_COMPILER:FILEPATH=${pkgs.llvmPackages_21.clang}/bin/clang' build/CMakeCache.txt
-      cmake --build build --parallel "$JOBS"
-      runHook postBuild
-    '';
-    installPhase = ''
-      runHook preInstall
-      cmake --install build
-      runHook postInstall
-    '';
+    dontConfigure = false;
+    dontUseCmakeConfigure = false;
+    cmakeFlags = [
+      "-DCMAKE_C_COMPILER=${pkgs.llvmPackages_21.clang}/bin/clang"
+      "-DCMAKE_CXX_COMPILER=${pkgs.llvmPackages_21.clang}/bin/clang++"
+    ];
+    ninjaFlags = [ "-j2" ];
   });
   classic = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-cctools";
