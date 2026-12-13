@@ -70,8 +70,12 @@ def equal(a, b):
 
 
 def product_matches(a, b, products):
-    """Compare validated original paths; absent products remain unknown."""
-    return {p: equal(a[p], b[p]) if p in a and p in b else None for p in products}
+    """Compare original paths using the existing validated product inventory."""
+    a_root, a_hashes = a
+    b_root, b_hashes = b
+    return {p: equal(a_root / p, b_root / p)
+            if a_hashes.get(p) is not None and b_hashes.get(p) is not None else None
+            for p in products}
 
 
 def source_identity(root, manifest, definition, lock):
@@ -364,9 +368,8 @@ def main():
 
 
     def products(case, replica):
-        return {p: evidence_root(case, replica) / p
-                for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items()
-                if h is not None}
+        return (evidence_root(case, replica),
+                observations[case["id"]]["replicas"][replica - 1].get("sha256", {}))
 
 
     def product_names(case):

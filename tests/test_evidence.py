@@ -186,12 +186,14 @@ class EvidenceTests(unittest.TestCase):
         for root, object_bytes in ((self.root, b"first"), (other, b"second")):
             (root / "object").write_bytes(object_bytes)
             (root / "executable").write_bytes(b"identical executable")
-        a, b = ({p: root / p for p in ("object", "executable")} for root in (self.root, other))
+        a, b = ((root, {p: digest(root / p) for p in ("object", "executable")})
+                for root in (self.root, other))
         self.assertEqual(product_matches(a, b, ("object", "executable")),
                          {"object": False, "executable": True})
-        self.assertEqual(product_matches(a, {}, ("object", "executable")),
+        self.assertEqual(product_matches(a, (other, {}), ("object", "executable")),
                          {"object": None, "executable": None})
-        self.assertEqual(product_matches(a, {"object": b["object"]}, ("object", "executable")),
+        # An existing file is not eligible unless its evidence was validated.
+        self.assertEqual(product_matches(a, (other, b[1] | {"executable": None}), ("object", "executable")),
                          {"object": False, "executable": None})
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
