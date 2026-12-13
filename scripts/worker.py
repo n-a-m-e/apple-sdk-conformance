@@ -44,8 +44,11 @@ def check_run():
 def execute(case, work, log):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
+    # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
+    # through the environment. Do not let these override the archived plan.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith("CG_") and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS")}
+           if not k.startswith(("CG_", "LIT_"))
+           and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS")}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))

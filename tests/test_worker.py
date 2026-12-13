@@ -22,7 +22,9 @@ class WorkerTests(unittest.TestCase):
         self.work = self.root / "scratch"
         for path in ("scratch", "evidence", "payload", "store"):
             Path(path).mkdir()
-        env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "CG_STALE": "9", "RC_UUID_SALT": "stale"})
+        env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "CG_STALE": "9", "RC_UUID_SALT": "stale",
+                                     "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
+                                     "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty"})
         env.start()
         self.addCleanup(env.stop)
         self.commands = []
@@ -104,6 +106,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(compile_env["CG_SELECTED"], "1")
         self.assertNotIn("CG_STALE", compile_env)
         self.assertNotIn("RC_UUID_SALT", compile_env)
+        self.assertFalse(any(k.startswith("LIT_") or k == "FILECHECK_OPTS" for k in compile_env))
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
         self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))
         link_args, link_env, _ = next(c for c in self.commands if "-platform_version" in c[0])

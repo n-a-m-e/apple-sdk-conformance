@@ -298,6 +298,10 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(check(code, 1)["status"], "complete")
             with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
                 check(code, 0)
+        for code in ("SKIPPED", "EXCLUDED"):
+            self.assertEqual(check(code, 0)["status"], "unavailable")
+            with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
+                check(code, 1)
         self.assertEqual(check("PASS", 2)["status"], "unavailable")
         with self.assertRaisesRegex(ValueError, "lit exit disagrees"):
             check("PASS", 137)

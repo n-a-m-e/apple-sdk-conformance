@@ -302,6 +302,11 @@ def regression(case, data):
     if data["exit"] == 2:
         return {"status": "unavailable", "stage": stage, "exit": 2}
     require(data["exit"] == int(bool(codes & failures)), "lit exit disagrees with native results")
+    # lit counts skipped/excluded tests as non-failures, but they do not
+    # establish that the entire selected experiment was measured.
+    if codes & {"EXCLUDED", "SKIPPED"}:
+        return {"status": "unavailable", "stage": stage, "exit": data["exit"],
+                "detail": "native lit skipped or excluded selected tests"}
     return {"status": "complete", "exit": data["exit"]}
 
 def main():
