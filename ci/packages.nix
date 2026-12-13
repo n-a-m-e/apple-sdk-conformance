@@ -87,10 +87,10 @@ let
     dontConfigure = true;
     makeFlags = [ "PREFIX=${builtins.placeholder "out"}" ];
   };
-  qbe13 = pkgs.qbe.overrideAttrs (_: {
+  qbe13 = pkgs.qbe.overrideAttrs (finalAttrs: _: {
     version = "1.3";
     src = pkgs.fetchurl {
-      url = "https://c9x.me/compile/release/qbe-1.3.tar.xz";
+      url = "https://c9x.me/compile/release/qbe-${finalAttrs.version}.tar.xz";
       sha256 = "d587905d620dc5e1d2bfa7c2cc642b9b837aa89a3188c6e37b53d756cf66e320";
     };
     patches = [];
@@ -128,23 +128,23 @@ let
     bald = inputs.bald.packages.${system}.bald-unwrapped;
     # Registry checksum of the dependency-free published crate, rather than an
     # unlocked development revision. Cargo resolves no external dependencies.
-    rsasm = pkgs.rustPlatform.buildRustPackage {
+    rsasm = pkgs.rustPlatform.buildRustPackage (finalAttrs: {
       pname = "rsasm"; version = "0.1.3";
-      src = pkgs.fetchurl {
-        url = "https://static.crates.io/crates/rsasm/rsasm-0.1.3.crate";
-        name = "rsasm-0.1.3.tar.gz";
+      src = pkgs.fetchCrate {
+        inherit (finalAttrs) pname version;
+        unpack = false;
         sha256 = "120f78fcb5febcab9e5a2ce43f3df7e4e6040f026d37d7fa6c9b27a68684726f";
       };
       cargoLock.lockFileContents = ''
         version = 4
 
         [[package]]
-        name = "rsasm"
-        version = "0.1.3"
+        name = "${finalAttrs.pname}"
+        version = "${finalAttrs.version}"
       '';
       buildNoDefaultFeatures = true;
       buildFeatures = [ "x86" "aarch64" ];
-    };
+    });
     zld-rexicon = zigLinker "zld-rexicon" "13" { "1220841471bd4891cbb199d27cc5e7e0fb0a5b7c5388a70bd24fa3eb7285755c396c" = "zig-yaml-rexicon"; "12207252f0592e53e8794d5a41409791d5c8c70e0de67bfba48844406619847cc971" = "zig-dis-rexicon"; };
     zld-luuk = zigLinker "zld-luuk" "11" { "1220f0c7649b960b95377376700ffdc5ac7dd6607c1594f77d15e2a8bdaa01d1a7d9" = "zig-yaml-luuk"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
     zelda = zigLinker "zelda" "11" { "122055ce75eb5bf7dafab5dcb007f945672e10bf89156f2eec4ae0de6e682adb2596" = "zig-yaml-zelda"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
