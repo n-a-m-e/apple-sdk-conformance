@@ -212,6 +212,24 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-fixup_chains", link_args)
         self.assertNotIn("RC_UUID_SALT", link_env)
 
+    def test_source_paths_cannot_escape_local_or_pinned_root(self):
+        with tempfile.TemporaryDirectory() as outside:
+            external = Path(outside) / "source.s"
+            external.touch()
+            Path("tests/escape.s").symlink_to(external)
+            src = self.root / "store/source-fixture/source"
+            src.mkdir(parents=True)
+            (src / "escape.s").symlink_to(self.root / "tests/minimal-arm64.s")
+            for definition, file in (({}, "tests/escape.s"),
+                                     ({"sourceKey": "fixture"}, "escape.s")):
+                with self.subTest(source=definition):
+                    self.commands.clear()
+                    case = dict(self.case, source=definition,
+                                appDefinition=dict(self.case["appDefinition"], file=file))
+                    self.assertEqual(self.measure(case), ("source", 1))
+                    self.assertFalse(any("-c" in args and args[0].endswith("/clang")
+                                         for args, _, _ in self.commands))
+
     def test_bundle_collection_preserves_original_linker_mode(self):
         src = self.root / "store/source-fixture/source"
         src.mkdir(parents=True)

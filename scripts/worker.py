@@ -130,11 +130,12 @@ def execute(case, work, log, dependencies):
             require(expected_build is None or (evidence / "sdk-build.txt").read_text().strip() == expected_build,
                     "wrong SDK build")
         key = case["source"].get("sourceKey")
-        src = None
-        if key:
+        src = Path(".")
+        if key is not None:
             src = (package("source-" + key) / "source").resolve(strict=True)
             require(src.is_dir(), "missing upstream source")
             run("nix", "hash", "path", src, output=evidence / "source.nar")
+        source_root = src.resolve()
         if sdk is not None:
             if reference:
                 root = run("xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
@@ -146,11 +147,11 @@ def execute(case, work, log, dependencies):
             stage = "compiler"
             cc = tool("compiler")
             stage = "source"
-            source, flags = (src or Path(".")) / app["file"], list(app["flags"])
-            require(source.is_file() and source.resolve().is_relative_to(src or Path.cwd()), "missing or unsafe source")
+            source, flags = src / app["file"], list(app["flags"])
+            require(source.is_file() and source.resolve().is_relative_to(source_root), "missing or unsafe source")
             if app.get("embedDir"):
                 embed = src / app["embedDir"]
-                require(embed.is_dir() and embed.resolve().is_relative_to(src), "missing or unsafe embed directory")
+                require(embed.is_dir() and embed.resolve().is_relative_to(source_root), "missing or unsafe embed directory")
                 flags.append(f"--embed-dir={embed}")
             stage = "compiler"
             definition = case["compilerDefinition"]
@@ -178,10 +179,10 @@ def execute(case, work, log, dependencies):
             if bundle:
                 bundle.mkdir()
                 plist = (src / app["plist"]).resolve(strict=True)
-                require(plist.is_relative_to(src), "plist escapes source")
+                require(plist.is_relative_to(source_root), "plist escapes source")
                 if "plistTool" in app:
                     plist_tool = (src / app["plistTool"]).resolve(strict=True)
-                    require(plist_tool.is_file() and plist_tool.is_relative_to(src), "missing or unsafe plist tool")
+                    require(plist_tool.is_file() and plist_tool.is_relative_to(source_root), "missing or unsafe plist tool")
                     control = dict(plists=[str(plist)], forced_plists=[{"CFBundleExecutable": leaf}],
                                    output=str(bundle / "Info.plist"), binary=False, target=leaf,
                                    variable_substitutions=dict(PRODUCT_NAME=leaf, PRODUCT_BUNDLE_IDENTIFIER="org.example." + leaf,
@@ -193,7 +194,7 @@ def execute(case, work, log, dependencies):
                 for resource in app.get("resources", []):
                     source = (src / resource["source"]).resolve(strict=True)
                     dest = Path(resource["destination"])
-                    require(source.is_relative_to(src) and not dest.is_absolute() and ".." not in dest.parts
+                    require(source.is_relative_to(source_root) and not dest.is_absolute() and ".." not in dest.parts
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
             values = dict(compiler=str(cc), linker=str(ld), arch=arch, triple=triple,
@@ -210,7 +211,7 @@ def execute(case, work, log, dependencies):
         elif kind == "xcode-project":
             stage = "source"
             project_source = (src / app["directory"]).resolve(strict=True)
-            require(project_source.is_dir() and project_source.is_relative_to(src), "missing or unsafe project source")
+            require(project_source.is_dir() and project_source.is_relative_to(source_root), "missing or unsafe project source")
             run("cp", "-a", str(project_source) + "/.", work)
             run("chmod", "-R", "u+w", work)
             if (work / "Podfile.lock").is_file():
@@ -326,7 +327,7 @@ def execute(case, work, log, dependencies):
             lit = src / "llvm/utils/lit/lit.py"
             project, directory = case["project"], case["directory"]
             original_tests = src / project / "test" / directory
-            require(original_tests.is_dir() and original_tests.resolve().is_relative_to(src),
+            require(original_tests.is_dir() and original_tests.resolve().is_relative_to(source_root),
                     "missing or unsafe upstream test directory")
             if case["tests"] is not None:
                 require(all((original_tests / name).is_file()
