@@ -33,36 +33,35 @@ let
   benchmarksCxx = map (name: "SingleSource/Benchmarks/" + name) [ "Adobe-C++" "SmallPT" ];
   # Keep paired controls identical except for the selected SDK.
   paired = {
-    llvm-cxx = base // { directories = cxx; };
-    llvm-float = base // { directories = [ float ]; };
-    llvm-applications-c = base // { directories = applications; };
-    llvm-applications-cxx = base // { directories = cxxApplications; };
-    llvm-architecture = base // { directories = architecture; };
-    llvm-more-applications-c = base // { directories = moreApplications; };
-    llvm-more-applications-cxx = base // { directories = moreCxx; };
-    llvm-benchmarks-c = base // { directories = benchmarksC; };
-    llvm-benchmarks-cxx = base // { directories = benchmarksCxx; };
-    llvm-ctmark = base // { directories = [ "CTMark" ]; };
-    llvm-threads = base // { directories = [ "SingleSource/UnitTests/Threads" ]; };
-    llvm-optimizer = base // { directories = [
+    llvm-cxx = { directories = cxx; };
+    llvm-float = { directories = [ float ]; };
+    llvm-applications-c = { directories = applications; };
+    llvm-applications-cxx = { directories = cxxApplications; };
+    llvm-architecture = { directories = architecture; };
+    llvm-more-applications-c = { directories = moreApplications; };
+    llvm-more-applications-cxx = { directories = moreCxx; };
+    llvm-benchmarks-c = { directories = benchmarksC; };
+    llvm-benchmarks-cxx = { directories = benchmarksCxx; };
+    llvm-ctmark = { directories = [ "CTMark" ]; };
+    llvm-threads = { directories = [ "SingleSource/UnitTests/Threads" ]; };
+    llvm-optimizer = { directories = [
       "SingleSource/UnitTests/Vectorizer" "SingleSource/UnitTests/HashRecognize"
     ]; };
-    llvm-multisource-unit = base // { directories = [
+    llvm-multisource-unit = { directories = [
       "MultiSource/UnitTests/C++11" "MultiSource/UnitTests/Float"
     ]; };
-    llvm-lto-off = base // { directories = [ float ]; flags = [ "-O2" ]; };
-    llvm-lto-thin = base // { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
-    llvm-lto-full = base // { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
+    llvm-lto-off = { directories = [ float ]; flags = [ "-O2" ]; };
+    llvm-lto-thin = { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
+    llvm-lto-full = { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
   };
-in {
-  llvm-c = base // { directories = c; };
-  llvm-float-llvm21 = base // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; directories = [ float ]; };
-  llvm-float-llvm23 = base // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; directories = [ float ]; };
-  llvm-float-simulator = base // {
+in builtins.mapAttrs (_: definition: base // definition) ({
+  llvm-c = { directories = c; };
+  llvm-float-llvm21 = paired.llvm-float // { compiler = "llvm21-clang"; linker = "llvm21-upstream"; };
+  llvm-float-llvm23 = paired.llvm-float // { compiler = "llvm23-clang"; linker = "llvm23-upstream"; };
+  llvm-float-simulator = paired.llvm-float // {
     sdk = "scalino-ios"; target = "simulator-arm64";
-    directories = [ float ];
   };
 } // paired // builtins.listToAttrs (map (name: {
   name = name + "-scalino";
   value = paired.${name} // { sdk = "scalino-ios"; };
-}) (builtins.attrNames paired))
+}) (builtins.attrNames paired)))

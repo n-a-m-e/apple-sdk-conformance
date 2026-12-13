@@ -193,7 +193,7 @@ class WorkerTests(unittest.TestCase):
     def test_ninja_keeps_only_completed_edges(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
-                    processor="aarch64", flags=[], directories=["suite"])
+                    flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
         self.assertFalse(any(arg.startswith(("-DARCH=", "-DENDIAN=")) for arg in configure))
@@ -201,6 +201,7 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertIn('set(CMAKE_OSX_DEPLOYMENT_TARGET "26.2")', Path("evidence/toolchain.cmake").read_text())
+        self.assertIn('set(CMAKE_SYSTEM_PROCESSOR "aarch64")', Path("evidence/toolchain.cmake").read_text())
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
@@ -212,7 +213,7 @@ class WorkerTests(unittest.TestCase):
                     compilerDefinition={"executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
-                    processor="aarch64", flags=[], directories=["suite"])
+                    flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         self.assertIn("-Wl,-ld_new", Path("evidence/toolchain.cmake").read_text())
         self.assertNotIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())

@@ -267,7 +267,8 @@ def execute(case, work, log):
             toolchain = evidence / "toolchain.cmake"
             settings = dict(SYSTEM_NAME="iOS", OSX_SYSROOT=sysroot, OSX_ARCHITECTURES=arch,
                             OSX_DEPLOYMENT_TARGET=deployment,
-                            SYSTEM_PROCESSOR=case["processor"], C_COMPILER=cc, CXX_COMPILER=cxx,
+                            SYSTEM_PROCESSOR={"arm64": "aarch64", "x86_64": "x86_64"}[arch],
+                            C_COMPILER=cc, CXX_COMPILER=cxx,
                             C_COMPILER_TARGET=triple, CXX_COMPILER_TARGET=triple, TRY_COMPILE_TARGET_TYPE="STATIC_LIBRARY",
                             AR=ar, RANLIB=ranlib, STRIP=strip, EXE_LINKER_FLAGS_INIT=linkflags, FIND_ROOT_PATH=sysroot,
                             FIND_ROOT_PATH_MODE_PROGRAM="NEVER", FIND_ROOT_PATH_MODE_LIBRARY="ONLY",

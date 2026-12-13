@@ -139,15 +139,10 @@ let
   compilerCases = map (name: let
     s = compilerSuites.${name};
     baseline = referenceFor s;
-    # CMake needs a target processor for its platform configuration; upstream
-    # test-suite determines ARCH and ENDIAN from the selected compiler.
-    arch = builtins.head (lib.splitString "-" targets.${s.target});
-    processor = { arm64 = "aarch64"; x86_64 = "x86_64"; }.${arch};
-    referenceConfig = { inherit processor; inherit (s) sourceKey directories flags;
+    referenceConfig = { inherit (s) sourceKey directories flags;
       uri = sources.uri s.sourceKey; triple = targets.${s.target};
       inherit (baseline) compiler linker; };
   in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
-    inherit processor;
     id = "compiler-suite-" + name;
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";

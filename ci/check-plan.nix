@@ -69,9 +69,7 @@ let
       && (!(c ? linker) || (c.linkerDefinition == registry.linkers.${c.linker}
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||
-      (!(c ? endian) && !(c ? architecture)
-       && (if lib.hasPrefix "arm64-" c.triple then c.processor == "aarch64"
-           else lib.hasPrefix "x86_64-" c.triple && c.processor == "x86_64")
+      (!(c ? endian) && !(c ? architecture) && !(c ? processor)
        && (if c.host == "macos" then !(c.source ? inspectVersion)
            else c.source.inspectVersion == c.compilerDefinition.version))) p.cases
     && builtins.all (s:
