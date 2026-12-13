@@ -1,6 +1,9 @@
 let
-  objc = {
-    kind = "objc"; bundle = true; flags = [ "-fobjc-arc" ];
+  direct = {
+    kind = "direct";
+    inherit ((import ../minimal-build-profiles.nix).handmade) metadataFlags;
+  };
+  objc = direct // { bundle = true; flags = [ "-fobjc-arc" ];
     targets = [ "simulator" "simulator-arm64" "device" ];
   };
   resourceRoot = "test/starlark_tests/resources";
@@ -26,8 +29,8 @@ let
     linkerExecutables = [ "ld64.lld" "ld" ];
     minimumLinuxLLVM = "21";
   };
-  handmade = { kind = "c"; bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
-  zigC = { kind = "c"; bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
+  handmade = direct // { bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  zigC = direct // { bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
     sourceKey = "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
   };
@@ -52,7 +55,7 @@ in {
   isim-core-data = isimSample "HelloCoreData";
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
-  minimal = { kind = "asm"; bundle = false; flags = []; leaf = "minimal";
+  minimal = { kind = "direct"; bundle = false; flags = []; leaf = "minimal";
     files = { device = "tests/minimal-arm64.s"; simulator = "tests/minimal-x86_64.s";
       simulator-arm64 = "tests/minimal-arm64.s"; }; };
   zig-c = zigC;

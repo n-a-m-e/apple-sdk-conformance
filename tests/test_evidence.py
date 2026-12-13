@@ -177,7 +177,7 @@ class EvidenceTests(unittest.TestCase):
                          {"object": False, "executable": None})
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
-        case = {"suite": "compiler-suite", "sdk": "public", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
+        case = {"suite": "compiler-suite", "sdk": "public", "reference": False, "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
         cmake_reply(self.root / "cmake-reply")
         (self.root / "ninja.log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
         (self.root / "executables/suite").mkdir(parents=True)
@@ -202,7 +202,7 @@ class EvidenceTests(unittest.TestCase):
             regression(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
-        case = {"sdk": "isim", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
+        case = {"sdk": "isim", "reference": False, "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
                 "products": ["executable", "payload.tar"]}
         data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "builder.nar"), "hash"),
                 "stage": "build", "exit": 1}
@@ -212,7 +212,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(application(case, data)["status"], "build-failed")
 
     def test_staged_link_requires_linker_identity_but_retains_object(self):
-        case = {"sdk": "public", "appDefinition": {}, "products": ["main.o", "executable"],
+        case = {"sdk": "public", "reference": False, "appDefinition": {}, "products": ["main.o", "executable"],
                 "triple": "arm64-apple-ios17.0"}
         data = {"root": self.root, "manifest": dict.fromkeys(("compiler.sha256", "sdk.nar", "main.o"), "hash"),
                 "stage": "link", "exit": 1}
@@ -233,7 +233,7 @@ class EvidenceTests(unittest.TestCase):
             with tarfile.open(self.root / "payload.tar", "w") as tar:
                 tar.add(bundle, arcname=bundle.name)
         archive()
-        fixture = {"appDefinition": {"kind": "objc", "leaf": "Demo"}}
+        fixture = {"appDefinition": {"kind": "direct", "leaf": "Demo"}}
         project = {"appDefinition": {"kind": "xcode-project", "leaf": "Demo"}}
         validate_payload(fixture, self.root)
         validate_payload(project, self.root)
@@ -253,7 +253,7 @@ class EvidenceTests(unittest.TestCase):
         manifest = dict.fromkeys(("tools.sha256", "toolchain.cmake", "xcode.txt",
                                   "sdk-version.txt", "sdk-build.txt"), "hash")
         data = {"root": self.root, "manifest": manifest, "stage": "configure", "exit": 1}
-        case = {"suite": "compiler-suite", "sdk": "apple"}
+        case = {"suite": "compiler-suite", "sdk": "native-reference", "reference": True}
         self.assertEqual(regression(case, data)["status"], "build-failed")
         del manifest["sdk-build.txt"]
         self.assertEqual(regression(case, data)["status"], "invalid")

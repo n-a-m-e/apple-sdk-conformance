@@ -37,11 +37,11 @@ let
      (toolchain { inherit sdk target compiler linker; }) // {
        inherit id app ref;
        profile = { inherit (profile) deploymentVersion sdkVersion;
-         metadataFlags = lib.optionals (s.host == "linux" && a.kind != "asm") profile.metadataFlags; };
-       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" ]
+         metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
+       appDefinition = builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" ]
          // lib.optionalAttrs (a ? files) { file = a.files.${target}; };
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; };
-       products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
+       products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
      };
   referenceFor = c: {
     inherit (c) app target;

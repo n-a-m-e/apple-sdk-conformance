@@ -119,7 +119,7 @@ def inspect_bundle_members(tar, main):
 
 
 def sdk_inputs(case):
-    if case["sdk"] == "apple":
+    if case["reference"]:
         return {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
     app = case.get("appDefinition", {})
     return {"sdk.nar"} | {name + ".nar" for name in ("builder", "swift") if name + "Package" in app}

@@ -114,7 +114,8 @@ def execute(case, work, log):
         sdk, target = case.get("sdk"), case.get("target", "")
         simulator = target.startswith("simulator")
         sdkname = "iphonesimulator" if simulator else "iphoneos"
-        if sdk == "apple":
+        reference = sdk is not None and case["reference"]
+        if reference:
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
             env["DEVELOPER_DIR"] = policy["xcodePath"]
             require(Path(env["DEVELOPER_DIR"]).is_dir(), "missing selected Xcode")
@@ -134,7 +135,7 @@ def execute(case, work, log):
             require(src.is_dir(), "missing upstream source")
             run("nix", "hash", "path", src, output=evidence / "source.nar")
         if sdk is not None:
-            if sdk == "apple":
+            if reference:
                 root = run("xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
             else:
                 root = package(f"sdk-{sdk}-{target}")
@@ -142,7 +143,7 @@ def execute(case, work, log):
             triple = case["triple"]
             arch = triple.split("-", 1)[0]
 
-        if kind in ("asm", "c", "objc"):
+        if kind == "direct":
             stage = "compiler"
             cc = tool("compiler")
             driver = case["compilerDefinition"]["arguments"]
@@ -217,7 +218,7 @@ def execute(case, work, log):
             stage = "toolchain"
             cc, ld = tool("compiler"), tool("linker")
             tools = [cc, ld]
-            if sdk == "apple":
+            if reference:
                 signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
@@ -249,7 +250,7 @@ def execute(case, work, log):
         elif kind == "compiler-suite":
             definition = case["linkerDefinition"]
             cc, ld = tool("compiler"), tool("linker")
-            if sdk == "apple":
+            if reference:
                 cxx, ar, ranlib, strip = map(xcrun, ("clang++", "ar", "ranlib", "strip"))
                 linkflags = " ".join(["-Wl,-no_adhoc_codesign", *definition["linkFlags"]])
                 sysroot = root

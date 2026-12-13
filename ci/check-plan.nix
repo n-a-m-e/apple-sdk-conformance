@@ -31,11 +31,13 @@ let
       p.cases
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "deploymentVersion" "metadataFlags" "sdkVersion" ]) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
-      c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" ]
+      c.appDefinition == (builtins.removeAttrs a [ "sourceKey" "files" "metadataFlags" ]
         // lib.optionalAttrs (a ? files) { file = a.files.${c.target}; })
-      && c.profile.metadataFlags == lib.optionals (c.host == "linux" && a.kind != "asm")
-        (import ../minimal-build-profiles.nix).handmade.metadataFlags)
+      && c.profile.metadataFlags == lib.optionals (c.host == "linux") (a.metadataFlags or [])
+      && builtins.elem a.kind [ "direct" "xcode-project" ]
+      && (builtins.elem "main.o" c.products) == (a.kind == "direct"))
       (builtins.filter (c: c ? appDefinition) p.cases)
+    && builtins.all (c: !(c ? sdk) || c.reference == (registry.sdks.${c.sdk}.host == "macos")) p.cases
     && builtins.all (c: (!(c ? compiler) || c.compilerDefinition == registry.compilers.${c.compiler})
       && (!(c ? linker) || c.linkerDefinition == registry.linkers.${c.linker})) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite" ||

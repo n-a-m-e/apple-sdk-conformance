@@ -33,10 +33,10 @@ class WorkerTests(unittest.TestCase):
         self.commands = []
         self.fail_stage = None
         self.case = {
-            "appDefinition": {"kind": "asm", "leaf": "minimal", "bundle": False,
+            "appDefinition": {"kind": "direct", "leaf": "minimal", "bundle": False,
                               "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
-            "sdk": "public", "target": "device", "triple": "arm64-apple-ios26.2",
+            "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {"kind": "nix", "executable": "clang", "arguments": []},
             "linker": "llvm22-upstream", "linkerDefinition": {"kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"], "runtime": {"CG_SELECTED": "1"}},
             "profile": {"metadataFlags": [], "deploymentVersion": "26.2", "sdkVersion": "26.2"},
@@ -150,7 +150,7 @@ class WorkerTests(unittest.TestCase):
         src.mkdir(parents=True)
         (src / "main.m").touch()
         case = dict(self.case, source={"sourceKey": "fixture"},
-                    appDefinition={"kind": "objc", "file": "main.m", "flags": ["-fobjc-arc"],
+                    appDefinition={"kind": "direct", "file": "main.m", "flags": ["-fobjc-arc"],
                                    "linkFlags": ["-framework", "Foundation", "-lobjc"],
                                    "leaf": "fixture", "bundle": False},
                     profile=dict(self.case["profile"], metadataFlags=["-Xclang", "-target-sdk-version=26.2"]))
@@ -194,7 +194,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
-        case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
+        case.update(sdk="native-reference", reference=True, compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
@@ -237,7 +237,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_apple_project_uses_native_fresh_package_controls(self):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
-        case = dict(self.case, sdk="apple", target="simulator", triple="x86_64-apple-ios17.0-simulator",
+        case = dict(self.case, sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},
