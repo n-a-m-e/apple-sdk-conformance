@@ -78,7 +78,7 @@ def evidence_root(case, replica):
 
 def application(case, data):
     root, m = data["root"], data["manifest"]
-    stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
+    stage = data["stage"]
     failure = None
     if data["exit"]:
         failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
@@ -172,7 +172,7 @@ def validate_payload(case, root):
 
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
-    require({"source.nar", "tools.sha256"} <= m.keys(), "incomplete classic linker evidence")
+    require("tools.sha256" in m, "incomplete classic linker evidence")
     tests = {}
     for name in case["tests"]:
         require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
@@ -189,16 +189,16 @@ def regression(case, data):
     try:
         if case["suite"] == "classic-ld64":
             return classic_regression(case, data)
-        stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else None
+        stage = data["stage"]
         compiler_suite = case["suite"] == "compiler-suite"
         llvm_suite = case["suite"] == "upstream-llvm"
-        if data["exit"] and (stage == "setup" or (stage == "configure" and not compiler_suite)):
+        if data["exit"] and stage == "configure" and not compiler_suite:
             return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
         if compiler_suite:
-            required = {"source.nar", "linker.sha256", "tools.sha256", "toolchain.cmake", "worker.log"}
+            required = {"linker.sha256", "tools.sha256", "toolchain.cmake"}
             required |= apple_inputs if case.get("reference") else {"sdk.nar"}
         else:
-            required = {"source.nar", "lit.site.cfg.py"} | (
+            required = {"lit.site.cfg.py"} | (
                 {"llvm-config.txt", "llvm-tools.json", "CMakeCache.txt"} if llvm_suite else {"linker.sha256"})
         if not required <= m.keys():
             status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
@@ -288,15 +288,17 @@ def measure(case, replica):
     data, outcome = read_worker_evidence(evidence_root(case, replica), case, replica, identity)
     if data is None:
         return outcome
-    observe = regression if "suite" in case else application
-    outcome = observe(case, data)
-    manifest = data["manifest"]
-    # Failed setup can lack a source, but no completed measurement or product can.
-    if "source.nar" in manifest or outcome["status"] in ("complete", "build-failed") or outcome.get("sha256"):
-        try:
-            source_identity(data["root"], manifest, case.get("appDefinition", case.get("source")), lock)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            outcome = {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
+    root, manifest, rc = data["root"], data["manifest"], data["exit"]
+    try:
+        data["stage"] = (root / "failure-stage.txt").read_text().strip() if rc else None
+        require(not rc or "failure-stage.txt" in manifest, "missing failure stage")
+        if rc and data["stage"] == "setup":
+            outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
+        else:
+            source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
+            outcome = (regression if "suite" in case else application)(case, data)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        outcome = {"status": "invalid", "detail": str(exc), "exit": rc}
     return outcome | {"manifest": manifest}
 
 
