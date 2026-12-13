@@ -83,11 +83,11 @@ let
   };
   matrixPlan = resolve "focused" matrixExample;
   projectToolchains = resolve "focused" {
-    name = "project-toolchains"; hypothesis = "Independent SDK and builder selection with upstream tool requirements";
+    name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
     applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ];
       compilers = [ "llvm20-clang" "llvm21-clang" "llvm23-clang" ];
-      linkers = [ "llvm21-upstream" "llvm23-pristine" ];
+      linkers = [ "llvm20-upstream" "llvm21-upstream" "llvm23-pristine" ];
     }];
   };
   nativeOnly = resolve "focused" {
@@ -148,12 +148,14 @@ assert sample.counts.excluded == 0;
 assert builtins.length (builtins.filter (c: c.host == "linux") sample.cases)
   == builtins.foldl' (n: a: n + builtins.foldl' (m: xs: m * builtins.length xs) 1
     (builtins.attrValues a)) 0 example.applications;
-assert projectToolchains.counts.applications == 13;
-assert projectToolchains.counts.excluded == 6;
+assert projectToolchains.counts.applications == 28;
+assert projectToolchains.counts.excluded == 0;
+assert builtins.length (builtins.filter (c: c.host == "linux"
+  && c.compilerDefinition.version == "20" && c.linkerDefinition.version == "20")
+  projectToolchains.cases) == 3;
 assert builtins.sort builtins.lessThan (lib.unique (map (c: c.sdk)
   (builtins.filter (c: c.host == "linux") projectToolchains.cases)))
   == [ "isim" "scalino-ios" "zig-darwin-017" ];
-assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = null; plan = nativeOnly; };
 assert validate { experiment = null; plan = nativeDiscovery; };

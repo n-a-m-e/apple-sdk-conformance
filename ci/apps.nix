@@ -3,9 +3,7 @@ let
     kind = "direct";
     inherit ((import ../minimal-build-profiles.nix).handmade) metadataFlags;
   };
-  objc = direct // { flags = [ "-fobjc-arc" ];
-    targets = [ "simulator" "simulator-arm64" "device" ];
-  };
+  objc = direct // { flags = [ "-fobjc-arc" ]; };
   resourceRoot = "test/starlark_tests/resources";
   bazel = objc // {
     sourceKey = "bazel"; file = resourceRoot + "/main.m";
@@ -27,7 +25,6 @@ let
     targets = [ "simulator" ];
     compilerExecutables = [ "clang" ];
     linkerExecutables = [ "ld64.lld" "ld" ];
-    minimumLinuxLLVM = "21";
   };
   handmade = direct // { inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = direct // { flags = [ "-O0" "-g0" ]; leaf = "zig-c";

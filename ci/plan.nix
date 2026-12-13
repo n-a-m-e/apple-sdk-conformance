@@ -21,10 +21,6 @@ let
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (!(builtins.elem cc.executable (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
-      ++ lib.optional (s.host == "linux" && a ? minimumLinuxLLVM
-        && (!(cc ? version) || lib.versionOlder cc.version a.minimumLinuxLLVM)) "unsupported-fixture-compiler-version"
-      ++ lib.optional (s.host == "linux" && a ? minimumLinuxLLVM
-        && (!(l ? version) || lib.versionOlder l.version a.minimumLinuxLLVM)) "unsupported-fixture-linker-version"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
       ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
       ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
