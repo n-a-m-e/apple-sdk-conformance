@@ -2,7 +2,14 @@ let
   sources = import ./ci/sources.nix;
   zigReleases = builtins.listToAttrs (map (version: {
     name = "zig-darwin-0" + version;
-    value = control (sources.zigReleases.${version} // { kind = "zig-darwin"; });
+    value = let release = sources.zigReleases.${version}; in control {
+      kind = "source-layout";
+      inherit (release) nixpkgs package release;
+      layout = {
+        "usr/include" = "lib/zig/libc/include/" + release.headers;
+        "usr/lib/libSystem.tbd" = "lib/zig/libc/darwin/libSystem.tbd";
+      };
+    };
   }) (builtins.filter (version: sources.zigReleases.${version} ? headers) (builtins.attrNames sources.zigReleases)));
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {

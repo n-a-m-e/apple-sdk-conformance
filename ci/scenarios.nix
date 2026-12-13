@@ -116,7 +116,7 @@ in {
     applications = [ (linux [ "padmint" ] [ "device" ] [ "llvm22-upstream" ]) ];
   };
   partial-sdk-controls = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout"))
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout" && !(d.assembly ? nixpkgs)))
       (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) ];
   };
   alternative-linkers = {
@@ -173,7 +173,7 @@ in {
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.osxcross-open.repo));
   };
   zig-sdks = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "zig-darwin")) both [ "llvm22-upstream" "cctools" ]) ];
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "source-layout" && d.assembly ? nixpkgs)) both [ "llvm22-upstream" "cctools" ]) ];
   };
   zig-compilers = {
     applications = [

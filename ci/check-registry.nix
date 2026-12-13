@@ -18,6 +18,11 @@ assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
   (builtins.attrValues registry.sdks);
 assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "package-tree"
   || builtins.hasAttr d.assembly.package sources.distributions) (builtins.attrValues registry.sdks);
+assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "source-layout"
+  || (d.assembly ? sourceKey) != (d.assembly ? nixpkgs)
+  && (!(d.assembly ? nixpkgs) || (d.assembly ? package
+    && builtins.hasAttr d.assembly.nixpkgs sources.flakeInputs))
+  && d.assembly.layout != {}) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (d: !(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);

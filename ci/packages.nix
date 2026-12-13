@@ -57,7 +57,7 @@ let
   # package cache entries from each upstream build.zig.zon. No network in builds.
   zigLinker = name: version: dependencies:
     let
-      zig = inputs.nixpkgs2411.legacyPackages.${system}."zig_0_${version}";
+      zig = sources.packageFrom pkgs inputs sources.zigReleases.${version};
       cache = pkgs.linkFarm (name + "-dependencies") (builtins.mapAttrs (_: key: inputs.${key}.outPath) dependencies);
     in pkgs.stdenvNoCC.mkDerivation {
       pname = name; version = "0.0.3";
@@ -155,8 +155,7 @@ let
   };
   toolPackages = builtins.mapAttrs (_: definition:
     let base = if definition ? package then
-      pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
-        (packageSet definition.nixpkgs)
+      sources.packageFrom pkgs inputs definition
       else customTools.${definition.sourceKey};
     in assert !(definition ? release) || base.version == definition.release;
     import ./package-overrides.nix { inherit pkgs definition base; })

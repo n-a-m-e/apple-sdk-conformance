@@ -47,16 +47,8 @@ let
       in tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "source-layout" then
-      pkgs.linkFarm name (builtins.mapAttrs (_: path: "${upstream.outPath}/${path}") a.layout)
-    else if a.kind == "zig-darwin" then
-      let package = inputs.${a.nixpkgs}.legacyPackages.${pkgs.system}.${a.package}; libc = "${package}/lib/zig/libc";
-      in assert package.version == a.release;
-      pkgs.runCommand name {} ''
-        test -f ${libc}/include/${a.headers}/unistd.h
-        mkdir -p "$out/usr/include" "$out/usr/lib"
-        cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"
-        cp -L ${libc}/darwin/libSystem.tbd "$out/usr/lib/libSystem.tbd"
-      ''
+      assemble { kind = "layout"; inherit (a) layout; }
+        (if a ? nixpkgs then sources.packageFrom pkgs inputs a else upstream.outPath)
     else if a.kind == "padmint" then
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.
@@ -134,8 +126,6 @@ let
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
 assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
-# Layout controls intentionally contain source symlinks, not writable SDK trees.
-assert a.kind != "source-layout" || !needsPatch;
 if !needsPatch then original else pkgs.applyPatches {
   name = patchedName;
   src = original;
