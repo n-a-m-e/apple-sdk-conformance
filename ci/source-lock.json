@@ -129,6 +129,7 @@
     "isim": {
       "repo": "kolabs-dev/isim",
       "tag": "v0.36.0",
+      "distributionRoot": "isim-0.36.0-linux-x86_64",
       "assets": {
         "simulator": {
           "name": "isim-0.36.0-linux-x86_64.tar.gz",

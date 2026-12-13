@@ -9,7 +9,6 @@ let
   assemble = assembly: source: import ./sdk-assembly.nix { inherit pkgs name assembly source; };
   tree = root: assemble { kind = "tree"; inherit root; };
   asset = def.asset or def.assets.${target};
-  pinned = sources.sdkReleases.isim;
   fetchAsset = file: pkgs.fetchurl { url = "https://github.com/${def.repo}/releases/download/${def.tag}/${file.name}"; inherit (file) sha256; };
   archive = fetchAsset asset;
   arch = if target == "device" then "arm64" else "x86_64";
@@ -29,10 +28,9 @@ let
             --artifact ${archive} --extract-to "$out"
           test -f "$out/usr/include/unistd.h"
         ''
-      else if isimDistribution != null && def.repo == pinned.repo && def.tag == pinned.tag
-        && target == "simulator" && asset == pinned.assets.simulator
-        && a == { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; }
-      then tree "sdk" isimDistribution
+      else if a.kind == "distribution" then
+        assert target == "simulator";
+        tree a.root (isimDistribution def)
       else assemble a archive
     else if def.kind != "assembled" then throw ("unknown SDK kind " + def.kind)
     else if a.kind == "scalino" then tree scalinoTriple
@@ -41,8 +39,8 @@ let
       let upstream = if a ? sourceKey then
         assert a.source == sources.uri a.sourceKey; inputs.${a.sourceKey}
         else builtins.getFlake a.source; # Isolated PureDarwin exception.
-      in tree a.root (pkgs.lib.attrByPath (pkgs.lib.splitString "." a.package)
-        (throw "missing upstream SDK package") upstream.legacyPackages.x86_64-linux)
+        package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
+      in if a.root == "" then package else tree a.root package
     else if a.kind == "source-tree" then tree a.root inputs.${a.sourceKey}.outPath
     else if a.kind == "zig-darwin" then
       let libc = "${pkgs.${a.package}}/lib/zig/libc";

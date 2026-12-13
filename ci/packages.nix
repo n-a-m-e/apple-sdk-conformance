@@ -20,17 +20,17 @@ let
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.
-  isimRelease = sources.sdkReleases.isim;
-  isimAsset = isimRelease.assets.simulator;
-  isimDistribution = import ./sdk-assembly.nix {
-    inherit pkgs;
-    name = "isim-distribution";
-    assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64"; };
-    source = pkgs.fetchurl {
-      url = "https://github.com/${isimRelease.repo}/releases/download/${isimRelease.tag}/${isimAsset.name}";
-      inherit (isimAsset) sha256;
+  # The SDK and original project builder consume the same release derivation.
+  isimDistribution = release: let asset = release.assets.simulator; in
+    import ./sdk-assembly.nix {
+      inherit pkgs;
+      name = "isim-distribution";
+      assembly = { kind = "archive"; root = release.distributionRoot; };
+      source = pkgs.fetchurl {
+        url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
+        inherit (asset) sha256;
+      };
     };
-  };
   sourcePackages = builtins.listToAttrs (map (key: {
     name = "source-" + key;
     value = (pkgs.linkFarm ("conformance-source-" + key) {
@@ -109,5 +109,5 @@ in
   isim-swift = let swift = pkgs.swiftPackages.buildSwiftPackages.buildSwiftPackages.swift;
     in assert pkgs.lib.getVersion swift == "6.2.4"; swift;
   # The pinned upstream release contains its own builder and SDK; no local builder.
-  isim-distribution = isimDistribution;
+  isim-distribution = isimDistribution sources.sdkReleases.isim;
 } else {})

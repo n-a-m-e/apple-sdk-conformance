@@ -1,7 +1,7 @@
 { experiment ? import ./experiment.nix }:
 let
   base = {
-    sdks = (import ../sdks.nix).candidates;
+    sdks = import ../sdks.nix;
     compilers = import ./compilers.nix;
     linkers = import ./linkers.nix;
     apps = import ./apps.nix;

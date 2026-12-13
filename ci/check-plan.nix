@@ -50,6 +50,9 @@ let
 in
 assert builtins.all validate plans;
 assert builtins.deepSeq registryChecks true;
+assert let sdks = (import ./registry.nix { experiment = null; }).sdks; in
+  sdks.isim.assembly == { kind = "distribution"; root = "sdk"; }
+  && sdks.isim.distributionRoot == (import ./sources.nix).sdkReleases.isim.distributionRoot;
 assert sample.counts.applications == 3;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert matrixPlan.counts.applications == 8;

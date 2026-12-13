@@ -73,7 +73,7 @@ in {
     regressions = []; compilerSuites = [];
   };
   osxcross-releases = {
-    applications = let sdks = (import ../sdks.nix).candidates; in map
+    applications = let sdks = import ../sdks.nix; in map
       (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ])
       (builtins.filter (name: builtins.match "osxcross-open-.*" name != null) (builtins.attrNames sdks));
     regressions = []; compilerSuites = [];

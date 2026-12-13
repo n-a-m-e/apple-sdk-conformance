@@ -36,11 +36,10 @@ let
     inherit assembly;
   };
 in {
-  candidates = {
     apple = { kind = "installed"; host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; stage = "original"; };
     isim = {
       kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "original";
-      assembly = { kind = "archive"; root = "isim-0.36.0-linux-x86_64/sdk"; };
+      assembly = { kind = "distribution"; root = "sdk"; };
     } // sources.sdkReleases.isim;
     ravynos = {
       kind = "release"; host = "linux"; targets = [ "simulator" ]; stage = "retargeted";
@@ -84,5 +83,4 @@ in {
       assembly = { kind = "source-tree"; sourceKey = "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
-  } // miniReleases // openReleases;
-}
+} // miniReleases // openReleases
