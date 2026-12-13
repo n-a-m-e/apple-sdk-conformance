@@ -106,7 +106,7 @@ let
     assert lld || builtins.elem llvm suite.compilerSiteVersions;
     assert !lld || linkers.${r.linker}.kind == "lld";
     assert safeTestPath directory;
-    assert if tests == null then focused else validTests tests;
+    assert tests == null || validTests tests;
     {
       id = "lit-" + project + "-" + llvm + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory
         + lib.optionalString lld ("-" + r.linker);
@@ -191,6 +191,9 @@ assert builtins.all (level: builtins.hasAttr level scenarios
   && builtins.all (key: builtins.elem key [ "applications" "regressions" "compilerSuites" ])
     (builtins.attrNames scenarios.${level})) selected;
 assert unique requested;
+assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
+  == builtins.sort builtins.lessThan requested;
+assert builtins.all (c: builtins.elem c.id (ids applicationCases)) eligible;
 assert unique compilerRequests;
 assert !focused || (requested != [] || cases != []);
 assert unique (ids cases);

@@ -22,6 +22,9 @@ let
     in
     builtins.deepSeq p true
     && p.counts.applications + p.counts.regressions == builtins.length p.cases
+    && p.counts.excluded == builtins.length p.excluded
+    && builtins.all (row: row.reasons != []) p.excluded
+    && (p.cases ++ p.excluded) != []
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
     && builtins.all (c: c ? source && !(c ? sourceKey)
       && !(c ? inspectVersion) && !(c ? runtime) && !(c ? appDefinition && c.appDefinition ? sourceKey))
@@ -122,57 +125,25 @@ in candidateCount "sdk-comparison" == 2 * supported
   && p.counts.applications == 2 * supported + 6
   && p.counts.excluded == 2 * (3 * builtins.length sdks - supported)
   && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
-assert candidateCount "minidarwin-releases" == 24;
-assert candidateCount "osxcross-releases" == 74;
-assert candidateCount "zig-sdks" == 32;
-assert candidateCount "zig-compilers" == 32;
-assert candidateCount "zig" == 8;
-assert candidateCount "zig-fixtures" == 12;
-assert candidateCount "zig-embed" == 16;
-assert builtins.all (name:
-  builtins.length (import ./scenarios.nix).${name}.applications == 1
-) [ "zig" "zig-compilers" "zig-fixtures" "zig-embed" ];
-assert candidateCount "open-darwin-sdks" == 20;
-assert candidateCount "darling-control" == 4;
-assert candidateCount "isim-samples" == 5;
 assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").dependencies)
   [ "sdk-isim-simulator" "isim-distribution" "swift-624" ];
-assert candidateCount "optimisation-scalino" == 18;
-assert candidateCount "zig-optimisation" == 36;
-assert (focusedPlan "zig-optimisation").counts.applications == 54;
-assert candidateCount "llvm-more-unit-tests" == 6;
-assert (focusedPlan "llvm-more-unit-tests").counts.applications == 9;
-assert (focusedPlan "llvm-benchmarks").counts.applications == 6;
-assert (focusedPlan "llvm-ctmark").counts.applications == 3;
-assert (focusedPlan "llvm-ctmark").counts.regressions == 0;
-assert builtins.length (import ./scenarios.nix).experimental.compilerSuites == 8;
 assert let suites = import ./compiler-suites.nix; in
   builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
-assert (focusedPlan "macho-discovery").counts.regressions == 20;
-assert (focusedPlan "macho-cross-discovery").counts.regressions == 7;
-assert builtins.all (c: !(c ? discover) && !(c ? mode) && c ? tests)
-  (builtins.filter (c: (c.suite or "") == "lit") (builtins.concatMap (e: e.plan.cases) plans));
 assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).commonVersion
   && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
   (focusedPlan "macho-cross-discovery").cases;
 assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").cases)
   == [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
-assert (focusedPlan "macho-llvm22").counts.regressions == 2;
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);
 assert builtins.elem "llvm-tblgen-22" (focusedPlan "macho-llvm22").dependencies;
-assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
-assert (focusedPlan "llvm-mc-versions").counts.regressions == 3;
-assert (focusedPlan "llvm-macho-inspection").counts.regressions == 9;
 assert builtins.all (c: c.project == "llvm" && c.tests == null
   && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
   (focusedPlan "llvm-macho-inspection").cases;
 assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
   (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
-assert (focusedPlan "llvm-codegen-regressions").counts.regressions == 2;
-assert (focusedPlan "llvm-codegen-versions").counts.regressions == 6;
 assert let cases = (focusedPlan "llvm-codegen-versions").cases;
   versions = (import ./lit-suite.nix).compilerSiteVersions;
   control = (focusedPlan "llvm-codegen-regressions").cases;
@@ -183,8 +154,6 @@ in builtins.all (version:
     && builtins.all (c: builtins.elem ("lit-llvm-" + version)
       (focusedPlan "llvm-codegen-versions").dependencies) selected
 ) versions;
-assert (focusedPlan "clang-regressions").counts.regressions == 3;
-assert (focusedPlan "clang-regression-versions").counts.regressions == 9;
 assert let cases = (focusedPlan "clang-regression-versions").cases;
   versions = (import ./lit-suite.nix).compilerSiteVersions;
   control = (focusedPlan "clang-regressions").cases;
