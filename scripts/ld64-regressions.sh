@@ -9,22 +9,20 @@ test -x "$ld"
 llvm=$(dependency_package lit-llvm-22)
 sha256sum "$cc" "$ld" "$llvm/bin/llvm-nm" > "$out/tools.sha256"
 work="$CASE_TMP"
-cp -R "$src/unit-tests" "$work/unit-tests"
+stage=inventory
+mkdir -p "$work/unit-tests/test-cases" "$work/bin"
+cp -R "$src/unit-tests/"{bin,include} "$work/unit-tests/"
+mapfile -t names < <(jq -er '.tests[]' evidence/case.json)
+cp -R "${names[@]/#/$src/unit-tests/test-cases/}" "$work/unit-tests/test-cases/"
 chmod -R u+w "$work"
-mkdir -p "$work/bin"
 ln -s "$llvm/bin/llvm-nm" "$work/bin/nm"
 # The selected tests need no Apple SDK. Clang's own resource headers supply stddef.h.
 resource=$("$cc" -print-resource-dir)
 triple=$(jq -er .target evidence/case.json)
 export PATH="$work/bin:$PATH"
-while IFS= read -r name; do
-  [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]]
-  d="$work/unit-tests/test-cases/$name"
-  test -f "$d/Makefile"
-  status=0
-  UNIT_TEST_NAME="$name" timeout 120 make -C "$d" all ARCH=x86_64 \
-    "BUILT_PRODUCTS_DIR=$work/bin" "CC=$cc -target $triple -nostdinc -isystem $resource/include" \
-    "LD=$ld" "OSX_SDK=" "IOS_SDK=" "SDK=" > "$out/$name.log" 2>&1 || status=$?
-  # The selected upstream PASS/FAIL helpers propagate their exit through make.
-  printf '%s\n' "$status" > "$out/$name.exit"
-done < <(jq -er '.tests[]' evidence/case.json)
+cd "$work/unit-tests/test-cases"
+stage=test
+# Invoke Apple's own recursive runner, not the Xcode-dependent top-level driver.
+LD_UNIT_TEST_CONCURRENCY=2 timeout 360 perl ../bin/make-recursive.pl all ARCH=x86_64 \
+  "BUILT_PRODUCTS_DIR=$work/bin" "CC=$cc -target $triple -nostdinc -isystem $resource/include" \
+  "LD=$ld" "OSX_SDK=" "IOS_SDK=" "SDK=" > "$out/make-recursive.txt"

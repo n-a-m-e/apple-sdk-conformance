@@ -2,6 +2,7 @@
 import json
 import os
 import plistlib
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -173,10 +174,11 @@ def validate_payload(case, root):
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
     require("tools.sha256" in m, "incomplete classic linker evidence")
-    for name in case["tests"]:
-        require({name + ".log", name + ".exit"} <= m.keys(), "missing upstream Makefile result")
-        status = int((root / (name + ".exit")).read_text())
-        require(0 <= status <= 255, "invalid native make exit")
+    require("make-recursive.txt" in m, "missing upstream Makefile report")
+    report = (root / "make-recursive.txt").read_text()
+    results = re.findall(r"^cwd:[ \t]+\$root/([^\n]+)\ncmd:[^\n]*\nexit:[ \t]+([0-9]+)$", report, re.MULTILINE)
+    require(sorted(name for name, _ in results) == sorted(case["tests"]), "incomplete upstream Makefile inventory")
+    require(all(0 <= int(status) <= 65535 for _, status in results), "invalid native wait status")
     require(data["exit"] == 0, "classic Makefile collection incomplete")
     return {"status": "complete", "exit": data["exit"]}
 
