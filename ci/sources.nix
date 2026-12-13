@@ -15,6 +15,9 @@ in {
   };
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
+  zigReleases = builtins.mapAttrs (version: release: release // {
+    package = "zig_0_" + version;
+  }) lock.zig;
   sdkReleases = lock.sdk;
   distributions = lock.distributions;
 }

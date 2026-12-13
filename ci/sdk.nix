@@ -44,8 +44,9 @@ let
       in tree a.root package
     else if a.kind == "source-tree" then tree a.root upstream.outPath
     else if a.kind == "zig-darwin" then
-      let libc = "${pkgs.${a.package}}/lib/zig/libc";
-      in finish (pkgs.runCommand name {} ''
+      let package = pkgs.${a.package}; libc = "${package}/lib/zig/libc";
+      in assert package.version == a.release;
+      finish (pkgs.runCommand name {} ''
         test -f ${libc}/include/${a.headers}/unistd.h
         mkdir -p "$out/usr/include" "$out/usr/lib"
         cp -a ${libc}/include/${a.headers}/. "$out/usr/include/"

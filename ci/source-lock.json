@@ -35,6 +35,24 @@
       "nixpkgs": "nixpkgs"
     }
   },
+  "zig": {
+    "14": {
+      "release": "0.14.1",
+      "headers": "any-macos-any"
+    },
+    "15": {
+      "release": "0.15.2",
+      "headers": "any-macos-any"
+    },
+    "16": {
+      "release": "0.16.0",
+      "headers": "any-darwin-any"
+    },
+    "17": {
+      "release": "0.17.1",
+      "headers": "any-darwin-any"
+    }
+  },
   "distributions": {
     "isim-distribution": {
       "repo": "kolabs-dev/isim",

@@ -7,9 +7,9 @@ in {
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = { kind = "nix"; hosts = [ "linux" ]; baseline = "apple-clang";
-    nixpkgs = "nixpkgs"; package = "zig_0_" + version;
+    nixpkgs = "nixpkgs"; inherit (sources.zigReleases.${version}) package release;
     executable = "zig"; arguments = [ "cc" ]; };
-}) [ "14" "15" "16" "17" ]) // builtins.listToAttrs (map (version: {
+}) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
   value = {
     kind = "nix"; hosts = [ "linux" ]; baseline = "apple-clang";

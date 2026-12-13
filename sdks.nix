@@ -1,8 +1,9 @@
 let
   sources = import ./ci/sources.nix;
-  zig = version: headers: control {
-    kind = "zig-darwin"; package = "zig_0_" + version; inherit headers;
-  };
+  zigReleases = builtins.listToAttrs (map (version: {
+    name = "zig-darwin-0" + version;
+    value = control (sources.zigReleases.${version} // { kind = "zig-darwin"; });
+  }) (builtins.attrNames sources.zigReleases));
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
     name = "minidarwin-" + version;
@@ -61,10 +62,6 @@ in {
         package = "darlingPackages.sdk"; root = ""; };
     };
     puredarwin = control { kind = "upstream-package"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
-    zig-darwin-014 = zig "14" "any-macos-any";
-    zig-darwin-015 = zig "15" "any-macos-any";
-    zig-darwin-016 = zig "16" "any-darwin-any";
-    zig-darwin-017 = zig "17" "any-darwin-any";
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
       targets = [ "simulator" ];
@@ -85,4 +82,4 @@ in {
       assembly = { kind = "source-tree"; sourceKey = "lit22";
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
-} // miniReleases // openReleases
+} // miniReleases // openReleases // zigReleases

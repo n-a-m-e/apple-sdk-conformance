@@ -8,6 +8,7 @@ let
   sim = [ "simulator" ];
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
+  zigCompilers = map (version: "zig" + version + "-cc") (builtins.attrNames sources.zigReleases);
   sdks = import ../sdks.nix;
   sdkNames = predicate: builtins.filter (name: predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
@@ -127,7 +128,7 @@ in {
   };
   zig-compilers = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "zig-c" ]; compilers = [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
+      apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
     }) ];
   };
   zig-fixtures = {
