@@ -6,17 +6,12 @@ pkgs.rustPlatform.buildRustPackage {
     src = source.outPath;
     cargoLock.lockFile = source.outPath + "/Cargo.lock";
     nativeBuildInputs = [ pkgs.pkg-config pkgs.cmake ];
-    cargoBuildFlags = [ "-p" "mold-macho-cli" ];
+    cargoBuildFlags = [ "-p" "mold-macho-cli" "--bin" "mold" ];
     buildNoDefaultFeatures = true;
     buildFeatures = [ "macho-arm64" "macho-x86_64" ];
     # Qualification is the separately executed original-output regression matrix.
     doCheck = false;
-    installPhase = ''
-      runHook preInstall
-      mkdir -p "$out/bin"
-      binary=$(find target -type f -path '*/release/mold' -print -quit)
-      test -n "$binary"
-      install -m755 "$binary" "$out/bin/ld64.mold"
-      runHook postInstall
-    '';
+    # Native Cargo install hook installs the declared executable.
+    postInstall = ''mv "$out/bin/mold" "$out/bin/ld64.mold"'';
+
   }
