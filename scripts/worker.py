@@ -91,14 +91,15 @@ def execute(case, work, log):
     def prepend_path(*paths):
         env["PATH"] = os.pathsep.join([*map(str, paths), env["PATH"]])
 
-    def publish(exe, bundle=None, normalize=False):
+    def publish(exe, bundle=None):
         nonlocal stage
         stage = "collect"
+        require((bundle is not None) == ("payload.tar" in case["products"]), "wrong declared bundle product")
         shutil.copyfile(exe, payload / "executable.tmp")
         (payload / "executable.tmp").replace(evidence / "executable")
         if bundle is not None:
             stage = "package"
-            if normalize:
+            if "main.o" in case["products"]:
                 exe.chmod(0o755)
                 (bundle / "Info.plist").chmod(0o644)
             run("tar", "--format=gnu", "--sort=name", "--mtime=@0", "--owner=0", "--group=0",
@@ -166,19 +167,21 @@ def execute(case, work, log):
             run("sha256sum", ld, output=evidence / "linker.sha256")
             stage = "prepare-bundle"
             leaf = app["leaf"]
-            bundle = Path("payload") / (leaf + ".app") if app["bundle"] else None
+            bundle = Path("payload") / (leaf + ".app") if "payload.tar" in case["products"] else None
             exe = (bundle or Path("payload")) / leaf
             if bundle:
                 bundle.mkdir()
                 plist = (src / app["plist"]).resolve(strict=True)
                 require(plist.is_relative_to(src), "plist escapes source")
-                if app.get("template"):
+                if "plistTool" in app:
+                    plist_tool = (src / app["plistTool"]).resolve(strict=True)
+                    require(plist_tool.is_file() and plist_tool.is_relative_to(src), "missing or unsafe plist tool")
                     control = dict(plists=[str(plist)], forced_plists=[{"CFBundleExecutable": leaf}],
                                    output=str(bundle / "Info.plist"), binary=False, target=leaf,
                                    variable_substitutions=dict(PRODUCT_NAME=leaf, PRODUCT_BUNDLE_IDENTIFIER="org.example." + leaf,
                                                                PRODUCT_BUNDLE_PACKAGE_TYPE="AAPL"))
                     write_json(evidence / "plist-control.json", control)
-                    run("python3", src / "tools/plisttool/plisttool.py", "evidence/plist-control.json")
+                    run("python3", plist_tool, "evidence/plist-control.json")
                 else:
                     run("install", "-m", "644", plist, bundle / "Info.plist")
                 for resource in app.get("resources", []):
@@ -199,7 +202,7 @@ def execute(case, work, log):
                        "evidence/main.o", "-lSystem", *libraries, "-o", exe]
             stage = "link"
             run(*cmd)
-            publish(exe.resolve(), bundle.resolve() if bundle else None, normalize=True)
+            publish(exe.resolve(), bundle.resolve() if bundle else None)
 
         elif kind == "xcode-project":
             stage = "source"

@@ -33,7 +33,8 @@ class WorkerTests(unittest.TestCase):
         self.commands = []
         self.fail_stage = None
         self.case = {
-            "appDefinition": {"kind": "direct", "leaf": "minimal", "bundle": False,
+            "products": ["main.o", "executable"],
+            "appDefinition": {"kind": "direct", "leaf": "minimal",
                               "file": "tests/minimal-arm64.s", "flags": []},
             "source": {},
             "sdk": "public", "reference": False, "target": "device", "triple": "arm64-apple-ios26.2",
@@ -152,7 +153,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, source={"sourceKey": "fixture"},
                     appDefinition={"kind": "direct", "file": "main.m", "flags": ["-fobjc-arc"],
                                    "linkFlags": ["-framework", "Foundation", "-lobjc"],
-                                   "leaf": "fixture", "bundle": False},
+                                   "leaf": "fixture"},
                     profile=dict(self.case["profile"], metadataFlags=["-Xclang", "-target-sdk-version=26.2"]))
         self.assertEqual(self.measure(case), (None, 0))
         compile_args = next(args for args, _, _ in self.commands if "-c" in args and args[0].endswith("/clang"))
@@ -211,7 +212,7 @@ class WorkerTests(unittest.TestCase):
                                      ("clang", "clang++", "ld", "ar", "ranlib", "strip")])
 
     def test_rejected_swift_project_keeps_native_tool_identities(self):
-        case = dict(self.case, sdk="isim", target="simulator", triple="x86_64-apple-ios17.0-simulator", source={"sourceKey": "isim"}, appDefinition={
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="isim", target="simulator", triple="x86_64-apple-ios17.0-simulator", source={"sourceKey": "isim"}, appDefinition={
             "kind": "xcode-project", "directory": "fixture",
             "leaf": "Demo", "container": "Demo.xcodeproj", "scheme": "Demo",
             "configuration": "Release", "builderPackage": "isim-distribution", "swiftPackage": "swift-624",
@@ -237,7 +238,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_apple_project_uses_native_fresh_package_controls(self):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
-        case = dict(self.case, sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", reference=True, target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition={"kind": "xcrun", "executable": "clang", "arguments": []},
                     linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"], "runtime": {}},

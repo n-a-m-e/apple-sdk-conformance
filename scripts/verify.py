@@ -180,7 +180,6 @@ def application(case, data):
 def validate_payload(case, root):
     app = case["appDefinition"]
     leaf = app["leaf"]
-    project = app["kind"] == "xcode-project"
     with tarfile.open(root / "payload.tar") as tar:
         names = tar.getnames()
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
@@ -197,7 +196,7 @@ def validate_payload(case, root):
         require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
                         for n in names), "signed application payload")
         inspect_bundle_members(tar, executable)
-        if not project:
+        if "main.o" in case["products"]:
             expected = {name, executable}
             for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                 member = name + "/" + relative

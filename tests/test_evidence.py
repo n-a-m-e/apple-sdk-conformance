@@ -233,8 +233,8 @@ class EvidenceTests(unittest.TestCase):
             with tarfile.open(self.root / "payload.tar", "w") as tar:
                 tar.add(bundle, arcname=bundle.name)
         archive()
-        fixture = {"appDefinition": {"kind": "direct", "leaf": "Demo"}}
-        project = {"appDefinition": {"kind": "xcode-project", "leaf": "Demo"}}
+        fixture = {"products": ["main.o", "executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
+        project = {"products": ["executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
         validate_payload(fixture, self.root)
         validate_payload(project, self.root)
         (bundle / "resource.txt").write_text("original project resource")

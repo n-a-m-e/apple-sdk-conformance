@@ -1,9 +1,9 @@
 let
   direct = {
-    kind = "direct";
+    kind = "direct"; products = [ "main.o" "executable" ];
     inherit ((import ../minimal-build-profiles.nix).handmade) metadataFlags;
   };
-  objc = direct // { bundle = true; flags = [ "-fobjc-arc" ];
+  objc = direct // { products = direct.products ++ [ "payload.tar" ]; flags = [ "-fobjc-arc" ];
     targets = [ "simulator" "simulator-arm64" "device" ];
   };
   resourceRoot = "test/starlark_tests/resources";
@@ -11,7 +11,7 @@ let
     sourceKey = "bazel"; file = resourceRoot + "/main.m";
     plist = resourceRoot + "/Info.plist"; leaf = "bazel-minimal";
     linkFlags = [ "-framework" "Foundation" "-lobjc" ];
-    template = true; resources = [];
+    plistTool = "tools/plisttool/plisttool.py"; resources = [];
   };
   increment = parent: from: to: parent // {
     resources = parent.resources ++ [{ source = resourceRoot + "/" + from; destination = to; }];
@@ -20,7 +20,7 @@ let
   settings = increment bazel "settings_ios.bundle/Root.plist" "Settings.bundle/Root.plist";
   # Original upstream projects and workspaces, not generated projects.
   isimProject = {
-    kind = "xcode-project"; bundle = true;
+    kind = "xcode-project"; products = [ "executable" "payload.tar" ];
     sourceKey = "isim";
     configuration = "Release";
     builderPackage = "isim-distribution";
@@ -29,8 +29,8 @@ let
     linkerExecutables = [ "ld64.lld" "ld" ];
     minimumLinuxLLVM = "21";
   };
-  handmade = direct // { bundle = true; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
-  zigC = direct // { bundle = false; flags = [ "-O0" "-g0" ]; leaf = "zig-c";
+  handmade = direct // { products = direct.products ++ [ "payload.tar" ]; inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  zigC = direct // { flags = [ "-O0" "-g0" ]; leaf = "zig-c";
     sourceKey = "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
   };
@@ -55,7 +55,7 @@ in {
   isim-core-data = isimSample "HelloCoreData";
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
-  minimal = { kind = "direct"; bundle = false; flags = []; leaf = "minimal";
+  minimal = { inherit (direct) kind products; flags = []; leaf = "minimal";
     files = { device = "tests/minimal-arm64.s"; simulator = "tests/minimal-x86_64.s";
       simulator-arm64 = "tests/minimal-arm64.s"; }; };
   zig-c = zigC;
