@@ -314,6 +314,18 @@ in patched.patches == first.patches && patched.patches != []
 ) versions
   && linkers.mold-upstream == unpatched linkers.mold
   && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; executable = "ld64.mold"; });
+assert let
+  linkers = (import ./registry.nix {}).linkers;
+  diagnostic = linkers.mold-apple-metadata-compat;
+  p = focusedPlan "mold-metadata-compatibility";
+  candidates = builtins.filter (c: c.host == "linux") p.cases;
+in diagnostic.patches == linkers.mold.patches ++ [ (builtins.elemAt diagnostic.patches (builtins.length linkers.mold.patches)) ]
+  && (builtins.elemAt diagnostic.patches (builtins.length linkers.mold.patches)).path == "patches/mold-apple-metadata-compat.patch"
+  && diagnostic.emulatedToolIdentity == { tool = 3; version = 80609536; }
+  && p.excluded == []
+  && lib.uniqueStrings (map (c: c.linker) candidates) == [ "mold" "mold-apple-metadata-compat" ]
+  && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern") candidates
+  && builtins.all (c: c.linker != "mold-apple-metadata-compat") (focusedPlan "alternative-linkers").cases;
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

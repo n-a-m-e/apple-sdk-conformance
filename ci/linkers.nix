@@ -53,6 +53,11 @@ in {
   apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";
     executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
   mold = mold // { patches = moldPatches; };
+  # Historical exact-match control; emitted tool identity is not provenance.
+  mold-apple-metadata-compat = mold // {
+    patches = moldPatches ++ [ "patches/mold-apple-metadata-compat.patch" ];
+    emulatedToolIdentity = { tool = 3; version = 80609536; };
+  };
   mold-upstream = mold;
   mold-main-upstream = mold // { sourceKey = "mold-main"; executable = "ld64.mold"; };
   bald = independent "bald" "bald-macho";

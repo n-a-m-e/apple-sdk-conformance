@@ -94,6 +94,11 @@ in {
     applications = [ (linux [ "minidarwin-21" "scalino-ios" ] both
       [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
   };
+  # Opt-in only: reproduce the proven Mold writer configuration against native ld.
+  mold-metadata-compatibility = {
+    applications = [ ((linux [ "minidarwin-21" ] both
+      [ "mold" "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; }) ];
+  };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [
@@ -114,7 +119,8 @@ in {
   alternative-linkers = {
     applications = [
       (linux [ "minidarwin-21" ] both
-        (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld")))
+        (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
+          && !(d ? emulatedToolIdentity))))
     ];
     regressions = map (linker: { inherit linker; compiler = "llvm22-clang"; })
       (linkerNames (d: builtins.elem "linux" d.hosts && d.executable == "aarch64-apple-darwin14-ld"));

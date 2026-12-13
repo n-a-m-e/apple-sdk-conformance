@@ -1,6 +1,6 @@
 # Design
 
-The [core objectives](../AGENTS.md) govern every component. This is a greenfield experiment, not a general build platform. No legacy compatibility, proprietary SDK on Linux, Docker, synthetic identities, reference-derived output rewriting, runtime certification or permanent reporting service. Lock generation and CI activation require explicit approval; all new routes need execution qualification.
+The [core objectives](../AGENTS.md) govern every component. This is a greenfield experiment, not a general build platform. No legacy compatibility, proprietary SDK on Linux, Docker, synthetic identities in ordinary measurements (the explicitly selected Mold metadata compatibility control is labelled separately), reference-derived output rewriting, runtime certification or permanent reporting service. Lock generation and CI activation require explicit approval; all new routes need execution qualification.
 
 ## Definitions and execution
 
