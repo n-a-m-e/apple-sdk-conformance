@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, read_evidence, verify_manifest, product_matches, source_identity
+from verify import digest, read_evidence, verify_manifest, product_matches, source_identity
 
 
 class EvidenceTests(unittest.TestCase):

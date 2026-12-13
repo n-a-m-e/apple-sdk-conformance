@@ -37,8 +37,7 @@ jobs:
         with:
           name: resolved-plan-${{ github.run_attempt }}
       - name: Validate current-attempt plan before cache access
-        shell: bash
-        run: bash scripts/check-run.sh
+        run: python3 scripts/worker.py --check-run
       - uses: Mic92/hestia@3ad9d4ba944c4e98a1a884e874b0d4cf2aca55e1
         if: runner.os == 'Linux'
         with:
@@ -47,11 +46,7 @@ jobs:
           read-only: 'true'
           wait-manifest-version: ${{ inputs.manifest-version }}
       - name: Execute planned cases
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f flake.lock
-          nix shell --no-update-lock-file ".#worker-tools" -c bash scripts/shard.sh
+        run: nix shell --no-update-lock-file ".#worker-tools" -c python3 scripts/worker.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -47,28 +47,31 @@ def execute(case, work, log):
 
     def run(*args, cwd=None, output=None, append=False, capture=False, check=True):
         args = [str(arg) for arg in args]
-        log.write(("+ " + shlex.join(args) + "\n").encode())
+        log.write(("+ " + (f"cd {shlex.quote(str(cwd))} && " if cwd else "") + shlex.join(args) + "\n").encode())
         log.flush()
         if output is not None:
             with Path(output).open("ab" if append else "wb") as stream:
                 result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                        stdout=stream, stderr=log, check=check)
+                                        stdout=stream, stderr=log)
         else:
             result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE if capture else log, stderr=log, check=check)
+                                    stdout=subprocess.PIPE if capture else log, stderr=log)
         if capture:
             log.write(result.stdout)
             log.flush()
-            return result.stdout.decode().strip()
-        return result.returncode
+        if check:
+            result.check_returncode()
+        return result.stdout.decode().strip() if capture else result.returncode
 
     def package(name, output="out"):
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) and re.fullmatch(r"[A-Za-z0-9_+-]+", output),
                 "invalid Nix package selection")
         roots = Path(os.environ["RUNNER_TEMP"]) / "nix-dependency-roots"
         roots.mkdir(exist_ok=True)
-        return Path(run("nix", "build", "--no-update-lock-file", "--out-link",
+        path = Path(run("nix", "build", "--no-update-lock-file", "--out-link",
                         roots / f"{name}-{output}", "--print-out-paths", f".#{name}^{output}", capture=True))
+        require(path.is_absolute() and path.is_dir(), "missing Nix output")
+        return path
 
     def xcrun(tool):
         return run("xcrun", "--sdk", sdkname, "--find", tool, capture=True)
@@ -433,7 +436,7 @@ def execute(case, work, log):
     except subprocess.CalledProcessError as exc:
         log.write((str(exc) + "\n").encode())
         return stage, exc.returncode
-    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         log.write(traceback.format_exc().encode())
         return "infrastructure" if stage != "setup" else stage, 1
 
@@ -441,7 +444,9 @@ def execute(case, work, log):
 def write_manifest(root):
     files = list(root.rglob("*"))
     require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in files), "nonregular evidence tree")
-    names = sorted(os.fsencode("./" + p.relative_to(root).as_posix()) for p in files if p.is_file())
+    names = sorted(os.fsencode("./" + p.relative_to(root).as_posix()) for p in files
+                   if p.is_file() and p != root / "SHA256SUMS")
+    require(names and all(not any(c in name for c in (b"\\", b"\n", b"\r")) for name in names), "invalid evidence filenames")
     with (root / "SHA256SUMS").open("wb") as stream:
         subprocess.run(["xargs", "-0", "sha256sum", "--"], cwd=root, input=b"\0".join(names) + b"\0",
                        stdout=stream, check=True)

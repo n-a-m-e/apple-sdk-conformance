@@ -1,4 +1,5 @@
 """Current-attempt plan/evidence verification; no historical imports."""
+import hashlib
 import json
 import os
 import plistlib
@@ -7,8 +8,73 @@ from pathlib import Path
 import subprocess
 import tarfile
 
-from evidence import (read_json, digest, require, product_matches,
-                      read_evidence, source_identity)
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def verify_manifest(root):
+    require(root.is_dir() and not root.is_symlink(), "nonregular evidence directory")
+    require(not any(parent.is_symlink() for parent in root.parents), "symlink evidence parent")
+    manifest_file = root / "SHA256SUMS"
+    entries = list(root.rglob("*"))
+    require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in entries), "nonregular evidence tree")
+    require(manifest_file.is_file(), "missing manifest")
+    # Recompute the worker's canonical checksum inventory from actual files.
+    # Never interpret a path supplied by the uploaded checksum manifest.
+    names = sorted((p.relative_to(root).as_posix() for p in entries if p.is_file() and p != manifest_file), key=os.fsencode)
+    require(all(not any(c in name for c in "\\\n\r") for name in names), "unsupported evidence filename")
+    hashes = {name: digest(root / name) for name in names}
+    require(manifest_file.read_bytes() == b"".join(
+        h.encode("ascii") + b"  ./" + os.fsencode(n) + b"\n" for n, h in hashes.items()), "manifest or checksum mismatch")
+    return hashes
+
+
+def read_evidence(root, case, replica, identity):
+    if not root.exists() and not root.is_symlink():
+        return None
+    manifest = verify_manifest(root)
+    require({"identity.json", "case.json", "worker.exit", "worker.log", "host.txt"} <= manifest.keys(), "missing worker identity")
+    require(read_json(root / "identity.json") == identity, "wrong run attempt or plan")
+    require(read_json(root / "case.json") == case | {"replica": replica}, "wrong case")
+    require(all((root / name).stat().st_size > 0 for name in ("host.txt", "worker.log")), "empty host or command log")
+    rc = int((root / "worker.exit").read_text())
+    require(0 <= rc <= 255, "invalid worker exit")
+    return {"root": root, "manifest": manifest, "exit": rc}
+
+
+def equal(a, b):
+    rc = subprocess.run(["cmp", "-s", str(a), str(b)]).returncode
+    require(rc in (0, 1), f"cmp failed: {rc}")
+    return rc == 0
+
+
+def product_matches(a, b, products):
+    """Report exact original bytes independently of other products and input identities."""
+    return {key: (a["manifest"][key] == b["manifest"][key]
+                  and equal(Path(a["root"]) / key, Path(b["root"]) / key))
+            if a and b and key in a["manifest"] and key in b["manifest"] else None
+            for key in products}
+
+
+def source_identity(root, manifest, definition, lock):
+    key = definition.get("sourceKey")
+    if key is None:
+        return None
+    require("source.nar" in manifest, "missing upstream source NAR")
+    actual = (root / "source.nar").read_text().strip()
+    node = lock["nodes"][lock["root"]]["inputs"][key]
+    require(actual == lock["nodes"][node]["locked"]["narHash"], "wrong locked source NAR")
+    return actual
 
 def inspect_unsigned(executable, triple, mode="arch"):
     arch = triple.split("-", 1)[0]
@@ -49,22 +115,7 @@ def inspect_bundle_members(tar, main):
                 f"signed or unreadable embedded Mach-O: {member.name}")
 
 
-lock = read_json(Path("flake.lock"))
-plan = read_json(Path("plan.json"))
-identity = read_json(Path("run.json"))
-require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
-                     "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
-        "resolved plan belongs to another run attempt")
 apple_inputs = {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
-cases = plan["cases"] + plan["regressionCases"]
-planned_ids = [c["id"] for c in cases]
-assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
-require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
-        "duplicate or missing planned cases")
-shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
-
-def evidence_root(case, replica):
-    return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
 
 
 # A single original-product validator for small fixtures, projects and CMake suites.
@@ -253,64 +304,86 @@ def regression(case, data):
     require(all(isinstance(t["code"], str) and t["code"] for t in native_tests), "missing native result code")
     return {"status": "complete", "exit": data["exit"]}
 
-def measure(case, replica):
-    rc = None
-    try:
-        data = read_evidence(evidence_root(case, replica), case, replica, identity)
-        if data is None:
-            return {"status": "missing"}
-        root, manifest, rc = data["root"], data["manifest"], data["exit"]
-        data["stage"] = (root / "failure-stage.txt").read_text().strip() if rc else None
-        require(not rc or "failure-stage.txt" in manifest, "missing failure stage")
-        if rc and data["stage"] == "setup":
-            outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
-        else:
-            source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
-            outcome = (regression if "suite" in case else application)(case, data)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
-        outcome = {"status": "invalid", "detail": str(exc)}
-        if rc is not None:
-            outcome["exit"] = rc
-    return outcome
+def main():
+    lock = read_json(Path("flake.lock"))
+    plan = read_json(Path("plan.json"))
+    identity = read_json(Path("run.json"))
+    require(identity == {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
+                         "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "plan": digest(Path("plan.json"))},
+            "resolved plan belongs to another run attempt")
+    cases = plan["cases"] + plan["regressionCases"]
+    planned_ids = [c["id"] for c in cases]
+    assigned_ids = [case for s in plan["shards"] for case in s["caseIds"]]
+    require(len(set(planned_ids)) == len(planned_ids) and sorted(assigned_ids) == sorted(planned_ids),
+            "duplicate or missing planned cases")
+    shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
+
+    def evidence_root(case, replica):
+        return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
+
+    def measure(case, replica):
+        rc = None
+        try:
+            data = read_evidence(evidence_root(case, replica), case, replica, identity)
+            if data is None:
+                return {"status": "missing"}
+            root, manifest, rc = data["root"], data["manifest"], data["exit"]
+            require(("failure-stage.txt" in manifest) == bool(rc), "inconsistent failure stage")
+            data["stage"] = (root / "failure-stage.txt").read_text().strip() if rc else None
+            require(not rc or data["stage"], "empty failure stage")
+            if rc and data["stage"] == "setup":
+                outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
+            else:
+                source_identity(root, manifest, case.get("appDefinition", case.get("source")), lock)
+                outcome = (regression if "suite" in case else application)(case, data)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
+            outcome = {"status": "invalid", "detail": str(exc)}
+            if rc is not None:
+                outcome["exit"] = rc
+        return outcome
 
 
-observations = {case["id"]: {"replicas": [measure(case, r) for r in (1, 2)]} for case in cases}
-definitions = {case["id"]: case for case in cases}
+    observations = {case["id"]: {"replicas": [measure(case, r) for r in (1, 2)]} for case in cases}
+    definitions = {case["id"]: case for case in cases}
 
 
-def products(case, replica):
-    return {"root": evidence_root(case, replica), "manifest": {
-        p: h for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items() if h is not None
-    }}
+    def products(case, replica):
+        return {"root": evidence_root(case, replica), "manifest": {
+            p: h for p, h in observations[case["id"]]["replicas"][replica - 1].get("sha256", {}).items() if h is not None
+        }}
 
 
-def product_names(case):
-    return set(case.get("products", [])) | {
-        p for o in observations[case["id"]]["replicas"] for p in o.get("sha256", {})
-    }
+    def product_names(case):
+        return set(case.get("products", [])) | {
+            p for o in observations[case["id"]]["replicas"] for p in o.get("sha256", {})
+        }
 
 
-# One comparison route for individual applications and CMake-discovered products.
-for case in cases:
-    row = observations[case["id"]]
-    if "ref" not in case:
-        continue
-    names = product_names(case)
-    row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names))
-    if not case["reference"]:
-        ref = definitions[case["ref"]]
-        names = sorted(names | product_names(ref))
-        row["referenceMatches"] = [
-            {"candidateReplica": i, "appleReplica": j,
-             "matches": product_matches(products(case, i), products(ref, j), names)}
-            for i in (1, 2) for j in (1, 2)
-        ]
+    # One comparison route for individual applications and CMake-discovered products.
+    for case in cases:
+        row = observations[case["id"]]
+        if "ref" not in case:
+            continue
+        names = product_names(case)
+        row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names))
+        if not case["reference"]:
+            ref = definitions[case["ref"]]
+            names = sorted(names | product_names(ref))
+            row["referenceMatches"] = [
+                {"candidateReplica": i, "appleReplica": j,
+                 "matches": product_matches(products(case, i), products(ref, j), names)}
+                for i in (1, 2) for j in (1, 2)
+            ]
 
-all_measured = bool(cases) and all(
-    o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
-report = Path("report")
-report.mkdir(exist_ok=True)
-summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
-(report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
-if not all_measured:
-    raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")
+    all_measured = bool(cases) and all(
+        o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
+    report = Path("report")
+    report.mkdir(exist_ok=True)
+    summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
+    (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
+    if not all_measured:
+        raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")
+
+
+if __name__ == "__main__":
+    main()
