@@ -211,13 +211,20 @@ assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cr
   == (let linkers = import ./linkers.nix; in
     builtins.filter (name: linkers.${name}.kind == "lld") (builtins.attrNames linkers));
 assert let
-  linkers = import ./linkers.nix;
+  linkers = (import ./registry.nix { experiment = null; }).linkers;
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
   first = linkers."llvm${builtins.head versions}";
-in builtins.all (version:
-  builtins.all (suffix: builtins.hasAttr ("llvm" + version + suffix) linkers)
-    [ "" "-upstream" "-pristine" ]
-  && linkers."llvm${version}".patches == first.patches) versions;
+  unpatched = d: d // { patches = []; upstreamPatches = []; };
+in builtins.all (version: let
+  patched = linkers."llvm${version}";
+  upstream = unpatched patched;
+in patched.patches == first.patches && patched.patches != []
+  && patched.packagingPatches
+  && linkers."llvm${version}-upstream" == upstream
+  && linkers."llvm${version}-pristine" == (upstream // { packagingPatches = false; })
+) versions
+  && linkers.mold-upstream == unpatched linkers.mold
+  && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; });
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);

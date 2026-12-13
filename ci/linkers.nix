@@ -19,17 +19,22 @@ let
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
     patches = [];
   };
-  llvm = v: (upstream v) // {
-    patches = llvmPatches;
+  llvmVariants = {
+    "" = { patches = llvmPatches; };
+    "-upstream" = {};
+    "-pristine" = { packagingPatches = false; };
   };
-  pristine = v: (upstream v) // { packagingPatches = false; };
   mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
   moldWithoutStubAlignment = mold // {
     patches = builtins.filter (p: p != "patches/mold-modern-stub-alignment.patch") moldPatches;
   };
   nativeStubAlignment = [ "-sectalign" "__TEXT" "__stubs" "2" ];
-  named = vs: prefix: fn: builtins.listToAttrs (map (v: { name = "llvm" + v + prefix; value = fn v; }) vs);
+  llvmLinkers = builtins.listToAttrs (builtins.concatMap (version:
+    map (suffix: {
+      name = "llvm" + version + suffix;
+      value = upstream version // llvmVariants.${suffix};
+    }) (builtins.attrNames llvmVariants)) versions);
 in {
   apple-modern = { kind = "native"; hosts = [ "macos" ]; baseline = "apple-modern";
     executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
@@ -43,4 +48,4 @@ in {
   mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   cctools = { kind = "cctools"; sourceKey = "cctools"; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = []; };
-} // named versions "" llvm // named versions "-upstream" upstream // named versions "-pristine" pristine
+} // llvmLinkers

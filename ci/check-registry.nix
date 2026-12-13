@@ -1,10 +1,7 @@
-# Only immutable input identities and the unmodified controls need extra checks.
+# Validate immutable input identities and component contracts.
 let
   registry = import ./registry.nix {};
-  permanent = import ./registry.nix { experiment = null; };
   sources = import ./sources.nix;
-  controls = builtins.filter (name: builtins.match ".+-(upstream|pristine)" name != null)
-    (builtins.attrNames permanent.linkers);
   narLock = import ./check-lock.nix;
 in
 assert builtins.deepSeq registry true;
@@ -29,7 +26,6 @@ assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeIn
 assert builtins.all (d: !(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
   (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
 assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
-assert builtins.all (name: let d = permanent.linkers.${name}; in
-  d.patches == [] && d.upstreamPatches == []
-  && (builtins.match ".+-pristine" name == null || d.packagingPatches == false)) controls;
+assert builtins.all (d: builtins.isBool d.packagingPatches)
+  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers ++ builtins.attrValues registry.sdks);
 { inherit narLock; }
