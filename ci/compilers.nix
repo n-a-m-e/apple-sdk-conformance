@@ -16,6 +16,7 @@ in {
     nixpkgs = sources.llvmNixpkgs version;
     package = "llvmPackages_" + version + ".clang-unwrapped";
     inherit version;
+    release = sources.llvmReleases.${version};
     executable = "clang"; arguments = [];
   };
 }) versions)

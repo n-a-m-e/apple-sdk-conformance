@@ -13,7 +13,7 @@ in {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;
   };
-  llvmNixpkgs = version: lock.llvm.${version}.nixpkgs or "nixpkgs";
+  llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   sdkReleases = lock.sdk;
   distributions = lock.distributions;

@@ -1,5 +1,6 @@
 let
-  releases = (import ./sources.nix).llvmReleases;
+  sources = import ./sources.nix;
+  releases = sources.llvmReleases;
   versions = builtins.attrNames releases;
   patchedVersions = builtins.filter (v: v != "17") versions;
   # Native ordered patch lists. Version differences are explicit, not feature
@@ -29,6 +30,8 @@ let
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: {
     kind = "lld"; version = v; release = releases.${v}; hosts = [ "linux" ]; baseline = "apple-modern";
+    nixpkgs = sources.llvmNixpkgs v;
+    package = "llvmPackages_" + v + ".lld";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
     patches = []; runtime = {};
   };

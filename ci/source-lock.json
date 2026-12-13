@@ -11,22 +11,28 @@
       "nixpkgs": "nixpkgs17"
     },
     "18": {
-      "version": "18.1.8"
+      "version": "18.1.8",
+      "nixpkgs": "nixpkgs"
     },
     "19": {
-      "version": "19.1.7"
+      "version": "19.1.7",
+      "nixpkgs": "nixpkgs"
     },
     "20": {
-      "version": "20.1.8"
+      "version": "20.1.8",
+      "nixpkgs": "nixpkgs"
     },
     "21": {
-      "version": "21.1.8"
+      "version": "21.1.8",
+      "nixpkgs": "nixpkgs"
     },
     "22": {
-      "version": "22.1.8"
+      "version": "22.1.8",
+      "nixpkgs": "nixpkgs"
     },
     "23": {
-      "version": "23.1.5"
+      "version": "23.1.5",
+      "nixpkgs": "nixpkgs"
     }
   },
   "distributions": {

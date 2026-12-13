@@ -19,6 +19,11 @@ assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
 assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "package-tree"
   || builtins.hasAttr d.assembly.package sources.distributions) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
+assert builtins.all (d: !(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
+  (builtins.attrValues registry.compilers ++ builtins.attrValues registry.linkers);
+assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeInputs)
+  (builtins.attrNames sources.llvmReleases);
+assert builtins.all (name: !(builtins.hasAttr name registry.linkers)) (builtins.attrNames registry.compilers);
 assert builtins.all (name: let d = permanent.linkers.${name}; in
   d.patches == [] && d.runtime == {}
   && (builtins.match ".+-pristine" name == null || d.packagingPatches == false)) controls;
