@@ -66,7 +66,7 @@ let
   };
   nativeDiscovery = resolve "focused" {
     name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
-    regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; }];
+    regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; tests = null; }];
   };
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
@@ -88,7 +88,7 @@ assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert nativeOnly.dependencies == [ "verify-tools" ];
-assert (builtins.head nativeDiscovery.cases).discover;
+assert (builtins.head nativeDiscovery.cases).tests == null;
 assert builtins.elem "clang-site-shell-22" nativeDiscovery.dependencies
   && builtins.elem "llvm22-clang" nativeDiscovery.dependencies;
 assert matrixPlan.counts.applications == 8;

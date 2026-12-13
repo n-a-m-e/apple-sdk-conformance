@@ -230,9 +230,9 @@ class EvidenceTests(unittest.TestCase):
 
     def test_cross_version_lit_checks_selected_linker_not_test_release(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
-                "mode": "cross18", "source": {"release": "llvmorg-18.1.8"},
+                "source": {"release": "llvmorg-18.1.8"},
                 "linkerDefinition": {"release": "22.1.8"},
-                "discover": False, "tests": ["arch.s"]}
+                "tests": ["arch.s"]}
         for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256"):
             (self.root / name).write_text("native evidence")
         (self.root / "lit.json").write_text(json.dumps({"tests": [

@@ -12,6 +12,9 @@
   #   compilers = [ "llvm21-clang" "llvm22-clang" ];
   #   linkers = [ "llvm22-upstream" "llvm22-unwind" ];
   # }];
+  # Optional original upstream lit tests; null selects directory discovery:
+  # regressions = [{ llvm = "18"; project = "lld"; directory = "MachO";
+  #   tests = [ "arch.s" ]; linker = "llvm22-unwind"; }];
   # Ordinary Nix attribute merging; no separate variant schema.
   components = base: {
     linkers.llvm22-unwind = base.linkers.llvm22-upstream // {

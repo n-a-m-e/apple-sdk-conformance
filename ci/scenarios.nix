@@ -16,8 +16,12 @@ let
   lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
   # Explicit cross-version controls: no substitution if a selected variant disappears.
   crossControls = [ "llvm17-upstream" "llvm18" "llvm19" "llvm20" "llvm21" "llvm22" "llvm23" ];
-  cross = names: map (linker: { inherit linker; }) names;
-  matching = names: map (linker: { inherit linker; suite = "matching"; }) names;
+  suite = import ./lit-suite.nix;
+  macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
+  cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
+  matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
+    macho linker llvm (suite.tests ++ (if builtins.elem llvm suite.matchingAdditionalVersions then suite.matchingAdditional else []))) names;
+  discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
@@ -155,32 +159,32 @@ in {
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {
     applications = [];
-    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
+    regressions = discoverMatching
       lldVariants;
     compilerSuites = [];
   };
   macho-llvm22 = {
     applications = [];
-    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
+    regressions = discoverMatching
       [ "llvm22" "llvm22-upstream" ];
     compilerSuites = [];
   };
   llvm-mc-versions = {
     applications = []; compilerSuites = [];
-    regressions = map (llvm: { inherit llvm; directory = "MC/MachO"; }) (import ./lit-suite.nix).compilerSiteVersions;
+    regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.compilerSiteVersions;
   };
   llvm-mc-regressions = {
     applications = []; compilerSuites = [];
-    regressions = [{ llvm = "22"; directory = "MC/MachO"; }];
+    regressions = [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
   };
   llvm-codegen-regressions = {
     applications = []; compilerSuites = [];
     regressions = [
-      { llvm = "22"; directory = "CodeGen/AArch64"; tests = [
+      { llvm = "22"; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
         "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
         "arm64-tls-darwin.ll" "darwinpcs-tail.ll"
       ]; }
-      { llvm = "22"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
+      { llvm = "22"; project = "llvm"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
     ];
   };
   clang-regressions = {
@@ -199,7 +203,7 @@ in {
   };
   macho-cross-discovery = {
     applications = [];
-    regressions = map (linker: { inherit linker; discover = true; })
+    regressions = map (linker: macho linker suite.commonVersion null)
       crossControls;
     compilerSuites = [];
   };
@@ -219,7 +223,7 @@ in {
   experimental = {
     applications = applications.experimental;
     regressions = cross (builtins.filter (name: name != "llvm22") crossControls)
-      ++ matching [ "llvm23" "llvm23-upstream" ] ++ cross [ "cctools" ];
+      ++ matching [ "llvm23" "llvm23-upstream" ] ++ [{ linker = "cctools"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
       "llvm-c" "llvm-cxx" "llvm-cxx-scalino"

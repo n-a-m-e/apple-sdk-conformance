@@ -81,58 +81,45 @@ let
   validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
   regressionRequests = lib.unique (select "regressions" ++ (if focused then experiment.regressions or [] else []));
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
-  classicRequests = builtins.filter (r: r ? linker && linkers.${r.linker}.kind == "cctools") regressionRequests;
+  classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
   classicCases = map (r:
     let compiler = "llvm22-clang"; in
-    assert builtins.attrNames r == [ "linker" ];
+    assert builtins.attrNames r == [ "linker" ] && linkers.${r.linker}.kind == "cctools";
     { id = "ld64-" + r.linker; inherit (r) linker; inherit compiler;
       runner = "ubuntu-24.04"; suite = "classic-ld64";
-      discover = false; tests = classic.tests; target = classic.target;
+      tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;
         inspectVersion = compilers.${compiler}.version; };
       runtime = linkers.${r.linker}.runtime; linkerDefinition = linkers.${r.linker};
       compilerDefinition = compilers.${compiler}; }
   ) classicRequests;
-  linkerRegressions = map (r:
-    let linker = r.linker; version = linkers.${linker}.version;
-        mode = r.suite or "cross18";
-        source = suite.matching.${if mode == "matching" then version else suite.commonVersion};
-        defaults = suite.tests ++ lib.optionals (mode == "matching" && builtins.elem version suite.matchingAdditionalVersions) suite.matchingAdditional;
-        discover = r.discover or false;
-        tests = if discover then null else r.tests or defaults;
-        baseId = "lit-" + linker + (if mode == "matching" then "-matching" else "");
-    in assert linkers.${linker}.kind == "lld";
-    assert builtins.elem mode [ "cross18" "matching" ];
-    assert builtins.all (k: builtins.elem k [ "linker" "tests" "suite" "discover" ]) (builtins.attrNames r);
-    # Focused experiments may select any real upstream test path without editing
-    # the permanent qualification catalog. The worker checks file existence.
-    assert builtins.isBool discover && (!discover || (focused && !(r ? tests)));
-    assert discover || (validTests tests && (focused || builtins.all (t: builtins.elem t defaults) tests));
+  # Every lit request names its upstream source release, project, directory and
+  # selection. A null test list delegates discovery to lit itself.
+  litCases = map (r:
+    let
+      inherit (r) llvm project directory tests;
+      compiler = "llvm" + llvm + "-clang";
+      lld = project == "lld";
+    in
+    assert builtins.attrNames r == ([ "directory" ] ++ lib.optional lld "linker" ++ [ "llvm" "project" "tests" ]);
+    assert builtins.elem llvm suite.versions && builtins.elem project [ "llvm" "clang" "lld" ];
+    assert lld || builtins.elem llvm suite.compilerSiteVersions;
+    assert !lld || linkers.${r.linker}.kind == "lld";
+    assert safeTestPath directory;
+    assert if tests == null then focused else validTests tests;
     {
-      id = baseId;
-      inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "lit";
-      project = "lld"; directory = "MachO";
-      runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker};
-    }
-  ) (builtins.filter (r: r ? linker && linkers.${r.linker}.kind != "cctools") regressionRequests);
-  # Compiler/assembler regression tests need no Apple SDK or selected linker.
-  # Configure the selected packaged LLVM release using its original upstream site.
-  llvmRegressions = map (r:
-    let version = r.llvm; inherit (r) directory;
-        project = r.project or "llvm";
-        tests = r.tests or null;
-    in assert focused && builtins.elem version suite.compilerSiteVersions;
-    assert builtins.all (k: builtins.elem k [ "llvm" "project" "directory" "tests" ]) (builtins.attrNames r);
-    assert builtins.elem project [ "llvm" "clang" ] && safeTestPath directory;
-    assert tests == null || validTests tests;
-    {
-      id = "lit-" + project + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
+      id = "lit-" + project + "-" + llvm + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory
+        + lib.optionalString lld ("-" + r.linker);
       suite = "lit"; runner = "ubuntu-24.04";
-      inherit project directory tests; discover = tests == null;
-      source = suite.matching.${version};
+      inherit project directory tests;
+      source = suite.matching.${llvm};
+    } // lib.optionalAttrs lld {
+      inherit (r) linker;
+      runtime = linkers.${r.linker}.runtime;
+      linkerDefinition = linkers.${r.linker};
     } // lib.optionalAttrs (project == "clang") {
-      compiler = "llvm" + version + "-clang";
-      compilerDefinition = compilers.${"llvm" + version + "-clang"};
+      inherit compiler;
+      compilerDefinition = compilers.${compiler};
     }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
   compilerSuites = import ./compiler-suites.nix;
@@ -158,7 +145,7 @@ let
     id = c.ref;
     source = builtins.removeAttrs c.source [ "inspectVersion" ];
   }) compilerCases);
-  cases = applicationCases ++ compilerCases ++ compilerReferences ++ linkerRegressions ++ llvmRegressions ++ classicCases;
+  cases = applicationCases ++ compilerCases ++ compilerReferences ++ litCases ++ classicCases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.unique xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
@@ -196,9 +183,6 @@ in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios) selected;
 assert unique requested;
-assert builtins.all (r: (r ? linker) != (r ? llvm)) regressionRequests;
-assert unique (map (r: if r ? llvm then (r.project or "llvm") + ":" + r.llvm + ":" + r.directory
-  else r.linker + ":" + (r.suite or "cross18")) regressionRequests);
 assert unique compilerRequests;
 assert !focused || (requested != [] || cases != []);
 assert unique (ids cases);

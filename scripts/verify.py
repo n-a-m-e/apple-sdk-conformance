@@ -287,7 +287,7 @@ def regression(case, data):
     # Only actual upstream regression suites need native lit results.
     require("lit.json" in m, "missing native lit report")
     require(not data["exit"] or stage == "test", "incomplete lit execution")
-    if case["discover"]:
+    if case["tests"] is None:
         require("discovered.txt" in m, "missing native discovery")
         inventory = (root / "discovered.txt").read_text().splitlines()
         require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")

@@ -310,7 +310,7 @@ def execute(case, work, log):
             original_tests = src / project / "test" / directory
             require(original_tests.is_dir() and original_tests.resolve().is_relative_to(src),
                     "missing or unsafe upstream test directory")
-            if not case["discover"]:
+            if case["tests"] is not None:
                 require(all((original_tests / name).is_file()
                             and (original_tests / name).resolve().is_relative_to(original_tests)
                             for name in case["tests"]), "missing or unsafe upstream test path")
@@ -368,8 +368,8 @@ def execute(case, work, log):
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
             test_root.mkdir(parents=True, exist_ok=True)
-            tests = [test_root] if case["discover"] else [test_root / n for n in case["tests"]]
-            if case["discover"]:
+            tests = [test_root] if case["tests"] is None else [test_root / n for n in case["tests"]]
+            if case["tests"] is None:
                 run("python3", lit, "--show-tests", *tests, output=evidence / "discovered.txt")
             stage = "test"
             run("python3", lit, "-v", "-j", "2", "--order=lexical", "--time-tests", "--output", "evidence/lit.json", *tests)
