@@ -380,9 +380,9 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "linker-version.txt").write_text("LLD 22.1.8")
         inventory = self.root / "discovered.txt"
         inventory.write_text("-- Available Tests --\n  lld :: MachO/arch.s\n")
-        def check(code, exit):
+        def check(code, exit, names=("lld :: MachO/arch.s",)):
             (self.root / "lit.json").write_text(json.dumps({"tests": [
-                {"name": "lld :: MachO/arch.s", "code": code}]}))
+                {"name": name, "code": code} for name in names]}))
             self.manifest()
             return regression(case, {"root": self.root, "manifest": verify_manifest(self.root),
                                      "stage": "test", "exit": exit})
@@ -401,6 +401,16 @@ class EvidenceTests(unittest.TestCase):
             check("PASS", 0)
         case["tests"] = ["arch.s"]
         inventory.write_text("-- Available Tests --\n  lld :: MachO/arch.s\n")
+        inventory.write_text("-- Available Tests --\n  lld :: MachO/arch.s\n  lld :: MachO/arch.s\n")
+        with self.assertRaisesRegex(ValueError, "native discovery disagrees"):
+            check("PASS", 0)
+        case["tests"] = None
+        with self.assertRaisesRegex(ValueError, "incomplete or unexpected lit suite"):
+            check("PASS", 0)
+        case["tests"] = ["arch.s"]
+        inventory.write_text("-- Available Tests --\n  lld :: MachO/arch.s\n")
+        with self.assertRaisesRegex(ValueError, "empty or duplicate native tests"):
+            check("PASS", 0, ("lld :: MachO/arch.s",) * 2)
         for code in ("PASS", "XFAIL", "UNSUPPORTED", "FLAKYPASS", "FIXED"):
             self.assertEqual(check(code, 0)["status"], "complete")
             with self.assertRaisesRegex(ValueError, "lit exit disagrees"):

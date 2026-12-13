@@ -1,4 +1,5 @@
 """Current-attempt plan/evidence verification; no historical imports."""
+from collections import Counter
 import hashlib
 import json
 import os
@@ -242,7 +243,7 @@ def classic_regression(case, data):
     root = data["root"]
     report = (root / "make-recursive.txt").read_text()
     results = re.findall(r"^cwd:[ \t]+\$root/([^\n]+)\ncmd:[^\n]*\nexit:[ \t]+([0-9]+)$", report, re.MULTILINE)
-    require(sorted(name for name, _ in results) == sorted(case["tests"]), "incomplete upstream Makefile inventory")
+    require(Counter(name for name, _ in results) == Counter(case["tests"]), "incomplete upstream Makefile inventory")
     require(all(0 <= int(status) <= 65535 for _, status in results), "invalid native wait status")
     require(data["exit"] == 0, "classic Makefile collection incomplete")
     return {"status": "complete", "exit": data["exit"]}
@@ -293,16 +294,16 @@ def regression(case, data):
     require("discovered.txt" in m, "missing native discovery")
     inventory = (root / "discovered.txt").read_text().splitlines()
     require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
-    expected = [line.strip() for line in inventory[1:] if line.strip()]
+    expected = Counter(line.strip() for line in inventory[1:] if line.strip())
     require(all(name.startswith(prefix) for name in expected), "unexpected discovered suite")
     # The native inventory is authoritative for both selection forms. Explicit
     # requests must also be present; discovery must not silently drop a file.
-    require(case["tests"] is None or sorted(expected) == sorted(prefix + name for name in case["tests"]),
+    require(case["tests"] is None or expected == Counter(prefix + name for name in case["tests"]),
             "native discovery disagrees with explicit selection")
     native_tests = read_json(root / "lit.json")["tests"]
-    names = [t["name"] for t in native_tests]
-    require(names and len(names) == len(set(names)), "empty or duplicate native tests")
-    require(sorted(names) == sorted(expected), "incomplete or unexpected lit suite")
+    names = Counter(t["name"] for t in native_tests)
+    require(names and all(count == 1 for count in names.values()), "empty or duplicate native tests")
+    require(names == expected, "incomplete or unexpected lit suite")
     # Native lit Test.py ResultCode.isFailure and main.py exit semantics.
     # FIXED is a newer native success code; retain it without remapping.
     failures = {"UNRESOLVED", "TIMEOUT", "FAIL", "XPASS"}
