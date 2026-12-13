@@ -95,6 +95,14 @@ assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
 assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-target" ]) matrixPlan.excluded;
+assert let
+  sdks = builtins.filter (d: d.host == "linux") (builtins.attrValues (import ../sdks.nix));
+  supported = builtins.foldl' (n: d: n + builtins.length d.targets) 0 sdks;
+  p = focusedPlan "sdk-comparison";
+in candidateCount "sdk-comparison" == 2 * supported
+  && p.counts.applications == 2 * supported + 6
+  && p.counts.excluded == 2 * (3 * builtins.length sdks - supported)
+  && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
 assert candidateCount "minidarwin-releases" == 24;
 assert candidateCount "osxcross-releases" == 74;
 assert candidateCount "zig-sdks" == 32;

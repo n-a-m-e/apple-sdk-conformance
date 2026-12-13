@@ -59,6 +59,14 @@ in {
     }) [ "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
+  # One common cross-implementation control, including negative SDK fixtures.
+  sdk-comparison = {
+    applications = let sdks = import ../sdks.nix; in [
+      (linux (builtins.filter (name: sdks.${name}.host == "linux")
+        (builtins.attrNames sdks)) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
+    ];
+    regressions = []; compilerSuites = [];
+  };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
     applications = [
