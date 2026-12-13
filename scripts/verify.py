@@ -110,9 +110,8 @@ def application(case, replica):
         valid, errors = {}, {}
         if not project and stage == "link" and data["exit"]:
             try:
-                link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
+                link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                 require(link_inputs <= m.keys(), "missing failed link inputs")
-                require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
                 inputs |= link_inputs
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors["link-inputs"] = str(exc)
@@ -123,9 +122,8 @@ def application(case, replica):
                     inspect_unsigned(root / product, case["triple"], "object")
                 elif product == "executable":
                     if not project:
-                        link_inputs = {"linker.sha256", "linker-version.txt", "switches.json", "link-command.txt"}
+                        link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                         require(link_inputs <= m.keys(), "missing link inputs")
-                        require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
                         inputs |= link_inputs
                     inspect_unsigned(root / product, case["triple"])
                 elif product == "payload.tar":
@@ -234,25 +232,22 @@ def regression(case, replica):
             if case["suite"] != "compiler-suite":
                 return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            required = {"source.json", "linker.sha256", "switches.json",
-                        sdk_identity, "tools.sha256", "toolchain.cmake", "configure.log"}
+            required = {"source.json", "linker.sha256",
+                        sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"}
             require(required <= m.keys(), "missing rejected CMake configuration inputs")
             source = source_identity(root, m, {"source": case["source"]["uri"]})
-            require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
             return {"status": "build-failed", "stage": stage, "exit": data["exit"],
                     "source": source,
                     "inputs": {n: m[n] for n in sorted(required)}}
         llvm_suite = case["suite"] == "upstream-llvm"
         required = ({"source.json", "llvm-config.txt", "llvm-tools.nar", "CMakeCache.txt"}
-                    if llvm_suite else {"source.json", "linker.sha256", "switches.json"})
+                    if llvm_suite else {"source.json", "linker.sha256"})
         if not required <= m.keys():
             return {"status": "unavailable", "exit": data["exit"]} if data["exit"] else {"status": "invalid", "detail": "missing suite inputs"}
-        if not llvm_suite:
-            require(read_json(root / "switches.json") == case["runtime"], "wrong linker runtime switches")
         source = source_identity(root, m, {"source": case["source"]["uri"]})
         compiler_suite = case["suite"] == "compiler-suite"
         if not compiler_suite:
-            require({"cmake-site.log", "lit.site.cfg.py"} <= m.keys(), "missing generated upstream site")
+            require("lit.site.cfg.py" in m, "missing generated upstream site")
         if llvm_suite:
             config = (root / "llvm-config.txt").read_text().splitlines()
             require("version=" + case["source"]["release"].removeprefix("llvmorg-") in config,
@@ -270,7 +265,7 @@ def regression(case, replica):
                   if llvm_suite else "lld :: MachO/")
         if compiler_suite:
             sdk_identity = "apple-sdk.txt" if case.get("reference") else "sdk.nar"
-            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "build.log"} <= m.keys(), "incomplete compiler-suite evidence")
+            require({"artifacts.json", sdk_identity, "tools.sha256", "toolchain.cmake", "worker.log"} <= m.keys(), "incomplete compiler-suite evidence")
             artifacts = read_json(root / "artifacts.json")
             require(isinstance(artifacts, list) and artifacts, "empty CMake artifact inventory")
             paths = [a["path"] for a in artifacts]
@@ -308,7 +303,7 @@ def regression(case, replica):
                     build["productErrors"][path] = str(exc)
             return {"status": "invalid" if build["productErrors"] else "complete",
                     "exit": build_rc, "source": source, "host": m["host.txt"],
-                    "linker": m["linker.sha256"], "switches": m["switches.json"], **build}
+                    "linker": m["linker.sha256"], **build}
         # Only actual upstream regression suites need native lit results.
         require({"lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
         require(not data["exit"] or stage == "test", "incomplete lit execution")
@@ -334,7 +329,7 @@ def regression(case, replica):
             build["inventory"] = sorted(discovered)
         else:
             require(set(tests) == discovered, "incomplete discovered lit suite")
-        linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"], "switches": m["switches.json"]}
+        linker_inputs = {} if llvm_suite else {"linker": m["linker.sha256"]}
         return {"status": "complete", "tests": tests,
                 "exit": data["exit"], "source": source, "host": m["host.txt"], **linker_inputs, **build}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:

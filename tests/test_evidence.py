@@ -18,6 +18,7 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "identity.json").write_text(json.dumps(self.identity))
         (self.root / "case.json").write_text(json.dumps(self.case | {"replica": 1}))
         (self.root / "worker.exit").write_text("0\n")
+        (self.root / "worker.log").write_text("native output\n")
         (self.root / "host.txt").write_text("fixture host\n")
         (self.root / "object").write_bytes(b"test object")
         self.manifest()

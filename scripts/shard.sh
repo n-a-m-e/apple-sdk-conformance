@@ -31,8 +31,7 @@ while IFS= read -r id; do
   mkdir evidence
   cp run.json evidence/identity.json
   printf '%s\n' "$CASE_JSON" > evidence/case.json
-  jq -S '.runtime // {}' <<< "$CASE_JSON" > evidence/switches.json
-  mapfile -t runtime < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' evidence/switches.json)
+  mapfile -t runtime < <(jq -r '.runtime // {} | to_entries[] | "\(.key)=\(.value)"' evidence/case.json)
   # Record only explicit non-secret environment fields, never a full env dump.
   {
     uname -srm

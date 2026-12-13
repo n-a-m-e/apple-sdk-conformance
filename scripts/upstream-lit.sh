@@ -58,7 +58,7 @@ if [ "$(jq -er .suite <<< "$CASE_JSON")" = upstream-llvm ]; then
       -DLLVM_LINK_LLVM_DYLIB="$dylib" -DLLVM_ENABLE_RTTI=ON -DLLVM_ENABLE_FFI=ON \
       -DLLVM_TABLEGEN="$tblgen/bin/llvm-tblgen" \
       -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
-      -DCMAKE_BUILD_TYPE="$build_mode" > evidence/cmake-site.log 2>&1
+      -DCMAKE_BUILD_TYPE="$build_mode"
   stage=inventory
   mkdir -p "$build/bin"
   for tool in "$llvm"/bin/*; do ln -s "$tool" "$build/bin/"; done
@@ -103,7 +103,7 @@ nix develop --no-update-lock-file "path:$PWD#lld-site-shell-$inspect" -c \
     -DLLVM_INCLUDE_TESTS=ON -DLLVM_BUILD_TESTS=OFF \
     -DLLVM_EXTERNAL_LIT="$src/llvm/utils/lit/lit.py" \
     -DLLVM_TABLEGEN_EXE="$tblgen/bin/llvm-tblgen" \
-    -DCMAKE_BUILD_TYPE=Release > evidence/cmake-site.log 2>&1
+    -DCMAKE_BUILD_TYPE=Release
 stage=inventory
 site="$build/test/lit.site.cfg.py"
 test -f "$site"

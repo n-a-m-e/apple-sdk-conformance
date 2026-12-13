@@ -90,7 +90,7 @@ cmake -S "$src" -B "$build" -G Ninja --toolchain "$toolchain" \
   -DTEST_SUITE_EXTRA_CXX_FLAGS="$(jq -r '.flags | join(" ")' "$cfg")" \
   -DTEST_SUITE_EXTRA_EXE_LINKER_FLAGS="$(jq -r '.flags | join(" ")' "$cfg")" \
   -DTEST_SUITE_RUN_BENCHMARKS=OFF -DTEST_SUITE_COLLECT_COMPILE_TIME=OFF \
-  -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF 2>&1 | tee evidence/configure.log
+  -DTEST_SUITE_COLLECT_CODE_SIZE=OFF -DTEST_SUITE_DISABLE_PIE=OFF
 stage=inventory
 # Consume CMake's own codemodel, not a second build-target registry.
 reply="$build/.cmake/api/v1/reply"
@@ -114,7 +114,7 @@ mapfile -t targets < <(jq -r '.[].name' evidence/artifacts.json)
 # Ninja continues independent targets after failures and records completed edges.
 stage=build
 build_rc=0
-cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 2>&1 | tee evidence/build.log || build_rc=$?
+cmake --build "$build" --target "${targets[@]}" --parallel 2 --verbose -- -k 0 || build_rc=$?
 stage=collect
 if [ -f "$build/.ninja_log" ]; then
   cp "$build/.ninja_log" evidence/ninja.log
