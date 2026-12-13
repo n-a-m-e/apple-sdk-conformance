@@ -64,6 +64,14 @@ in {
     morpheus-headers = partial "morpheus" [ "device" "simulator" ] { "usr/include" = "darwin-libs/libmorpheussys/include/sdk"; };
     gnustep-libobjc2 = partial "gnustep-libobjc2" [ "device" "simulator" ] { "usr/include/objc" = "objc"; };
     gnustep-base = partial "gnustep-base" [ "device" "simulator" ] { "usr/include" = "Headers"; };
+    vinix-ios = partial "vinix-ios" [ "device" ] { "usr/lib/libSystem.tbd" = "examples/ios-2048/sdk/libSystem.tbd"; };
+    vinix-calculator = partial "vinix-ios" [ "device" ] { "usr/lib/libSystem.tbd" = "examples/ios-calculator/api/libSystem.tbd"; };
+    vphone-linux-sdk = partial "vphone-linux-sdk" [ "device" ] { "usr/lib/libSystem.tbd" = "tools/guestbench/nosdk/libSystem.tbd"; };
+    librecompat-headers = partial "librecompat" [ "device" "simulator" ] { "usr/include" = "install-include"; };
+    darling-cocotron = partial "darling-cocotron" [ "device" "simulator" ] { "usr/include" = "CoreGraphics/include"; };
+    vibedarling-headers = partial "vibedarling" [ "simulator" ] { "usr/include" = "basic-headers"; };
+    noai-darling-headers = partial "noai-darling" [ "simulator" ] { "usr/include" = "basic-headers"; };
+    rosemary-headers = partial "rosemary" [ "device" ] { "usr/include" = "crates/darwin/src/rosemary/example_extension"; };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";

@@ -38,6 +38,13 @@
     sold = { url = "github:bluewhalesystems/sold/59577929295b33e80da9e901f09543b4c4446c11"; flake = false; };
     forged = { url = "github:danielchristiancazares/forged/b24edfd5ed030543a3a5f4ecfe779cf39402a277"; flake = false; };
     cctools-current = { url = "github:tpoechtrager/cctools-port/ef969083aecf77dee1814d6961a06b88af23edef"; flake = false; };
+    vinix-ios = { url = "github:vinixorg/vinix/7d9d29514c665f5b0a055d1eb6cf7963fd8808ba"; flake = false; };
+    vphone-linux-sdk = { url = "github:YahiaAngelo/vphone-linux/5c4e0ec33c0189ee10d484d965848b3b9d37e39f"; flake = false; };
+    librecompat = { url = "github:Torrekie/librecompat/75b7bccb5ded925cb636414e7d650b17b4c4892a"; flake = false; };
+    darling-cocotron = { url = "github:darlinghq/darling-cocotron/f255831ac250d6ced32478514d70b93ee92404f7"; flake = false; };
+    vibedarling = { url = "github:deepai-org/vibedarling-darling/accee8af7b35e4fd0af6736e5f2f27456d8071d0"; flake = false; };
+    noai-darling = { url = "github:NoAiDarling/NoAiDarling/48ba117390330a0af518e0d57b5a6d276e14e84d"; flake = false; };
+    rosemary = { url = "github:microlift/rosemary/3135216cf97d7d86a30c0e1ecaef03909677b298"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };
