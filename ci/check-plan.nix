@@ -208,13 +208,13 @@ in builtins.all (name: builtins.all (version: builtins.any (c:
   (c.suite or "") == "lit" && c.project == "lld" && c.linker == name
   && c.source.inspectVersion == version && c.tests == suite.tests) cases)
   (lib.unique [ suite.commonVersion linkers.${name}.version ]))
-  (builtins.filter (name: linkers.${name}.kind == "lld") (builtins.attrNames linkers));
+  (builtins.filter (name: linkers.${name}.executable == "ld64.lld") (builtins.attrNames linkers));
 assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).commonVersion
   && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
   (focusedPlan "macho-cross-discovery").cases;
 assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cross-discovery").cases)
   == (let linkers = import ./linkers.nix; in
-    builtins.filter (name: linkers.${name}.kind == "lld") (builtins.attrNames linkers));
+    builtins.filter (name: linkers.${name}.executable == "ld64.lld") (builtins.attrNames linkers));
 assert let
   linkers = (import ./registry.nix { experiment = null; }).linkers;
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;

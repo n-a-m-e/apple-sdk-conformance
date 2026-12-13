@@ -23,7 +23,7 @@ let
   };
   pairedSuites = fixtures: [ (suites fixtures [ "minidarwin-21" "scalino-ios" ]) ];
   linkerRegistry = import ./linkers.nix;
-  lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
+  lldVariants = builtins.filter (name: linkerRegistry.${name}.executable == "ld64.lld") (builtins.attrNames linkerRegistry);
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;

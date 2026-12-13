@@ -86,7 +86,9 @@ let
   classicRequests = builtins.filter (r: !(r ? llvm)) regressionRequests;
   classicCases = map (r:
     let inherit (r) compiler linker; cc = compilers.${compiler}; in
-    assert builtins.attrNames r == [ "compiler" "linker" ] && linkers.${linker}.kind == "cctools";
+    assert builtins.attrNames r == [ "compiler" "linker" ];
+    assert linkers.${linker}.executable == "aarch64-apple-darwin14-ld"
+      && builtins.elem "linux" linkers.${linker}.hosts;
     assert cc.executable == "clang" && cc ? version && builtins.elem "linux" cc.hosts;
     { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;
       host = "linux"; suite = "classic-ld64";
@@ -106,7 +108,9 @@ let
     in
     assert builtins.attrNames r == ([ "directory" ] ++ lib.optional lld "linker" ++ [ "llvm" "project" "tests" ]);
     assert builtins.elem llvm suite.versions && builtins.elem project [ "llvm" "clang" "lld" ];
-    assert !lld || linkers.${r.linker}.kind == "lld";
+    assert !lld || (let ld = linkers.${r.linker}; in
+      ld.executable == "ld64.lld" && ld ? version && ld ? release
+      && builtins.elem "linux" ld.hosts);
     assert safeTestPath directory;
     assert tests == null || validTests tests;
     {

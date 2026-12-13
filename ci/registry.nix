@@ -12,17 +12,6 @@ let
     assert builtins.match "patches/[A-Za-z0-9._/-]+[.]patch" path != null;
     assert builtins.match "(.*[/])?[.][.](/.*)?" path == null;
     { inherit path; sha256 = builtins.hashFile "sha256" (../. + "/${path}"); };
-  # All direct application commands use one ordered argv contract. Keep
-  # native tool differences in the registry, never in the execution worker.
-  linkCommand = definition:
-    if definition.hosts == [ "macos" ] then [
-      "{compiler}" "-target" "{triple}" "-isysroot" "{sdk}" "{linkFlags}"
-      "-Wl,-no_adhoc_codesign" "{object}" "{libraries}" "-o" "{output}"
-    ] else [
-      "{linker}" "-arch" "{arch}" "-platform_version" "{platform}"
-      "{deployment}" "{sdkVersion}" "-no_adhoc_codesign" "{linkFlags}"
-      "-syslibroot" "{sdk}" "{object}" "-lSystem" "{libraries}" "-o" "{output}"
-    ];
   normalize = family: definition:
     let
       patches = map localPatch (definition.patches or []);
@@ -30,18 +19,14 @@ let
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
     (if family == "sdks" then {} else { packageAttrs = {}; packagingPatches = true; }) //
-    (if family == "compilers" then {
-      targetVariables = {};
-    } else if family == "linkers" then {
-      linkCommand = linkCommand definition;
-    } else {}) // definition // { inherit patches upstreamPatches; };
+    (if family == "compilers" then { targetVariables = {}; } else {})
+    // definition // { inherit patches upstreamPatches; };
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
       && !(builtins.hasAttr name defs)
       && (additions.${name}.host or "linux") == "linux"
-      && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ]
-      && (additions.${name}.kind or "") != "native")
+      && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ])
       (builtins.attrNames additions);
     builtins.mapAttrs (_: normalize family) (defs // additions);
 in {

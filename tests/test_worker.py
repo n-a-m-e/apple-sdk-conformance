@@ -44,7 +44,7 @@ class WorkerTests(unittest.TestCase):
                                   "{flags}", "{metadataFlags}", "-c", "{source}", "-o", "{object}"]],
             },
             "linker": "llvm22-upstream", "linkerDefinition": {
-                "kind": "lld", "executable": "ld64.lld", "linkFlags": ["-fixup_chains"],
+                "executable": "ld64.lld", "linkFlags": ["-fixup_chains"],
                 "linkCommand": ["{linker}", "-arch", "{arch}", "-platform_version", "{platform}",
                                 "{deployment}", "{sdkVersion}", "-no_adhoc_codesign", "{linkFlags}",
                                 "-syslibroot", "{sdk}", "{object}", "-lSystem", "{libraries}", "-o", "{output}"],
@@ -270,7 +270,7 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
@@ -314,7 +314,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"kind": "native", "executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
