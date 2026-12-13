@@ -252,6 +252,17 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(args[i + 1:i + 4], ["ios-simulator", "17.4", "26.2"])
         self.assertEqual(args[args.index("-arch") + 1], "arm64")
 
+    def test_compiler_target_variables_do_not_override_link_target(self):
+        case = dict(self.case, compilerDefinition=dict(self.case["compilerDefinition"],
+                    targetVariables={"arm64": {"triple": "compiler-only-target"}}))
+        self.assertEqual(self.measure(case), (None, 0))
+        compile_args = next(args for args, _, _ in self.commands if "-c" in args)
+        self.assertEqual(compile_args[compile_args.index("-target") + 1], "compiler-only-target")
+        link_args = next(args for args, _, _ in self.commands if "-platform_version" in args)
+        self.assertEqual(link_args[link_args.index("-arch") + 1], "arm64")
+        self.assertEqual(link_args[link_args.index("-syslibroot") + 1],
+                         str(self.root / "store/sdk-public-device"))
+
     def test_native_zig_linker_uses_selected_target_triple(self):
         definition = {
             "executable": "zig", "linkFlags": [],

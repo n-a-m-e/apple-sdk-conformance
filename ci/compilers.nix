@@ -45,17 +45,14 @@ in {
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; compileSteps = driver []; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
-  value = { hosts = [ "linux" ]; baseline = "apple-clang";
-    inherit (sources.zigReleases.${version}) nixpkgs package release;
-    executable = "zig"; compileSteps = driver [ "cc" ]; };
+  value = native sources.zigReleases.${version}.package "zig" // {
+    inherit (sources.zigReleases.${version}) nixpkgs release;
+    compileSteps = driver [ "cc" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
-  value = {
-    hosts = [ "linux" ]; baseline = "apple-clang";
+  value = native ("llvmPackages_" + version + ".clang-unwrapped") "clang" // {
     nixpkgs = sources.llvmNixpkgs version;
-    package = "llvmPackages_" + version + ".clang-unwrapped";
     inherit version;
     release = sources.llvmReleases.${version};
-    executable = "clang"; compileSteps = driver [];
   };
 }) versions)

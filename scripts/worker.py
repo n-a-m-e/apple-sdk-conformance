@@ -155,8 +155,8 @@ def execute(case, work, log, dependencies):
                 flags.append(f"--embed-dir={embed}")
             stage = "compiler"
             definition = case["compilerDefinition"]
-            values = dict(compiler=str(cc), arch=arch, triple=triple, sdk=str(root),
-                          source=str(source), object="payload/main.o", flags=flags,
+            target_values = dict(compiler=str(cc), arch=arch, triple=triple, sdk=str(root))
+            values = dict(target_values, source=str(source), object="payload/main.o", flags=flags,
                           metadataFlags=case["profile"]["metadataFlags"])
             values.update(definition.get("targetVariables", {}).get(arch, {}))
             commands = [command(argv, values, cc.parent) for argv in definition["compileSteps"]]
@@ -197,10 +197,9 @@ def execute(case, work, log, dependencies):
                     require(source.is_relative_to(source_root) and not dest.is_absolute() and ".." not in dest.parts
                             and str(dest) != leaf and not (bundle / dest).exists(), "invalid resource")
                     run("install", "-D", "-m", "644", source, bundle / dest)
-            values = dict(compiler=str(cc), linker=str(ld), arch=arch, triple=triple,
-                          processor=processor, abiSuffix=abi_suffix,
+            values = dict(target_values, linker=str(ld), processor=processor, abiSuffix=abi_suffix,
                           platform="ios" + abi_suffix, deployment=deployment,
-                          sdk=str(root), sdkVersion=case["profile"]["sdkVersion"],
+                          sdkVersion=case["profile"]["sdkVersion"],
                           object="evidence/main.o", output=str(exe),
                           linkFlags=definition["linkFlags"], libraries=app.get("linkFlags", []))
             cmd = command(definition["linkCommand"], values, ld.parent)
