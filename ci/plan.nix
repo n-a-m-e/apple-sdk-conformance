@@ -57,7 +57,7 @@ let
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
      });
-  distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
+  byId = rows: builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows);
   scenarios = import ./scenarios.nix;
   expand = s:
     let dimensions = {
@@ -86,7 +86,8 @@ let
   partitioned = builtins.partition (c: c ? reasons) paired;
   excluded = partitioned.right;
   eligible = partitioned.wrong;
-  applicationCases = distinct (eligible ++ map applicationReference eligible);
+  applicationsById = byId (eligible ++ map applicationReference eligible);
+  applicationCases = builtins.attrValues applicationsById;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null;
@@ -148,6 +149,7 @@ let
         else lib.unique (builtins.concatMap (c: c.tests) rows);
     }) (builtins.groupBy (c: c.id) litRequests);
   cases = applicationCases ++ litCases ++ classicCases;
+  casesById = byId cases;
   ids = cs: map (c: c.id) cs;
   unique = xs: builtins.length xs == builtins.length (lib.uniqueStrings xs);
   # Up to 128 shards per runner label, two jobs per shard. Matrices carry
@@ -193,10 +195,10 @@ assert !focused || builtins.all (key: builtins.elem key
 assert unique requested;
 assert builtins.sort builtins.lessThan (ids eligible ++ ids excluded)
   == builtins.sort builtins.lessThan requested;
-assert builtins.all (c: builtins.elem c.id (ids applicationCases)) eligible;
+assert builtins.all (c: builtins.hasAttr c.id applicationsById) eligible;
 assert !focused || (requested != [] || cases != []);
-assert unique (ids cases);
-assert builtins.all (c: !(c ? ref) || builtins.any (r: r.host == "macos" && r.id == c.ref) cases) cases;
+assert builtins.length cases == builtins.length (builtins.attrNames casesById);
+assert builtins.all (c: !(c ? ref) || (builtins.hasAttr c.ref casesById && casesById.${c.ref}.host == "macos")) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
 { inherit scope selected cases excluded shards dependencies;

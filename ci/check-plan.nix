@@ -34,7 +34,7 @@ let
       select = c: { inherit (c) app target sdk compiler linker; };
       groups = builtins.concatMap (name: scenarios.${name}.applications or []) entry.plan.selected
         ++ (if entry.experiment == null then [] else entry.experiment.applications or []);
-      requested = lib.unique (builtins.concatMap (g: lib.mapCartesianProduct (c: c) {
+      requested = builtins.groupBy builtins.toJSON (builtins.concatMap (g: lib.mapCartesianProduct (c: c) {
         app = g.apps; target = g.targets; sdk = g.sdks; compiler = g.compilers; linker = g.linkers;
       }) groups ++ (if entry.experiment == null then [] else entry.experiment.cases or []));
       cases = builtins.filter (c: c ? ref) entry.plan.cases;
@@ -43,11 +43,10 @@ let
         compiler = registry.compilers.${c.compiler}.baseline;
         linker = registry.linkers.${c.linker}.baseline;
       };
-      expected = lib.unique (requested ++ map reference
-        (builtins.filter (c: builtins.elem (select c) requested) cases));
-      actual = map select (cases ++ entry.plan.excluded);
-    in builtins.length actual == builtins.length expected
-      && builtins.all (c: builtins.elem c actual) expected;
+      expected = lib.uniqueStrings (builtins.attrNames requested ++ map (c: builtins.toJSON (reference c))
+        (builtins.filter (c: builtins.hasAttr (builtins.toJSON (select c)) requested) cases));
+      actual = lib.sort builtins.lessThan (map (c: builtins.toJSON (select c)) (cases ++ entry.plan.excluded));
+    in actual == expected;
   focusedPlans = map (scenario: let e = {
     name = scenario; hypothesis = "Structural check of focused selection";
     scenarios = [ scenario ];
@@ -69,6 +68,8 @@ let
       replicas = builtins.concatMap (host:
         map (r: r // { inherit host; }) p.${host}.include
       ) [ "linux" "macos" ];
+      replicasByShard = builtins.groupBy (r: r.shard) replicas;
+      casesById = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
     in
     builtins.deepSeq p true
     && regressionCoverage entry
@@ -112,10 +113,10 @@ let
       || (c.source ? inspectVersion) == (c.host == "linux")) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
     && builtins.all (s:
-      let rows = builtins.filter (r: r.shard == s.id) replicas; in
+      let rows = replicasByShard.${s.id} or []; in
       lib.sort builtins.lessThan (map (r: r.replica) rows) == [ 1 2 ]
       && builtins.all (r: r.runner == s.runner
-        && builtins.all (c: !(builtins.elem c.id s.caseIds) || c.host == r.host) p.cases) rows
+        && builtins.all (id: casesById.${id}.host == r.host) s.caseIds) rows
     ) p.shards;
   registryChecks = import ./check-registry.nix;
   sample = resolve "focused" example;
