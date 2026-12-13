@@ -417,12 +417,12 @@ def execute(case, work, log, dependencies):
             tests.mkdir(parents=True)
             (work / "bin").mkdir()
             upstream = src / "unit-tests"
-            run("cp", "-R", upstream / "bin", upstream / "include", work / "unit-tests")
+            for name in ("bin", "include"):
+                (tests.parent / name).symlink_to(upstream / name, target_is_directory=True)
             run("cp", "-R", *[upstream / "test-cases" / n for n in case["tests"]], tests)
-            run("chmod", "-R", "u+w", work)
+            run("chmod", "-R", "u+w", tests)
             (work / "bin/nm").symlink_to(nm)
             resource = run(cc, "-print-resource-dir", capture=True)
-            prepend_path(work / "bin")
             env["LD_UNIT_TEST_CONCURRENCY"] = "2"
             stage = "test"
             run("timeout", "360", "perl", "../bin/make-recursive.pl", "all", "ARCH=" + target.split("-", 1)[0],

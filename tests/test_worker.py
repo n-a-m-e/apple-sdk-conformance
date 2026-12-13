@@ -138,6 +138,8 @@ class WorkerTests(unittest.TestCase):
             Path(args[args.index("-cf") + 1]).write_bytes(b"mock archive")
         elif args[0] in ("cp", "chmod"):
             pass
+        elif args[:3] == ["timeout", "360", "perl"]:
+            out = b"native Makefile report\n"
         elif args[0] == "xcodebuild" and args[-1] == "build":
             rc = 1
         elif args[0].endswith("/bin/isim") and args[1] == "build":
@@ -432,6 +434,28 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/clang/test/CodeGen/a.c")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/discovered.txt").is_file())
+
+    def test_classic_uses_immutable_helpers_and_native_make_path(self):
+        upstream = self.root / "store/source-ld64/source/unit-tests"
+        for name in ("bin", "include", "test-cases/weak_import-r"):
+            (upstream / name).mkdir(parents=True)
+        case = {k: v for k, v in self.case.items() if k in
+                ("compiler", "compilerDefinition", "linker", "linkerDefinition")}
+        case.update(host="linux", suite="classic-ld64", target="x86_64-apple-macos11.0",
+                    tests=["weak_import-r"],
+                    source={"sourceKey": "ld64", "inspectVersion": "22"})
+        case.update(linker="cctools", linkerDefinition={"executable": "aarch64-apple-darwin14-ld"})
+        self.assertEqual(self.measure(case, {"source-ld64", "llvm22-clang", "cctools", "lit-llvm-22"}), (None, 0))
+        for name in ("bin", "include"):
+            self.assertEqual((self.work / "unit-tests" / name).readlink(), upstream / name)
+        copies = [args for args, _, _ in self.commands if args[0] == "cp"]
+        self.assertEqual(copies, [["cp", "-R", str(upstream / "test-cases/weak_import-r"),
+                                  str(self.work / "unit-tests/test-cases")]])
+        args, env, cwd = next(c for c in self.commands if c[0][0] == "timeout")
+        self.assertIn(f"BUILT_PRODUCTS_DIR={self.work}/bin", args)
+        self.assertEqual(env["PATH"], os.environ["PATH"])
+        self.assertEqual(cwd, self.work / "unit-tests/test-cases")
+        self.assertTrue(Path("evidence/make-recursive.txt").is_file())
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")
