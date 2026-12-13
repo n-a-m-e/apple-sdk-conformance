@@ -357,18 +357,17 @@ def execute(case, work, log):
             # All suites use one scratch tool directory. Nixpkgs splits
             # llvm-config into dev, but lit feature_config expects it beside LLVM tools.
             run("ln", "-sf", *sorted((llvm / "bin").glob("*")), bin_dir)
+            # Selected packages own their installed driver aliases. The
+            # version-matched configuration tools always take precedence.
+            for executable in (cc, ld):
+                if executable:
+                    require(executable.is_file(), "missing selected regression tool")
+                    run("ln", "-sf", *sorted(executable.parent.glob("*")), bin_dir)
             run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
-            if clang:
-                for executable in sorted((clang / "bin").glob("*")):
-                    if not (bin_dir / executable.name).exists():
-                        (bin_dir / executable.name).symlink_to(executable)
-                run("ln", "-sf", cc, bin_dir / "clang")
-                run(bin_dir / "clang", "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
+            if cc:
+                run(bin_dir / cc.name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
                 require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
                         "missing Clang resource headers")
-            elif ld:
-                # The upstream package owns its installed driver aliases.
-                run("ln", "-sf", *sorted(ld.parent.glob("*")), bin_dir)
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")

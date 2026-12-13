@@ -69,6 +69,10 @@ class WorkerTests(unittest.TestCase):
             out = b"22.1.0\nAArch64 X86\nOFF\nRelease\nx86_64-linux\nON\nshared\n"
         elif args[0].endswith("/ld64.lld") and args[1:] == ["--version"]:
             out = b"LLD 22.1.0\n"
+        elif args[0].endswith("/clang") and args[1:] == ["--version"]:
+            out = b"clang version 22.1.0\n"
+        elif args[0].endswith("/clang") and args[1:] == ["-print-resource-dir"]:
+            out = (str(self.root / "store/llvm22-clang/lib/clang/22") + "\n").encode()
         elif args[:2] == ["nix", "develop"]:
             build = self.work / "build"
             project = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-DLLVM_ENABLE_PROJECTS="))
@@ -285,6 +289,34 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/lld/test/MachO")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/lit.json").is_file())
+
+    def test_clang_uses_same_native_inventory_overlay(self):
+        store = self.root / "store"
+        for package, names in (
+                ("lit-llvm-22", ("llvm-mc", "clang")),
+                ("llvm-tblgen-22", ("llvm-tblgen",)),
+                ("llvm22-clang", ("clang", "clang++", "llvm-config", "llvm-tblgen"))):
+            directory = store / package / "bin"
+            directory.mkdir(parents=True)
+            for name in names:
+                (directory / name).touch()
+        resources = store / "llvm22-clang/lib/clang/22/include"
+        resources.mkdir(parents=True)
+        (resources / "stddef.h").touch()
+        source = store / "source-lit22/source/clang/test/CodeGen"
+        source.mkdir(parents=True)
+        (source / "a.c").touch()
+        case = {k: v for k, v in self.case.items() if k in ("compiler", "compilerDefinition")}
+        case.update(suite="lit", project="clang", directory="CodeGen", tests=None,
+                    source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
+        self.assertEqual(self.measure(case), (None, 0))
+        tools = self.work / "build/bin"
+        for name in ("clang", "clang++"):
+            self.assertEqual((tools / name).readlink(), store / "llvm22-clang/bin" / name)
+        self.assertEqual((tools / "llvm-config").readlink(), store / "lit-llvm-22/bin/llvm-config")
+        self.assertEqual((tools / "llvm-tblgen").readlink(), store / "llvm-tblgen-22/bin/llvm-tblgen")
+        self.assertEqual((tools / "llvm-mc").readlink(), store / "lit-llvm-22/bin/llvm-mc")
+        self.assertTrue(Path("evidence/clang-resource-dir.txt").is_file())
 
     def test_native_manifest_agrees_with_independent_reader(self):
         root = Path("evidence")
