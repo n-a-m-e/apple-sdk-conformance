@@ -152,6 +152,16 @@ assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
   (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
 assert (focusedPlan "llvm-codegen-regressions").counts.regressions == 2;
 assert (focusedPlan "clang-regressions").counts.regressions == 3;
+assert (focusedPlan "clang-regression-versions").counts.regressions == 9;
+assert let cases = (focusedPlan "clang-regression-versions").cases;
+  versions = (import ./lit-suite.nix).compilerSiteVersions;
+  control = (focusedPlan "clang-regressions").cases;
+in builtins.all (version:
+  let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
+      selection = cs: map (c: { inherit (c) project directory tests; }) cs;
+  in selection selected == selection control
+    && builtins.all (c: c.compiler == "llvm" + version + "-clang") selected
+) versions;
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

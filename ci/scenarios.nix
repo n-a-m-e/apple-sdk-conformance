@@ -22,6 +22,17 @@ let
   matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
     macho linker llvm (suite.tests ++ (if builtins.elem llvm suite.matchingAdditionalVersions then suite.matchingAdditional else []))) names;
   discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
+  clangRegressions = llvm: [
+      { inherit llvm; project = "clang"; directory = "CodeGen"; tests = [
+        "darwin-sdk-version.c" "darwin-target-variant.c"
+      ]; }
+      { inherit llvm; project = "clang"; directory = "CodeGenObjC"; tests = [
+        "optimized-setter-ios-device.m"
+      ]; }
+      { inherit llvm; project = "clang"; directory = "Driver"; tests = [
+        "apple-os-triples.c" "darwin-invalid-os-versions.c"
+      ]; }
+    ];
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
@@ -218,17 +229,11 @@ in {
   };
   clang-regressions = {
     applications = []; compilerSuites = [];
-    regressions = [
-      { llvm = "22"; project = "clang"; directory = "CodeGen"; tests = [
-        "darwin-sdk-version.c" "darwin-target-variant.c"
-      ]; }
-      { llvm = "22"; project = "clang"; directory = "CodeGenObjC"; tests = [
-        "optimized-setter-ios-device.m"
-      ]; }
-      { llvm = "22"; project = "clang"; directory = "Driver"; tests = [
-        "apple-os-triples.c" "darwin-invalid-os-versions.c"
-      ]; }
-    ];
+    regressions = clangRegressions "22";
+  };
+  clang-regression-versions = {
+    applications = []; compilerSuites = [];
+    regressions = builtins.concatMap clangRegressions suite.compilerSiteVersions;
   };
   macho-cross-discovery = {
     applications = [];
