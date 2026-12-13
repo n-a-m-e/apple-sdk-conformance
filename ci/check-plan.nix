@@ -292,6 +292,13 @@ assert let
 in selected "macho-discovery" == builtins.attrNames matching
   && selected "macho-cross-discovery" == builtins.attrNames lld;
 assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
+assert let
+  p = focusedPlan "framework-headers";
+  sdks = import ../sdks.nix;
+  groups = builtins.groupBy (c: c.sdk) (builtins.filter (c: c.host == "linux") p.cases);
+in p.excluded == [] && builtins.all (sdk:
+  lib.uniqueStrings (map (c: c.target) groups.${sdk}) == builtins.sort builtins.lessThan sdks.${sdk}.targets
+) (builtins.attrNames groups);
 assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)
   == builtins.attrNames (import ./compiler-suites.nix);
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.

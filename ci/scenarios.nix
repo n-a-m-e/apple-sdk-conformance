@@ -97,15 +97,15 @@ in {
     ];
   };
   framework-headers = {
-    applications = [
-      ((linux [ "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers" "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation" "apple-oss-iokituser" "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
-        allTargets [ "llvm22-upstream" ]) // {
+    applications = map (sdk:
+      (linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ]) // {
         apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-      })
-      ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
-        apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-      })
-    ];
+      }) [
+        "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers"
+        "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation"
+        "apple-oss-iokituser" "graphics-gd-ios" "graphics-gd-macos"
+        "xenolith-open-overlay" "anyfs-frameworks" "omarchy-headers" "apple-oss-objc4"
+      ];
   };
   alternative-linkers = {
     applications = [
