@@ -27,12 +27,12 @@ let
       assembly = { kind = "archive"; inherit (release) root; };
       source = sources.releaseAsset pkgs release release.asset;
     }) sources.distributions;
-  sourcePackages = pkgs.lib.mapAttrs' (key: _:
-    pkgs.lib.nameValuePair ("source-" + key)
+  sourcePackages = genAttrs' (builtins.attrNames (filterAttrs (_: input: !(input.flake or true)) sources.flakeInputs)) (key:
+    nameValuePair ("source-" + key)
       ((pkgs.linkFarm ("conformance-source-" + key) {
         source = inputs.${key}.outPath;
       }).overrideAttrs (_: { preferLocalBuild = false; allowSubstitutes = true; }))
-  ) (filterAttrs (_: input: !(input.flake or true)) sources.flakeInputs);
+  );
   # Reuse native Cargo and CMake builders for source-only linker inputs.
   cmakeLinker = name: version: pkgs.stdenv.mkDerivation {
     pname = name; inherit version;

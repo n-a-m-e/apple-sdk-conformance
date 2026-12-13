@@ -168,18 +168,18 @@ let
     }) (builtins.div (n + size - 1) size)
   ) (builtins.groupBy (c: c.host) cases));
   linuxCases = builtins.filter (c: c.host == "linux") cases;
+  linuxApps = builtins.catAttrs "appDefinition" linuxCases;
   dependencies = lib.uniqueStrings ([ "verify-tools" ] ++ lib.optional (linuxCases != []) "worker-tools"
+    ++ builtins.catAttrs "compiler" linuxCases
+    ++ builtins.catAttrs "linker" linuxCases
+    ++ builtins.catAttrs "builderPackage" linuxApps
+    ++ builtins.catAttrs "swiftPackage" linuxApps
     ++ builtins.concatMap (c:
       let
-        app = c.appDefinition or {};
         inherit (c) source;
         version = source.inspectVersion or null;
       in lib.optional (source ? sourceKey) ("source-" + source.sourceKey)
-        ++ lib.optional (c ? compiler) c.compiler
-        ++ lib.optional (c ? linker) c.linker
         ++ lib.optional (c ? sdk) ("sdk-" + c.sdk + "-" + c.target)
-        ++ lib.optional (app ? builderPackage) app.builderPackage
-        ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (version != null) ("lit-llvm-" + version)
         ++ lib.optional (c ? project) ("llvm-site-shell-" + version)
     ) linuxCases);
