@@ -78,6 +78,23 @@ while IFS= read -r id; do
     PS4="+ "
     set -x
     source "$1"
+    case "$1" in scripts/build.sh|scripts/project-build.sh)
+      stage=collect
+      publish="$CASE_EVIDENCE/../payload"
+      mkdir -p "$publish"
+      cp "$exe" "$publish/executable.tmp"
+      mv "$publish/executable.tmp" "$CASE_EVIDENCE/executable"
+      if [ -n "${bundle_dir:-}" ]; then
+        stage=package
+        if [ "$1" = scripts/build.sh ]; then
+          chmod 755 "$exe"
+          chmod 644 "$bundle_dir/Info.plist"
+        fi
+        tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+          -cf "$publish/payload.tar" -C "$(dirname "$bundle_dir")" "$(basename "$bundle_dir")"
+        mv "$publish/payload.tar" "$CASE_EVIDENCE/payload.tar"
+      fi;;
+    esac
   ' bash "$entry" </dev/null 2>&1 | tee evidence/worker.log || rc=$?
   printf '%s\n' "$rc" > evidence/worker.exit
   # Include status/failure evidence and every retained file, also for failed builds.

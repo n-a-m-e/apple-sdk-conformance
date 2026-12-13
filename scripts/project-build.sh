@@ -65,11 +65,5 @@ fi
 cd "$work"
 stage=build
 "${cmd[@]}"
-stage=collect
-mkdir -p "$workspace/payload"
-cp "$product/$leaf" "$workspace/payload/executable.tmp"
-mv "$workspace/payload/executable.tmp" "$evidence/executable"
-stage=package
-tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  -cf "$workspace/payload/payload.tar" -C "$(dirname "$product")" "$(basename "$product")"
-mv "$workspace/payload/payload.tar" "$evidence/payload.tar"
+exe="$product/$leaf"
+bundle_dir="$product"

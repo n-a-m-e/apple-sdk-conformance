@@ -76,6 +76,7 @@ if [ "$bundle" = true ]; then
     [[ "$to" != /* && "/$to/" != */../* && "$to" != "$leaf" && ! -e "$dest/$to" ]]
     install -D -m 644 "$resource" "$dest/$to"
   done < <(jq -r '.appDefinition.resources // [] | .[] | [.source,.destination] | @tsv' evidence/case.json)
+  bundle_dir="$dest"
   exe="$dest/$leaf"
 else exe="payload/$leaf"; fi
 frameworks=()
@@ -92,14 +93,3 @@ else
 fi
 stage=link
 "${cmd[@]}"
-stage=collect
-cp "$exe" payload/executable.tmp
-mv payload/executable.tmp evidence/executable
-if [ "$bundle" = true ]; then
-  stage=package
-  chmod 755 "$exe"
-  chmod 644 "payload/$entry/Info.plist"
-  tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    -cf payload/payload.tar -C payload "$entry"
-  mv payload/payload.tar evidence/payload.tar
-fi
