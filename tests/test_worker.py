@@ -1,4 +1,5 @@
 """Exercise real orchestration with controlled native command outcomes."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -73,7 +74,8 @@ class WorkerTests(unittest.TestCase):
         elif args[:3] == ["nix", "hash", "path"]:
             out = b"sha256-test\n"
         elif args[:2] == ["nix", "path-info"]:
-            out = b"{}\n"
+            out = json.dumps({p: {"narHash": "sha256-" + "A" * 43 + "=", "narSize": 100}
+                              for p in args[3:]}).encode()
         elif args[0].endswith("/llvm-config"):
             out = b"22.1.0\nAArch64 X86\nOFF\nRelease\nx86_64-linux\nON\nshared\n"
         elif args[0].endswith("/ld64.lld") and args[1:] == ["--version"]:
@@ -365,6 +367,8 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/lld/test/MachO")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/lit.json").is_file())
+        self.assertIn(str(store / "llvm22-upstream"), json.loads(Path("evidence/llvm-tools.json").read_text()))
+        self.assertFalse(Path("evidence/linker.sha256").exists())
 
     def test_clang_uses_same_native_inventory_overlay(self):
         store = self.root / "store"
@@ -393,6 +397,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((tools / "llvm-tblgen").readlink(), store / "llvm-tblgen-22/bin/llvm-tblgen")
         self.assertEqual((tools / "llvm-mc").readlink(), store / "lit-llvm-22/bin/llvm-mc")
         self.assertTrue(Path("evidence/clang-resource-dir.txt").is_file())
+        self.assertIn(str(store / "llvm22-clang"), json.loads(Path("evidence/llvm-tools.json").read_text()))
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)

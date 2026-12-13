@@ -263,8 +263,11 @@ class EvidenceTests(unittest.TestCase):
                 "source": {"release": "llvmorg-18.1.8"},
                 "linkerDefinition": {"release": "22.1.8"},
                 "tests": ["arch.s"]}
-        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256", "llvm-tools.json"):
+        for name in ("lit.site.cfg.py", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence")
+        packages = {"/nix/store/" + name: {"narHash": "sha256-" + "A" * 43 + "=", "narSize": 100}
+                    for name in ("llvm", "llvm-dev", "lld")}
+        (self.root / "llvm-tools.json").write_text(json.dumps(packages))
         (self.root / "llvm-config.txt").write_text("18.1.8\nAArch64 X86\nOFF\nRelease\nx86_64-linux-gnu\nYES\nshared\n")
         (self.root / "lit.json").write_text(json.dumps({"tests": [
             {"name": "lld :: MachO/arch.s", "code": "PASS"}]}))
@@ -274,6 +277,10 @@ class EvidenceTests(unittest.TestCase):
             return regression(case, {"root": self.root, "manifest": verify_manifest(self.root),
                                      "stage": None, "exit": 0})
         self.assertEqual(check("22.1.8")["status"], "complete")
+        (self.root / "llvm-tools.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "invalid native LLVM package inventory"):
+            check("22.1.8")
+        (self.root / "llvm-tools.json").write_text(json.dumps(packages))
         with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
             check("18.1.8")
         with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
@@ -295,8 +302,11 @@ class EvidenceTests(unittest.TestCase):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
                 "source": {"release": "llvmorg-22.1.8"},
                 "linkerDefinition": {"release": "22.1.8"}, "tests": ["arch.s"]}
-        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256", "llvm-tools.json"):
+        for name in ("lit.site.cfg.py", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence")
+        packages = {"/nix/store/" + name: {"narHash": "sha256-" + "A" * 43 + "=", "narSize": 100}
+                    for name in ("llvm", "llvm-dev", "lld")}
+        (self.root / "llvm-tools.json").write_text(json.dumps(packages))
         (self.root / "llvm-config.txt").write_text("22.1.8\nAArch64 X86\nOFF\nRelease\nx86_64-linux-gnu\nYES\nshared\n")
         (self.root / "linker-version.txt").write_text("LLD 22.1.8")
         def check(code, exit):

@@ -236,7 +236,7 @@ def regression(case, data):
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
         if case["project"] == "lld":
-            required |= {"linker.sha256", "linker-version.txt"}
+            required.add("linker-version.txt")
     if not required <= m.keys():
         status = "unavailable" if data["exit"] and stage != "configure" else "invalid"
         return {"status": status, "exit": data["exit"], "detail": "missing suite inputs"}
@@ -262,6 +262,14 @@ def regression(case, data):
         return {"status": "invalid" if errors else ("build-failed" if build_rc else "complete"),
                 "stage": stage, "exit": build_rc,
                 "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
+    # Native Nix path-info records the NAR identity of every selected package,
+    # including Clang or LLD; no separate linker-only checksum is necessary.
+    packages = read_json(root / "llvm-tools.json")
+    require(isinstance(packages, dict) and len(packages) >= 2
+            and all(Path(path).is_absolute() and isinstance(info, dict)
+                    and re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", info.get("narHash", ""))
+                    and type(info.get("narSize")) is int and info["narSize"] > 0
+                    for path, info in packages.items()), "invalid native LLVM package inventory")
     config = (root / "llvm-config.txt").read_text().splitlines()
     release = case["source"]["release"].removeprefix("llvmorg-")
     require(len(config) == 7 and config[0] == release, "wrong packaged LLVM version")

@@ -352,7 +352,6 @@ def execute(case, work, log, dependencies):
             # Test tools follow the test-source release, independently of the
             # selected linker release in cross-version experiments.
             cc = tool("compiler") if "compiler" in case else None
-            clang = cc.parent.parent if cc else None
             ld = tool("linker") if "linker" in case else None
             llvm_config = dev / "bin/llvm-config"
             run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
@@ -361,13 +360,14 @@ def execute(case, work, log, dependencies):
             require(version == case["source"]["release"].removeprefix("llvmorg-")
                     and assertions in ("ON", "OFF") and linkage in ("shared", "static"),
                     "wrong packaged LLVM configuration")
-            run("nix", "path-info", "--json", llvm, dev, tblgen,
-                *([clang] if clang else []), *([ld.parent.parent] if ld else []),
-                output=evidence / "llvm-tools.json")
+            packages = {llvm, dev, tblgen}
+            packages.update(executable.parent.parent for executable in (cc, ld) if executable)
+            run("nix", "path-info", "--json", *sorted(packages), output=evidence / "llvm-tools.json")
+            require(set(read_json(evidence / "llvm-tools.json")) == set(map(str, packages)),
+                    "wrong native LLVM package inventory")
             if cc:
                 run(cc, "--version", output=evidence / "clang-version.txt")
             if ld:
-                run("sha256sum", ld, output=evidence / "linker.sha256")
                 run(ld, "--version", output=evidence / "linker-version.txt")
             options = [
                 f"-DLLVM_ENABLE_PROJECTS={'' if project == 'llvm' else project}",
