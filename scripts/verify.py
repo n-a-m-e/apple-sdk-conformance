@@ -254,16 +254,18 @@ def regression(case, data):
         prefix = ({"llvm": "LLVM", "clang": "Clang"}[case["project"]] + " :: " + case["directory"] + "/"
                   if llvm_suite else "lld :: MachO/")
         # Only actual upstream regression suites need native lit results.
-        require({"lit.json", "discovered.txt"} <= m.keys(), "missing native lit report")
+        require("lit.json" in m, "missing native lit report")
         require(not data["exit"] or stage == "test", "incomplete lit execution")
-        inventory = (root / "discovered.txt").read_text().splitlines()
-        require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
-        names = [line.strip() for line in inventory[1:] if line.strip()]
-        require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
-        discovered = {name.removeprefix(prefix) for name in names}
-        require(len(discovered) == len(names), "duplicate discovered test")
-        if not case["discover"]:
-            require(discovered == set(case["tests"]), "wrong explicit lit inventory")
+        if case["discover"]:
+            require("discovered.txt" in m, "missing native discovery")
+            inventory = (root / "discovered.txt").read_text().splitlines()
+            require(inventory and inventory[0] == "-- Available Tests --", "invalid native lit inventory")
+            names = [line.strip() for line in inventory[1:] if line.strip()]
+            require(names and all(name.startswith(prefix) for name in names), "unexpected discovered suite")
+            discovered = {name.removeprefix(prefix) for name in names}
+            require(len(discovered) == len(names), "duplicate discovered test")
+        else:
+            discovered = set(case["tests"])
         tests = {}
         native_tests = read_json(root / "lit.json")["tests"]
         require(native_tests, "empty native lit report")

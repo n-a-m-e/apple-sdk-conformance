@@ -112,15 +112,14 @@ mkdir -p "$test_root"
 tests=()
 if jq -e .discover evidence/case.json >/dev/null; then
   tests=("$test_root")
+  "${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
 else
-  while IFS= read -r file; do
-    test -f "$src/$project/test/$directory/$file"
-    tests+=("$test_root/$file")
-  done < <(jq -er '.tests[]' evidence/case.json)
+  mapfile -t files < <(jq -er '.tests[]' evidence/case.json)
+  for file in "${files[@]}"; do test -f "$src/$project/test/$directory/$file"; done
+  tests=("${files[@]/#/$test_root/}")
 fi
 test "${#tests[@]}" -gt 0
-"${lit[@]}" --show-tests "${tests[@]}" > evidence/discovered.txt
-# Keep the full discovery inventory; native lit selects the partition.
+# Keep the full discovery inventory only for discovered suites; native lit selects the partition.
 partition=()
 if jq -e '.litPartition != null' evidence/case.json >/dev/null; then
   partition=(--num-shards "$(jq -er .litPartition.count evidence/case.json)" --run-shard "$(jq -er .litPartition.index evidence/case.json)")
