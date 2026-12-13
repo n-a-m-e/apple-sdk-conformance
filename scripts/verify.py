@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, product_matches,
-                      safe_read as read_worker_evidence, completed_products, source_identity, complete_partitions)
+                      safe_read as read_worker_evidence, completed_products, source_identity)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     arch = triple.split("-", 1)[0]
@@ -264,9 +264,6 @@ def regression(case, data):
         require(name not in tests, "duplicate test")
         require(isinstance(t["code"], str) and t["code"], "missing native result code")
         tests[name] = t["code"]
-    if "litPartition" in case:
-        require(set(tests) <= discovered, "unexpected partition test")
-        return {"status": "complete", "tests": tests, "exit": data["exit"], "inventory": sorted(discovered)}
     require(set(tests) == discovered, "incomplete discovered lit suite")
     return {"status": "complete", "tests": tests, "exit": data["exit"]}
 
@@ -291,18 +288,6 @@ def measure(case, replica):
 rows = {
     case["id"]: {"case": case, "replicas": [measure(case, r) for r in (1, 2)]}
     for case in applications + plan["regressionCases"]
-}
-
-# Verify full coverage separately for each independent replica. No local
-# partition algorithm: lit owns selection; the verifier checks the union.
-partition_groups = {}
-for row in rows.values():
-    part = row["case"].get("litPartition")
-    if part:
-        partition_groups.setdefault(part["group"], []).append(row)
-partition_coverage = {
-    group: [complete_partitions([row["replicas"][i] for row in rows]) for i in (0, 1)]
-    for group, rows in partition_groups.items()
 }
 
 def products(row, replica):
@@ -332,14 +317,12 @@ for row in rows.values():
         ]
 
 all_measured = (bool(planned_ids) and set(rows) == set(planned_ids)
-                and all(o["status"] in ("complete", "build-failed") for row in rows.values() for o in row["replicas"])
-                and all(all(replicas) for replicas in partition_coverage.values()))
+                and all(o["status"] in ("complete", "build-failed") for row in rows.values() for o in row["replicas"]))
 report = Path("report")
 report.mkdir(exist_ok=True)
 # The resolved plan is already included once; reference its case IDs.
 summary = {"plan": plan, "identity": identity,
            "observations": {cid: {k: v for k, v in row.items() if k != "case"} for cid, row in rows.items()},
-           "litPartitionCoverage": partition_coverage,
            "allSelectedMeasured": all_measured}
 (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
 if not all_measured:

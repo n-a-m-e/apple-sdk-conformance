@@ -118,10 +118,5 @@ else
   tests=("${files[@]/#/$test_root/}")
 fi
 test "${#tests[@]}" -gt 0
-# Keep the full discovery inventory only for discovered suites; native lit selects the partition.
-partition=()
-if jq -e '.litPartition != null' evidence/case.json >/dev/null; then
-  partition=(--num-shards "$(jq -er .litPartition.count evidence/case.json)" --run-shard "$(jq -er .litPartition.index evidence/case.json)")
-fi
 stage=test
-"${lit[@]}" -v -j 2 --order=lexical --time-tests "${partition[@]}" --output evidence/lit.json "${tests[@]}"
+"${lit[@]}" -v -j 2 --order=lexical --time-tests --output evidence/lit.json "${tests[@]}"

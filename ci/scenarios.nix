@@ -154,9 +154,9 @@ in {
     }) (if version == "17" then [ "" "-pristine" ] else [ "" "-upstream" "-pristine" ])) (import ./lit-suite.nix).matchingVersions;
     compilerSuites = [];
   };
-  macho-partitioned = {
+  macho-llvm22 = {
     applications = [];
-    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; partitions = 4; })
+    regressions = map (linker: { inherit linker; suite = "matching"; discover = true; })
       [ "llvm22" "llvm22-upstream" ];
     compilerSuites = [];
   };
