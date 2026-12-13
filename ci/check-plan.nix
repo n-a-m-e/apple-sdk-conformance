@@ -247,8 +247,9 @@ in candidateCount "sdk-comparison" == 2 * supported
   && p.counts.applications == 2 * supported + 2 * builtins.length (builtins.attrNames targets)
   && p.counts.excluded == 2 * (builtins.length (builtins.attrNames targets) * builtins.length sdks - supported)
   && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
-# A suite fixture owns its upstream directories and flags, not a selected toolchain.
-assert builtins.all (d: builtins.attrNames d == [ "directories" "flags" "kind" "sourceKey" ])
+# A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
+assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
+  && d.compilerExecutables == [ "clang" ])
   (builtins.attrValues (import ./compiler-suites.nix));
 assert let
   linkers = (import ./registry.nix { experiment = null; }).linkers;

@@ -3,6 +3,7 @@ let
   base = {
     kind = "compiler-suite";
     sourceKey = "llvm-test-suite";
+    compilerExecutables = [ "clang" ];
     flags = [];
   };
   float = "SingleSource/UnitTests/Float";

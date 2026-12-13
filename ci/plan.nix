@@ -29,7 +29,7 @@ let
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (!(builtins.elem cc.executable
-        (a.compilerExecutables or (if isSuite then [ "clang" ] else [ cc.executable ])))) "unsupported-fixture-compiler"
+        (a.compilerExecutables or [ cc.executable ]))) "unsupported-fixture-compiler"
       ++ lib.optional (!(builtins.elem l.executable (a.linkerExecutables or [ l.executable ]))) "unsupported-fixture-linker"
       ++ lib.optional (isSuite && s.host == "linux" && !(cc ? version)) "missing-compiler-llvm-tools"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
@@ -89,8 +89,7 @@ let
   applicationCases = distinct (eligible ++ map applicationReference eligible);
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
-  safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null
-    && !(builtins.elem "Inputs" (lib.splitString "/" path));
+  safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null;
   validTests = tests: tests != [] && unique tests && builtins.all safeTestPath tests;
   regressionRequests = lib.unique (select "regressions");
   classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
