@@ -151,25 +151,33 @@ def validate_products(case, data, products):
     return valid, errors
 
 
+def build_outcome(data):
+    # Only native application build commands establish a measured rejection.
+    # Site preparation, collection and evidence packaging are infrastructure.
+    rc, stage = data["exit"], data["stage"]
+    return {"status": ("build-failed" if stage in {"configure", "compile", "link", "build"}
+                       else "unavailable") if rc else "complete",
+            "stage": stage, "exit": rc}
+
+
+def application_inputs(case):
+    return {"tools.sha256"} | sdk_inputs(case)
+
+
 def application(case, data):
     m = data["manifest"]
-    stage = data["stage"]
-    failure = None
-    if data["exit"]:
-        failure = {"status": "build-failed" if stage in {"compile", "link", "build", "package"} else "unavailable",
-                   "stage": stage, "exit": data["exit"]}
+    outcome = build_outcome(data)
     products = case["products"]
     staged = "main.o" in products
-    if failure:
+    if data["exit"]:
         products = [p for p in products if p in m]
-    if failure and not products and failure["status"] != "build-failed":
-        return failure
-    # Even a rejected compile or project build must establish its inputs.
-    require(({"tools.sha256"} | sdk_inputs(case)) <= m.keys(), "missing application inputs")
+    if outcome["status"] == "unavailable" and not products:
+        return outcome
+    # Even a rejected build must establish its inputs.
+    require(application_inputs(case) <= m.keys(), "missing application inputs")
     valid, errors = validate_products(case, data, products)
-    if staged and stage == "link" and not LINK_INPUTS <= m.keys():
+    if staged and data["stage"] == "link" and not LINK_INPUTS <= m.keys():
         errors["link-inputs"] = "missing failed link inputs"
-    outcome = failure or {"status": "complete", "exit": 0}
     if errors:
         outcome = outcome | {"status": "invalid", "productErrors": errors}
     outcome["sha256"] = valid
@@ -227,12 +235,16 @@ def regression(case, data):
     suite = case["suite"]
     compiler_suite = suite == "compiler-suite"
     require(suite in ("classic-ld64", "compiler-suite", "lit"), "unknown regression suite")
-    if data["exit"] and stage == "configure" and not compiler_suite:
-        return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
+    if not compiler_suite and data["exit"] and stage != "test":
+        return build_outcome(data)
     if suite == "classic-ld64":
         required = {"tools.sha256", "make-recursive.txt"}
     elif compiler_suite:
-        required = {"tools.sha256", "toolchain.cmake"} | sdk_inputs(case)
+        outcome = build_outcome(data)
+        if outcome["status"] == "unavailable" and not any(p.startswith("executables/") for p in m):
+            return outcome
+        required = application_inputs(case) | {"toolchain.cmake"}
+        require(required <= m.keys(), "missing application inputs")
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt", "llvm-config.txt", "llvm-tools.json"}
         if case["project"] == "lld":
@@ -243,8 +255,8 @@ def regression(case, data):
     if suite == "classic-ld64":
         return classic_regression(case, data)
     if compiler_suite:
-        if data["exit"] and stage == "configure":
-            return {"status": "build-failed", "stage": stage, "exit": data["exit"]}
+        if stage == "configure":
+            return outcome
         require(any(p.startswith("cmake-reply/index-") for p in m), "missing native CMake target inventory")
         paths = executable_paths(root / "cmake-reply", case["directories"])
         expected_files = {"executables/" + p for p in paths}
@@ -259,9 +271,8 @@ def regression(case, data):
         successful_files = expected_files if build_rc == 0 else (
             expected_files & completed)
         valid, errors = validate_products(case, data, sorted(successful_files))
-        return {"status": "invalid" if errors else ("build-failed" if build_rc else "complete"),
-                "stage": stage, "exit": build_rc,
-                "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
+        return outcome | {"status": "invalid" if errors else outcome["status"],
+                          "sha256": dict.fromkeys(sorted(expected_files)) | valid, "productErrors": errors}
     # Native Nix path-info records the NAR identity of every selected package,
     # including Clang or LLD; no separate linker-only checksum is necessary.
     packages = read_json(root / "llvm-tools.json")

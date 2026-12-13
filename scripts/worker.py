@@ -378,7 +378,7 @@ def execute(case, work, log, dependencies):
                 f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
                 f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                 f"-DLLVM_TABLEGEN={tblgen}", f"-DCMAKE_BUILD_TYPE={mode}"]
-            stage = "configure"
+            stage = "prepare-site"
             run("nix", "develop", "--no-update-lock-file", installable("llvm-site-shell-" + inspect), "-c",
                 "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
                 "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)

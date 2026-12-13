@@ -256,7 +256,25 @@ class EvidenceTests(unittest.TestCase):
         case = {"suite": "compiler-suite", "sdk": "native-reference", "host": "macos"}
         self.assertEqual(regression(case, data)["status"], "build-failed")
         del manifest["sdk-build.txt"]
-        self.assertEqual(regression(case, data)["status"], "invalid")
+        with self.assertRaisesRegex(ValueError, "missing application inputs"):
+            regression(case, data)
+
+    def test_packaging_failure_retains_completed_products_without_claiming_build_rejection(self):
+        case = {"host": "linux", "products": ["main.o", "executable", "payload.tar"],
+                "triple": "arm64-apple-ios17.0"}
+        data = {"root": self.root, "manifest": dict.fromkeys(
+            ("tools.sha256", "sdk.nar", "linker.sha256", "main.o", "executable"), "hash"),
+            "stage": "package", "exit": 1}
+        with patch("verify.inspect_unsigned"):
+            outcome = application(case, data)
+        self.assertEqual(outcome["status"], "unavailable")
+        self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": "hash"})
+
+    def test_site_configuration_is_not_an_application_build(self):
+        case = {"suite": "lit", "project": "lld"}
+        data = {"root": self.root, "manifest": {}, "stage": "prepare-site", "exit": 1}
+        self.assertEqual(regression(case, data),
+                         {"status": "unavailable", "stage": "prepare-site", "exit": 1})
 
     def test_cross_version_lit_checks_selected_linker_not_test_release(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",
