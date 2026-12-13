@@ -57,27 +57,32 @@ let
       runHook postInstall
     '';
   });
-  makePort = version: name: pkgs.stdenv.mkDerivation (common // {
+  classic = pkgs.stdenv.mkDerivation (common // {
     pname = "conformance-cctools";
-    inherit version;
-    src = source name;
+    version = "956.6";
+    src = source "cctools";
+    postUnpack = ''sourceRoot="$sourceRoot/cctools"'';
     buildInputs = common.buildInputs ++ [ tapi dispatch ];
-    buildPhase = ''
-      runHook preBuild
-      cd cctools
-      CC="${pkgs.llvmPackages_21.clang}/bin/clang" CXX="${pkgs.llvmPackages_21.clang}/bin/clang++" ./configure --prefix="$out" --with-libtapi="${tapi}" --with-libdispatch="${dispatch}" --with-libblocksruntime="${dispatch}" --target=aarch64-apple-darwin14
-      make -j"$JOBS"
-      runHook postBuild
-    '';
-    installPhase = ''
-      runHook preInstall
-      make install
+    dontConfigure = false;
+    # Retain the original configure flags and compiler rather than changing
+    # the tested toolchain while adopting the standard Autoconf phases.
+    dontFixLibtool = true;
+    dontDisableStatic = true;
+    dontAddDisableDepTrack = true;
+    CC = "${pkgs.llvmPackages_21.clang}/bin/clang";
+    CXX = "${pkgs.llvmPackages_21.clang}/bin/clang++";
+    configureFlags = [
+      "--with-libtapi=${tapi}"
+      "--with-libdispatch=${dispatch}"
+      "--with-libblocksruntime=${dispatch}"
+      "--target=aarch64-apple-darwin14"
+    ];
+    buildFlags = [ "-j2" ];
+    postInstall = ''
       test -n "$(find -L "$out/bin" -maxdepth 1 -type f \( -name ld -o -name '*-ld' \) -print -quit)"
-      runHook postInstall
     '';
     passthru = { inherit tapi dispatch; };
   });
 in {
-  inherit tapi dispatch;
-  classic = makePort "956.6" "cctools";
+  inherit tapi dispatch classic;
 }
