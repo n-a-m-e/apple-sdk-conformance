@@ -15,7 +15,8 @@ let
       && builtins.elem d.executable executables
   ) (builtins.attrNames compilerRegistry);
   sdks = import ../sdks.nix;
-  sdkNames = predicate: builtins.filter (name: predicate sdks.${name}) (builtins.attrNames sdks);
+  sdkNames = predicate: builtins.filter (name:
+    !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
     inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
@@ -96,8 +97,11 @@ in {
   };
   # Opt-in only: reproduce the proven Mold writer configuration against native ld.
   mold-metadata-compatibility = {
-    applications = [ ((linux [ "minidarwin-21" ] both
-      [ "mold" "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; }) ];
+    applications = [
+      ((linux [ "minidarwin-21" ] both [ "mold" "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21-retargeted" "minidarwin-21-aligned" ] both
+        [ "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+    ];
   };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {

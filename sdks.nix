@@ -184,7 +184,18 @@ in {
       }) { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
- } // miniReleases // openReleases // zigReleases
+ } // miniReleases // openReleases // zigReleases // {
+    # Prepared variants share the verified r21 archive, not new SDKs.
+    minidarwin-21-retargeted = miniReleases.minidarwin-21 // {
+      stubPreparation.base = "minidarwin-21";
+    };
+    minidarwin-21-aligned = miniReleases.minidarwin-21 // {
+      stubPreparation = {
+        base = "minidarwin-21";
+        versions = [ "1356.0.0" "1.0.0" ];
+      };
+    };
+  }
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";
     value = control { kind = "tree"; inherit ((import ./ci/lit-suite.nix).matching.${version}) sourceKey;

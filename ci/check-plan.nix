@@ -323,6 +323,9 @@ in diagnostic.patches == linkers.mold.patches ++ [ (builtins.elemAt diagnostic.p
   && (builtins.elemAt diagnostic.patches (builtins.length linkers.mold.patches)).path == "patches/mold-apple-metadata-compat.patch"
   && diagnostic.emulatedToolIdentity == { tool = 3; version = 80609536; }
   && p.excluded == []
+  && lib.uniqueStrings (map (c: c.sdk) candidates) == [ "minidarwin-21" "minidarwin-21-aligned" "minidarwin-21-retargeted" ]
+  && builtins.all (c: c.sdk == "minidarwin-21" || c.linker == "mold-apple-metadata-compat") candidates
+  && builtins.all (c: !(c.sdkDefinition ? stubPreparation)) (builtins.filter (c: c ? sdk) (focusedPlan "sdk-comparison").cases)
   && lib.uniqueStrings (map (c: c.linker) candidates) == [ "mold" "mold-apple-metadata-compat" ]
   && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern") candidates
   && builtins.all (c: c.linker != "mold-apple-metadata-compat") (focusedPlan "alternative-linkers").cases;

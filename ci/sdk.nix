@@ -6,7 +6,7 @@ let
   a = def.assembly;
   # Actual derivation inputs distinguish target-specific assemblies. Do not
   # manufacture different store paths for identical SDK inputs.
-  name = sdk + "-original";
+  name = (def.stubPreparation.base or sdk) + "-original";
   assemble = assembly: source: import ./sdk-assembly.nix {
     inherit pkgs name assembly source;
   };
@@ -70,10 +70,16 @@ let
     else assemble a treeSource;
   patches = import ./patches.nix { inherit pkgs; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;
-if patches == [] then original else pkgs.applyPatches {
+if patches == [] && !(def ? stubPreparation) then original else pkgs.applyPatches ({
   name = sdk + "-patched";
   src = original;
   inherit patches;
   allowSubstitutes = true;
   preferLocalBuild = false;
-}
+} // pkgs.lib.optionalAttrs (def ? stubPreparation) {
+  dontMakeSourcesWritable = false;
+  nativeBuildInputs = [ pkgs.python3 ];
+  postPatch = ''
+    python3 ${../scripts/prepare-tbd.py} usr/lib ${pkgs.lib.escapeShellArgs (def.stubPreparation.versions or [])}
+  '';
+})

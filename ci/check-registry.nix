@@ -28,6 +28,16 @@ assert builtins.all (d:
   && ((a.kind or null) != "make" || (a.tools != []
     && builtins.all (b: b.buildFlags != [] && b.layout != {}) (builtins.attrValues a.builds))))
   (builtins.attrValues registry.sdks);
+# Prepared controls must inherit every original SDK input and declare only
+# the selected transformations. Never count them as independent SDKs.
+assert builtins.all (d: let p = d.stubPreparation; in
+  !(d ? stubPreparation) || (builtins.hasAttr p.base registry.sdks
+    && !(registry.sdks.${p.base} ? stubPreparation)
+    && builtins.removeAttrs d [ "stubPreparation" ] == registry.sdks.${p.base}
+    && builtins.elem (builtins.attrNames p) [ [ "base" ] [ "base" "versions" ] ]
+    && (!(p ? versions) || (builtins.length p.versions == 2
+      && builtins.all (v: builtins.match "[0-9]+[.][0-9]+[.][0-9]+" v != null) p.versions)))
+) (builtins.attrValues registry.sdks);
 # Verification metadata cannot be silently ignored by the archive assembler.
 assert builtins.all (d:
   let a = d.assembly or {}; in
