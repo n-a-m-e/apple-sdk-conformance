@@ -48,13 +48,15 @@ let
       dontConfigure = true;
       dontFixup = true;
       makeFlags = [ "CC=gcc" "CLANG=clang" ];
-      buildFlags = [ "build/sdk/libSystem.tbd" ];
+      # Both targets are defined in the original Makefile.
+      buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
       enableParallelBuilding = true;
       installPhase = ''
         runHook preInstall
-        mkdir -p "$out/usr/include" "$out/usr/lib"
-        cp -a sdk/include/. "$out/usr/include/"
+        test -f build/MacOSX.sdk/.stamp
         test -s build/sdk/libSystem.tbd
+        mkdir -p "$out/usr/lib"
+        cp -a build/MacOSX.sdk/usr/include "$out/usr/"
         cp build/sdk/libSystem.tbd "$out/usr/lib/"
         runHook postInstall
       '';
@@ -66,7 +68,7 @@ let
       # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
       postPatch = pkgs.lib.optionalString (retargetMethod == "build") ''
         substituteInPlace Makefile \
-          --replace-fail "--target=${if arch == "arm64" then "arm64-apple-macos11" else "x86_64-apple-macos10.12"}" "--target=${triple}" \
+          --replace-fail "--target=${a.upstreamTriples.${target}}" "--target=${triple}" \
           --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
       '';
       dontConfigure = true;

@@ -77,7 +77,13 @@ in {
     bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
       targets = [ "simulator" ];
     };
-    tinygo-macos = (control { kind = "tinygo"; sourceKey = "tinygo"; }) // {
+    tinygo-macos = (control {
+      kind = "tinygo"; sourceKey = "tinygo";
+      upstreamTriples = {
+        device = "arm64-apple-macos11";
+        simulator = "x86_64-apple-macos10.12";
+      };
+    }) // {
       retargetMethod = "build";
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
