@@ -54,6 +54,29 @@ let
     cargoLock.lockFile = inputs.${name}.outPath + "/Cargo.lock";
     postInstall = ''ln -s ${name} "$out/bin/ld64.${name}"'';
   } // attrs);
+  # Old standalone Zig linkers use their native build system with the original
+  # package cache entries from each upstream build.zig.zon. No network in builds.
+  zigLinker = name: version: dependencies:
+    let
+      zig = inputs.nixpkgs2411.legacyPackages.${system}."zig_0_${version}";
+      cache = pkgs.linkFarm (name + "-dependencies") (builtins.mapAttrs (_: key: inputs.${key}.outPath) dependencies);
+    in pkgs.stdenvNoCC.mkDerivation {
+      pname = name; version = "0.0.3";
+      src = inputs.${name}.outPath;
+      nativeBuildInputs = [ zig ];
+      dontConfigure = true;
+      buildPhase = ''
+        runHook preBuild
+        export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global-cache"
+        export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-local-cache"
+        mkdir -p "$ZIG_GLOBAL_CACHE_DIR/p"
+        cp -aL ${cache}/. "$ZIG_GLOBAL_CACHE_DIR/p/"
+        chmod -R u+w "$ZIG_GLOBAL_CACHE_DIR"
+        zig build --prefix "$out"
+        runHook postBuild
+      '';
+      installPhase = ''test -x "$out/bin/ld64.zld"'';
+    };
   # Every selected package uses one override path.
   customTools = {
     mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
@@ -85,6 +108,10 @@ let
       buildNoDefaultFeatures = true;
       buildFeatures = [ "x86" "aarch64" ];
     };
+    zld-rexicon = zigLinker "zld-rexicon" "13" { "1220841471bd4891cbb199d27cc5e7e0fb0a5b7c5388a70bd24fa3eb7285755c396c" = "zig-yaml-rexicon"; "12207252f0592e53e8794d5a41409791d5c8c70e0de67bfba48844406619847cc971" = "zig-dis-rexicon"; };
+    zld-luuk = zigLinker "zld-luuk" "11" { "1220f0c7649b960b95377376700ffdc5ac7dd6607c1594f77d15e2a8bdaa01d1a7d9" = "zig-yaml-luuk"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
+    zelda = zigLinker "zelda" "11" { "122055ce75eb5bf7dafab5dcb007f945672e10bf89156f2eec4ae0de6e682adb2596" = "zig-yaml-zelda"; "12207518098c2965ba734d04b086d724df4b4cb42ebe228f4cc143250a075d6265f8" = "zig-dis-legacy"; };
+    zld-moosichu = zigLinker "zld-moosichu" "10" {  };
     qld = cargoLinker "qld" "0.1.1" {};
     wild = cargoLinker "wild" "0.11.0" {
       cargoBuildFlags = [ "-p" "wild-linker" "--bin" "wild" ];

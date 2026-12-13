@@ -49,6 +49,16 @@
     wild = { url = "github:wild-linker/wild/e28d932a5627ba0775ff841761fbc3c1c037bd5d"; flake = false; };
     mold-cpp-historical = { url = "github:rui314/mold/bd584ac05eb58c518cbf0551cfae6ae9c4cd9565"; flake = false; };
     padmint = { url = "github:chrissotraidis/padmint/2b97cc091e591e18c2c853534196490f9013ed2c"; flake = false; };
+    nixpkgs2411.url = "github:NixOS/nixpkgs/50ab793786d9de88ee30ec4e4c24fb4236fc2674";
+    zld-rexicon = { url = "github:Rexicon226/zld/135c59461846d108fe5d2721ec580d27a55f5cab"; flake = false; };
+    zig-yaml-rexicon = { url = "github:kubkon/zig-yaml/beddd5da24de91d430ca7028b00986f7745b13e9"; flake = false; };
+    zig-dis-rexicon = { url = "github:kubkon/zig-dis-x86_64/5203b9affc5045e000ae7963d988e155e98e396d"; flake = false; };
+    zld-luuk = { url = "github:Luukdegram/zld/1e7260292a71d3e70b96b752b203e09f47e811c6"; flake = false; };
+    zig-yaml-luuk = { url = "github:kubkon/zig-yaml/3d3c7ae400243a37c6b422b6cba7173656984897"; flake = false; };
+    zig-dis-legacy = { url = "github:kubkon/zig-dis-x86_64/9a467d1b47299966d993d131dcc18d9970979ef2"; flake = false; };
+    zelda = { url = "github:ellacrity/zelda/087c50ef30c547c64f568d0e517e4f09f484bedc"; flake = false; };
+    zig-yaml-zelda = { url = "github:kubkon/zig-yaml/2b6de6354b7211abd1cf6c9d22d0b23402613e24"; flake = false; };
+    zld-moosichu = { url = "git+https://github.com/moosichu/zld.git?rev=ba6b98d15331ba6c2c884db956e4ce628c108986&submodules=1"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

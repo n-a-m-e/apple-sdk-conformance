@@ -57,6 +57,10 @@ in {
   bald = independent "bald" "bald-macho";
   wild = independent "wild" "ld64.wild";
   mold-cpp-historical = independent "mold-cpp-historical" "ld64.mold";
+  zld-rexicon = independent "zld-rexicon" "ld64.zld";
+  zld-luuk = independent "zld-luuk" "ld64.zld";
+  zelda = independent "zelda" "ld64.zld";
+  zld-moosichu = independent "zld-moosichu" "ld64.zld";
   qld = independent "qld" "ld64.qld";
   sold = independent "sold" "ld64.sold";
   forged = independent "forged" "ld64.sold";

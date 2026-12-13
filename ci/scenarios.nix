@@ -111,6 +111,9 @@ in {
       apps = [ "handmade" ]; compilers = [ "tinycc" "cproc" ];
     }) ];
   };
+  standalone-zig-linkers = {
+    applications = [ (linux [ "minidarwin-21" ] both [ "zld-rexicon" "zld-luuk" "zelda" "zld-moosichu" ]) ];
+  };
   alternative-assemblers = {
     applications = [
       ((linux [ "minidarwin-21" ] sim [ "llvm22-upstream" ]) // {
