@@ -12,7 +12,6 @@ on:
         value: ${{ jobs.plan.outputs.macos }}
 permissions:
   contents: read
-  actions: read
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -24,15 +23,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      # Full reruns must reuse the exact first-attempt selection. Use the
-      # REST-backed action to retrieve the earlier attempt's immutable artifact.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: github.run_attempt != '1'
-        with:
-          name: resolved-plan-1
-          path: ${{ runner.temp }}/original-plan
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
       - id: plan
         env:
           REQUESTED_SCOPE: ${{ inputs.scope }}
@@ -46,16 +36,7 @@ jobs:
             *) test "$scope" != focused; test ! -f experiment.nix;;
           esac
           test -f flake.lock
-          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
-            nix eval --json --no-update-lock-file "path:$PWD#lib.plan" --apply "plan: plan { scope = \"$scope\"; }" > plan.json
-          else
-            original="$RUNNER_TEMP/original-plan"
-            sha=$(sha256sum "$original/plan.json" | cut -d' ' -f1)
-            jq -e --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg plan "$sha" \
-              '. == {commit:$commit,run:$run,attempt:"1",plan:$plan}' "$original/run.json"
-            jq -e --arg scope "$scope" '.scope == $scope' "$original/plan.json"
-            cp "$original/plan.json" plan.json
-          fi
+          nix eval --json --no-update-lock-file "path:$PWD#lib.plan" --apply "plan: plan { scope = \"$scope\"; }" > plan.json
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
           echo "linux=$(jq -c .linux plan.json)" >> "$GITHUB_OUTPUT"
           echo "macos=$(jq -c .macos plan.json)" >> "$GITHUB_OUTPUT"
