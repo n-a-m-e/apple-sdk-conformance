@@ -87,7 +87,7 @@ in {
     # These are source-only header controls. Never run the firmware-based setup.
     omarchy-headers = {
       host = "linux"; retargetMethod = "none"; targets = [ "device" ];
-      assembly = { kind = "source-tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; };
+      assembly = { kind = "tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; };
     };
     apple-oss-objc4 = partial "objc4" [ "device" "simulator" "simulator-arm64" ] {
       "usr/include/objc" = "runtime";
@@ -142,7 +142,7 @@ in {
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";
-      assembly = { kind = "package-tree"; package = "isim-distribution"; root = "sdk"; };
+      assembly = { kind = "tree"; package = "isim-distribution"; root = "sdk"; };
     };
     ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
       // sources.sdkReleases.ravynos // { targets = [ "simulator" ]; };
@@ -163,22 +163,22 @@ in {
     darling = {
       host = "linux"; retargetMethod = "none";
       targets = [ "simulator" ];
-      assembly = { kind = "upstream-package"; sourceKey = "darling";
+      assembly = { kind = "tree"; sourceKey = "darling";
         package = "darlingPackages.sdk"; root = ""; };
     };
-    puredarwin = control { kind = "upstream-package"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
+    puredarwin = control { kind = "tree"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = (control { kind = "bitten"; sourceKey = "bitten"; }) // {
       targets = [ "simulator" ];
     };
-    tinygo-macos = (targeted {
-      kind = "tinygo"; sourceKey = "tinygo";
-      triples = {
-        device = "arm64-apple-macos11";
-        simulator = "x86_64-apple-macos10.12";
+    # Original macOS libraries are a cross-platform negative control.
+    tinygo-macos = {
+      host = "linux"; retargetMethod = "none";
+      targets = [ "device" "simulator" ];
+      assembly = {
+        kind = "tinygo"; sourceKey = "tinygo";
+        roots = { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
       };
-    }) // {
-      retargetMethod = "build";
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
  } // miniReleases // openReleases // zigReleases
@@ -187,7 +187,7 @@ in {
     value = {
       host = "linux"; retargetMethod = "none";
       targets = [ "simulator" "simulator-arm64" ];
-      assembly = { kind = "source-tree"; sourceKey = "lit" + version;
+      assembly = { kind = "tree"; sourceKey = "lit" + version;
         root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
     };
   }) (builtins.attrNames sources.llvmReleases))

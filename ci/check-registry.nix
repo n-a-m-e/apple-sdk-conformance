@@ -10,13 +10,15 @@ assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
 assert builtins.all (d: (d.host == "linux") == (d ? assembly) && !(d ? kind)
-  && builtins.elem d.retargetMethod [ "none" "stubs" "build" ]
-  && (d.retargetMethod != "build" || (d ? assembly && d.assembly ? triples))
+  && builtins.elem d.retargetMethod [ "none" "stubs" ]
   && (!(d ? assets) || builtins.attrNames d.assets == builtins.sort builtins.lessThan d.targets)
   && (!(d ? assembly && d.assembly ? triples)
-    || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets))
+    || builtins.attrNames d.assembly.triples == builtins.sort builtins.lessThan d.targets)
+  && (!(d ? assembly && d.assembly ? roots)
+    || builtins.attrNames d.assembly.roots == builtins.sort builtins.lessThan d.targets))
   (builtins.attrValues registry.sdks);
-assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "package-tree"
+assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "tree"
+  || d.assembly ? sourceKey || d.assembly ? nixpkgs
   || builtins.hasAttr d.assembly.package sources.distributions) (builtins.attrValues registry.sdks);
 assert builtins.all (d: !(d ? assembly) || d.assembly.kind != "source-layout"
   || (d.assembly ? sourceKey) != (d.assembly ? nixpkgs)

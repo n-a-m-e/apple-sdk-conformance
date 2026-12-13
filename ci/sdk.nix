@@ -15,12 +15,17 @@ let
   asset = def.asset or def.assets.${target};
   fetchAsset = sources.releaseAsset pkgs def;
   archive = fetchAsset asset;
-  arch = builtins.head (pkgs.lib.splitString "-" triple);
   clang = pkgs.llvmPackages_22.clang-unwrapped;
   lld = pkgs.llvmPackages_22.lld;
   upstream = inputs.${a.sourceKey};
   inherit (def) retargetMethod;
-  triple = (import ../minimal-build-profiles.nix).handmade.targets.${target};
+  # Source identity is independent of whether a tree or selected paths are staged.
+  treeSource =
+    if a ? nixpkgs then sources.packageFrom pkgs inputs a
+    else if a ? sourceKey && a ? package then
+      pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.${pkgs.system}
+    else if a ? sourceKey then upstream.outPath
+    else distributionPackages.${a.package};
   # Assemble the original inputs first. All selected SDK modifications use
   # the same native patch phase on the resulting tree.
   original =
@@ -39,16 +44,11 @@ let
         '';
       }
     else if a.kind == "archive" then assemble a archive
-    else if a.kind == "package-tree" then tree a.root distributionPackages.${a.package}
     else if a.kind == "scalino" then tree a.triples.${target}
       (upstream.lib.x86_64-linux.mkScalinoSysroot { triple = a.triples.${target}; })
-    else if a.kind == "upstream-package" then
-      let package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." a.package) upstream.legacyPackages.x86_64-linux;
-      in tree a.root package
-    else if a.kind == "source-tree" then tree a.root upstream.outPath
+    else if a.kind == "tree" then tree a.root treeSource
     else if a.kind == "source-layout" then
-      assemble { kind = "layout"; inherit (a) layout; }
-        (if a ? nixpkgs then sources.packageFrom pkgs inputs a else upstream.outPath)
+      assemble { kind = "layout"; inherit (a) layout; } treeSource
     else if a.kind == "padmint" then
       let
         # The upstream manifest is the single source of archive URLs, hashes and roots.
@@ -95,17 +95,13 @@ let
     })
     else if a.kind == "tinygo" then pkgs.stdenvNoCC.mkDerivation (generatedArgs // {
       nativeBuildInputs = [ clang lld pkgs.gnumake ];
-      # Keep the upstream recipe, version file and symlink creation; change only target/linker flags.
-      preBuild = pkgs.lib.optionalString (retargetMethod == "build") ''
-        substituteInPlace Makefile \
-          --replace-fail "--target=${a.triples.${target}}" "--target=${triple}" \
-          --replace-fail "-fuse-ld=lld" "--ld-path=${lld}/bin/ld64.lld -Wl,-no_adhoc_codesign"
-      '';
+      # Build the upstream macOS library as-is. Its platform identity is
+      # evidence, not something the SDK preparation step should rewrite.
       makeFlags = [ "CLANG=${clang}/bin/clang" ];
-      buildFlags = [ "sysroot-macos-${arch}" ];
+      buildFlags = [ a.roots.${target} ];
       installPhase = ''
         runHook preInstall
-        cp -a "sysroot-macos-${arch}" "$out"
+        cp -a "${a.roots.${target}}" "$out"
         runHook postInstall
       '';
     })
@@ -117,7 +113,7 @@ let
   # Native derivations for generators build their upstream recipe without
   # patching the generator source. The same SDK patch phase follows assembly.
   generatedArgs = {
-    name = if retargetMethod == "build" then patchedName else name;
+    inherit name;
     src = upstream.outPath;
     dontConfigure = true;
     dontFixup = true;
@@ -125,7 +121,7 @@ let
     preferLocalBuild = false;
   };
 in assert def.host == "linux" && builtins.elem target def.targets;
-assert builtins.elem retargetMethod [ "none" "stubs" "build" ];
+assert builtins.elem retargetMethod [ "none" "stubs" ];
 if !needsPatch then original else pkgs.applyPatches {
   name = patchedName;
   src = original;

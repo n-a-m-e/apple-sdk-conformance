@@ -143,7 +143,7 @@ assert let
   };
   sdks = (import ./registry.nix { experiment = null; }).sdks;
   shared = lib.filterAttrs (_: d:
-    d.host == "linux" && !(d ? assets) && !(d.assembly ? triples)) sdks;
+    d.host == "linux" && !(d ? assets) && !(d.assembly ? triples) && !(d.assembly ? roots)) sdks;
 in builtins.all (sdk:
   let paths = map (target: packages.${"sdk-" + sdk + "-" + target}.drvPath)
     shared.${sdk}.targets;
