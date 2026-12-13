@@ -303,11 +303,11 @@ def execute(case, work, log):
             if rc:
                 return "build", rc
 
-        elif kind in ("upstream-llvm", "upstream-macho"):
+        elif kind == "lit":
             inspect = case["source"]["inspectVersion"]
             llvm = package("lit-llvm-" + inspect)
             dev = package("lit-llvm-" + inspect, "dev")
-            tblgen = package("lld-site-tblgen-" + inspect)
+            tblgen = package("llvm-tblgen-" + inspect)
             build = work / "build"
             lit = src / "llvm/utils/lit/lit.py"
             project, directory = case["project"], case["directory"]
@@ -319,7 +319,7 @@ def execute(case, work, log):
                             and (original_tests / name).resolve().is_relative_to(original_tests)
                             for name in case["tests"]), "missing or unsafe upstream test path")
             site_root = build / ("tools/clang/test" if project == "clang" else "test")
-            if kind == "upstream-llvm":
+            if project != "lld":
                 clang = package(case["compiler"]) if project == "clang" else None
                 if clang:
                     run(clang / "bin/clang", "--version", output=evidence / "clang-version.txt")
@@ -338,18 +338,19 @@ def execute(case, work, log):
             else:
                 linker = package(case["linker"]) / "bin"
                 prepend_path(linker, llvm / "bin")
-                run("sha256sum", linker / "ld64.lld", output=evidence / "linker.sha256")
-                run(linker / "ld64.lld", "--version", output=evidence / "linker-version.txt")
+                ld = linker / case["linkerDefinition"]["executable"]
+                run("sha256sum", ld, output=evidence / "linker.sha256")
+                run(ld, "--version", output=evidence / "linker-version.txt")
                 options = [f"-DLLVM_DIR={dev}/lib/cmake/llvm", f"-DLLVM_MAIN_SRC_DIR={dev}",
                            f"-DLLVM_TABLEGEN_EXE={tblgen}/bin/llvm-tblgen", "-DCMAKE_BUILD_TYPE=Release"]
             stage = "configure"
             run("nix", "develop", "--no-update-lock-file", f".#{project}-site-shell-{inspect}", "-c",
-                "cmake", "-G", "Ninja", "-S", src / ("llvm" if kind == "upstream-llvm" else "lld"), "-B", build,
+                "cmake", "-G", "Ninja", "-S", src / ("llvm" if project != "lld" else "lld"), "-B", build,
                 "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
             stage = "inventory"
             bin_dir = build / "bin"
             bin_dir.mkdir(exist_ok=True)
-            if kind == "upstream-llvm":
+            if project != "lld":
                 run("ln", "-s", *sorted((llvm / "bin").glob("*")), bin_dir)
                 run("ln", "-sf", llvm_config, tblgen / "bin/llvm-tblgen", bin_dir)
                 if clang:
@@ -360,12 +361,13 @@ def execute(case, work, log):
                     run(bin_dir / "clang", "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
                     require((Path((evidence / "clang-resource-dir.txt").read_text().strip()) / "include/stddef.h").is_file(),
                             "missing Clang resource headers")
-                shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
                 prepend_path(bin_dir)
             else:
-                with (site_root / "lit.site.cfg.py").open("a") as stream:
-                    stream.write('\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n')
+                if runtime:
+                    with (site_root / "lit.site.cfg.py").open("a") as stream:
+                        stream.write('\nimport os\nconfig.environment.update({k: v for k, v in os.environ.items() if k.startswith("CG_")})\n')
                 run("ln", "-s", *[linker / n for n in ("ld.lld", "lld-link", "ld64.lld", "wasm-ld")], bin_dir)
+            shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
             test_root = site_root / directory
             test_root.mkdir(parents=True, exist_ok=True)

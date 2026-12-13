@@ -107,6 +107,10 @@ assert let suites = import ./compiler-suites.nix; in
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-llvm22").counts.regressions == 2;
+assert builtins.all (c: c.suite == "lit" && c ? project)
+  ((focusedPlan "macho-discovery").regressionCases ++ (focusedPlan "llvm-mc-versions").regressionCases
+    ++ (focusedPlan "clang-regressions").regressionCases);
+assert builtins.elem "llvm-tblgen-22" (focusedPlan "macho-llvm22").dependencies;
 assert (focusedPlan "llvm-mc-regressions").counts.regressions == 1;
 assert (focusedPlan "llvm-mc-versions").counts.regressions == 3;
 assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)

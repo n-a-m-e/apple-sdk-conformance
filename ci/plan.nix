@@ -100,7 +100,7 @@ let
     assert discover || (validTests tests && (focused || builtins.all (t: builtins.elem t defaults) tests));
     {
       id = baseId;
-      inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "upstream-macho";
+      inherit linker tests discover source mode; runner = "ubuntu-24.04"; suite = "lit";
       project = "lld"; directory = "MachO";
       runtime = linkers.${linker}.runtime; linkerDefinition = linkers.${linker};
     }
@@ -117,7 +117,7 @@ let
     assert tests == null || validTests tests;
     {
       id = "lit-" + project + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
-      suite = "upstream-llvm"; runner = "ubuntu-24.04";
+      suite = "lit"; runner = "ubuntu-24.04";
       inherit project directory tests; discover = tests == null;
       source = suite.matching.${version} // { inspectVersion = version; };
     } // lib.optionalAttrs (project == "clang") { compiler = "llvm" + version + "-clang"; }
@@ -176,7 +176,7 @@ let
         ++ lib.optional (app ? builderPackage) app.builderPackage
         ++ lib.optional (app ? swiftPackage) app.swiftPackage
         ++ lib.optional (version != null) ("lit-llvm-" + version)
-        ++ lib.optionals (c ? project) [ ("lld-site-tblgen-" + version) (c.project + "-site-shell-" + version) ]
+        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + version) (c.project + "-site-shell-" + version) ]
     ) linuxCases);
   matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
     (builtins.filter (s: s.runner == runner) shards); };
