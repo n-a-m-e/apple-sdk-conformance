@@ -88,7 +88,7 @@ let
         };
       };
     in [ (shell "lld") { name = "lld-site-tblgen-" + version; value = tblgen; } ]
-      ++ map shell (pkgs.lib.optionals (builtins.elem version [ "21" "22" "23" ]) [ "llvm" "clang" ])
+      ++ map shell (pkgs.lib.optionals (builtins.elem version suite.compilerSiteVersions) [ "llvm" "clang" ])
   ) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
 
 in

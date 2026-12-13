@@ -35,10 +35,9 @@ let
   expand = s:
     let dimensions = {
       app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
-      compiler = s.compilers or [ s.compiler ];
+      compiler = s.compilers;
     }; in
-    assert (s ? compiler) != (s ? compilers);
-    assert builtins.all (k: builtins.elem k [ "apps" "targets" "sdks" "linkers" "compiler" "compilers" ]) (builtins.attrNames s);
+    assert builtins.attrNames s == [ "apps" "compilers" "linkers" "sdks" "targets" ];
     assert builtins.all (xs: builtins.isList xs && xs != [] && unique xs
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
@@ -79,7 +78,7 @@ let
         mode = r.suite or "cross18";
         source = if mode == "matching" then suite.matching.${version} // { inspectVersion = version; }
           else { inherit (suite) sourceKey commit release uri; inspectVersion = suite.commonVersion; };
-        defaults = suite.tests ++ lib.optionals (mode == "matching" && builtins.elem version [ "22" "23" ]) suite.matchingAdditional;
+        defaults = suite.tests ++ lib.optionals (mode == "matching" && builtins.elem version suite.matchingAdditionalVersions) suite.matchingAdditional;
         discover = r.discover or false;
         tests = if discover then null else r.tests or defaults;
         baseId = "lit-" + linker + (if mode == "matching" then "-matching" else "");
@@ -105,7 +104,7 @@ let
     let version = r.llvm; inherit (r) directory;
         project = r.project or "llvm";
         tests = r.tests or null;
-    in assert focused && builtins.elem version [ "21" "22" "23" ];
+    in assert focused && builtins.elem version suite.compilerSiteVersions;
     assert builtins.all (k: builtins.elem k [ "llvm" "project" "directory" "tests" ]) (builtins.attrNames r);
     assert (project == "llvm" && builtins.elem directory [ "MC/MachO" "CodeGen/AArch64" "CodeGen/X86" ])
       || (project == "clang" && builtins.elem directory [ "CodeGen" "CodeGenObjC" "Driver" ] && tests != null);
@@ -122,7 +121,7 @@ let
   compilerRequests = lib.unique (select "compilerSuites" ++ (if focused then experiment.compilerSuites or [] else []));
   compilerCases = map (name: let s = compilerSuites.${name}; in s // {
     id = "compiler-suite-" + name;
-    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON { inherit (s) directories flags; }));
+    ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON { inherit (s) sourceKey uri triple processor architecture endian directories flags; }));
     suite = "compiler-suite";
     runner = "ubuntu-24.04"; reference = false;
     source = { inherit (s) sourceKey uri inspectVersion; };

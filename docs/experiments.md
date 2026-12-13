@@ -21,7 +21,7 @@ The same upstream PodsApp workspace is now selected in both Release and Debug. T
 The small Objective-C fixtures from Bazel rules_apple and Handmade UIKit now use the existing cross-host compile/link route. Both hosts receive the same explicit framework and Objective-C runtime library selection. Routine full scope measures two iSim Objective-C cases; experimental scope additionally measures five iSim resource variants and ten MiniDarwin/Scalino native-target framework probes. Missing headers, frameworks or runtime stubs are experimental failures, not assumed support. The canonical resource payload remains distinct from the native project-builder experiment.
 
 
-The compiler-suite catalog now includes Integer, SetjmpLongjmp, EH, Linpack and Prolangs-C from the pinned upstream tree, plus Scalino C++ and LLVM 21/23 Float controls. Apple references are deduplicated by target and directory. No new test runner or scheduler is added.
+The compiler-suite catalog now includes Integer, SetjmpLongjmp, EH, Linpack and Prolangs-C from the pinned upstream tree, plus Scalino C++ and LLVM 21/23 Float controls. Apple references are deduplicated by the full build configuration (source, target, processor, architecture, endianness, directories and flags), independent of the candidate SDK and Linux tool versions. No new test runner or scheduler is added.
 
 The experimental scope includes the original classic ld64 SDK-independent relocatable tests (weak_import-r, commons-alignment, unexported_symbols_list-r). The selected upstream Makefiles need only Clang, ld and nm, and retain their original PASS/FAIL assertions. Apple's original make-recursive.pl runs only the selected directories (two concurrent tests), with explicit SDK-independent tool overrides. The retained make-recursive.txt contains original commands, raw wait statuses (zero is success), stdout and stderr. A shared 360-second timeout replaces the individual 120-second limits. Collection exit is separate from the individual child statuses; the verifier checks exact coverage, not a locally derived verdict. Other inspected tests requiring Apple's objectdump, SDK-linked executables, or architecture-specific no-op branches were not added to this SDK-independent selection.
 
@@ -100,7 +100,7 @@ applications = [{
 }];
 ```
 
-Each dimension is explicit and nonempty. Use compiler for a single compiler or compilers for a list, never both. Named scenarios, application groups and exact cases combine through the same native Nix expansion and deduplication, with the existing structural exclusion and Apple-reference logic. This example requests eight Linux combinations, excludes two unsupported iSim device combinations, and retains six candidates plus two Apple references. No automatic all-registry product or new workflow is required.
+Each application-group dimension is an explicit nonempty list, including compilers even when selecting just one. Exact cases use a single compiler as one coordinate. Named scenarios, application groups and exact cases combine through the same native Nix expansion and deduplication, with the existing structural exclusion and Apple-reference logic. This example requests eight Linux combinations, excludes two unsupported iSim device combinations, and retains six candidates plus two Apple references. No automatic all-registry product or new workflow is required.
 
 ### Native timing and environmental variation
 

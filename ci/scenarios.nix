@@ -7,10 +7,10 @@ let
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
   otherVersions = builtins.filter (v: v != "22") versions;
   native = apps: targets: linkers: {
-    inherit apps targets linkers; sdks = [ "apple" ]; compiler = "apple-clang";
+    inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
   linux = sdks: targets: linkers: {
-    inherit sdks targets linkers; apps = basic; compiler = "llvm22-clang";
+    inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
   linkerRegistry = import ./linkers.nix;
   primary = version: let name = "llvm" + version; in
@@ -46,7 +46,7 @@ let
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-  ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compiler = "llvm" + v + "-clang"; }) otherVersions
+  ] ++ map (v: (linux [ "minidarwin" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions
     # Hold the SDK and compiler constant for pristine and packaged controls.
     ++ [ (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-pristine") otherVersions))
          (linux [ "minidarwin" ] both (map (v: "llvm" + v + "-upstream") (builtins.filter (v: builtins.hasAttr ("llvm" + v) linkerRegistry) otherVersions))) ];
@@ -55,7 +55,7 @@ in {
   # Focused only: establish native Zig CC driver compatibility before routine selection.
   zig = {
     applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; inherit compiler;
+      apps = [ "handmade" ]; compilers = [ compiler ];
     }) [ "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
@@ -87,19 +87,19 @@ in {
   };
   zig-compilers = {
     applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "zig-c" ]; inherit compiler;
+      apps = [ "handmade" "zig-c" ]; compilers = [ compiler ];
     }) [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
   zig-fixtures = {
     applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c" ]; inherit compiler;
+      apps = [ "zig-c" ]; compilers = [ compiler ];
     }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
   zig-embed = {
     applications = map (compiler: (linux [ "minidarwin" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c-embed" ]; inherit compiler;
+      apps = [ "zig-c-embed" ]; compilers = [ compiler ];
     }) [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
     regressions = []; compilerSuites = [];
   };
@@ -169,7 +169,7 @@ in {
   };
   llvm-mc-versions = {
     applications = []; compilerSuites = [];
-    regressions = map (llvm: { inherit llvm; directory = "MC/MachO"; }) [ "21" "22" "23" ];
+    regressions = map (llvm: { inherit llvm; directory = "MC/MachO"; }) (import ./lit-suite.nix).compilerSiteVersions;
   };
   llvm-mc-regressions = {
     applications = []; compilerSuites = [];
