@@ -58,8 +58,8 @@ let
     import ./package-overrides.nix { inherit pkgs definition; base = customLinkers.${definition.sourceKey or definition.kind}; })
     (filterAttrs (_: d: builtins.hasAttr (d.sourceKey or d.kind) customLinkers) registry.linkers);
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
-    builtins.concatMap (target:
-      [{ name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }]
+    map (target:
+      { name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }
     ) registry.sdks.${sdk}.targets
   ) (builtins.attrNames (filterAttrs (_: d: d.host == "linux") registry.sdks)));
   suite = import ./lit-suite.nix;

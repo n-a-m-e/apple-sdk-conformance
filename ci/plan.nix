@@ -95,7 +95,7 @@ let
   ) classicRequests;
   # Every lit request names its upstream source release, project, directory and
   # selection. A null test list delegates discovery to lit itself.
-  litCases = map (r:
+  litRequests = map (r:
     let
       inherit (r) llvm project directory tests;
       compiler = "llvm" + llvm + "-clang";
@@ -121,6 +121,16 @@ let
       compilerDefinition = compilers.${compiler};
     }
   ) (builtins.filter (r: r ? llvm) regressionRequests);
+  # One measurement per upstream directory and toolchain. Native discovery
+  # covers explicit selections; otherwise take the union of requested files.
+  litCases = lib.mapAttrsToList (_: rows: let
+    first = builtins.head rows;
+    identity = c: builtins.removeAttrs c [ "tests" ];
+  in assert builtins.all (c: identity c == identity first) rows;
+    first // {
+      tests = if builtins.any (c: c.tests == null) rows then null
+        else lib.unique (builtins.concatMap (c: c.tests) rows);
+    }) (builtins.groupBy (c: c.id) litRequests);
   compilerSuites = import ./compiler-suites.nix;
   compilerRequests = lib.unique (select "compilerSuites");
   compilerCases = map (name: let
