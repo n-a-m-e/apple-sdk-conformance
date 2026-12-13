@@ -126,6 +126,12 @@ assert candidateCount "minidarwin-releases" == 24;
 assert candidateCount "osxcross-releases" == 74;
 assert candidateCount "zig-sdks" == 32;
 assert candidateCount "zig-compilers" == 32;
+assert candidateCount "zig" == 8;
+assert candidateCount "zig-fixtures" == 12;
+assert candidateCount "zig-embed" == 16;
+assert builtins.all (name:
+  builtins.length (import ./scenarios.nix).${name}.applications == 1
+) [ "zig" "zig-compilers" "zig-fixtures" "zig-embed" ];
 assert candidateCount "open-darwin-sdks" == 20;
 assert candidateCount "darling-control" == 4;
 assert candidateCount "isim-samples" == 5;

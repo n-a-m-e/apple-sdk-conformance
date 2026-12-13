@@ -67,14 +67,17 @@ let
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-  ] ++ map (v: (linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // { compilers = [ ("llvm" + v + "-clang") ]; }) otherVersions;
+    ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      compilers = map (v: "llvm" + v + "-clang") otherVersions;
+    })
+  ];
   };
 in {
   # Focused only: establish native Zig CC driver compatibility before routine selection.
   zig = {
-    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; compilers = [ compiler ];
-    }) [ "zig16-cc" "zig17-cc" ];
+    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" ]; compilers = [ "zig16-cc" "zig17-cc" ];
+    }) ];
     regressions = []; compilerSuites = [];
   };
   # One common cross-implementation control, including negative SDK fixtures.
@@ -114,21 +117,21 @@ in {
     regressions = []; compilerSuites = [];
   };
   zig-compilers = {
-    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "zig-c" ]; compilers = [ compiler ];
-    }) [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
+    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "zig-c" ]; compilers = [ "zig14-cc" "zig15-cc" "zig16-cc" "zig17-cc" ];
+    }) ];
     regressions = []; compilerSuites = [];
   };
   zig-fixtures = {
-    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c" ]; compilers = [ compiler ];
-    }) [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
+    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "zig-c" ]; compilers = [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
+    }) ];
     regressions = []; compilerSuites = [];
   };
   zig-embed = {
-    applications = map (compiler: (linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c-embed" ]; compilers = [ compiler ];
-    }) [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
+    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      apps = [ "zig-c-embed" ]; compilers = [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
+    }) ];
     regressions = []; compilerSuites = [];
   };
   llvm-lto = {
