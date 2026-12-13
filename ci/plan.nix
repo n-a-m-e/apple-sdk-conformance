@@ -154,7 +154,7 @@ let
       ++ map (c: "source-" + c.source.sourceKey) regressionCases
       ++ map (c: c.linker) (builtins.filter (c: c ? linker && !(c.reference or false)) regressionCases)
       ++ (if candidates == [] && regressionCases == [] then [] else [ "worker-tools" ])
-      ++ map (c: "lit-llvm-" + c.source.inspectVersion) regressionCases
+      ++ map (c: "lit-llvm-" + c.source.inspectVersion) (builtins.filter (c: !(c.reference or false)) regressionCases)
       ++ (if classicCases == [] then [] else [ "llvm22-clang" ])
       ++ builtins.concatMap (c: [ c.compiler ("sdk-" + c.sdk + "-" + c.target) ]) compilerCases
       ++ builtins.concatMap (c: let v = c.source.inspectVersion; in

@@ -45,6 +45,14 @@ class WorkerTests(unittest.TestCase):
             if name.startswith("source-"):
                 (package / "source").mkdir(exist_ok=True)
             out = (str(package) + "\n").encode()
+        elif args[:2] == ["nix", "eval"]:
+            out = ('{"xcodePath": "' + str(self.root / "store") + '", "xcodeVersion": "26.3", '
+                   '"xcodeBuild": "17C529", "iosSDKVersion": "26.2", "iosSDKBuild": "23C57"}').encode()
+        elif args == ["xcodebuild", "-version"]:
+            out = b"Xcode 26.3\nBuild version 17C529\n"
+        elif args[0] == "xcrun":
+            out = ({"--show-sdk-version": "26.2", "--show-sdk-build-version": "23C57",
+                    "--show-sdk-path": str(self.root / "store")}.get(args[-1], "/native/bin/" + args[-1]) + "\n").encode()
         elif args[:3] == ["nix", "hash", "path"]:
             out = b"sha256-test\n"
         elif args[0] == "sha256sum":
@@ -130,6 +138,18 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/ninja-targets.txt").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
+
+    def test_apple_compiler_suite_uses_only_native_tools(self):
+        case = {k: v for k, v in self.case.items() if k != "appDefinition"}
+        case.update(sdk="apple", compiler="apple-clang", linker="apple-modern",
+                    suite="compiler-suite", source={"sourceKey": "suite"}, inspectVersion="22",
+                    processor="aarch64", architecture="AArch64", endian="little", flags=[], directories=["suite"])
+        self.assertEqual(self.measure(case), ("build", 1))
+        self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
+                             for args, _, _ in self.commands))
+        hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
+        self.assertEqual(hashes[1:], ["/native/bin/" + name for name in
+                                     ("clang", "clang++", "ld", "ar", "ranlib", "strip")])
 
     def test_rejected_swift_project_keeps_native_tool_identities(self):
         case = dict(self.case, sdk="isim", target="simulator-x86_64", appDefinition={

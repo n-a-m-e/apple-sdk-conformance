@@ -248,13 +248,13 @@ def execute(case, work, log):
             publish(bundle / leaf, bundle)
 
         elif kind == "compiler-suite":
-            llvm = package("lit-llvm-" + case["inspectVersion"]) / "bin"
-            prepend_path(llvm)
             if sdk == "apple":
                 cc, cxx, ld, ar, ranlib, strip = map(xcrun, ("clang", "clang++", "ld", "ar", "ranlib", "strip"))
                 linkflags = "-Wl,-no_adhoc_codesign,-ld_new"
                 sysroot = root
             else:
+                llvm = package("lit-llvm-" + case["inspectVersion"]) / "bin"
+                prepend_path(llvm)
                 compiler = package(case["compiler"]) / "bin"
                 cc, cxx = compiler / "clang", compiler / "clang++"
                 ld = package(case["linker"]) / "bin/ld64.lld"
