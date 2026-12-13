@@ -26,7 +26,7 @@ let
     compilerExecutables = [ "clang" ];
     linkerExecutables = [ "ld64.lld" "ld" ];
   };
-  handmade = direct // { inherit ((import ../minimal-build-profiles.nix).handmade) flags; sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
+  handmade = direct // { sourceKey = "handmade"; file = "main.c"; plist = "handmade-ios.app/Info.plist"; leaf = "handmade-ios"; };
   zigC = direct // { flags = [ "-O0" "-g0" ]; leaf = "zig-c";
     sourceKey = "zig-fixtures";
     file = "test/standalone/c_compiler/test.c";
@@ -73,6 +73,6 @@ in {
   settings-root = settings;
   settings-localized = increment settings "settings_ios.bundle/Base.lproj/Root.strings" "Settings.bundle/Base.lproj/Root.strings";
 } // builtins.mapAttrs (_: mode: handmade // {
-  flags = map (flag: if flag == "-O0" then mode else flag) handmade.flags;
+  flags = [ mode "-g0" "-fstack-protector-strong" ];
 }) (import ../minimal-build-profiles.nix).handmadeOptimisations
   // (import ./compiler-suites.nix)

@@ -7,7 +7,6 @@
     handmade-o3 = "-O3"; handmade-os = "-Os"; handmade-oz = "-Oz";
   };
   handmade = rec {
-    flags = [ "-O0" "-g0" "-fstack-protector-strong" ];
     sdkVersion = (import ./xcode-policy.nix).iosSDKVersion;
     deploymentVersion = "17.0";
     targets = {
