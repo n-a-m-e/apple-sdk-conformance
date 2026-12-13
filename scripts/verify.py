@@ -11,7 +11,7 @@ import tarfile
 from ninja_evidence import completed_paths, executable_paths
 
 def read_json(path):
-    return json.loads(path.read_text())
+    return json.loads(Path(path).read_text())
 
 
 def digest(path):

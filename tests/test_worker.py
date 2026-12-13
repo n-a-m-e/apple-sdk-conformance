@@ -466,8 +466,8 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
-        self.assertIn("-DLLVM_INCLUDE_TESTS=ON", configure)
-        self.assertNotIn("-DCLANG_INCLUDE_TESTS=ON", configure)
+        self.assertFalse(any(arg.startswith(("-DLLVM_INCLUDE_TESTS=", "-DLLVM_BUILD_TESTS=",
+                                             "-DCLANG_INCLUDE_TESTS=")) for arg in configure))
         self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/clang/test/CodeGen/a.c")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/discovered.txt").is_file())

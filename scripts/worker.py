@@ -12,16 +12,7 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import check_run, manifest_names
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def read_json(path):
-    return json.loads(Path(path).read_text())
+from verify import check_run, manifest_names, read_json, require
 
 
 def write_json(path, value):
@@ -372,7 +363,7 @@ def execute(case, work, log, dependencies):
             stage = "prepare-site"
             run("nix", "develop", "--no-update-lock-file", installable("llvm-site-shell-" + inspect), "-c",
                 "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
-                "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
+                f"-DLLVM_EXTERNAL_LIT={lit}", *options)
             stage = "inventory"
             bin_dir = build / "bin"
             bin_dir.mkdir(exist_ok=True)
