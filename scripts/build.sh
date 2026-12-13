@@ -1,22 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-sdk=$(jq -er .sdk evidence/case.json); target=$(jq -er .target evidence/case.json); linker=$(jq -er .linker evidence/case.json);
+linker=$(jq -er .linker evidence/case.json)
 compiler=$(jq -er .compiler evidence/case.json)
 triple=$(jq -er .triple evidence/case.json); arch=${triple%%-*}
 min=$(jq -er .profile.deploymentVersion evidence/case.json); ver=$(jq -er .profile.sdkVersion evidence/case.json)
 leaf=$(jq -er .appDefinition.leaf evidence/case.json)
 appkind=$(jq -er .appDefinition.kind evidence/case.json)
 bundle=$(jq -r .appDefinition.bundle evidence/case.json)
-platform=ios; sdkname=iphoneos
-if [[ "$target" == simulator* ]]; then platform=ios-simulator; sdkname=iphonesimulator; fi
+platform=ios
+if [[ "$target" == simulator* ]]; then platform=ios-simulator; fi
 kind=$(jq -er .linkerDefinition.kind evidence/case.json)
-stage=sdk
-if [ "$sdk" = apple ]; then
-  root=$(xcrun --sdk "$sdkname" --show-sdk-path)
-else
-  root=$(dependency_package "sdk-$sdk-$target")
-  nix hash path "$root" > evidence/sdk.nar
-fi
 stage=compiler
 driver=()
 case "$(jq -er .compilerDefinition.kind evidence/case.json)" in
@@ -48,7 +41,7 @@ else
 fi
 mkdir -p payload
 stage=compile
-compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o payload/main.o)
+compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$sdk_root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o payload/main.o)
 "${compile[@]}"
 stage=collect
 mv payload/main.o evidence/main.o
@@ -91,11 +84,11 @@ if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
 if [ "$appkind" = objc ]; then frameworks+=(-lobjc); fi
 if [ "$kind" = native ]; then
   nativeflag=-ld_new; if [ "$linker" = apple-classic ]; then nativeflag=-ld_classic; fi
-  cmd=("$cc" -target "$triple" -isysroot "$root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o "${frameworks[@]}" -o "$exe")
+  cmd=("$cc" -target "$triple" -isysroot "$sdk_root" -Wl,"$nativeflag" -Wl,-no_adhoc_codesign evidence/main.o "${frameworks[@]}" -o "$exe")
 else
   fixups=()
   if [ "$kind" != cctools ]; then fixups=(-fixup_chains); fi
-  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
+  cmd=("$ld" -arch "$arch" -platform_version "$platform" "$min" "$ver" -no_adhoc_codesign "${fixups[@]}" -syslibroot "$sdk_root" evidence/main.o -lSystem "${frameworks[@]}" -o "$exe")
 fi
 stage=link
 "${cmd[@]}"

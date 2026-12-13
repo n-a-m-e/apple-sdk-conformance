@@ -39,12 +39,14 @@ while IFS= read -r id; do
     set -euo pipefail
     stage=setup
     trap "if (( \$? )); then echo \"\$stage\" > \"\$CASE_EVIDENCE/failure-stage.txt\"; fi" EXIT
-    if [ "$(jq -r .sdk evidence/case.json)" = apple ]; then
+    sdk=$(jq -r .sdk evidence/case.json)
+    target=$(jq -r .target evidence/case.json)
+    sdkname=iphoneos
+    case "$target" in simulator*) sdkname=iphonesimulator;; esac
+    if [ "$sdk" = apple ]; then
       policy=$(nix eval --json --file xcode-policy.nix)
       export DEVELOPER_DIR="$(jq -er .xcodePath <<< "$policy")"
       test -d "$DEVELOPER_DIR"
-      sdkname=iphoneos
-      case "$(jq -er .target evidence/case.json)" in simulator*) sdkname=iphonesimulator;; esac
       xcodebuild -version > evidence/xcode.txt
       grep -Fx "Xcode $(jq -er .xcodeVersion <<< "$policy")" evidence/xcode.txt
       grep -Fx "Build version $(jq -er .xcodeBuild <<< "$policy")" evidence/xcode.txt
@@ -64,6 +66,14 @@ while IFS= read -r id; do
       test -d "$src"
       nix hash path "$src" > evidence/source.nar
     fi
+    case "$1" in scripts/build.sh|scripts/compiler-suite.sh)
+      if [ "$sdk" = apple ]; then
+        sdk_root=$(xcrun --sdk "$sdkname" --show-sdk-path)
+      else
+        sdk_root=$(dependency_package "sdk-$sdk-$target")
+        nix hash path "$sdk_root" > evidence/sdk.nar
+      fi;;
+    esac
     # Trace only the reviewed adapter commands, not the inherited environment.
     PS4="+ "
     set -x

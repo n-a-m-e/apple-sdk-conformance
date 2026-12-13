@@ -2,19 +2,15 @@
 # Upstream CMake build-only suite; shard.sh owns identity and evidence transport.
 set -euo pipefail
 cfg=evidence/case.json
-sdk_id=$(jq -er .sdk "$cfg")
-target=$(jq -er .target "$cfg")
 triple=$(jq -er .triple "$cfg")
 arch=${triple%%-*}
 deployment=${triple#*-apple-ios}
 deployment=${deployment%-simulator}
-sdkname=iphoneos
 sdkdir=iPhoneOS.sdk
-if [[ "$target" == simulator* ]]; then sdkname=iphonesimulator; sdkdir=iPhoneSimulator.sdk; fi
+if [[ "$target" == simulator* ]]; then sdkdir=iPhoneSimulator.sdk; fi
 llvm=$(dependency_package "lit-llvm-$(jq -er .inspectVersion "$cfg")")
 export PATH="$llvm/bin:$PATH"
-if [ "$sdk_id" = apple ]; then
-  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
+if [ "$sdk" = apple ]; then
   cc=$(xcrun --sdk "$sdkname" --find clang)
   cxx=$(xcrun --sdk "$sdkname" --find clang++)
   ld=$(xcrun --sdk "$sdkname" --find ld)
@@ -23,7 +19,6 @@ if [ "$sdk_id" = apple ]; then
   strip=$(xcrun --sdk "$sdkname" --find strip)
   linkflags="-Wl,-no_adhoc_codesign,-ld_new"
 else
-  sdk=$(dependency_package "sdk-$sdk_id-$target")
   compiler=$(dependency_package "$(jq -er .compiler "$cfg")")
   cc="$compiler/bin/clang"
   cxx="$compiler/bin/clang++"
@@ -32,14 +27,13 @@ else
   ranlib="$llvm/bin/llvm-ranlib"
   strip="$llvm/bin/llvm-strip"
   linkflags="--ld-path=$ld -Wl,-no_adhoc_codesign"
-  nix hash path "$sdk" > evidence/sdk.nar
 fi
 # CMake's native iOS platform recognizes conventional SDK path names.
 # On Linux the alias points only to the selected public dependency.
 build="$CASE_TMP"
-sysroot="$sdk"
-if [ "$sdk_id" != apple ]; then
-  ln -s "$sdk" "$build/$sdkdir"
+sysroot="$sdk_root"
+if [ "$sdk" != apple ]; then
+  ln -s "$sdk_root" "$build/$sdkdir"
   sysroot="$build/$sdkdir"
 fi
 test -d "$sysroot"
@@ -108,13 +102,12 @@ if [ -f "$build/.ninja_log" ]; then
   # Intersect the native Ninja completion log with CMake's artifact inventory.
   mkdir -p evidence/executables
   dest="$PWD/evidence/executables"
-  while IFS= read -r path; do
-    binary="$build/$path"
-    test -s "$binary" && test ! -L "$binary" || continue
-    test "$(realpath "$binary")" = "$build/$path"
-    (cd "$build" && cp --parents -- "$path" "$dest")
-  done < <(LC_ALL=C comm -12 <(jq -r '.[].path' evidence/artifacts.json | LC_ALL=C sort -u) \
-    <(tail -n +2 evidence/ninja.log | cut -f4 | LC_ALL=C sort -u))
+  # find -P does not traverse symlinks; only nonempty regular outputs are eligible.
+  (cd "$build" && LC_ALL=C comm -12 \
+    <(LC_ALL=C comm -12 <(jq -r '.[].path' "$dest/../artifacts.json" | LC_ALL=C sort -u) \
+      <(tail -n +2 .ninja_log | cut -f4 | LC_ALL=C sort -u)) \
+    <(find -P . -type f -size +0c -printf '%P\n' | LC_ALL=C sort -u) \
+    | xargs -r -d '\n' cp --parents -t "$dest" --)
 fi
 stage=build
 exit "$build_rc"
