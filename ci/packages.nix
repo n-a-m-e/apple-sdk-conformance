@@ -72,7 +72,7 @@ let
         name = project + "-site-shell-" + version;
         value = pkgs.mkShell {
           inputsFrom = [ llvm.${if project == "clang" then "clang-unwrapped" else project} ]
-            ++ pkgs.lib.optional (project == "clang") llvm.llvm;
+            ++ pkgs.lib.optional (project != "llvm") llvm.llvm;
           packages = commonTools ++ [ pkgs.cmake pkgs.ninja llvm.llvm.dev tblgen ]
             ++ pkgs.lib.optional (project == "clang") pkgs.perl;
         };

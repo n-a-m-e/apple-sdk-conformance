@@ -318,12 +318,12 @@ def execute(case, work, log):
                 require(all((original_tests / name).is_file()
                             and (original_tests / name).resolve().is_relative_to(original_tests)
                             for name in case["tests"]), "missing or unsafe upstream test path")
-            site_root = build / ("tools/clang/test" if project == "clang" else "test")
+            site_root = (build if project == "llvm" else build / "tools" / project) / "test"
             # Test tools follow the test-source release, independently of the
             # selected linker release in cross-version experiments.
-            cc = tool("compiler") if project == "clang" else None
+            cc = tool("compiler") if "compiler" in case else None
             clang = cc.parent.parent if cc else None
-            ld = tool("linker") if project == "lld" else None
+            ld = tool("linker") if "linker" in case else None
             llvm_config = dev / "bin/llvm-config"
             run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
                 "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
@@ -334,25 +334,22 @@ def execute(case, work, log):
             run("nix", "path-info", "--json", llvm, dev, tblgen,
                 *([clang] if clang else []), *([ld.parent.parent] if ld else []),
                 output=evidence / "llvm-tools.json")
-            if project != "lld":
-                if clang:
-                    run(cc, "--version", output=evidence / "clang-version.txt")
-                options = [*(["-DLLVM_ENABLE_PROJECTS=clang", "-DCLANG_INCLUDE_TESTS=ON"] if clang else []),
-                    "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
-                    "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
-                    f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
-                    f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
-                    f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
-            else:
-                linker = ld.parent
-                prepend_path(linker, llvm / "bin")
+            if cc:
+                run(cc, "--version", output=evidence / "clang-version.txt")
+            if ld:
                 run("sha256sum", ld, output=evidence / "linker.sha256")
                 run(ld, "--version", output=evidence / "linker-version.txt")
-                options = [f"-DLLVM_DIR={dev}/lib/cmake/llvm", f"-DLLVM_MAIN_SRC_DIR={dev}",
-                           f"-DLLVM_TABLEGEN_EXE={tblgen}/bin/llvm-tblgen", "-DCMAKE_BUILD_TYPE=Release"]
+            options = [
+                f"-DLLVM_ENABLE_PROJECTS={'' if project == 'llvm' else project}",
+                *(["-DCLANG_INCLUDE_TESTS=ON"] if cc else []),
+                "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
+                "-DLLVM_TARGETS_TO_BUILD=" + targets.replace(" ", ";"), f"-DLLVM_HOST_TRIPLE={host}",
+                f"-DLLVM_DEFAULT_TARGET_TRIPLE={host}", "-DLLVM_LINK_LLVM_DYLIB=" + ("ON" if linkage == "shared" else "OFF"),
+                f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
+                f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
             stage = "configure"
             run("nix", "develop", "--no-update-lock-file", f".#{project}-site-shell-{inspect}", "-c",
-                "cmake", "-G", "Ninja", "-S", src / ("llvm" if project != "lld" else "lld"), "-B", build,
+                "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
                 "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
             stage = "inventory"
             bin_dir = build / "bin"
@@ -372,11 +369,6 @@ def execute(case, work, log):
             elif ld:
                 # The upstream package owns its installed driver aliases.
                 run("ln", "-sf", *sorted(ld.parent.glob("*")), bin_dir)
-                site = site_root / "lit.site.cfg.py"
-                config, count = re.subn(r"(?m)^config\.llvm_tools_dir = .*",
-                                        lambda _: f"config.llvm_tools_dir = {str(bin_dir)!r}", site.read_text())
-                require(count == 1, "unexpected upstream LLD tools directory configuration")
-                site.write_text(config)
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")

@@ -71,10 +71,12 @@ class WorkerTests(unittest.TestCase):
             out = b"LLD 22.1.0\n"
         elif args[:2] == ["nix", "develop"]:
             build = self.work / "build"
-            (build / "test").mkdir(parents=True)
+            project = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-DLLVM_ENABLE_PROJECTS="))
+            site = (build / "tools" / project if project else build) / "test"
+            site.mkdir(parents=True)
             (build / "CMakeCache.txt").write_text("native cache\n")
-            (build / "test/lit.site.cfg.py").write_text(
-                'config.llvm_tools_dir = lit_config.substitute(path(r"/split/out/bin"))\n'
+            (site / "lit.site.cfg.py").write_text(
+                f'config.llvm_tools_dir = lit_config.substitute(path(r"{build / "bin"}"))\n'
                 'lit_config.load_config(config, "/upstream/lit.cfg.py")\n')
         elif args[:2] == ["ln", "-sf"]:
             for source in map(Path, args[2:-1]):
@@ -272,10 +274,15 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue((tools / executable).is_symlink())
         effective = Path("evidence/lit.site.cfg.py").read_text()
         compile(effective, "lit.site.cfg.py", "exec")
-        self.assertIn(f"config.llvm_tools_dir = {str(tools)!r}", effective)
+        self.assertEqual(effective, (self.work / "build/tools/lld/test/lit.site.cfg.py").read_text())
+        self.assertIn(f'config.llvm_tools_dir = lit_config.substitute(path(r"{tools}"))', effective)
+        configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
+        self.assertIn("-DLLVM_ENABLE_PROJECTS=lld", configure)
+        self.assertEqual(configure[configure.index("-S") + 1], str(source.parents[2] / "llvm"))
+        self.assertNotIn("-DLLVM_DIR=", " ".join(configure))
         self.assertNotIn("config.environment.update", effective)
-        self.assertFalse((self.work / "build/test/MachO").exists())
-        self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/test/MachO")
+        self.assertFalse((self.work / "build/tools/lld/test/MachO").exists())
+        self.assertTrue(any("--show-tests" in args and args[-1] == str(self.work / "build/tools/lld/test/MachO")
                             for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/lit.json").is_file())
 
