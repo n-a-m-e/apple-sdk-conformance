@@ -145,7 +145,7 @@ in {
     apple = { host = "macos"; targets = builtins.attrNames (import ./minimal-build-profiles.nix).handmade.targets; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; 
-      assembly = { kind = "tree"; package = "isim-distribution"; root = "sdk"; };
+      assembly = { kind = "tree"; distribution = "isim-distribution"; root = "sdk"; };
     };
     ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
       // sources.sdkReleases.ravynos // { targets = [ "simulator" ]; };

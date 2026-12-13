@@ -34,10 +34,10 @@ assert builtins.all (d:
 # Both original trees and selected layouts accept the same pinned sources.
 assert builtins.all (d: let a = d.assembly; in
   !(d ? assembly) || !(builtins.elem a.kind [ "tree" "layout" ]) ||
-  (!(a ? nixpkgs && a ? sourceKey)
-    && (if a ? nixpkgs then a ? package && builtins.hasAttr a.nixpkgs sources.flakeInputs
-        else if a ? sourceKey then true
-        else a ? package && builtins.hasAttr a.package sources.distributions)
+  (builtins.length (builtins.filter (key: builtins.hasAttr key a)
+      [ "distribution" "nixpkgs" "sourceKey" ]) == 1
+    && (!(a ? distribution) || (!(a ? package) && builtins.hasAttr a.distribution sources.distributions))
+    && (!(a ? nixpkgs) || (a ? package && builtins.hasAttr a.nixpkgs sources.flakeInputs))
     && (if a.kind == "layout" then a.layout != {} else builtins.isString a.root))
 ) (builtins.attrValues registry.sdks);
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);

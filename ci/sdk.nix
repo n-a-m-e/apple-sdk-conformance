@@ -16,9 +16,8 @@ let
   upstream = inputs.${a.sourceKey};
   # Source identity is independent of whether a tree or selected paths are staged.
   treeSource =
-    if a ? package then
-      if a ? nixpkgs || a ? sourceKey then sources.packageFrom pkgs inputs a
-      else distributionPackages.${a.package}
+    if a ? distribution then distributionPackages.${a.distribution}
+    else if a ? package then sources.packageFrom pkgs inputs a
     else upstream.outPath;
   # Assemble the original inputs first. All selected SDK modifications use
   # the same native patch phase on the resulting tree.
