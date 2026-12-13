@@ -336,8 +336,8 @@ def execute(case, work, log, dependencies):
             site_root = (build if project == "llvm" else build / "tools" / project) / "test"
             # Test tools follow the test-source release, independently of the
             # selected linker release in cross-version experiments.
-            cc = tool("compiler") if "compiler" in case else None
-            ld = tool("linker") if "linker" in case else None
+            selected = {label: tool(role) for role, label in
+                        (("compiler", "clang"), ("linker", "linker")) if role in case}
             llvm_config = dev / "bin/llvm-config"
             run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
                 "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
@@ -346,14 +346,12 @@ def execute(case, work, log, dependencies):
                     and assertions in ("ON", "OFF") and linkage in ("shared", "static"),
                     "wrong packaged LLVM configuration")
             packages = {llvm, dev}
-            packages.update(executable.parent.parent for executable in (cc, ld) if executable)
+            packages.update(executable.parent.parent for executable in selected.values())
             run("nix", "path-info", "--json", *sorted(packages), output=evidence / "llvm-tools.json")
             require(set(read_json(evidence / "llvm-tools.json")) == set(map(str, packages)),
                     "wrong native LLVM package inventory")
-            if cc:
-                run(cc, "--version", output=evidence / "clang-version.txt")
-            if ld:
-                run(ld, "--version", output=evidence / "linker-version.txt")
+            for label, executable in selected.items():
+                run(executable, "--version", output=evidence / f"{label}-version.txt")
             options = [
                 f"-DLLVM_ENABLE_PROJECTS={'' if project == 'llvm' else project}",
                 "-DLLVM_INCLUDE_EXAMPLES=OFF", f"-DLLVM_ENABLE_ASSERTIONS={assertions}",
@@ -373,13 +371,12 @@ def execute(case, work, log, dependencies):
             run("ln", "-sf", *sorted((llvm / "bin").glob("*")), bin_dir)
             # Selected packages own their installed driver aliases. The
             # version-matched configuration tools always take precedence.
-            for executable in (cc, ld):
-                if executable:
-                    require(executable.is_file(), "missing selected regression tool")
-                    run("ln", "-sf", *sorted(executable.parent.glob("*")), bin_dir)
+            for executable in selected.values():
+                require(executable.is_file(), "missing selected regression tool")
+                run("ln", "-sf", *sorted(executable.parent.glob("*")), bin_dir)
             run("ln", "-sf", llvm_config, tblgen, bin_dir)
-            if cc:
-                run(bin_dir / cc.name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
+            if "clang" in selected:
+                run(bin_dir / selected["clang"].name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")
