@@ -41,7 +41,7 @@ def check_run():
     return identity
 
 
-def execute(case, work, log):
+def execute(case, work, log, dependencies):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
     # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
@@ -67,13 +67,19 @@ def execute(case, work, log):
             result.check_returncode()
         return result.stdout.decode().strip() if capture else result.returncode
 
+    def installable(name):
+        require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", name), "invalid Nix package selection")
+        require(case["host"] != "linux" or name in dependencies,
+                f"unplanned Linux dependency: {name}")
+        return f".#{name}"
+
     def package(name, output="out"):
-        require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) and re.fullmatch(r"[A-Za-z0-9_+-]+", output),
-                "invalid Nix package selection")
+        selector = installable(name)
+        require(re.fullmatch(r"[A-Za-z0-9_+-]+", output), "invalid Nix output selection")
         roots = Path(os.environ["RUNNER_TEMP"]) / "nix-dependency-roots"
         roots.mkdir(exist_ok=True)
         path = Path(run("nix", "build", "--no-update-lock-file", "--out-link",
-                        roots / f"{name}-{output}", "--print-out-paths", f".#{name}^{output}", capture=True))
+                        roots / f"{name}-{output}", "--print-out-paths", f"{selector}^{output}", capture=True))
         require(path.is_absolute() and path.is_dir(), "missing Nix output")
         return path
 
@@ -372,7 +378,7 @@ def execute(case, work, log):
                 f"-DLLVM_ENABLE_RTTI={rtti}", "-DLLVM_ENABLE_FFI=ON",
                 f"-DLLVM_TABLEGEN={tblgen}/bin/llvm-tblgen", f"-DCMAKE_BUILD_TYPE={mode}"]
             stage = "configure"
-            run("nix", "develop", "--no-update-lock-file", f".#llvm-site-shell-{inspect}", "-c",
+            run("nix", "develop", "--no-update-lock-file", installable("llvm-site-shell-" + inspect), "-c",
                 "cmake", "-G", "Ninja", "-S", src / "llvm", "-B", build,
                 "-DLLVM_INCLUDE_TESTS=ON", "-DLLVM_BUILD_TESTS=OFF", f"-DLLVM_EXTERNAL_LIT={lit}", *options)
             stage = "inventory"
@@ -456,6 +462,7 @@ def main():
     plan = read_json("plan.json")
     shard, = [s for s in plan["shards"] if s["id"] == os.environ["SHARD"] and s["runner"] == os.environ["RUNNER_LABEL"]]
     cases = {c["id"]: c for c in plan["cases"]}
+    dependencies = set(plan["dependencies"])
     results = Path("shard-evidence")
     results.mkdir()
     host = subprocess.check_output(["uname", "-srm"], text=True)
@@ -474,7 +481,7 @@ def main():
         (evidence / "host.txt").write_text(host)
         with tempfile.TemporaryDirectory(prefix="conformance.", dir=os.environ["RUNNER_TEMP"]) as scratch:
             with (evidence / "worker.log").open("wb") as log:
-                stage, rc = execute(case, Path(scratch).resolve(), log)
+                stage, rc = execute(case, Path(scratch).resolve(), log, dependencies)
         if rc < 0:
             rc = 128 - rc
         write_json(evidence / "measurement.json", {

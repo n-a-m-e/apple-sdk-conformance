@@ -138,10 +138,23 @@ class WorkerTests(unittest.TestCase):
         stream.flush()
         return subprocess.CompletedProcess(args, rc)
 
-    def measure(self, case=None):
+    def measure(self, case=None, dependencies=None):
+        if dependencies is None:
+            dependencies = {
+                "sdk-public-device", "sdk-public-alternate-label", "sdk-isim-simulator",
+                "llvm22-clang", "llvm22-upstream", "source-fixture", "source-suite",
+                "source-isim", "isim-distribution", "swift-624", "source-lit22",
+                "lit-llvm-22", "llvm-tblgen-22", "llvm-site-shell-22",
+            }
         with patch("worker.subprocess.run", side_effect=self.fake_run):
             with Path("evidence/worker.log").open("wb") as log:
-                return execute(case or self.case, self.work, log)
+                return execute(case or self.case, self.work, log, dependencies)
+
+    def test_unplanned_dependency_is_not_built(self):
+        self.assertEqual(self.measure(dependencies=set()), ("setup", 1))
+        self.assertFalse(any(args[:2] == ["nix", "build"] for args, _, _ in self.commands))
+        self.assertIn("unplanned Linux dependency: sdk-public-device",
+                      Path("evidence/worker.log").read_text())
 
     def test_native_arguments_and_environment(self):
         self.assertEqual(self.measure(), (None, 0))

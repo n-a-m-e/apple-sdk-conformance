@@ -35,22 +35,10 @@ let
     && builtins.length (lib.unique (map (c: c.id) p.cases)) == builtins.length p.cases
     && builtins.all (c: !(c ? ref) || builtins.any (r: r.id == c.ref && r.host == "macos") p.cases) p.cases
     && builtins.all (name: builtins.hasAttr name packages) p.dependencies
-    # Check the actual dependency contract for every resolved case, not
-    # individual named scenarios. Reference-only plans need no Linux roots.
+    # The worker checks actual Linux package requests against the archived
+    # dependency list. Here check package existence and host-level roots.
     && (builtins.elem "worker-tools" p.dependencies) == builtins.any (c: c.host == "linux") p.cases
     && builtins.elem "verify-tools" p.dependencies
-    && builtins.all (c: let
-      app = c.appDefinition or {};
-      v = c.source.inspectVersion or null;
-      required = lib.optional (c ? sdk) ("sdk-" + c.sdk + "-" + c.target)
-        ++ lib.optional (c ? compiler) c.compiler
-        ++ lib.optional (c ? linker) c.linker
-        ++ lib.optional (c.source ? sourceKey) ("source-" + c.source.sourceKey)
-        ++ lib.optional (app ? builderPackage) app.builderPackage
-        ++ lib.optional (app ? swiftPackage) app.swiftPackage
-        ++ lib.optional (v != null) ("lit-llvm-" + v)
-        ++ lib.optionals (c ? project) [ ("llvm-tblgen-" + v) ("llvm-site-shell-" + v) ];
-    in c.host == "macos" || builtins.all (name: builtins.elem name p.dependencies) required) p.cases
     && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: builtins.isAttrs c.source) p.cases
     && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
