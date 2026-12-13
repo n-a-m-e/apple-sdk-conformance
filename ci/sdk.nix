@@ -63,13 +63,10 @@ let
         mv sdk "$out"
       ''
     else if a.kind == "make" then
-      assemble {
-        kind = "make";
-        inherit (a.builds.${target}) layout buildFlags;
-        inherit (a) makeFlags;
+      assemble (a // a.builds.${target} // {
         nativeBuildInputs = map (package:
           sources.packageFrom pkgs inputs { nixpkgs = "nixpkgs"; inherit package; }) a.tools;
-      } upstream.outPath
+      }) upstream.outPath
     else assemble a treeSource;
   patches = import ./patches.nix { inherit pkgs; definition = def; };
 in assert def.host == "linux" && builtins.elem target def.targets;

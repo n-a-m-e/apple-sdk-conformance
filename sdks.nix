@@ -29,7 +29,8 @@ let
       name = "osxcross-open-" + (builtins.replaceStrings [ "." ] [ "" ] version + "-") + variant;
       value = control { kind = "archive"; root = "MacOSX" + version + ".sdk"; } // {
         inherit (open) repo tag;
-        targets = if builtins.substring 0 3 version == "10." then [ "simulator" ] else [ "device" "simulator" ];
+        # macOS SDKs before 11 lack Apple Silicon support.
+        targets = if builtins.compareVersions version "11" < 0 then [ "simulator" ] else [ "device" "simulator" ];
         asset = {
           name = "MacOSX" + version + "-open" + (if variant == "core" then "-core" else "") + "-sdk-" + open.tag + ".tar.xz";
           sha256 = open.variants.${version}.${variant};
@@ -44,10 +45,8 @@ let
   };
   targeted = assembly: control assembly // { targets = builtins.attrNames (assembly.triples or assembly.builds); };
   # Partial controls retain original headers and exports without completion or retargeting.
-  partial = sourceKey: targets: layout: {
-    host = "linux"; inherit targets;
-    assembly = { kind = "layout"; inherit sourceKey layout; };
-  };
+  partial = sourceKey: targets: layout:
+    control { kind = "layout"; inherit sourceKey layout; } // { inherit targets; };
 in {
     gamepack-mini = partial "gamepack-mini" [ "device" "simulator" ] { "usr/include" = "tools/winbuild/darwin-stubs/include"; };
     refract-own-sdk = partial "refract-ios" [ "device" ] { "usr/include" = "tools/ios-minimal-sdk/include"; "usr/lib" = "tools/ios-minimal-sdk/lib"; };
@@ -83,15 +82,11 @@ in {
     noai-darling-headers = partial "noai-darling" [ "simulator" ] { "usr/include" = "basic-headers"; };
     rosemary-headers = partial "rosemary" [ "device" ] { "usr/include" = "crates/darwin/src/rosemary/example_extension"; };
     # Use PadMint's original module SDK, without app-derived imports or header repairs.
-    padmint = {
-      host = "linux"; targets = [ "device" ];
-      assembly = { kind = "padmint"; sourceKey = "padmint"; };
-    };
+    padmint = control { kind = "padmint"; sourceKey = "padmint"; }
+      // { targets = [ "device" ]; };
     # These are source-only header controls. Never run the firmware-based setup.
-    omarchy-headers = {
-      host = "linux"; targets = [ "device" ];
-      assembly = { kind = "tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; };
-    };
+    omarchy-headers = control { kind = "tree"; sourceKey = "omarchy"; root = "sdk-free/headers"; }
+      // { targets = [ "device" ]; };
     apple-oss-objc4 = partial "objc4" [ "device" "simulator" "simulator-arm64" ] {
       "usr/include/objc" = "runtime";
     };
@@ -143,10 +138,8 @@ in {
       "usr/include/IOKit/IODataQueueClient.h" = "IODataQueueClient.h";
     };
     apple = { host = "macos"; targets = builtins.attrNames (import ./minimal-build-profiles.nix).handmade.targets; };
-    isim = {
-      host = "linux"; targets = [ "simulator" ]; 
-      assembly = { kind = "tree"; distribution = "isim-distribution"; root = "sdk"; };
-    };
+    isim = control { kind = "tree"; distribution = "isim-distribution"; root = "sdk"; }
+      // { targets = [ "simulator" ]; };
     ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
       // sources.sdkReleases.ravynos // { targets = [ "simulator" ]; };
     # macOS-origin SDKs are diagnostic controls, not genuine iOS SDKs.
@@ -163,12 +156,9 @@ in {
       }; };
     # Darling supplies original Mach-O dylibs, not retargetable text stubs.
     # Its upstream Nix build disables i386; probe only the Intel simulator.
-    darling = {
-      host = "linux"; 
-      targets = [ "simulator" ];
-      assembly = { kind = "tree"; sourceKey = "darling";
-        package = "darlingPackages.sdk"; root = ""; };
-    };
+    darling = control { kind = "tree"; sourceKey = "darling";
+      package = "darlingPackages.sdk"; root = ""; }
+      // { targets = [ "simulator" ]; };
     puredarwin = control { kind = "tree"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = targeted {
@@ -197,10 +187,7 @@ in {
  } // miniReleases // openReleases // zigReleases
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";
-    value = {
-      host = "linux"; 
-      targets = [ "simulator" "simulator-arm64" ];
-      assembly = { kind = "tree"; sourceKey = "lit" + version;
-        root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; };
-    };
+    value = control { kind = "tree"; sourceKey = "lit" + version;
+      root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; }
+      // { targets = [ "simulator" "simulator-arm64" ]; };
   }) (builtins.attrNames sources.llvmReleases))
