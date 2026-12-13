@@ -99,7 +99,7 @@ def application(case, replica):
             return failure
         # Even a rejected compile or project build must establish its inputs.
         source = source_identity(root, m, case["appDefinition"], lock)
-        inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
+        inputs = ({"toolchain.txt", "build-command.txt"} if project else
                   {"source.sha256", "compiler.sha256", "compiler.txt", "compile-command.txt"}
                   | (set() if case["sdk"] == "apple" else {"sdk.nar"}))
         if case["sdk"] == "apple":

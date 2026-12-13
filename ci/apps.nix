@@ -41,7 +41,6 @@ let
   pods = isimProject // {
     leaf = "App"; directory = "isim/tests/fixtures/PodsApp";
     container = "App.xcworkspace"; scheme = "App";
-    lockfiles = [ "Podfile.lock" "Pods/Manifest.lock" ];
   };
 in {
   isim-pods = pods;

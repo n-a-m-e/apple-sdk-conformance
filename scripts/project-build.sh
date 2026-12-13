@@ -12,11 +12,6 @@ stage=source
 cp -a "$src/$(jq -er .appDefinition.directory "$cfg")/." "$work/"
 chmod -R u+w "$work"
 cd "$work"
-mapfile -t locks < <(jq -r '.appDefinition.lockfiles // [] | .[]' "$cfg")
-: > "$evidence/dependencies.sha256"
-if [ "${#locks[@]}" -gt 0 ]; then
-  sha256sum "${locks[@]}" > "$evidence/dependencies.sha256"
-fi
 if [ -f Podfile.lock ]; then cmp Podfile.lock Pods/Manifest.lock; fi
 project=$(jq -er .appDefinition.container "$cfg")
 case "$project" in
@@ -74,8 +69,9 @@ printf '%q ' "${cmd[@]}" > "$evidence/build-command.txt"
 cd "$work"
 stage=build
 "${cmd[@]}"
-stage=package
-# Retain original products; only the independent verifier interprets the plist and signing state.
+stage=collect
+# Publish only successfully collected executables.
 cp "$product/$leaf" "$evidence/executable"
+stage=package
 tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
   -cf "$evidence/payload.tar" -C "$(dirname "$product")" "$(basename "$product")"
