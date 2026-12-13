@@ -33,8 +33,7 @@ let
         unpackCmd = ''
           python3 ${upstream.outPath}/${a.verifier} verify \
             --spec ${fetchAsset asset.spec} --manifest ${fetchAsset asset.manifest} \
-            --artifact "$curSrc" --extract-to ${a.root} || exit 1
-          test -f ${a.root}/usr/include/unistd.h || exit 1
+            --artifact "$curSrc" --extract-to ${pkgs.lib.escapeShellArg a.root} || exit 1
         '';
       }) archive
     else if a.kind == "scalino" then

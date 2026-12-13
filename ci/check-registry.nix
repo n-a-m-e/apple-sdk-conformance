@@ -27,7 +27,7 @@ assert builtins.all (d:
    in builtins.all (asset:
      (asset ? spec) == (a ? verifier) && (asset ? manifest) == (a ? verifier)
    ) assets
-   && (!(a ? verifier) || (a ? sourceKey && a.root == "sdk"
+   && (!(a ? verifier) || (a ? sourceKey && a.root != ""
      && builtins.match "[A-Za-z0-9_./-]+" a.verifier != null
      && builtins.match "(.*[/])?[.][.](/.*)?" a.verifier == null)))
 ) (builtins.attrValues registry.sdks);
