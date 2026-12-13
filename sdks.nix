@@ -187,7 +187,7 @@ in {
  } // miniReleases // openReleases // zigReleases
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";
-    value = control { kind = "tree"; sourceKey = "lit" + version;
+    value = control { kind = "tree"; inherit ((import ./ci/lit-suite.nix).matching.${version}) sourceKey;
       root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; }
       // { targets = [ "simulator" "simulator-arm64" ]; };
-  }) (builtins.attrNames sources.llvmReleases))
+  }) (import ./ci/lit-suite.nix).versions)

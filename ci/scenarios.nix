@@ -27,7 +27,9 @@ let
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
-  matching = tests: map (linker: macho linker linkerRegistry.${linker}.version tests);
+  # Only version-matched tests need a source pin for the selected linker.
+  matching = tests: names: map (linker: macho linker linkerRegistry.${linker}.version tests)
+    (builtins.filter (linker: builtins.hasAttr linkerRegistry.${linker}.version suite.matching) names);
   # Deliberate identical-file controls: some files do not exist in older releases.
   compilerFileControls = [ "21" "22" "23" ];
   codegenRegressions = llvm: [

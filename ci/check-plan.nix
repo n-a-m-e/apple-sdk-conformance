@@ -282,6 +282,15 @@ assert let
   };
   p = resolve "focused" selection;
 in validate { experiment = selection; plan = p; };
+# Matching tests require a source pin; cross-version discovery still covers every LLD.
+assert let
+  suite = import ./lit-suite.nix;
+  linkers = (import ./registry.nix { experiment = null; }).linkers;
+  lld = lib.filterAttrs (_: d: d.executable == "ld64.lld") linkers;
+  matching = lib.filterAttrs (_: d: builtins.hasAttr d.version suite.matching) lld;
+  selected = scenario: lib.uniqueStrings (map (c: c.linker) (focusedPlan scenario).cases);
+in selected "macho-discovery" == builtins.attrNames matching
+  && selected "macho-cross-discovery" == builtins.attrNames lld;
 assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
 assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)
   == builtins.attrNames (import ./compiler-suites.nix);
