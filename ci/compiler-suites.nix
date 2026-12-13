@@ -46,6 +46,13 @@ let
     llvm-benchmarks-c = base // { directories = benchmarksC; };
     llvm-benchmarks-cxx = base // { directories = benchmarksCxx; };
     llvm-ctmark = base // { directories = [ "CTMark" ]; };
+    llvm-threads = base // { directories = [ "SingleSource/UnitTests/Threads" ]; };
+    llvm-optimizer = base // { directories = [
+      "SingleSource/UnitTests/Vectorizer" "SingleSource/UnitTests/HashRecognize"
+    ]; };
+    llvm-multisource-unit = base // { directories = [
+      "MultiSource/UnitTests/C++11" "MultiSource/UnitTests/Float"
+    ]; };
     llvm-lto-off = base // { directories = [ float ]; flags = [ "-O2" ]; };
     llvm-lto-thin = base // { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
     llvm-lto-full = base // { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };

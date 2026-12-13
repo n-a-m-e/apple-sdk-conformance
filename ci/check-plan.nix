@@ -105,6 +105,10 @@ assert candidateCount "isim-samples" == 5;
 assert builtins.all (name: builtins.elem name (focusedPlan "isim-samples").dependencies)
   [ "sdk-isim-simulator" "isim-distribution" "swift-624" ];
 assert candidateCount "optimisation-scalino" == 18;
+assert candidateCount "zig-optimisation" == 36;
+assert (focusedPlan "zig-optimisation").counts.applications == 54;
+assert candidateCount "llvm-more-unit-tests" == 6;
+assert (focusedPlan "llvm-more-unit-tests").counts.applications == 9;
 assert (focusedPlan "llvm-benchmarks").counts.applications == 6;
 assert (focusedPlan "llvm-ctmark").counts.applications == 3;
 assert (focusedPlan "llvm-ctmark").counts.regressions == 0;

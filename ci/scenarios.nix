@@ -130,6 +130,21 @@ in {
     }) ];
     regressions = []; compilerSuites = [];
   };
+  zig-optimisation = {
+    applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
+      compilers = [ "zig16-cc" "zig17-cc" ];
+    }) ];
+    regressions = []; compilerSuites = [];
+  };
+  llvm-more-unit-tests = {
+    applications = []; regressions = [];
+    compilerSuites = [
+      "llvm-threads" "llvm-threads-scalino"
+      "llvm-optimizer" "llvm-optimizer-scalino"
+      "llvm-multisource-unit" "llvm-multisource-unit-scalino"
+    ];
+  };
   optimisation-scalino = {
     applications = [ ((linux [ "scalino-ios" ] (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
       apps = [ "handmade" "handmade-o1" "handmade-o2" "handmade-o3" "handmade-os" "handmade-oz" ];
