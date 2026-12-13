@@ -2,6 +2,9 @@ name: Validate declarative conformance
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches: [validation-35beac3]
+    paths: [.github/workflows/validate.yml]
 permissions:
   contents: read
 jobs:
