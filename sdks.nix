@@ -85,6 +85,26 @@ in {
     apple-oss-objc4 = partial "objc4" [ "device" "simulator" "simulator-arm64" ] {
       "usr/include/objc" = "runtime";
     };
+    # Original checked-in overlays, not complete generated SDKs. No firmware,
+    # proprietary SDK, upstream live fetches or fabricated missing declarations.
+    graphics-gd-ios = partial "graphics-gd" [ "device" ] {
+      "usr/include" = "cmd/gd/internal/builder/bundled/ios/include";
+      "usr/lib" = "cmd/gd/internal/builder/bundled/ios/lib";
+      "System/Library/Frameworks" = "cmd/gd/internal/builder/bundled/ios/Frameworks";
+    };
+    graphics-gd-macos = partial "graphics-gd" [ "simulator" "simulator-arm64" ] {
+      "usr/include" = "cmd/gd/internal/builder/bundled/macos/include";
+      "usr/lib" = "cmd/gd/internal/builder/bundled/macos/lib";
+      "System/Library/Frameworks" = "cmd/gd/internal/builder/bundled/macos/Frameworks";
+    };
+    xenolith-open-overlay = partial "xenolith" [ "device" "simulator" "simulator-arm64" ] {
+      "usr/include" = "runtime/toolchains/target-apple/open/sysroot/include_libc";
+      "usr/lib" = "runtime/toolchains/target-apple/open/sysroot/usr/lib";
+      "System" = "runtime/toolchains/target-apple/open/sysroot/System";
+    };
+    anyfs-frameworks = partial "anyfs" [ "simulator" "simulator-arm64" ] {
+      "System/Library/Frameworks" = "scripts/macho/sdk-stubs/Frameworks";
+    };
     apple = { host = "macos"; targets = [ "device" "simulator" "simulator-arm64" ]; retargetMethod = "none"; };
     isim = {
       host = "linux"; targets = [ "simulator" ]; retargetMethod = "none";

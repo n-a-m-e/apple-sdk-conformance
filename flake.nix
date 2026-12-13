@@ -64,6 +64,9 @@
     qbe-go = { url = "github:ugurkorkmaz/qbe-go/8f49bfd8adcefb817e670c7c584447e4e1db088c"; flake = false; };
     omarchy = { url = "github:joshuaswarren/omarchy-apple-dev/acc1ece48ca05a67d2e185b0114cce2d060056f4"; flake = false; };
     objc4 = { url = "github:apple-oss-distributions/objc4/fb265098298302243cd7eeaa1f63f0ba7786dd9a"; flake = false; };
+    graphics-gd = { url = "github:quaadgras/graphics.gd/ee47783dabebc22945f5586ef4901a92c3aca14e"; flake = false; };
+    xenolith = { url = "github:XenolithEngine/xenolith-engine/16f88a394bc751a67557e4ed286169b8dbaf7d97"; flake = false; };
+    anyfs = { url = "github:xdqi/anyfs/f54109f43ae42acd1baaa0725c66b72867bbb495"; flake = false; };
     # Source-only inputs: Nix owns their revision and NAR lock.
     lit18 = { url = "github:llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff"; flake = false; };
     minidarwin18 = { url = "github:microlift/minidarwin/2eefe5871f5937c2d1bd6d1f8b5db26207c684c3"; flake = false; };

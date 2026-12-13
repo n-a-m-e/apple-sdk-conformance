@@ -95,6 +95,12 @@ in {
       (linux (sdkNames (d: d.host == "linux")) (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ])
     ];
   };
+  upstream-framework-overlays = {
+    applications = [ ((linux [ "graphics-gd-ios" "graphics-gd-macos" "xenolith-open-overlay" "anyfs-frameworks" ]
+      (both ++ [ "simulator-arm64" ]) [ "llvm22-upstream" ]) // {
+      apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
+    }) ];
+  };
   open-objc-headers = {
     applications = [ ((linux [ "omarchy-headers" "apple-oss-objc4" ] [ "device" ] [ "llvm22-upstream" ]) // {
       apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
