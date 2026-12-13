@@ -82,13 +82,6 @@ in {
     applications = [ (linux [ "minidarwin-21" "scalino-ios" ] both
       [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
   };
-  # Native section alignment ablation; only Intel simulator uses the patched behaviour.
-  mold-stub-alignment = {
-    applications = [ (linux [ "minidarwin-21" "scalino-ios" ] sim [
-      "mold" "mold-no-stub-alignment" "mold-native-stub-alignment"
-      "mold-main-upstream" "mold-main-native-stub-alignment"
-    ]) ];
-  };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [

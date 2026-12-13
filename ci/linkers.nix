@@ -26,9 +26,6 @@ let
   };
   mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.mold"; linkFlags = [ "-fixup_chains" ]; patches = []; };
-  moldWithoutStubAlignment = mold // {
-    patches = builtins.filter (p: p != "patches/mold-modern-stub-alignment.patch") moldPatches;
-  };
   independent = sourceKey: executable: {
     kind = "external"; inherit sourceKey executable;
     hosts = [ "linux" ]; baseline = "apple-modern"; linkFlags = [];
@@ -37,7 +34,6 @@ let
     kind = "cctools"; inherit sourceKey; hosts = [ "linux" ]; baseline = "apple-classic";
     executable = "aarch64-apple-darwin14-ld"; linkFlags = [];
   };
-  nativeStubAlignment = [ "-sectalign" "__TEXT" "__stubs" "2" ];
   llvmLinkers = builtins.listToAttrs (builtins.concatMap (version:
     map (suffix: {
       name = "llvm" + version + suffix;
@@ -51,9 +47,6 @@ in {
   mold = mold // { patches = moldPatches; };
   mold-upstream = mold;
   mold-main-upstream = mold // { sourceKey = "mold-main"; };
-  mold-no-stub-alignment = moldWithoutStubAlignment;
-  mold-native-stub-alignment = moldWithoutStubAlignment // { linkFlags = mold.linkFlags ++ nativeStubAlignment; };
-  mold-main-native-stub-alignment = mold // { sourceKey = "mold-main"; linkFlags = mold.linkFlags ++ nativeStubAlignment; };
   bald = independent "bald" "bald-macho";
   wild = independent "wild" "wild";
   mold-cpp-historical = independent "mold-cpp-historical" "ld64.mold";

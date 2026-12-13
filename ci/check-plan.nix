@@ -81,7 +81,6 @@ let
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
     { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
   ]; });
-  sampleRegistry = import ./registry.nix { experiment = example; };
   matrixExample = {
     name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
     applications = [{
@@ -149,10 +148,12 @@ in builtins.all (sdk:
     shared.${sdk}.targets;
   in builtins.length (lib.unique paths) == 1
 ) (builtins.attrNames shared);
-assert sample.counts.applications == 30;
+# Validate the example against its declared Cartesian selections rather than
+# maintaining a second inventory of layout variants.
 assert sample.counts.excluded == 0;
-assert builtins.length (builtins.filter (c: c.host == "macos") sample.cases) == 6;
-assert builtins.length (builtins.filter (c: c.host == "linux") sample.cases) == 24;
+assert builtins.length (builtins.filter (c: c.host == "linux") sample.cases)
+  == builtins.foldl' (n: a: n + builtins.foldl' (m: xs: m * builtins.length xs) 1
+    (builtins.attrValues a)) 0 example.applications;
 assert projectToolchains.counts.applications == 5;
 assert projectToolchains.counts.excluded == 2;
 assert builtins.all (c: c.reasons == [ "unsupported-fixture-compiler-version" ]) projectToolchains.excluded;
@@ -246,21 +247,6 @@ in groups != [] && builtins.all (rows: selection rows == selection (builtins.hea
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
-assert let
-  base = sampleRegistry.linkers.llvm22;
-  header = "patches/llvm-22-header-reservation.patch";
-  stub = "patches/llvm-22-stub-alignment.patch";
-  padding = { device = "20"; simulator = "50"; simulator-arm64 = "30"; };
-  removed = { header = [ header ]; stub = [ stub ]; both = [ header stub ]; };
-in builtins.all (target: builtins.all (mode: let
-  name = "llvm22-native-" + mode + "-" + target;
-  d = sampleRegistry.linkers.${name};
-in d.patches == builtins.filter (p: !(builtins.elem p.path removed.${mode})) base.patches
-  && d.linkFlags == base.linkFlags
-    ++ lib.optionals (builtins.elem header removed.${mode}) [ "-headerpad" padding.${target} ]
-    ++ lib.optionals (builtins.elem stub removed.${mode} && target == "simulator") [ "-sectalign" "__TEXT" "__stubs" "2" ]
-  && builtins.removeAttrs d [ "patches" "linkFlags" ] == builtins.removeAttrs base [ "patches" "linkFlags" ]
-) (builtins.attrNames removed)) (builtins.attrNames padding);
 {
   inherit registryChecks;
   scopes = map (entry: { inherit (entry.plan) scope counts; }) plans;
