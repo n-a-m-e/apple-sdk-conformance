@@ -89,7 +89,7 @@ def application(case, data):
         if failure:
             products = ("executable",) if project and stage == "package" and "executable" in m else (
                 () if project else completed_products(stage))
-        if not products and failure["status"] != "build-failed":
+        if failure and not products and failure["status"] != "build-failed":
             return failure
         # Even a rejected compile or project build must establish its inputs.
         source_identity(root, m, case["appDefinition"], lock)
@@ -100,9 +100,9 @@ def application(case, data):
             inputs |= apple_inputs
         require(inputs <= m.keys(), "missing application inputs")
         valid, errors = {}, {}
+        link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
         if not project and stage == "link" and data["exit"]:
             try:
-                link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                 require(link_inputs <= m.keys(), "missing failed link inputs")
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors["link-inputs"] = str(exc)
@@ -113,9 +113,8 @@ def application(case, data):
                     inspect_unsigned(root / product, case["triple"], "object")
                 elif product == "executable":
                     if not project:
-                        link_inputs = {"linker.sha256", "linker-version.txt", "link-command.txt"}
                         require(link_inputs <= m.keys(), "missing link inputs")
-                            inspect_unsigned(root / product, case["triple"])
+                    inspect_unsigned(root / product, case["triple"])
                 elif product == "payload.tar":
                     require("executable" in valid, "payload has no validated executable")
                     validate_payload(case, root)
