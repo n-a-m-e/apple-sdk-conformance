@@ -135,8 +135,9 @@ def execute(case, work, log, dependencies):
             for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
                 run("xcrun", "--sdk", sdkname, flag, output=evidence / name)
             require((evidence / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"], "wrong SDK version")
-            if not simulator and policy["iosSDKBuild"] is not None:
-                require((evidence / "sdk-build.txt").read_text().strip() == policy["iosSDKBuild"], "wrong SDK build")
+            expected_build = policy["sdkBuilds"].get(sdkname)
+            require(expected_build is None or (evidence / "sdk-build.txt").read_text().strip() == expected_build,
+                    "wrong SDK build")
         key = case["source"].get("sourceKey")
         src = None
         if key:

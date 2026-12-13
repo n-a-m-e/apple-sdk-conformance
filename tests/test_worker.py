@@ -33,6 +33,7 @@ class WorkerTests(unittest.TestCase):
         Path("tests/minimal-arm64.s").touch()
         self.commands = []
         self.fail_stage = None
+        self.sdk_build = "23C57"
         self.case = {
             "products": ["main.o", "executable"],
             "appDefinition": {"kind": "direct", "leaf": "minimal",
@@ -65,11 +66,11 @@ class WorkerTests(unittest.TestCase):
             out = (str(package) + "\n").encode()
         elif args[:2] == ["nix", "eval"]:
             out = ('{"xcodePath": "' + str(self.root / "store") + '", "xcodeVersion": "26.3", '
-                   '"xcodeBuild": "17C529", "iosSDKVersion": "26.2", "iosSDKBuild": "23C57"}').encode()
+                   '"xcodeBuild": "17C529", "iosSDKVersion": "26.2", "sdkBuilds": {"iphoneos": "23C57"}}').encode()
         elif args == ["xcodebuild", "-version"]:
             out = b"Xcode 26.3\nBuild version 17C529\n"
         elif args[0] == "xcrun":
-            out = ({"--show-sdk-version": "26.2", "--show-sdk-build-version": "23C57",
+            out = ({"--show-sdk-version": "26.2", "--show-sdk-build-version": self.sdk_build,
                     "--show-sdk-path": str(self.root / "store")}.get(args[-1], "/native/bin/" + args[-1]) + "\n").encode()
         elif args[:3] == ["nix", "hash", "path"]:
             out = b"sha256-test\n"
@@ -313,6 +314,12 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
 
+    def test_native_reference_rejects_wrong_pinned_sdk_build(self):
+        self.sdk_build = "unexpected"
+        case = dict(self.case, sdk="native-reference", host="macos")
+        self.assertEqual(self.measure(case), ("setup", 1))
+        self.assertIn("wrong SDK build", Path("evidence/worker.log").read_text())
+
     def test_apple_compiler_suite_uses_only_native_tools(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
@@ -361,6 +368,7 @@ class WorkerTests(unittest.TestCase):
                              for args, _, _ in self.commands))
 
     def test_apple_project_uses_native_fresh_package_controls(self):
+        self.sdk_build = "unconstrained-simulator-build"
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
@@ -378,6 +386,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(args[args.index("-derivedDataPath") + 1], str(self.work / "derived"))
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", args)
         self.assertIn("ARCHS=x86_64", args)
+        self.assertEqual(Path("evidence/sdk-build.txt").read_text().strip(), self.sdk_build)
         self.assertFalse(any(k.startswith("ISIM_") for k in env))
 
     def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
