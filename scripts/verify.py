@@ -117,7 +117,11 @@ def inspect_bundle_members(tar, main):
                 f"signed or unreadable embedded Mach-O: {member.name}")
 
 
-apple_inputs = {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
+def sdk_inputs(case):
+    if case["sdk"] == "apple":
+        return {"xcode.txt", "sdk-version.txt", "sdk-build.txt"}
+    app = case.get("appDefinition", {})
+    return {"sdk.nar"} | {name + ".nar" for name in ("builder", "swift") if name + "Package" in app}
 
 
 # A single original-product validator for small fixtures, projects and CMake suites.
@@ -161,15 +165,7 @@ def application(case, data):
         return failure
     # Even a rejected compile or project build must establish its inputs.
     inputs = {"compiler.sha256"} if staged else {"tools.sha256"}
-    if case["sdk"] == "apple":
-        inputs |= apple_inputs
-    else:
-        inputs.add("sdk.nar")
-        if "builderPackage" in case["appDefinition"]:
-            inputs.add("builder.nar")
-        if "swiftPackage" in case["appDefinition"]:
-            inputs.add("swift.nar")
-    require(inputs <= m.keys(), "missing application inputs")
+    require((inputs | sdk_inputs(case)) <= m.keys(), "missing application inputs")
     valid, errors = validate_products(case, data, products)
     if staged and stage == "link" and not LINK_INPUTS <= m.keys():
         errors["link-inputs"] = "missing failed link inputs"
@@ -197,11 +193,10 @@ def validate_payload(case, root):
         require(plist.isfile(), "nonregular Info.plist")
         require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
                 "wrong declared executable name")
-        if project:
-            require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
-                            for n in names), "signed application payload")
-            inspect_bundle_members(tar, executable)
-        else:
+        require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
+                        for n in names), "signed application payload")
+        inspect_bundle_members(tar, executable)
+        if not project:
             expected = {name, executable}
             for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
                 member = name + "/" + relative
@@ -241,8 +236,7 @@ def regression(case, data):
     if data["exit"] and stage == "configure" and not compiler_suite:
         return {"status": "unavailable", "stage": stage, "exit": data["exit"]}
     if compiler_suite:
-        required = {"tools.sha256", "toolchain.cmake"}
-        required |= apple_inputs if case.get("reference") else {"sdk.nar"}
+        required = {"tools.sha256", "toolchain.cmake"} | sdk_inputs(case)
     else:
         required = {"lit.site.cfg.py", "CMakeCache.txt"} | (
             {"llvm-config.txt", "llvm-tools.json"} if llvm_suite else {"linker.sha256", "linker-version.txt"})

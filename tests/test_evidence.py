@@ -157,7 +157,7 @@ class EvidenceTests(unittest.TestCase):
                          {"object": False, "executable": None})
 
     def test_native_ninja_inventory_excludes_byproducts_and_unselected_targets(self):
-        case = {"suite": "compiler-suite", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
+        case = {"suite": "compiler-suite", "sdk": "public", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
         (self.root / "ninja-targets.txt").write_text(
             "suite/a: C_EXECUTABLE_LINKER__a_\n"
             "suite/a.byproduct: C_EXECUTABLE_LINKER__a_\n"
@@ -227,6 +227,21 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong payload members"):
             validate_payload(fixture, self.root)
         validate_payload(project, self.root)
+        (bundle / "resource.txt").unlink()
+        (bundle / "embedded.mobileprovision").write_bytes(b"signed")
+        archive()
+        for case in (fixture, project):
+            with self.assertRaisesRegex(ValueError, "signed application payload"):
+                validate_payload(case, self.root)
+
+    def test_shared_native_sdk_evidence(self):
+        manifest = dict.fromkeys(("tools.sha256", "toolchain.cmake", "xcode.txt",
+                                  "sdk-version.txt", "sdk-build.txt"), "hash")
+        data = {"root": self.root, "manifest": manifest, "stage": "configure", "exit": 1}
+        case = {"suite": "compiler-suite", "sdk": "apple"}
+        self.assertEqual(regression(case, data)["status"], "build-failed")
+        del manifest["sdk-build.txt"]
+        self.assertEqual(regression(case, data)["status"], "invalid")
 
     def test_cross_version_lit_checks_selected_linker_not_test_release(self):
         case = {"suite": "lit", "project": "lld", "directory": "MachO",

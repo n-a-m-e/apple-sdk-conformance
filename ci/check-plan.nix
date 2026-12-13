@@ -114,6 +114,8 @@ assert let suites = import ./compiler-suites.nix; in
     (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
 assert (focusedPlan "macho-discovery").counts.regressions == 20;
 assert (focusedPlan "macho-cross-discovery").counts.regressions == 7;
+assert builtins.all (c: !(c ? discover) && !(c ? mode) && c ? tests)
+  (builtins.filter (c: (c.suite or "") == "lit") (builtins.concatMap (e: e.plan.cases) plans));
 assert builtins.all (c: c.source.inspectVersion == (import ./lit-suite.nix).commonVersion
   && c.linkerDefinition.release == (import ./sources.nix).llvmReleases.${c.linkerDefinition.version})
   (focusedPlan "macho-cross-discovery").cases;
