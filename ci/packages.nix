@@ -36,27 +36,23 @@ let
   # Select native packages directly; retain only actual custom build recipes.
   packageSet = name: if name == "nixpkgs" then pkgs
     else inputs.${name}.legacyPackages.${system};
-  # Both registered compilers and packaged linkers select the original Nixpkgs
-  # derivation by its declared attribute path.
-  nativePackages = builtins.mapAttrs (_: definition:
-    let base = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
-      (packageSet definition.nixpkgs);
+  # Only the two linker families without suitable native Linux packages
+  # require local build recipes. Every selected package uses one override path.
+  customLinkers = {
+    mold = import ./mold-package.nix { inherit pkgs; source = inputs.mold; };
+    mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
+    cctools = import ./cctools-packages.nix { inherit pkgs inputs; };
+  };
+  customKey = d: d.sourceKey or d.kind;
+  toolPackages = builtins.mapAttrs (_: definition:
+    let base = if definition ? package then
+      pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
+        (packageSet definition.nixpkgs)
+      else customLinkers.${customKey definition};
     in assert !(definition ? release) || base.version == definition.release;
     import ./package-overrides.nix { inherit pkgs definition base; })
-    (filterAttrs (_: d: d ? package) (registry.compilers // registry.linkers));
-  mold = import ./mold-package.nix {
-    inherit pkgs;
-    source = inputs.mold;
-  };
-  classic = (import ./cctools-packages.nix { inherit pkgs inputs; }).classic;
-  customLinkers = {
-    inherit mold;
-    mold-main = import ./mold-package.nix { inherit pkgs; source = inputs.mold-main; };
-    cctools = classic;
-  };
-  linkerPackages = builtins.mapAttrs (_: definition:
-    import ./package-overrides.nix { inherit pkgs definition; base = customLinkers.${definition.sourceKey or definition.kind}; })
-    (filterAttrs (_: d: builtins.hasAttr (d.sourceKey or d.kind) customLinkers) registry.linkers);
+    (filterAttrs (_: d: d ? package || builtins.hasAttr (customKey d) customLinkers)
+      (registry.compilers // registry.linkers));
   sdkPackages = builtins.listToAttrs (builtins.concatMap (sdk:
     map (target:
       { name = "sdk-" + sdk + "-" + target; value = import ./sdk.nix { inherit sdk target pkgs inputs distributionPackages; def = registry.sdks.${sdk}; }; }
@@ -90,7 +86,7 @@ in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
-} // sourcePackages // (if linux then llvmTools // nativePackages // linkerPackages // sdkPackages // sitePackages // distributionPackages // {
+} // sourcePackages // (if linux then llvmTools // toolPackages // sdkPackages // sitePackages // distributionPackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.

@@ -72,8 +72,5 @@ let
     ];
     buildFlags = [ "-j2" ];
     postInstall = ''test -x "$out/bin/aarch64-apple-darwin14-ld"'';
-    passthru = { inherit tapi dispatch; };
   });
-in {
-  inherit tapi dispatch classic;
-}
+in classic
