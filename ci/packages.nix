@@ -67,33 +67,25 @@ let
     let
       zig = sources.packageFrom pkgs inputs sources.zigReleases.${version};
       cache = pkgs.linkFarm (name + "-dependencies") (builtins.mapAttrs (_: key: inputs.${key}.outPath) dependencies);
-    in pkgs.stdenvNoCC.mkDerivation {
-      pname = name; version = "0.0.3";
+    in pkgs.stdenv.mkDerivation {
+      pname = name; version = builtins.substring 0 12 inputs.${name}.rev;
       src = inputs.${name}.outPath;
-      nativeBuildInputs = [ zig ];
+      # All three pinned Zig versions expose the native Nixpkgs hook.
+      # Its build/install phases and baseline CPU flags are authoritative.
+      nativeBuildInputs = [ zig.hook ];
       dontConfigure = true;
-      buildPhase = ''
-        runHook preBuild
-        export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global-cache"
-        export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-local-cache"
+      preBuild = ''
         mkdir -p "$ZIG_GLOBAL_CACHE_DIR/p"
         cp -aL ${cache}/. "$ZIG_GLOBAL_CACHE_DIR/p/"
-        chmod -R u+w "$ZIG_GLOBAL_CACHE_DIR"
-        zig build --prefix "$out"
-        runHook postBuild
+        chmod -R u+w "$ZIG_GLOBAL_CACHE_DIR/p"
       '';
-      installPhase = ''test -x "$out/bin/ld64.zld"'';
     };
   cprocFrontend = key: pkgs.stdenv.mkDerivation {
-    pname = key; version = "unstable";
+    pname = key; version = builtins.substring 0 12 inputs.${key}.rev;
     src = inputs.${key}.outPath;
+    # The original Makefile generates config.h and installs both executables.
     dontConfigure = true;
-    buildFlags = [ "cproc-qbe" ];
-    installPhase = ''
-      runHook preInstall
-      install -Dm755 cproc-qbe "$out/bin/cproc-qbe"
-      runHook postInstall
-    '';
+    makeFlags = [ "PREFIX=${builtins.placeholder "out"}" ];
   };
   qbe13 = pkgs.qbe.overrideAttrs (_: {
     version = "1.3";
