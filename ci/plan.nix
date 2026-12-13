@@ -24,7 +24,7 @@ let
        runner = if s.host == "linux" then "ubuntu-24.04" else "macos-26";
        runtime = l.runtime; bundle = a.bundle; leaf = a.leaf; appDefinition = a; sdkDefinition = s; compilerDefinition = cc; linkerDefinition = l;
        inherit profile;
-       products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" "payload.tar" ];
+       products = (if a.kind == "xcode-project" then [] else [ "main.o" ]) ++ [ "executable" ] ++ lib.optional a.bundle "payload.tar";
        reference = s.host == "macos"; };
   referenceFor = c: {
     inherit (c) app target;

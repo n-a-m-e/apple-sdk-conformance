@@ -86,7 +86,7 @@ def safe_read(case, replica):
 def application(case, replica):
     data, outcome = safe_read(case, replica)
     if not data:
-        return None, outcome
+        return outcome
     root, m = data["root"], data["manifest"]
     stage = (root / "failure-stage.txt").read_text().strip() if "failure-stage.txt" in m else "unknown"
     failure = None
@@ -100,7 +100,7 @@ def application(case, replica):
             products = ("executable",) if project and stage == "package" and "executable" in m else (
                 () if project else completed_products(stage))
         if not products and failure["status"] != "build-failed":
-            return None, failure
+            return failure
         # Even a rejected compile or project build must establish its inputs.
         source = source_identity(root, m, case["appDefinition"])
         inputs = ({"toolchain.txt", "dependencies.sha256", "build-command.txt"} if project else
@@ -130,7 +130,7 @@ def application(case, replica):
                     inspect_unsigned(root / product, case["triple"])
                 elif product == "payload.tar":
                     require("executable" in valid, "payload has no validated executable")
-                    if case["bundle"] and not project:
+                    if not project:
                         require("bundle-inputs.sha256" in m, "missing bundle inputs")
                         inputs.add("bundle-inputs.sha256")
                     validate_payload(case, root)
@@ -149,10 +149,9 @@ def application(case, replica):
         outcome["sha256"] = valid
         outcome["inputs"] = provenance
         outcome["host"] = m["host.txt"]
-        manifest = {k: v for k, v in m.items() if k not in case["products"]} | valid
-        return {"root": str(root), "manifest": manifest, "provenance": provenance}, outcome
+        return outcome
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        return None, {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
+        return {"status": "invalid", "detail": str(exc), "exit": data["exit"]}
 
 
 def validate_payload(case, root):
@@ -164,72 +163,39 @@ def validate_payload(case, root):
         require(names and len(set(names)) == len(names), "duplicate or empty payload")
         require(all(n and Path(n).parts and not Path(n).is_absolute() and ".." not in Path(n).parts
                     and Path(n).as_posix() == n for n in names), "unsafe payload path")
-        expected = {leaf}
-        executable = leaf
-        if case["bundle"]:
-            name = leaf + ".app" if project else app["bundleName"]
-            executable = name + "/" + leaf
-            expected = {name, executable}
-            require(all(Path(n).parts[0] == name for n in names), "wrong application root")
-            require(tar.getmember(name).isdir(), "invalid bundle root")
-            plist = tar.getmember(name + "/Info.plist")
-            require(plist.isfile(), "nonregular Info.plist")
-            require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
-                    "wrong declared executable name")
-            if project:
-                require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
-                                for n in names), "signed application payload")
-                inspect_bundle_members(tar, executable)
-            else:
-                checksums = []
-                for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
-                    member = name + "/" + relative
-                    require(tar.getmember(member).isfile(), "invalid bundle input")
-                    checksum = hashlib.sha256(tar.extractfile(member).read()).hexdigest()
-                    checksums.append(f"{checksum}  ./{relative}\n")
-                    expected.add(member)
-                    for parent in Path(member).parents:
-                        if str(parent) != ".":
-                            require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
-                            expected.add(str(parent))
-                require((root / "bundle-inputs.sha256").read_bytes() == "".join(checksums).encode(),
-                        "bundle input checksum mismatch")
+        name = leaf + ".app" if project else app["bundleName"]
+        executable = name + "/" + leaf
+        expected = {name, executable}
+        require(all(Path(n).parts[0] == name for n in names), "wrong application root")
+        require(tar.getmember(name).isdir(), "invalid bundle root")
+        plist = tar.getmember(name + "/Info.plist")
+        require(plist.isfile(), "nonregular Info.plist")
+        require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
+                "wrong declared executable name")
+        if project:
+            require(not any("_CodeSignature" in Path(n).parts or Path(n).name == "embedded.mobileprovision"
+                            for n in names), "signed application payload")
+            inspect_bundle_members(tar, executable)
+        else:
+            checksums = []
+            for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
+                member = name + "/" + relative
+                require(tar.getmember(member).isfile(), "invalid bundle input")
+                checksum = hashlib.sha256(tar.extractfile(member).read()).hexdigest()
+                checksums.append(f"{checksum}  ./{relative}\n")
+                expected.add(member)
+                for parent in Path(member).parents:
+                    if str(parent) != ".":
+                        require(tar.getmember(str(parent)).isdir(), "invalid bundle directory")
+                        expected.add(str(parent))
+            require((root / "bundle-inputs.sha256").read_bytes() == "".join(checksums).encode(),
+                    "bundle input checksum mismatch")
         if not project:
             require(set(names) == expected, "wrong payload members")
         member = tar.getmember(executable)
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
                 "payload/executable mismatch")
 
-
-observed = {}
-for c in applications:
-    (a, ra), (b, rb) = [application(c, r) for r in (1, 2)]
-    products = c["products"]
-    byte_matches = product_matches(a, b, products)
-    observed[c["id"]] = {"case": c, "replicas": [ra, rb],
-                         "independentMatches": byte_matches, "first": a, "second": b}
-
-report = Path("report")
-report.mkdir(exist_ok=True)
-for c in applications:
-    row, ref = observed[c["id"]], observed[c["ref"]]
-    if c["reference"]:
-        continue
-    products = c["products"]
-    project = c.get("appDefinition", {}).get("kind") == "xcode-project"
-    pairs = []
-    for i, a in enumerate((row["first"], row["second"]), 1):
-        for j, b in enumerate((ref["first"], ref["second"]), 1):
-            pairs.append({"candidateReplica": i, "appleReplica": j,
-                          "inputsComparable": (
-                              all(a["provenance"][k] == b["provenance"][k] for k in ("source", "dependencies.sha256"))
-                              if project else a["manifest"]["source.sha256"] == b["manifest"]["source.sha256"]
-                              and a["provenance"].get("source") == b["provenance"].get("source")
-                              and c["profile"] == ref["case"]["profile"]
-                              and c["appDefinition"] == ref["case"]["appDefinition"]
-                          ) if a and b else None,
-                          "matches": product_matches(a, b, products)})
-    row["referenceMatches"] = pairs
 
 def classic_regression(case, data):
     root, m = data["root"], data["manifest"]
@@ -325,7 +291,7 @@ def regression(case, replica):
                     if len(fields) == 5:
                         completed.add(fields[3])
             require(retained <= {"executables/" + p for p in completed}, "uncompleted Ninja output")
-            build = {"executables": dict.fromkeys(paths), "productErrors": {},
+            build = {"sha256": dict.fromkeys(sorted(expected_files)), "productErrors": {},
                      "artifactInventory": m["artifacts.json"], "sdk": m[sdk_identity], "tools": m["tools.sha256"],
                      "toolchain": m["toolchain.cmake"]}
             # A successful Ninja edge must have an original retained product,
@@ -337,7 +303,7 @@ def regression(case, replica):
             for path in sorted(retained):
                 try:
                     inspect_unsigned(root / path, case["triple"])
-                    build["executables"][path.removeprefix("executables/")] = m[path]
+                    build["sha256"][path] = m[path]
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     build["productErrors"][path] = str(exc)
             return {"status": "invalid" if build["productErrors"] else "complete",
@@ -376,15 +342,16 @@ def regression(case, replica):
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         return {"status": "invalid", "detail": str(exc), "exit": data["exit"], **build}
 
-regressions = []
-for case in plan["regressionCases"]:
-    outcomes = [regression(case, r) for r in (1, 2)]
-    regressions.append({"case": case, "replicas": outcomes})
+rows = {
+    case["id"]: {"case": case, "replicas": [measure(case, r) for r in (1, 2)]}
+    for cases, measure in ((applications, application), (plan["regressionCases"], regression))
+    for case in cases
+}
 
 # Verify full coverage separately for each independent replica. No local
 # partition algorithm: lit owns selection; the verifier checks the union.
 partition_groups = {}
-for row in regressions:
+for row in rows.values():
     part = row["case"].get("litPartition")
     if part:
         partition_groups.setdefault(part["group"], []).append(row)
@@ -393,40 +360,40 @@ partition_coverage = {
     for group, rows in partition_groups.items()
 }
 
-def suite_products(row, replica):
-    outcome = row["replicas"][replica - 1]
-    if "executables" not in outcome:
-        return None
-    # regression() already checked the entire evidence manifest and each
-    # product. Reuse those validated hashes, rather than rehashing the suite
-    # for every replica pair.
+def products(row, replica):
     return {"root": evidence_root(row["case"], replica), "manifest": {
-        "executables/" + p: h for p, h in outcome["executables"].items() if h is not None
+        p: h for p, h in row["replicas"][replica - 1].get("sha256", {}).items() if h is not None
     }}
 
-suite_rows = {r["case"]["id"]: r for r in regressions if r["case"]["suite"] == "compiler-suite"}
-for row in suite_rows.values():
-    paths = sorted({"executables/" + p for o in row["replicas"] for p in o.get("executables", {})})
-    row["independentMatches"] = product_matches(suite_products(row, 1), suite_products(row, 2), paths)
-    if not row["case"]["reference"]:
-        ref = suite_rows[row["case"]["ref"]]
-        paths = sorted(set(paths) | {"executables/" + p for o in ref["replicas"] for p in o.get("executables", {})})
+def product_names(row):
+    return set(row["case"].get("products", [])) | {
+        p for o in row["replicas"] for p in o.get("sha256", {})
+    }
+
+# One comparison route for individual applications and CMake-discovered products.
+for row in rows.values():
+    case = row["case"]
+    if "ref" not in case:
+        continue
+    names = product_names(row)
+    row["independentMatches"] = product_matches(products(row, 1), products(row, 2), sorted(names))
+    if not case["reference"]:
+        ref = rows[case["ref"]]
+        names = sorted(names | product_names(ref))
         row["referenceMatches"] = [
             {"candidateReplica": i, "appleReplica": j,
-             "matches": product_matches(suite_products(row, i), suite_products(ref, j), paths)}
+             "matches": product_matches(products(row, i), products(ref, j), names)}
             for i in (1, 2) for j in (1, 2)
         ]
-measured = {r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in observed.values()}
-# A differing native test outcome is still a measurement, not missing evidence.
-measured.update({r["case"]["id"]: all(o["status"] in ("complete", "build-failed") for o in r["replicas"]) for r in regressions})
-all_measured = (bool(planned_ids) and set(measured) == set(planned_ids) and all(measured.values())
+
+all_measured = (bool(planned_ids) and set(rows) == set(planned_ids)
+                and all(o["status"] in ("complete", "build-failed") for row in rows.values() for o in row["replicas"])
                 and all(all(replicas) for replicas in partition_coverage.values()))
+report = Path("report")
+report.mkdir(exist_ok=True)
 # The resolved plan is already included once; reference its case IDs.
 summary = {"plan": plan, "identity": identity,
-           "observations": {cid: {k: v for k, v in row.items() if k not in ("case", "first", "second")}
-                            for cid, row in observed.items()},
-           "upstreamRegressions": {row["case"]["id"]: {k: v for k, v in row.items() if k != "case"}
-                                   for row in regressions},
+           "observations": {cid: {k: v for k, v in row.items() if k != "case"} for cid, row in rows.items()},
            "litPartitionCoverage": partition_coverage,
            "replayOf": replay_of,
            "allSelectedMeasured": all_measured}

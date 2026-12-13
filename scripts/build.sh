@@ -105,7 +105,7 @@ if [ "$bundle" = true ]; then
   done < <(jq -r '.appDefinition.resources // [] | .[] | [.source,.destination] | @tsv' evidence/case.json)
   (cd "$dest" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence/bundle-inputs.sha256
   exe="$dest/$leaf"
-else entry="$leaf"; exe="payload/$leaf"; fi
+else exe="payload/$leaf"; fi
 frameworks=()
 framework=$(jq -r '.appDefinition.framework // ""' evidence/case.json)
 if [ -n "$framework" ]; then frameworks=(-framework "$framework"); fi
@@ -122,9 +122,10 @@ printf '%q ' "${cmd[@]}" > evidence/link-command.txt
 stage=link
 "${cmd[@]}"
 cp "$exe" evidence/executable
-stage=package
-chmod 755 "$exe"
-if [ "$bundle" = true ]; then chmod 644 "payload/$entry/Info.plist"; fi
-# Independently verified later using the original retained executable.
-tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  -cf evidence/payload.tar -C payload "$entry"
+if [ "$bundle" = true ]; then
+  stage=package
+  chmod 755 "$exe"
+  chmod 644 "payload/$entry/Info.plist"
+  tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+    -cf evidence/payload.tar -C payload "$entry"
+fi

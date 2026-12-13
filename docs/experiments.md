@@ -2,7 +2,7 @@
 
 Select smoke, full or experimental scope for cumulative routine scenarios in ci/scenarios.nix. On an experiment/<topic> branch use experiment.example.nix as the starting point for experiment.nix and choose focused. Declare exact cases and upstream regression tests. Extend raw component definitions with the example's ordinary Nix attribute merges; packageAttrs passes native attributes directly to overrideAttrs. Local patches retain ordered content hashes, remote patches require fixed hashes, and runtime controls are restricted to numeric CG_* variables. Linker regressions use upstream CMake and lit; select explicit tests or native directory discovery. LLVM application suites use native CMake and Ninja only.
 
-Hestia is the sole project-managed Nix dependency cache; every conformance run requires a reviewed native flake.lock. GitHub artifacts retain measured results, not dependency closures. Original payload and object equality remain independent observations. A recorded compile or link rejection, regression failure or nonreproducible Apple reference is a result, not an evidence-transport failure. Inspect allSelectedMeasured, the original replica exits and per-product independentMatches/referenceMatches in the JSON report; a successful workflow does not imply byte equality or regression success.
+Hestia is the sole project-managed Nix dependency cache; every conformance run requires a reviewed native flake.lock. GitHub artifacts retain measured results, not dependency closures. Original application payload and object equality remain independent observations. Non-bundle fixtures compare their original object and executable directly without a duplicate tar archive. All cases share one observations map and one per-product comparison format. A recorded compile or link rejection, regression failure or nonreproducible Apple reference is a result, not an evidence-transport failure. Inspect allSelectedMeasured, the original replica exits and per-product independentMatches/referenceMatches in the JSON report; a successful workflow does not imply byte equality or regression success.
 
 No execution until explicitly authorised. Use upstream diffoscope and C-Reduce on retained evidence when necessary, not permanent workflows. Select the upstream classic linker tests with `regressions = [{ linker = "cctools"; }];` in a focused experiment; the shared regression workers invoke the original Makefiles.
 
@@ -138,7 +138,7 @@ for run in old new; do
   jq -S --arg id "$case_id" '
     {definition: ([.plan.cases[], .plan.regressionCases[]]
                   | map(select(.id == $id)) | first),
-     observation: (.observations[$id] // .upstreamRegressions[$id])}
+     observation: .observations[$id]}
   ' "$run/results.json" > "$run/case.json"
 done
 diff -u old/case.json new/case.json
