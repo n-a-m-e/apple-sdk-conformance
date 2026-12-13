@@ -1,5 +1,6 @@
 let
-  versions = builtins.attrNames (import ./sources.nix).llvmReleases;
+  releases = (import ./sources.nix).llvmReleases;
+  versions = builtins.attrNames releases;
   patchedVersions = builtins.filter (v: v != "17") versions;
   # Native ordered patch lists. Version differences are explicit, not feature
   # dependencies resolved at evaluation time.
@@ -27,7 +28,7 @@ let
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: {
-    kind = "lld"; version = v; hosts = [ "linux" ]; baseline = "apple-modern";
+    kind = "lld"; version = v; release = releases.${v}; hosts = [ "linux" ]; baseline = "apple-modern";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
     patches = []; runtime = {};
   };

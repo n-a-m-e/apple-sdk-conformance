@@ -94,8 +94,7 @@ let
   linkerRegressions = map (r:
     let linker = r.linker; version = linkers.${linker}.version;
         mode = r.suite or "cross18";
-        source = if mode == "matching" then suite.matching.${version} // { inspectVersion = version; }
-          else { inherit (suite) sourceKey commit release uri; inspectVersion = suite.commonVersion; };
+        source = suite.matching.${if mode == "matching" then version else suite.commonVersion};
         defaults = suite.tests ++ lib.optionals (mode == "matching" && builtins.elem version suite.matchingAdditionalVersions) suite.matchingAdditional;
         discover = r.discover or false;
         tests = if discover then null else r.tests or defaults;
@@ -128,7 +127,7 @@ let
       id = "lit-" + project + version + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory;
       suite = "lit"; runner = "ubuntu-24.04";
       inherit project directory tests; discover = tests == null;
-      source = suite.matching.${version} // { inspectVersion = version; };
+      source = suite.matching.${version};
     } // lib.optionalAttrs (project == "clang") {
       compiler = "llvm" + version + "-clang";
       compilerDefinition = compilers.${"llvm" + version + "-clang"};

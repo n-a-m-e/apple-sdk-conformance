@@ -1,14 +1,5 @@
 {
   "commonVersion": "18",
-  "matchingVersions": [
-    "17",
-    "18",
-    "19",
-    "20",
-    "21",
-    "22",
-    "23"
-  ],
   "compilerSiteVersions": ["21", "22", "23"],
   "matchingAdditionalVersions": ["22", "23"],
   "tests": [

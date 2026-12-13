@@ -69,7 +69,7 @@ let
   llvmTools = builtins.listToAttrs (map (version: {
     name = "lit-llvm-" + version;
     value = (llvmFor version).llvm;
-  }) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
+  }) suite.versions);
   # Reuse native package build inputs to generate the original upstream test sites.
   sitePackages = builtins.listToAttrs (builtins.concatMap (version:
     let
@@ -86,7 +86,7 @@ let
       };
     in [ (shell "lld") { name = "llvm-tblgen-" + version; value = tblgen; } ]
       ++ map shell (pkgs.lib.optionals (builtins.elem version suite.compilerSiteVersions) [ "llvm" "clang" ])
-  ) (pkgs.lib.unique ([ suite.commonVersion ] ++ suite.matchingVersions)));
+  ) suite.versions);
 
 in
 {

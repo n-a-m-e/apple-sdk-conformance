@@ -228,6 +228,26 @@ class EvidenceTests(unittest.TestCase):
             validate_payload(fixture, self.root)
         validate_payload(project, self.root)
 
+    def test_cross_version_lit_checks_selected_linker_not_test_release(self):
+        case = {"suite": "lit", "project": "lld", "directory": "MachO",
+                "mode": "cross18", "source": {"release": "llvmorg-18.1.8"},
+                "linkerDefinition": {"release": "22.1.8"},
+                "discover": False, "tests": ["arch.s"]}
+        for name in ("lit.site.cfg.py", "CMakeCache.txt", "linker.sha256"):
+            (self.root / name).write_text("native evidence")
+        (self.root / "lit.json").write_text(json.dumps({"tests": [
+            {"name": "lld :: MachO/arch.s", "code": "PASS"}]}))
+        def check(version):
+            (self.root / "linker-version.txt").write_text("LLD " + version + "\n")
+            self.manifest()
+            return regression(case, {"root": self.root, "manifest": verify_manifest(self.root),
+                                     "stage": None, "exit": 0})
+        self.assertEqual(check("22.1.8")["status"], "complete")
+        with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
+            check("18.1.8")
+        with self.assertRaisesRegex(ValueError, "wrong packaged LLD version"):
+            check("22.1.80")
+
     def test_pinned_source_identity(self):
         pin = "sha256-" + "A" * 43 + "="
         definition = {"sourceKey": "upstream"}

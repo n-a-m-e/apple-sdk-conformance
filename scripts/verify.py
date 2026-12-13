@@ -278,9 +278,11 @@ def regression(case, data):
                     "missing packaged Clang identity")
             require("clang version " + case["source"]["release"].removeprefix("llvmorg-")
                     in (root / "clang-version.txt").read_text(), "wrong Clang version")
-    if not llvm_suite and case["mode"] == "matching":
-        require("LLD " + case["source"]["release"].removeprefix("llvmorg-")
-                in (root / "linker-version.txt").read_text(), "wrong packaged LLD version")
+    if not llvm_suite:
+        release = case["linkerDefinition"]["release"]
+        require(re.search(r"\bLLD " + re.escape(release) + r"(?![0-9.])",
+                          (root / "linker-version.txt").read_text()),
+                "wrong packaged LLD version")
     prefix = {"llvm": "LLVM", "clang": "Clang", "lld": "lld"}[case["project"]] + " :: " + case["directory"] + "/"
     # Only actual upstream regression suites need native lit results.
     require("lit.json" in m, "missing native lit report")
