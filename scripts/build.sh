@@ -46,9 +46,12 @@ else
     flags+=("--embed-dir=$srcroot/$embed_dir")
   fi
 fi
+mkdir -p payload
 stage=compile
-compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o evidence/main.o)
+compile=("$cc" "${driver[@]}" -target "$triple" -isysroot "$root" ${flags[@]+"${flags[@]}"} ${extra_compile[@]+"${extra_compile[@]}"} -c "$src" -o payload/main.o)
 "${compile[@]}"
+stage=collect
+mv payload/main.o evidence/main.o
 stage=linker
 if [ "$kind" = native ]; then ld=$(xcrun --find ld)
 else
@@ -59,7 +62,6 @@ fi
 sha256sum "$ld" > evidence/linker.sha256
 stage=prepare-bundle
 unset RC_UUID_SALT LD_FORCE_LEGACY_VERSION_LOAD_CMDS
-mkdir -p payload
 if [ "$bundle" = true ]; then
   entry=$(jq -er .appDefinition.bundleName evidence/case.json)
   dest="payload/$entry"
@@ -98,11 +100,13 @@ fi
 stage=link
 "${cmd[@]}"
 stage=collect
-cp "$exe" evidence/executable
+cp "$exe" payload/executable.tmp
+mv payload/executable.tmp evidence/executable
 if [ "$bundle" = true ]; then
   stage=package
   chmod 755 "$exe"
   chmod 644 "payload/$entry/Info.plist"
   tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    -cf evidence/payload.tar -C payload "$entry"
+    -cf payload/payload.tar -C payload "$entry"
+  mv payload/payload.tar evidence/payload.tar
 fi

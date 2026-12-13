@@ -66,8 +66,10 @@ cd "$work"
 stage=build
 "${cmd[@]}"
 stage=collect
-# Publish only successfully collected executables.
-cp "$product/$leaf" "$evidence/executable"
+mkdir -p "$workspace/payload"
+cp "$product/$leaf" "$workspace/payload/executable.tmp"
+mv "$workspace/payload/executable.tmp" "$evidence/executable"
 stage=package
 tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  -cf "$evidence/payload.tar" -C "$(dirname "$product")" "$(basename "$product")"
+  -cf "$workspace/payload/payload.tar" -C "$(dirname "$product")" "$(basename "$product")"
+mv "$workspace/payload/payload.tar" "$evidence/payload.tar"

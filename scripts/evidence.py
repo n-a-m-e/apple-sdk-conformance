@@ -73,12 +73,3 @@ def source_identity(root, manifest, definition, lock):
     require(actual == lock["nodes"][node]["locked"]["narHash"], "wrong locked source NAR")
     return actual
 
-
-def completed_products(failed_stage):
-    """A failed command cannot establish the product of its own stage."""
-    if failed_stage == "package":
-        return ("main.o", "executable")
-    if failed_stage in ("linker", "prepare-bundle", "link", "collect"):
-        return ("main.o",)
-    return ()
-

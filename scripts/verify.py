@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 from evidence import (read_json, digest, require, product_matches,
-                      read_evidence, completed_products, source_identity)
+                      read_evidence, source_identity)
 
 def inspect_unsigned(executable, triple, mode="arch"):
     arch = triple.split("-", 1)[0]
@@ -112,8 +112,7 @@ def application(case, data):
     project = case["appDefinition"]["kind"] == "xcode-project"
     products = case["products"]
     if failure:
-        products = ("executable",) if project and stage == "package" else (
-            () if project else completed_products(stage))
+        products = [p for p in products if p in m]
     if failure and not products and failure["status"] != "build-failed":
         return failure
     # Even a rejected compile or project build must establish its inputs.

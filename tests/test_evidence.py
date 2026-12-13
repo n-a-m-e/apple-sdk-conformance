@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evidence import digest, read_evidence, verify_manifest, product_matches, completed_products, source_identity
+from evidence import digest, read_evidence, verify_manifest, product_matches, source_identity
 
 
 class EvidenceTests(unittest.TestCase):
@@ -148,15 +148,6 @@ class EvidenceTests(unittest.TestCase):
         self.manifest()
         with self.assertRaises(ValueError):
             source_identity(self.root, verify_manifest(self.root), definition, lock)
-
-    def test_partial_outputs_follow_completed_stages(self):
-        for stage in ("setup", "sdk", "compiler", "source", "compile", "unknown"):
-            self.assertEqual(completed_products(stage), ())
-        self.assertEqual(completed_products("linker"), ("main.o",))
-        self.assertEqual(completed_products("link"), ("main.o",))
-        self.assertEqual(completed_products("collect"), ("main.o",))
-        self.assertEqual(completed_products("prepare-bundle"), ("main.o",))
-        self.assertEqual(completed_products("package"), ("main.o", "executable"))
 
 if __name__ == "__main__":
     unittest.main()
