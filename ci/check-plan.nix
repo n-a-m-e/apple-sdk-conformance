@@ -227,27 +227,19 @@ in patched.patches == first.patches && patched.patches != []
   && linkers.mold-main-upstream == (unpatched linkers.mold // { sourceKey = "mold-main"; });
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
-    ++ (focusedPlan "clang-regressions").cases);
+    ++ (focusedPlan "clang-regression-versions").cases);
 assert builtins.all (c: c.project == "llvm" && c.tests == null
   && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
   (focusedPlan "llvm-macho-inspection").cases;
-assert let cases = (focusedPlan "llvm-codegen-versions").cases;
-  versions = lib.unique (map (c: c.source.inspectVersion) cases);
-  control = (focusedPlan "llvm-codegen-regressions").cases;
-in builtins.all (version:
-  let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
-      selection = cs: map (c: { inherit (c) project directory tests; }) cs;
-  in selection selected == selection control
-) versions;
-assert let cases = (focusedPlan "clang-regression-versions").cases;
-  versions = lib.unique (map (c: c.source.inspectVersion) cases);
-  control = (focusedPlan "clang-regressions").cases;
-in builtins.all (version:
-  let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
-      selection = cs: map (c: { inherit (c) project directory tests; }) cs;
-  in selection selected == selection control
-    && builtins.all (c: c.compiler == "llvm" + version + "-clang") selected
-) versions;
+# Every release in each identical-file comparison must select the same
+# inventory; compare groups directly, without a separate single-release scenario.
+assert builtins.all (scenario: let
+  cases = (focusedPlan scenario).cases;
+  groups = builtins.attrValues (builtins.groupBy (c: c.source.inspectVersion) cases);
+  selection = rows: map (c: { inherit (c) project directory tests; }) rows;
+in groups != [] && builtins.all (rows: selection rows == selection (builtins.head groups)) groups
+  && builtins.all (c: c.project != "clang" || c.compilerDefinition.version == c.source.inspectVersion) cases
+) [ "llvm-codegen-versions" "clang-regression-versions" ];
 assert excludedSample.counts.applications == sample.counts.applications;
 assert excludedSample.counts.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

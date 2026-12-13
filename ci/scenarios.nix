@@ -91,12 +91,6 @@ in {
       "mold-main-upstream" "mold-main-native-stub-alignment"
     ]) ];
   };
-  # Focused only: establish native Zig CC driver compatibility before routine selection.
-  zig = {
-    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" ]; compilers = [ "zig16-cc" "zig17-cc" ];
-    }) ];
-  };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [
@@ -127,14 +121,15 @@ in {
     applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "zig-darwin")) both [ "llvm22-upstream" "cctools" ]) ];
   };
   zig-compilers = {
-    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
-    }) ];
-  };
-  zig-fixtures = {
-    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c" ]; compilers = [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
-    }) ];
+    applications = [
+      ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
+      })
+      # Keep the independent Clang control for the original Zig C fixture.
+      ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "zig-c" ];
+      })
+    ];
   };
   zig-embed = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
@@ -189,10 +184,6 @@ in {
     regressions = discoverMatching
       lldVariants;
   };
-  macho-llvm22 = {
-    regressions = discoverMatching
-      [ "llvm22" "llvm22-upstream" ];
-  };
   llvm-mc-versions = {
     regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.versions;
   };
@@ -201,17 +192,8 @@ in {
       inherit llvm directory; project = "llvm"; tests = null;
     }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.versions;
   };
-  llvm-mc-regressions = {
-    regressions = [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
-  };
-  llvm-codegen-regressions = {
-    regressions = codegenRegressions "22";
-  };
   llvm-codegen-versions = {
     regressions = builtins.concatMap codegenRegressions compilerFileControls;
-  };
-  clang-regressions = {
-    regressions = clangRegressions "22";
   };
   clang-regression-versions = {
     regressions = builtins.concatMap clangRegressions compilerFileControls;
