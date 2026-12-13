@@ -17,7 +17,11 @@ let
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
   };
-  pairedSuites = names: builtins.concatMap (name: [ name (name + "-scalino") ]) names;
+  suites = fixtures: sdks: {
+    inherit fixtures sdks; targets = [ "device" ];
+    compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
+  };
+  pairedSuites = fixtures: [ (suites fixtures [ "minidarwin-21" "scalino-ios" ]) ];
   linkerRegistry = import ./linkers.nix;
   lldVariants = builtins.filter (name: linkerRegistry.${name}.kind == "lld") (builtins.attrNames linkerRegistry);
   suite = import ./lit-suite.nix;
@@ -235,9 +239,15 @@ in {
       ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
     # Explicit routine scope: registering a new research suite never enables it.
     compilerSuites = [
-      "llvm-c" "llvm-cxx" "llvm-cxx-scalino"
-      "llvm-float" "llvm-float-scalino" "llvm-float-llvm21" "llvm-float-llvm23"
-      "llvm-float-simulator"
+      (suites [ "llvm-c" ] [ "minidarwin-21" ])
+      (suites [ "llvm-cxx" "llvm-float" ] [ "minidarwin-21" "scalino-ios" ])
+      ((suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
+        compilers = [ "llvm21-clang" ]; linkers = [ "llvm21-upstream" ];
+      })
+      ((suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
+        compilers = [ "llvm23-clang" ]; linkers = [ "llvm23-upstream" ];
+      })
+      ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
     ];
   };
 }

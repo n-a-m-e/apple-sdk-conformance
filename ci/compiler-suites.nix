@@ -2,10 +2,6 @@
 let
   base = {
     sourceKey = "llvm-test-suite";
-    sdk = "minidarwin-21";
-    target = "device";
-    compiler = "llvm22-clang";
-    linker = "llvm22-upstream";
     flags = [];
   };
   float = "SingleSource/UnitTests/Float";
@@ -31,8 +27,8 @@ let
   moreCxx = [ "MultiSource/Applications/hexxagon" ];
   benchmarksC = map (name: "SingleSource/Benchmarks/" + name) [ "Stanford" "Shootout" ];
   benchmarksCxx = map (name: "SingleSource/Benchmarks/" + name) [ "Adobe-C++" "SmallPT" ];
-  # Keep paired controls identical except for the selected SDK.
-  paired = {
+  fixtures = {
+    llvm-c = { directories = c; };
     llvm-cxx = { directories = cxx; };
     llvm-float = { directories = [ float ]; };
     llvm-applications-c = { directories = applications; };
@@ -54,18 +50,4 @@ let
     llvm-lto-thin = { directories = [ float ]; flags = [ "-O2" "-flto=thin" ]; };
     llvm-lto-full = { directories = [ float ]; flags = [ "-O2" "-flto=full" ]; };
   };
-in builtins.mapAttrs (_: definition: base // definition) ({
-  llvm-c = { directories = c; };
-  llvm-float-simulator = paired.llvm-float // {
-    sdk = "scalino-ios"; target = "simulator-arm64";
-  };
-} // builtins.listToAttrs (map (version: {
-  name = "llvm-float-llvm" + version;
-  value = paired.llvm-float // {
-    compiler = "llvm" + version + "-clang";
-    linker = "llvm" + version + "-upstream";
-  };
-}) [ "21" "23" ]) // paired // builtins.listToAttrs (map (name: {
-  name = name + "-scalino";
-  value = paired.${name} // { sdk = "scalino-ios"; };
-}) (builtins.attrNames paired)))
+in builtins.mapAttrs (_: definition: base // definition) fixtures

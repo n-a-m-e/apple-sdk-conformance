@@ -47,12 +47,13 @@ let
   };
   distinct = rows: builtins.attrValues (builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows));
   scenarios = import ./scenarios.nix;
-  expand = s:
+  expand = fixtureKey: s:
     let dimensions = {
-      app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers;
-      compiler = s.compilers;
+      ${fixtureKey} = s.${fixtureKey + "s"};
+      target = s.targets; sdk = s.sdks; linker = s.linkers; compiler = s.compilers;
     }; in
-    assert builtins.attrNames s == [ "apps" "compilers" "linkers" "sdks" "targets" ];
+    assert builtins.attrNames s == builtins.sort builtins.lessThan
+      [ (fixtureKey + "s") "compilers" "linkers" "sdks" "targets" ];
     assert builtins.all (xs: builtins.isList xs && xs != [] && unique xs
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
@@ -60,7 +61,7 @@ let
     else builtins.filter (level: levels.${level} <= levels.${scope}) (lib.sort (a: b: levels.${a} < levels.${b}) (builtins.attrNames levels));
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
-  requestedRows = map makeCase (lib.unique (builtins.concatMap expand (select "applications")
+  requestedRows = map makeCase (lib.unique (builtins.concatMap (expand "app") (select "applications")
     ++ lib.optionals focused (experiment.cases or [])));
   requested = ids requestedRows;
   # Keep structural exclusions, but never exclude a suspected build failure.
@@ -134,15 +135,17 @@ let
         else lib.unique (builtins.concatMap (c: c.tests) rows);
     }) (builtins.groupBy (c: c.id) litRequests);
   compilerSuites = import ./compiler-suites.nix;
-  compilerRequests = lib.unique (select "compilerSuites");
-  compilerCases = map (name: let
-    s = compilerSuites.${name};
+  compilerRequests = lib.unique (builtins.concatMap (expand "fixture") (select "compilerSuites"));
+  compilerCases = map (request: let
+    s = compilerSuites.${request.fixture} // builtins.removeAttrs request [ "fixture" ];
     baseline = referenceFor s;
     referenceConfig = { inherit (s) sourceKey directories flags;
       uri = sources.uri s.sourceKey; triple = targets.${s.target};
       inherit (baseline) compiler linker; };
   in (builtins.removeAttrs s [ "sourceKey" ]) // (toolchain { inherit (s) sdk target compiler linker; }) // {
-    id = "compiler-suite-" + name;
+    id = "compiler-suite-" + caseId {
+      app = request.fixture; inherit (s) target sdk compiler linker;
+    };
     ref = "compiler-suite-apple-" + s.target + "-" + builtins.substring 0 24 (builtins.hashString "sha256" (builtins.toJSON referenceConfig));
     suite = "compiler-suite";
     source = { inherit (s) sourceKey; uri = sources.uri s.sourceKey;

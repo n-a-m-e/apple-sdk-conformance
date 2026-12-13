@@ -201,9 +201,9 @@ in candidateCount "sdk-comparison" == 2 * supported
   && p.counts.applications == 2 * supported + 6
   && p.counts.excluded == 2 * (3 * builtins.length sdks - supported)
   && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
-assert let suites = import ./compiler-suites.nix; in
-  builtins.all (name: suites.${name} == (suites.${lib.removeSuffix "-scalino" name} // { sdk = "scalino-ios"; }))
-    (builtins.filter (lib.hasSuffix "-scalino") (builtins.attrNames suites));
+# A suite fixture owns its upstream directories and flags, not a selected toolchain.
+assert builtins.all (d: builtins.attrNames d == [ "directories" "flags" "sourceKey" ])
+  (builtins.attrValues (import ./compiler-suites.nix));
 # The experimental sweep contains the same explicit test inventory for every
 # linker against both its own release and the common source release.
 assert let
