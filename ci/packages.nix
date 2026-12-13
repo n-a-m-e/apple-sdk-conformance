@@ -77,8 +77,8 @@ let
             ++ pkgs.lib.optional (project == "clang") pkgs.perl;
         };
       };
-    in [ (shell "lld") { name = "llvm-tblgen-" + version; value = tblgen; } ]
-      ++ map shell (pkgs.lib.optionals (builtins.elem version suite.compilerSiteVersions) [ "llvm" "clang" ])
+    in [{ name = "llvm-tblgen-" + version; value = tblgen; }]
+      ++ map shell [ "lld" "llvm" "clang" ]
   ) suite.versions);
 
 in

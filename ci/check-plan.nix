@@ -147,6 +147,21 @@ assert (builtins.head discoveredLit.cases).tests == null;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
 assert builtins.elem "clang-site-shell-22" nativeDiscovery.dependencies
   && builtins.elem "llvm22-clang" nativeDiscovery.dependencies;
+# All registered releases accept native discovery for every upstream project.
+assert let
+  suite = import ./lit-suite.nix;
+  p = resolve "focused" {
+    name = "all-compiler-sites";
+    hypothesis = "Native compiler regression site selection is release-independent";
+    regressions = builtins.concatMap (llvm: [
+      { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }
+      { inherit llvm; project = "clang"; directory = "CodeGenObjC"; tests = null; }
+    ]) suite.versions;
+  };
+in builtins.length p.cases == 2 * builtins.length suite.versions
+  && builtins.all (version: builtins.all (project:
+    builtins.elem (project + "-site-shell-" + version) p.dependencies)
+    [ "llvm" "clang" ]) suite.versions;
 assert matrixPlan.counts.applications == 8;
 assert matrixPlan.counts.excluded == 2;
 assert builtins.length (builtins.filter (c: c.reference) matrixPlan.cases) == 2;
@@ -198,9 +213,9 @@ assert builtins.all (c: c.project == "llvm" && c.tests == null
   && builtins.elem c.directory [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ])
   (focusedPlan "llvm-macho-inspection").cases;
 assert builtins.all (version: builtins.elem ("llvm-site-shell-" + version)
-  (focusedPlan "llvm-mc-versions").dependencies) [ "21" "22" "23" ];
+  (focusedPlan "llvm-mc-versions").dependencies) (import ./lit-suite.nix).versions;
 assert let cases = (focusedPlan "llvm-codegen-versions").cases;
-  versions = (import ./lit-suite.nix).compilerSiteVersions;
+  versions = lib.unique (map (c: c.source.inspectVersion) cases);
   control = (focusedPlan "llvm-codegen-regressions").cases;
 in builtins.all (version:
   let selected = builtins.filter (c: c.source.inspectVersion == version) cases;
@@ -210,7 +225,7 @@ in builtins.all (version:
       (focusedPlan "llvm-codegen-versions").dependencies) selected
 ) versions;
 assert let cases = (focusedPlan "clang-regression-versions").cases;
-  versions = (import ./lit-suite.nix).compilerSiteVersions;
+  versions = lib.unique (map (c: c.source.inspectVersion) cases);
   control = (focusedPlan "clang-regressions").cases;
 in builtins.all (version:
   let selected = builtins.filter (c: c.source.inspectVersion == version) cases;

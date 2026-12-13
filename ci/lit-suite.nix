@@ -14,7 +14,6 @@ let
   };
 in
 assert builtins.elem catalog.commonVersion versions;
-assert builtins.all (v: builtins.elem v versions) catalog.compilerSiteVersions;
 catalog // {
   inherit versions;
   matching = builtins.listToAttrs (map (version: {

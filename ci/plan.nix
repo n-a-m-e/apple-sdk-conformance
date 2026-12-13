@@ -108,7 +108,6 @@ let
     in
     assert builtins.attrNames r == ([ "directory" ] ++ lib.optional lld "linker" ++ [ "llvm" "project" "tests" ]);
     assert builtins.elem llvm suite.versions && builtins.elem project [ "llvm" "clang" "lld" ];
-    assert lld || builtins.elem llvm suite.compilerSiteVersions;
     assert !lld || linkers.${r.linker}.kind == "lld";
     assert safeTestPath directory;
     assert tests == null || validTests tests;

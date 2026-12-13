@@ -25,6 +25,8 @@ let
   matching = names: map (linker: let llvm = linkerRegistry.${linker}.version; in
     macho linker llvm suite.tests) names;
   discoverMatching = names: map (linker: macho linker linkerRegistry.${linker}.version null) names;
+  # Deliberate identical-file controls: some files do not exist in older releases.
+  compilerFileControls = [ "21" "22" "23" ];
   codegenRegressions = llvm: [
       { inherit llvm; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
         "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
@@ -191,12 +193,12 @@ in {
       [ "llvm22" "llvm22-upstream" ];
   };
   llvm-mc-versions = {
-    regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.compilerSiteVersions;
+    regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.versions;
   };
   llvm-macho-inspection = {
     regressions = builtins.concatMap (llvm: map (directory: {
       inherit llvm directory; project = "llvm"; tests = null;
-    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.compilerSiteVersions;
+    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.versions;
   };
   llvm-mc-regressions = {
     regressions = [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
@@ -205,13 +207,13 @@ in {
     regressions = codegenRegressions "22";
   };
   llvm-codegen-versions = {
-    regressions = builtins.concatMap codegenRegressions suite.compilerSiteVersions;
+    regressions = builtins.concatMap codegenRegressions compilerFileControls;
   };
   clang-regressions = {
     regressions = clangRegressions "22";
   };
   clang-regression-versions = {
-    regressions = builtins.concatMap clangRegressions suite.compilerSiteVersions;
+    regressions = builtins.concatMap clangRegressions compilerFileControls;
   };
   macho-cross-discovery = {
     regressions = map (linker: macho linker suite.commonVersion null)

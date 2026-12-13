@@ -1,10 +1,5 @@
 {
   "commonVersion": "18",
-  "compilerSiteVersions": [
-    "21",
-    "22",
-    "23"
-  ],
   "tests": [
     "arch.s",
     "uuid.s",
