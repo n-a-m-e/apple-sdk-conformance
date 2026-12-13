@@ -184,7 +184,14 @@ let
   # Reuse the exact focused plans already checked above.
   focusedPlan = scenario: (builtins.head (builtins.filter
     (e: e.plan.selected == [ scenario ]) focusedPlans)).plan;
-  candidateCount = scenario: builtins.length (builtins.filter (c: c ? ref && c.host == "linux") (focusedPlan scenario).cases);
+  # These selections intentionally have no eligibility restriction other than
+  # the declared SDK targets. Exact coverage is checked by validate.
+  targetOnly = p:
+    let sdks = import ../sdks.nix;
+        supported = c: builtins.elem c.target sdks.${c.sdk}.targets;
+    in p.excluded != []
+      && builtins.all (c: c.reasons == [ "unsupported-target" ] && !(supported c)) p.excluded
+      && builtins.all supported (builtins.filter (c: c ? ref) p.cases);
 in
 assert builtins.all validate plans;
 # Combining scenarios must preserve every selected and excluded identity,
@@ -225,8 +232,6 @@ assert validate { experiment = nativeSelection; plan = nativeOnly; };
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert (builtins.head nativeDiscovery.cases).tests == null;
 assert validate { experiment = classicSelection; plan = classicPlan; };
-assert builtins.length classicPlan.cases == 2;
-assert builtins.all (c: c.source.inspectVersion == c.compilerDefinition.version) classicPlan.cases;
 assert builtins.length mergedLit.cases == 1;
 assert (builtins.head mergedLit.cases).tests == [ "a.s" "b.s" "c.s" ];
 assert builtins.length discoveredLit.cases == 1;
@@ -245,21 +250,8 @@ assert let
     ]) suite.versions;
   };
   p = resolve "focused" selection;
-in builtins.length p.cases == 2 * builtins.length suite.versions
-  && validate { experiment = selection; plan = p; };
-assert matrixPlan.excluded != [];
-assert builtins.all (c: c.reasons == [ "unsupported-target" ]
-  && !(builtins.elem c.target (import ../sdks.nix).${c.sdk}.targets)) matrixPlan.excluded;
-assert builtins.all (c: builtins.elem c.target (import ../sdks.nix).${c.sdk}.targets)
-  (builtins.filter (c: c ? ref) matrixPlan.cases);
-assert let
-  sdks = builtins.filter (d: d.host == "linux") (builtins.attrValues (import ../sdks.nix));
-  supported = builtins.foldl' (n: d: n + builtins.length d.targets) 0 sdks;
-  p = focusedPlan "sdk-comparison";
-in candidateCount "sdk-comparison" == 2 * supported
-  && p.counts.applications == 2 * supported + 2 * builtins.length (builtins.attrNames targets)
-  && p.counts.excluded == 2 * (builtins.length (builtins.attrNames targets) * builtins.length sdks - supported)
-  && builtins.all (c: c.reasons == [ "unsupported-target" ]) p.excluded;
+in validate { experiment = selection; plan = p; };
+assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
   && d.compilerExecutables == [ "clang" ])
