@@ -176,8 +176,12 @@ assert builtins.sort builtins.lessThan (map (c: c.linker) (focusedPlan "macho-cr
 assert let
   linkers = import ./linkers.nix;
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
-in builtins.all (version: builtins.all (suffix:
-  builtins.hasAttr ("llvm" + version + suffix) linkers) [ "" "-upstream" "-pristine" ]) versions;
+  first = linkers."llvm${builtins.head versions}";
+in builtins.all (version:
+  builtins.all (suffix: builtins.hasAttr ("llvm" + version + suffix) linkers)
+    [ "" "-upstream" "-pristine" ]
+  && linkers."llvm${version}".patches == first.patches
+  && linkers."llvm${version}".runtime == first.runtime) versions;
 assert builtins.all (c: c.suite == "lit" && c ? project)
   ((focusedPlan "macho-discovery").cases ++ (focusedPlan "llvm-mc-versions").cases
     ++ (focusedPlan "clang-regressions").cases);

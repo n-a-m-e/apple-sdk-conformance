@@ -2,15 +2,14 @@ let
   sources = import ./sources.nix;
   releases = sources.llvmReleases;
   versions = builtins.attrNames releases;
-  # Native ordered patch lists. Version differences are explicit, not feature
-  # dependencies resolved at evaluation time.
-  llvmPatches = v: map (name: "patches/llvm-" + name + ".patch") (
+  # One ordered patch series for every registered LLVM version.
+  llvmPatches = map (name: "patches/llvm-" + name + ".patch")
     [ "18-runtime-includes" "compact-unwind"
-      "18-dylib-timestamp" "18-load-commands" "18-page-linkedit" ]
-    ++ (if v == "22" then [ "22-header-reservation" "22-stub-alignment" ] else [])
-    ++ [ "18-symbol-strings" "18-indirect-symbols" "18-bind-only-offset"
+      "18-dylib-timestamp" "18-load-commands" "18-page-linkedit"
+      "22-header-reservation" "22-stub-alignment"
+      "18-symbol-strings" "18-indirect-symbols" "18-bind-only-offset"
       "chained-empty-string"
-      "18-export-trie" "18-stub-binder" ]);
+      "18-export-trie" "18-stub-binder" ];
   llvmRuntime = {
     CG_COMPACT_LAST_UNWIND = "8";
     CG_PAGE_LINKEDIT = "1";
@@ -35,7 +34,7 @@ let
     patches = []; runtime = {};
   };
   llvm = v: (upstream v) // {
-    patches = llvmPatches v; runtime = llvmRuntime;
+    patches = llvmPatches; runtime = llvmRuntime;
   };
   pristine = v: (upstream v) // { packagingPatches = false; };
   mold = { kind = "mold"; sourceKey = "mold"; hosts = [ "linux" ]; baseline = "apple-modern";
