@@ -6,7 +6,6 @@ let
     && !(builtins.elem ".." (pkgs.lib.splitString "/" path))
     && !(pkgs.lib.hasPrefix "/" path);
   quote = pkgs.lib.escapeShellArg;
-  cacheable = { allowSubstitutes = true; preferLocalBuild = false; };
   installLayout = root:
     assert assembly.layout != {};
     assert builtins.all (path: path != "" && path != "." && safePath path) (builtins.attrNames assembly.layout);
@@ -20,7 +19,7 @@ let
 in
 assert builtins.elem kind [ "archive" "tree" "layout" "make" ] || throw ("unknown SDK source adapter " + kind);
 if kind == "make" then
-  pkgs.stdenv.mkDerivation (cacheable // {
+  pkgs.stdenv.mkDerivation {
     inherit name;
     src = source;
     inherit (assembly) nativeBuildInputs makeFlags buildFlags;
@@ -32,17 +31,20 @@ if kind == "make" then
       ${installLayout "."}
       runHook postInstall
     '';
-  })
+  }
 else if kind == "layout" then
-  pkgs.runCommand name cacheable (installLayout source)
+  pkgs.runCommand name {} (installLayout source)
 else
   assert safePath assembly.root;
   if kind == "tree" then
-    if assembly.root == "" then source else pkgs.runCommand name cacheable ''
+    if assembly.root == "" then source else pkgs.runCommand name {} ''
       cp -a ${quote "${source}/${assembly.root}/."} "$out"
     ''
-  else pkgs.applyPatches (cacheable // {
+  else pkgs.applyPatches ({
     inherit name;
+    # applyPatches defaults to local builds without substitution.
+    allowSubstitutes = true;
+    preferLocalBuild = false;
     src = source;
     sourceRoot = assembly.root;
     patches = [];
