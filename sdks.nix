@@ -42,7 +42,7 @@ let
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
-  targeted = assembly: control assembly // { targets = builtins.attrNames assembly.triples; };
+  targeted = assembly: control assembly // { targets = builtins.attrNames (assembly.triples or assembly.builds); };
   # Partial controls retain original headers and exports without completion or retargeting.
   partial = sourceKey: targets: layout: {
     host = "linux"; inherit targets;
@@ -171,34 +171,27 @@ in {
     };
     puredarwin = control { kind = "tree"; sourceKey = "puredarwin"; package = "toolchain.apple-sdk"; root = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; };
     # The upstream loader generates x86_64 macOS exports only.
-    bitten-darwin = {
-      host = "linux"; targets = [ "simulator" ];
-      assembly = {
-        kind = "make"; sourceKey = "bitten";
-        tools = [ "llvmPackages_22.clang" "gnumake" ];
-        makeFlags = [ "CC=gcc" "CLANG=clang" ];
-        builds.simulator = {
-          buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
-          layout = {
-            "usr/include" = "build/MacOSX.sdk/usr/include";
-            "usr/lib/libSystem.tbd" = "build/sdk/libSystem.tbd";
-          };
+    bitten-darwin = targeted {
+      kind = "make"; sourceKey = "bitten";
+      tools = [ "llvmPackages_22.clang" ];
+      makeFlags = [ "CC=gcc" "CLANG=clang" ];
+      builds.simulator = {
+        buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
+        layout = {
+          "usr/include" = "build/MacOSX.sdk/usr/include";
+          "usr/lib/libSystem.tbd" = "build/sdk/libSystem.tbd";
         };
       };
     };
     # Original macOS libraries are a cross-platform negative control.
-    tinygo-macos = {
-      host = "linux"; 
-      targets = [ "device" "simulator" ];
-      assembly = {
-        kind = "make"; sourceKey = "tinygo";
-        tools = [ "llvmPackages_22.clang-unwrapped" "llvmPackages_22.lld" "gnumake" ];
-        makeFlags = [ "CLANG=clang" ];
-        builds = builtins.mapAttrs (_: root: {
-          buildFlags = [ root ];
-          layout.usr = root + "/usr";
-        }) { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
-      };
+    tinygo-macos = targeted {
+      kind = "make"; sourceKey = "tinygo";
+      tools = [ "llvmPackages_22.clang-unwrapped" "llvmPackages_22.lld" ];
+      makeFlags = [ "CLANG=clang" ];
+      builds = builtins.mapAttrs (_: root: {
+        buildFlags = [ root ];
+        layout.usr = root + "/usr";
+      }) { device = "sysroot-macos-arm64"; simulator = "sysroot-macos-x86_64"; };
     };
     # Synthetic upstream linker fixture, not a complete or independent SDK.
  } // miniReleases // openReleases // zigReleases
