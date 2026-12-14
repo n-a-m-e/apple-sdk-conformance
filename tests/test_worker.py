@@ -39,6 +39,9 @@ class WorkerTests(unittest.TestCase):
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
                                      "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
+                                     "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+                                     "CMAKE_CXX_LINKER_LAUNCHER": "/undeclared/linker-launcher",
+                                     "CMAKE_ASM_COMPILER_LAUNCHER": "/undeclared/assembler-launcher",
                                      "MAKEFLAGS": "-n", "MFLAGS": "-n", "GNUMAKEFLAGS": "-i",
                                      "MAKEOVERRIDES": "CC=unselected", "MAKEFILES": "/undeclared/Makefile",
                                      "XCODE_XCCONFIG_FILE": "/undeclared/settings.xcconfig",
@@ -261,6 +264,8 @@ class WorkerTests(unittest.TestCase):
                               "CCC_OVERRIDE_OPTIONS", "CLANG_NO_DEFAULT_CONFIG", "NASMENV",
                               "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+                              "CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_LINKER_LAUNCHER",
+                              "CMAKE_ASM_COMPILER_LAUNCHER",
                               "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
                               "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
                               "DEVELOPER_DIR"} & env.keys())
@@ -521,6 +526,9 @@ class WorkerTests(unittest.TestCase):
         configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
         self.assertFalse(any(arg.startswith(("-DARCH=", "-DENDIAN=")) for arg in configure))
         self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
+        for _, env, _ in self.commands:
+            self.assertFalse(any(k.startswith("CMAKE_") and k.endswith(("_COMPILER_LAUNCHER", "_LINKER_LAUNCHER"))
+                                 for k in env))
         self.assertIn("-DHAVE_LIB_RT:BOOL=NO", configure)
         self.assertFalse(any(arg.startswith(("-DTEST_SUITE_RUN_BENCHMARKS=", "-DTEST_SUITE_EXTRA_")) for arg in configure))
         self.assertIn("-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF", configure)

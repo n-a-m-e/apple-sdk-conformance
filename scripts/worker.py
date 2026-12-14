@@ -51,8 +51,11 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
         "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
     }
+    # CMake initializes language-specific launchers from the environment;
+    # an inherited launcher could replace execution or reuse cached products.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("LIT_", "ISIM_")) and k not in overrides}
+           if not k.startswith(("LIT_", "ISIM_")) and k not in overrides
+           and not (k.startswith("CMAKE_") and k.endswith(("_COMPILER_LAUNCHER", "_LINKER_LAUNCHER")))}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
