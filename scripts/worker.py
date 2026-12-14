@@ -258,12 +258,14 @@ def execute(case, work, log, dependencies, shared_object=None):
             project_source = (src / app["directory"]).resolve(strict=True)
             require(project_source.is_dir() and project_source.is_relative_to(source_root), "missing or unsafe project source")
             run("cp", "-a", str(project_source) + "/.", work)
+            derived, packages = work / "derived", work / "packages"
+            require(not any(p.exists() or p.is_symlink() for p in (derived, packages)),
+                    "project contains reserved build or package cache path")
             run("chmod", "-R", "u+w", work)
             if (work / "Podfile.lock").is_file():
                 run("cmp", "Podfile.lock", "Pods/Manifest.lock", cwd=work)
             project, leaf, configuration = app["container"], app["leaf"], app["configuration"]
             container = [{".xcworkspace": "-workspace", ".xcodeproj": "-project"}[Path(project).suffix], project]
-            derived, packages = work / "derived", work / "packages"
             flags = [*container, "-scheme", app["scheme"], "-configuration", configuration,
                      "-derivedDataPath", derived, "-disableAutomaticPackageResolution",
                      f"IPHONEOS_DEPLOYMENT_TARGET={deployment}"]
@@ -302,6 +304,10 @@ def execute(case, work, log, dependencies, shared_object=None):
             tool_version("linker", ld)
             stage = "build"
             run(*cmd, cwd=work)
+            stage = "collect"
+            require(bundle.is_dir() and bundle.resolve() == bundle
+                    and (bundle / leaf).is_file() and (bundle / leaf).resolve() == bundle / leaf,
+                    "project product is missing or aliases another path")
             publish(bundle / leaf, bundle)
 
         elif kind == "compiler-suite":

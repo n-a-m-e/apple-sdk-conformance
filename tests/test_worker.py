@@ -603,6 +603,47 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(any(args[1:] == ["toolchain", "status"]
                              for args, _, _ in self.commands))
 
+    def test_project_rejects_copied_build_cache_and_aliased_product(self):
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="isim",
+                    target="simulator", triple="x86_64-apple-ios17.0-simulator",
+                    source={"sourceKey": "isim"}, appDefinition={
+                        "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
+                        "container": "Demo.xcodeproj", "scheme": "Demo",
+                        "configuration": "Release", "builderPackage": "isim-distribution",
+                    })
+        (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
+        ld = self.root / "store/llvm22-upstream/bin/ld64.lld"
+        original = self.fake_run
+
+        def copied_cache(args, **kwargs):
+            result = original(args, **kwargs)
+            if args[0] == "cp":
+                (self.work / "derived").mkdir()
+            return result
+
+        with patch.object(self, "fake_run", side_effect=copied_cache):
+            self.assertEqual(self.measure(case), ("infrastructure", 1))
+        self.assertIn("reserved build or package cache path", Path("evidence/worker.log").read_text())
+        self.assertFalse(any(args[0].endswith("/bin/isim") for args, _, _ in self.commands))
+        (self.work / "derived").rmdir()
+        outside = self.root / "prebuilt.app"
+        outside.mkdir()
+        (outside / "Demo").write_bytes(b"not freshly built")
+
+        def aliased_product(args, **kwargs):
+            result = original(args, **kwargs)
+            if args[0].endswith("/bin/isim") and args[1] == "build":
+                (self.work / "derived").mkdir()
+                (self.work / "derived/Demo.app").symlink_to(outside, target_is_directory=True)
+                return subprocess.CompletedProcess(args, 0)
+            return result
+
+        with patch.object(self, "fake_run", side_effect=aliased_product), \
+             patch("worker.shutil.which", return_value=str(ld)):
+            self.assertEqual(self.measure(case), ("infrastructure", 1))
+        self.assertIn("project product is missing or aliases another path", Path("evidence/worker.log").read_text())
+        self.assertFalse(Path("evidence/executable").exists())
+
     def test_apple_project_uses_native_fresh_package_controls(self):
         self.sdk_build = "unconstrained-simulator-build"
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
