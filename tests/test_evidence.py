@@ -684,6 +684,22 @@ class EvidenceTests(unittest.TestCase):
         (other / "linker.sha256").write_bytes(b"same input")
         self.assertTrue(link_environment_matches(case, a, b))
 
+    def test_fixed_link_environment_uses_native_application_inputs(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        case = {"host": "macos"}
+        a, b = ((root, {"executable": "verified"}) for root in (self.root, other))
+        for root in (self.root, other):
+            for name in ("tools.sha256", "linker.sha256", "sdk-version.txt", "sdk-build.txt", "xcode.txt"):
+                (root / name).write_text("same native identity")
+        self.assertTrue(link_environment_matches(case, a, b))
+        (other / "sdk-build.txt").write_text("different build")
+        self.assertFalse(link_environment_matches(case, a, b))
+        (other / "xcode.txt").unlink()
+        with patch("verify.equal") as compare:
+            self.assertIsNone(link_environment_matches(case, a, b))
+            compare.assert_not_called()
+
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
         cmake_reply(self.root / "cmake-reply")

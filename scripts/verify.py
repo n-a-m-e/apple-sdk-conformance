@@ -233,12 +233,16 @@ def fixed_public_sdk_matches(case, a, b):
     return input_matches(a, b, ("sdk.nar",))["sdk.nar"]
 
 
-def input_matches(a, b, names):
-    # Raw identity records are not product hashes. Compare their original
-    # bytes when both exist, retaining unknown for absent records.
-    return {name: equal(a[0] / name, b[0] / name)
-            if all((root / name).is_file() for root, _ in (a, b)) else None
-            for name in names}
+def input_matches(a, b, names, *, require_all=False):
+    # Raw identity records are not product hashes. Compare original bytes
+    # only where both files exist. Aggregate gates require every record
+    # before any comparison; per-record diagnostics retain unknowns.
+    pairs = {name: (a[0] / name, b[0] / name) for name in names}
+    available = {name for name, paths in pairs.items() if all(p.is_file() for p in paths)}
+    if require_all and available != pairs.keys():
+        return None
+    return {name: equal(*paths) if name in available else None
+            for name, paths in pairs.items()}
 
 
 def application_input_names(case):
@@ -267,13 +271,9 @@ def link_environment_matches(case, a, b):
     # identities before a fixed-link-environment inference is warranted.
     if not all(hashes.get("executable") is not None for _, hashes in (a, b)):
         return None
-    names = sorted({"linker.sha256", "tools.sha256"} | sdk_evidence(case)
-                   | ({"xcode.txt"} if needs_xcode(case) else set()))
-    # This is an aggregate gate, not a per-record diagnostic: missing
-    # required evidence makes the contrast unknown before any native cmp.
-    if not all((root / name).is_file() for root, _ in (a, b) for name in names):
-        return None
-    return all(equal(a[0] / name, b[0] / name) for name in names)
+    names = sorted(application_input_names(case) | {"linker.sha256"})
+    matches = input_matches(a, b, names, require_all=True)
+    return None if matches is None else all(matches.values())
 
 
 def source_identity(root, manifest, definition, lock):
