@@ -124,7 +124,7 @@ in {
       {
         apps = [ "handmade" ]; targets = both;
         sdks = [ "apple" "minidarwin-21-aligned-macos" ];
-        compilers = [ (clang version + "-macos") ]; linkers = [ (lld version + "-macos") ];
+        compilers = [ (clang version) ]; linkers = [ (lld version) ];
       }
     ]) versions ++ [
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })

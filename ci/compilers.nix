@@ -12,6 +12,7 @@ let
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
   };
   llvmCompiler = version: native ("llvmPackages_" + version + ".clang-unwrapped") "clang" // {
+    hosts = [ "linux" "macos" ];
     nixpkgs = sources.llvmNixpkgs version;
     inherit version;
     release = sources.llvmReleases.${version};
@@ -53,7 +54,7 @@ in {
   value = native sources.zigReleases.${version}.package "zig" // {
     inherit (sources.zigReleases.${version}) nixpkgs release;
     compileSteps = driver [ "cc" ]; };
-}) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (builtins.concatMap (version: map (host: {
-  name = "llvm" + version + "-clang" + (if host == "linux" then "" else "-" + host);
-  value = llvmCompiler version // { hosts = [ host ]; };
-}) [ "linux" "macos" ]) versions)
+}) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
+  name = "llvm" + version + "-clang";
+  value = llvmCompiler version;
+}) versions)

@@ -166,7 +166,7 @@ let
   invalidReferenceSelection = {
     name = "invalid-reference"; hypothesis = "Candidates sharing an incompatible Apple baseline remain excluded";
     components = base: {
-      linkers.invalid-baseline = base.linkers."llvm22-upstream" // { baseline = "llvm22-upstream"; };
+      linkers.invalid-baseline = base.linkers.mold // { baseline = "mold"; };
     };
     applications = [{
       apps = [ "minimal" ]; targets = [ "device" ];
@@ -339,6 +339,9 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.host == "macos" && c.compilerDefinition ? version) p.cases))
     == builtins.attrNames llvmReleases
+  && builtins.all (pair: let a = byId.${pair.left}; b = byId.${pair.right}; in
+    !(builtins.elem "host" pair.changed) || (a.compiler == b.compiler && a.linker == b.linker)
+  ) p.isolationPairs
   && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);

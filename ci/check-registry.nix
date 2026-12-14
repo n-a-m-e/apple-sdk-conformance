@@ -11,16 +11,17 @@ assert builtins.deepSeq registry true;
 # Unknown families and colliding identities must never be silently ignored.
 assert rejects (_: { unknown = {}; });
 assert rejects (_: { apps = {}; });
-assert rejects (base: { linkers.llvm22 = base.linkers.llvm22; });
-assert rejects (base: { linkers."llvm22-clang" = base.linkers.llvm22; });
+assert rejects (base: { linkers.mold = base.linkers.mold; });
+assert rejects (base: { linkers.apple-clang = base.linkers.mold; });
+# Extensions cannot create installed Apple tools or pretend to be installed SDKs.
+assert rejects (base: { compilers.installed-control = base.compilers.apple-clang; });
+assert rejects (base: { sdks.installed-control = base.sdks.apple; });
 assert builtins.deepSeq narLock true;
 assert let
   versions = builtins.attrNames sources.llvmReleases;
 in builtins.all (v:
-  registry.compilers."llvm${v}-clang-macos" ==
-    (registry.compilers."llvm${v}-clang" // { hosts = [ "macos" ]; })
-  && registry.linkers."llvm${v}-upstream-macos" ==
-    (registry.linkers."llvm${v}-upstream" // { hosts = [ "macos" ]; })
+  registry.compilers."llvm${v}-clang".hosts == [ "linux" "macos" ]
+  && registry.linkers."llvm${v}-upstream".hosts == [ "linux" "macos" ]
 ) versions;
 # A public archive host variant must be the original input definition
 # with only its execution host changed.

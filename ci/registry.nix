@@ -20,12 +20,19 @@ let
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
     definition // { inherit patches upstreamPatches; };
   extendable = builtins.removeAttrs base [ "apps" ];
+  hosts = [ "linux" "macos" ];
+  publicComponent = family: d:
+    if family == "sdks" then d ? assembly && builtins.elem d.host hosts
+      && (d.host == "linux" || d.assembly.kind == "archive")
+    else (d ? package || d ? sourceKey) && d.hosts != []
+      && builtins.all (host: builtins.elem host hosts) d.hosts
+      && builtins.length d.hosts == builtins.length (builtins.attrNames
+        (builtins.listToAttrs (map (host: { name = host; value = true; }) d.hosts)));
   merge = family: defs:
     let additions = extra.${family} or {}; in
     assert builtins.intersectAttrs defs additions == {};
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
-      && (additions.${name}.host or "linux") == "linux"
-      && (additions.${name}.hosts or [ "linux" ]) == [ "linux" ])
+      && publicComponent family additions.${name})
       (builtins.attrNames additions);
     builtins.mapAttrs (_: normalize) (defs // additions);
   resolved = { inherit (base) apps; } // builtins.mapAttrs merge extendable;

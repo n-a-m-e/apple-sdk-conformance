@@ -24,7 +24,7 @@ let
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: {
-    linkCommand = direct; version = v; release = releases.${v}; hosts = [ "linux" ]; baseline = "apple-modern";
+    linkCommand = direct; version = v; release = releases.${v}; hosts = [ "linux" "macos" ]; baseline = "apple-modern";
     nixpkgs = sources.llvmNixpkgs v;
     package = "llvmPackages_" + v + ".lld";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
@@ -86,7 +86,4 @@ in {
   forged = independent "forged" "ld64.sold";
   cctools = classic "cctools";
   cctools-current = classic "cctools-current";
-} // llvmLinkers // builtins.listToAttrs (map (version: {
-  name = "llvm" + version + "-upstream-macos";
-  value = upstream version // { hosts = [ "macos" ]; };
-}) versions)
+} // llvmLinkers

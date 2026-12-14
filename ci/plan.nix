@@ -101,8 +101,7 @@ let
   controlDimensions = c: {
     inherit (c) host;
     sdk = builtins.removeAttrs c.sdkDefinition [ "host" ];
-    compiler = builtins.removeAttrs c.compilerDefinition [ "hosts" ];
-    linker = builtins.removeAttrs c.linkerDefinition [ "hosts" ];
+    inherit (c) compiler linker;
   };
   isolationCases = controlCases (select "isolation");
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:

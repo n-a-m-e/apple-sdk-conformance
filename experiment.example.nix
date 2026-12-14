@@ -1,5 +1,8 @@
 # Focused experiment example, not permanent linker variants or routine scopes.
 let
+  version = (import ./minimal-build-profiles.nix).handmade.baselineLLVM;
+  compiler = "llvm" + version + "-clang";
+  linker = "llvm" + version;
   # Native -headerpad takes hexadecimal bytes. The original patch's
   # default reservation is 32 (device), 80 (Intel simulator), 48 (ARM64 simulator).
   targets = {
@@ -8,13 +11,13 @@ let
     simulator-arm64 = { pad = "30"; alignment = []; };
   };
   variants = target: config: {
-    "llvm22-native-header-${target}" = {
+    "${linker}-native-header-${target}" = {
       remove = [ "header-reservation" ]; flags = [ "-headerpad" config.pad ];
     };
-    "llvm22-native-stubs-${target}" = {
+    "${linker}-native-stubs-${target}" = {
       remove = [ "stub-alignment" ]; flags = config.alignment;
     };
-    "llvm22-native-layout-${target}" = {
+    "${linker}-native-layout-${target}" = {
       remove = [ "header-reservation" "stub-alignment" ];
       flags = [ "-headerpad" config.pad ] ++ config.alignment;
     };
@@ -26,15 +29,15 @@ in {
     apps = [ "minimal" "handmade" ];
     targets = [ target ];
     sdks = [ "scalino-ios" ];
-    compilers = [ "llvm22-clang" ];
-    linkers = [ "llvm22" ] ++ builtins.attrNames (variants target targets.${target});
+    compilers = [ compiler ];
+    linkers = [ linker ] ++ builtins.attrNames (variants target targets.${target});
   }) (builtins.attrNames targets);
   components = base: {
-    linkers = builtins.mapAttrs (_: variant: base.linkers.llvm22 // {
+    linkers = builtins.mapAttrs (_: variant: base.linkers.${linker} // {
       patches = builtins.filter (p: !(builtins.elem p
         (map (name: "patches/llvm-" + name + ".patch") variant.remove)))
-        base.linkers.llvm22.patches;
-      linkFlags = base.linkers.llvm22.linkFlags ++ variant.flags;
+        base.linkers.${linker}.patches;
+      linkFlags = base.linkers.${linker}.linkFlags ++ variant.flags;
     }) (builtins.foldl' (acc: target: acc // variants target targets.${target})
       {} (builtins.attrNames targets));
   };
