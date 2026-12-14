@@ -16,8 +16,9 @@ let
       preferLocalBuild = false;
     };
   };
-  linux = system == "x86_64-linux";
-  host = if linux then "linux" else "macos";
+  linux = pkgs.stdenv.hostPlatform.isLinux;
+  host = if linux then "linux" else if pkgs.stdenv.hostPlatform.isDarwin then "macos"
+    else throw ("unsupported execution system " + system);
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.

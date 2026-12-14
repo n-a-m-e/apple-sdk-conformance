@@ -303,13 +303,15 @@ def execute(case, work, log, dependencies, shared_object=None):
                 prepend_path(llvm)
                 cxx = cc.parent / "clang++"
                 ar, ranlib, strip = (llvm / name for name in ("llvm-ar", "llvm-ranlib", "llvm-strip"))
-            # Installed Apple linkers declare driver flags; open linkers
-            # declare direct linker flags. Select the actual linker path
-            # whenever the selected compiler/linker pair is not native.
+            # The selected linker declares its Clang driver interface,
+            # independently of host or package origin. Standalone commands
+            # cannot be substituted for a compatible compiler-driver link.
+            interface = definition.get("clangLinkInterface")
+            require(interface in ("darwin", "driver"), "unsupported compiler driver linker interface")
             linkflags = shlex.join(
                 ([] if native_compiler and native_linker else [f"--ld-path={ld}"])
                 + ["-Wl,-no_adhoc_codesign"]
-                + (definition["linkFlags"] if native_linker else
+                + (definition["linkFlags"] if interface == "driver" else
                    [arg for flag in definition["linkFlags"] for arg in ("-Xlinker", flag)]))
             sysroot = root
             if not native_sdk:

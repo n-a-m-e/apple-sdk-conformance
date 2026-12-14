@@ -24,7 +24,7 @@ let
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: sources.llvmPackage v "lld" // {
-    linkCommand = direct; hosts = [ "linux" "macos" ];
+    linkCommand = direct; clangLinkInterface = "darwin"; hosts = [ "linux" "macos" ];
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
   };
   llvmVariants = {
@@ -33,7 +33,7 @@ let
     "-pristine" = { packagingPatches = false; };
   };
   independent = sourceKey: executable: {
-    linkCommand = direct; inherit sourceKey executable;
+    linkCommand = direct; clangLinkInterface = "darwin"; inherit sourceKey executable;
     hosts = [ "linux" ]; linkFlags = [];
   };
   mold = independent "mold" "mold" // { linkFlags = [ "-fixup_chains" ]; };
@@ -46,9 +46,9 @@ let
       value = upstream version // llvmVariants.${suffix};
     }) (builtins.attrNames llvmVariants)) versions);
 in {
-  apple-modern = { linkCommand = apple; hosts = [ "macos" ];
+  apple-modern = { linkCommand = apple; clangLinkInterface = "driver"; hosts = [ "macos" ];
     executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_new" ]; };
-  apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";
+  apple-classic = { linkCommand = apple; clangLinkInterface = "driver"; hosts = [ "macos" ]; baseline = "apple-classic";
     executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_classic" ]; };
   mold = mold // { patches = moldPatches; };
   # Historical exact-match control; emitted tool identity is not provenance.
@@ -67,7 +67,7 @@ in {
   zld-moosichu = independent "zld-moosichu" "ld64.zld";
   # The upstream Mach-O backend only supports static output. Request the
   # original dynamic application anyway, without an alternate static link.
-  xold = independent "xold" "xold" // {
+  xold = builtins.removeAttrs (independent "xold" "xold") [ "clangLinkInterface" ] // {
     linkCommand = [ "{linker}" "--dynamic-exec" "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib"
       "{object}" "-l" "System" "{libraries}" "-o" "{output}" ];
   };

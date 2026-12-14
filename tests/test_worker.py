@@ -46,7 +46,7 @@ class WorkerTests(unittest.TestCase):
                                   "{flags}", "{metadataFlags}", "-c", "{source}", "-o", "{object}"]],
             },
             "linker": "llvm22-upstream", "linkerDefinition": {
-                "executable": "ld64.lld", "linkFlags": ["-fixup_chains"],
+                "executable": "ld64.lld", "clangLinkInterface": "darwin", "linkFlags": ["-fixup_chains"],
                 "linkCommand": ["{linker}", "-arch", "{arch}", "-platform_version", "{platform}",
                                 "{deployment}", "{sdkVersion}", "-no_adhoc_codesign", "{linkFlags}",
                                 "-syslibroot", "{sdk}", "{object}", "-lSystem", "{libraries}", "-o", "{output}"],
@@ -434,6 +434,16 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
 
+    def test_compiler_suite_rejects_undeclared_driver_interface(self):
+        case = {k: v for k, v in self.case.items() if k != "appDefinition"}
+        definition = dict(case["linkerDefinition"])
+        del definition["clangLinkInterface"]
+        case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
+                    linkerDefinition=definition, flags=[], directories=["suite"])
+        self.assertEqual(self.measure(case), ("infrastructure", 1))
+        self.assertFalse(any(args[0] == "cmake" for args, _, _ in self.commands))
+        self.assertIn("unsupported compiler driver linker interface", Path("evidence/worker.log").read_text())
+
     def test_compiler_suite_forwards_selected_flags(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
@@ -484,7 +494,7 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "clangLinkInterface": "driver", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))

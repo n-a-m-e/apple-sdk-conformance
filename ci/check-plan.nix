@@ -500,6 +500,28 @@ in validate { experiment = e; plan = p; }
   && builtins.length (builtins.filter (pair: pair.changed == [ "host" ]) p.isolationPairs) == 2
   && builtins.all (c: builtins.hasAttr ("sdk-" + c.sdk + "-" + c.target) macPackages)
     (builtins.filter (c: c.host == "macos") public);
+# A standalone linker command does not imply compatibility with the
+# Clang-driven CMake route. Direct fixtures must remain selectable.
+assert let
+  registry = import ./registry.nix { experiment = null; };
+  standalone = builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && !(d ? clangLinkInterface)) registry.linkers);
+  e = { name = "linker-interface-controls"; hypothesis = "Select actual native linker interfaces";
+    applications = [{
+      apps = [ "minimal" "llvm-float" ]; targets = [ "device" ]; hosts = [ "linux" ];
+      sdks = [ "minidarwin-21" ]; compilers = [ baselineCompiler ];
+      linkers = standalone ++ [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+in validate { experiment = e; plan = p; }
+  && standalone != []
+  && lib.uniqueStrings (map (c: c.linker) p.excluded) == standalone
+  && builtins.all (c: c.app == "llvm-float"
+    && c.reasons == [ "unsupported-compiler-driver-linker-interface" ]) p.excluded
+  && lib.uniqueStrings (map (c: c.linker)
+    (builtins.filter (c: c.app == "minimal" && c.host == "linux") p.cases))
+    == lib.uniqueStrings (standalone ++ [ baselineLinker ]);
 # Every discovery scenario covers the pinned source catalog, independent
 # of the filenames present at any one upstream revision.
 assert let
