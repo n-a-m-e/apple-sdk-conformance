@@ -12,16 +12,16 @@
 
 - exceptions (3): Eliminate unnecessary special cases and hardcoded assumptions.
 - research (3): Adopt upstream implementations and remove unnecessary patches, forks and tooling.
-- simplification (3): Reduce implementation complexity and unnecessary abstractions.
+- simplification (3): Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
 - duplication (2): Eliminate redundant implementations and functionality.
 - expansion: Enable additional SDKs, compilers, linkers and application fixtures.
-- verification (2): Independently verify functionality, comparisons and results within authorised execution limits.
+- verification (2): Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers of changed interfaces and distinguish source inspection, structural checks and executed measurements.
 - necessity (2): Remove functionality unrelated to the objectives.
 - architecture: Challenge fundamental architectural decisions and assumptions.
 - efficiency (2): Reduce resource use, execution time and costs without weakening independent measurements.
-- refinement: Improve collective direction using evidence of recurring mistakes and conflicting guidance.
+- refinement: Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
 - integrity (2): Eliminate threats to experimental validity, independence and genuine provenance.
-- coverage: Identify untested or unnecessarily excluded combinations and experiment gaps.
+- coverage: Identify untested or unnecessarily excluded combinations and experiment gaps; use declared component capabilities, keep broad sweeps focused and derive generic selections from existing catalogs.
 - differences (2): Investigate root causes of byte differences using original outputs and upstream diagnostics.
 - upstream: Correct unintended deviations from genuine upstream compiler, linker and SDK behaviour.
 - determinism (2): Remove nondeterminism without rewriting measured outputs.
