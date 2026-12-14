@@ -9,6 +9,10 @@ on:
         type: choice
         options: [smoke, full, experimental, focused]
         default: smoke
+concurrency:
+  group: runner-budget-conformance
+  cancel-in-progress: false
+  queue: max
 permissions:
   contents: read
   actions: read

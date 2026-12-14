@@ -1,6 +1,10 @@
 name: Generate candidate NAR lock
 on:
   workflow_dispatch:
+concurrency:
+  group: runner-budget-update-locks
+  cancel-in-progress: false
+  queue: max
 permissions:
   contents: read
   actions: read
