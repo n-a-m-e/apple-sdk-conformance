@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: parity
-Focus: duplication
+Focus: efficiency
 ```
