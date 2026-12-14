@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps.
+- Focus: duplication — Eliminate redundant implementations and functionality.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: reproducibility
-Focus: coverage
+Focus: duplication
 ```
