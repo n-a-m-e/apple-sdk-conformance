@@ -121,6 +121,8 @@ let
   registryChecks = import ./check-registry.nix;
   llvmReleases = (import ./sources.nix).llvmReleases;
   baseline = (import ./sources.nix).newestLLVM;
+  mini = (import ./sources.nix).newestMiniDarwinSDK;
+  zigSDK = (import ./sources.nix).newestZigSDK;
   alternatives = builtins.filter (v: v != baseline) (builtins.attrNames llvmReleases);
   comparisonVersions = [ baseline ] ++ lib.take 2 alternatives;
   clang = v: "llvm" + v + "-clang";
@@ -136,18 +138,18 @@ let
     name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
     applications = [{
       apps = [ "handmade" ]; targets = [ "device" "simulator" ]; hosts = [ "linux" ];
-      sdks = [ "minidarwin-21" "isim" ]; compilers = map clang comparisonVersions;
+      sdks = [ mini "isim" ]; compilers = map clang comparisonVersions;
       linkers = [ baselineLinker ];
     }];
     # An overlapping exact case must not be measured twice.
-    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin-21"; host = "linux";
+    cases = [{ app = "handmade"; target = "device"; sdk = mini; host = "linux";
       compiler = baselineCompiler; linker = baselineLinker; }];
   };
   matrixPlan = resolve "focused" matrixExample;
   projectSelection = {
     name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
     applications = [{
-      apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ]; hosts = [ "linux" ];
+      apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" zigSDK ]; hosts = [ "linux" ];
       compilers = map clang comparisonVersions;
       linkers = map lld comparisonVersions ++ [ ("llvm" + baseline + "-pristine") ];
     }];
@@ -178,7 +180,7 @@ let
     };
     applications = [{
       apps = [ "minimal" ]; targets = [ "device" ]; hosts = [ "linux" ];
-      sdks = [ "minidarwin-21" "scalino-ios" ]; compilers = [ baselineCompiler ];
+      sdks = [ mini "scalino-ios" ]; compilers = [ baselineCompiler ];
       linkers = [ "invalid-baseline" baselineLinker ];
     }];
   };
@@ -432,6 +434,23 @@ assert let
 in p.excluded == [] && versions == (import ./lit-suite.nix).versions
   && builtins.all (c: c.compilerDefinition.version == c.linkerDefinition.version
     && c.sdk == "llvm" + c.compilerDefinition.version + "-simulator-fixture") fixtures;
+# Routine controls select the latest pinned original SDK, not an aligned
+# historical variant or an unrelated Zig release without headers.
+assert let
+  sources = import ./sources.nix;
+  sdks = (import ./registry.nix { experiment = null; }).sdks;
+  smoke = resolve "smoke" null;
+  full = resolve "full" null;
+  linuxSDKs = p: lib.uniqueStrings (map (c: c.sdk)
+    (builtins.filter (c: c.host == "linux" && c ? sdk) p.cases));
+in linuxSDKs smoke == [ mini ]
+  && builtins.elem zigSDK (linuxSDKs full)
+  && sdks.${mini}.repo == sources.sdkReleases.minidarwin.repo
+  && !(sdks.${mini} ? stubPreparation)
+  && sdks.${zigSDK}.assembly.kind == "layout"
+  && builtins.all (v: builtins.compareVersions
+    (lib.removePrefix "minidarwin-" mini) v >= 0)
+    (builtins.attrNames sources.sdkReleases.minidarwin.versions);
 # Expanded focused version sweeps use registered identities, not fixed lists.
 assert let
   registry = import ./registry.nix { experiment = null; };
@@ -439,7 +458,7 @@ assert let
   versions = builtins.attrNames llvmReleases;
   cases = (focusedPlan "llvm-test-suite").cases;
   floating = builtins.filter (c: c.host == "linux" && c.app == "llvm-float"
-    && c.sdk == "minidarwin-21" && c.compilerDefinition.version == c.linkerDefinition.version) cases;
+    && c.sdk == mini && c.compilerDefinition.version == c.linkerDefinition.version) cases;
   compilerIds = scenario: lib.uniqueStrings (map (c: c.compiler)
     (builtins.filter (c: c.host == "linux") (focusedPlan scenario).cases));
 in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == versions
@@ -478,7 +497,7 @@ assert let
   e = { name = "open-native-controls"; hypothesis = "Host does not select a compiler";
     isolation = [{
       apps = [ "llvm-float" ]; targets = [ "device" ]; hosts = [ "macos" ];
-      sdks = [ "apple" "minidarwin-21" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
+      sdks = [ "apple" mini ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
     }];
     applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; hosts = [ "macos" ];
@@ -523,7 +542,7 @@ assert let
   e = { name = "linker-interface-controls"; hypothesis = "Select actual native linker interfaces";
     applications = [{
       apps = [ "minimal" "llvm-float" ]; targets = [ "device" ]; hosts = [ "linux" ];
-      sdks = [ "minidarwin-21" ]; compilers = [ baselineCompiler ];
+      sdks = [ mini ]; compilers = [ baselineCompiler ];
       linkers = standalone ++ [ baselineLinker ];
     }];
   };

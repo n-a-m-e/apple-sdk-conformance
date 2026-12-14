@@ -26,6 +26,8 @@ let
   zigCompilers = compilerNames [ "zig" ];
   openCompilers = map clang versions;
   sdks = import ../sdks.nix;
+  mini = sources.newestMiniDarwinSDK;
+  zigSDK = sources.newestZigSDK;
   sdkNames = predicate: builtins.filter (name:
     builtins.elem "linux" sdks.${name}.hosts && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
@@ -58,31 +60,31 @@ let
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
-    (linux [ "minidarwin-21" ] both [ "mold" ])
+    (linux [ mini ] both [ "mold" ])
   ];
   full = [
     (native basic both [ "apple-classic" ])
-    (linux [ "minidarwin-21" ] both [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
+    (linux [ mini ] both [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
-    (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ (patched baseline) "cctools" ])
+    (linux [ "scalino" "puredarwin" zigSDK "tinygo-macos" ] both [ (patched baseline) "cctools" ])
     (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
     ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
   ];
   experimental = [
     ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ "minidarwin-21" ] both lldVariants)
+    (linux [ mini ] both lldVariants)
     ((linux [ "isim" ] sim [ baselineLinker ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
     # Framework/header coverage probes; unsupported SDK contents are measured failures.
-    ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+    ((linux [ mini ] both [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-    ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+    ((linux [ mini ] both [ baselineLinker ]) // {
       compilers = openCompilers;
     })
   ];
@@ -90,7 +92,7 @@ let
 in {
   # Compare the original fork, patched fork and merged upstream without porting patches.
   mold-comparison = {
-    applications = [ (linux [ "minidarwin-21" "scalino-ios" ] both
+    applications = [ (linux [ mini "scalino-ios" ] both
       [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
   };
   # Opt-in only: reproduce the proven Mold writer configuration against native ld.
@@ -153,7 +155,7 @@ in {
   };
   alternative-linkers = {
     applications = [
-      (linux [ "minidarwin-21" ] both
+      (linux [ mini ] both
         (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
           && !(d ? emulatedToolIdentity))))
     ];
@@ -163,16 +165,16 @@ in {
   };
   alternative-compilers = {
     applications = [
-      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+      ((linux [ mini ] both [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ];
       })
-      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+      ((linux [ mini ] both [ baselineLinker ]) // {
         apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ];
       })
-      ((linux [ "minidarwin-21" ] sim [ baselineLinker ]) // {
+      ((linux [ mini ] sim [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
       })
-      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+      ((linux [ mini ] both [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ];
       })
     ];
@@ -192,26 +194,26 @@ in {
   };
   zig-compilers = {
     applications = [
-      ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
+      ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
         apps = [ "handmade" "zig-c" ]; compilers = compilerNames [ "zig" ];
       })
       # Keep independent Clang controls for the original Zig C fixture.
-      ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
+      ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
         apps = [ "zig-c" ]; compilers = openCompilers;
       })
     ];
   };
   zig-embed = {
-    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
+    applications = [ ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
       apps = [ "zig-c-embed" ]; compilers = openCompilers ++ zigCompilers;
     }) ];
   };
   # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
     applications = [ (suites (builtins.attrNames (import ./compiler-suites.nix))
-      [ "minidarwin-21" "scalino-ios" ]) ]
+      [ mini "scalino-ios" ]) ]
       ++ map (version:
-        (suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
+        (suites [ "llvm-float" ] [ mini ]) // {
           compilers = [ (clang version) ]; linkers = [ (lld version) ];
         }) versions;
   };
@@ -234,7 +236,7 @@ in {
   };
   optimisation = {
     applications = [
-      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
+      ((linux [ mini ] both [ baselineLinker ]) // {
         apps = handmadeOptimisations; compilers = openCompilers;
       })
       ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
@@ -267,8 +269,8 @@ in {
   experimental = {
     # Explicit routine scope: registering a new research suite never enables it.
     applications = applications.experimental ++ [
-      (suites [ "llvm-c" ] [ "minidarwin-21" ])
-      (suites [ "llvm-cxx" "llvm-float" ] [ "minidarwin-21" "scalino-ios" ])
+      (suites [ "llvm-c" ] [ mini ])
+      (suites [ "llvm-cxx" "llvm-float" ] [ mini "scalino-ios" ])
       ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
     ];
     regressions = cross lldVariants

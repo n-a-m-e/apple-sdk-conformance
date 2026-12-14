@@ -9,6 +9,8 @@ let
   uri = name: flakeInputs.${name}.url;
   packageSet = pkgs: inputs: name: if name == "nixpkgs" then pkgs
     else inputs.${name}.legacyPackages.${pkgs.system};
+  newest = release: versions: builtins.head (builtins.sort
+    (a: b: builtins.compareVersions (release a) (release b) > 0) versions);
 in {
   inherit lock uri flakeInputs packageSet;
   releaseAsset = pkgs: release: asset: pkgs.fetchurl {
@@ -30,9 +32,10 @@ in {
   };
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   # Numeric release ordering, not lexicographic attribute order.
-  newestLLVM = builtins.head (builtins.sort
-    (a: b: builtins.compareVersions lock.llvm.${a}.version lock.llvm.${b}.version > 0)
-    (builtins.attrNames lock.llvm));
+  newestLLVM = newest (v: lock.llvm.${v}.version) (builtins.attrNames lock.llvm);
+  newestMiniDarwinSDK = "minidarwin-" + newest (v: v) (builtins.attrNames lock.sdk.minidarwin.versions);
+  newestZigSDK = "zig-darwin-0" + newest (v: lock.zig.${v}.release)
+    (builtins.filter (v: lock.zig.${v} ? headers) (builtins.attrNames lock.zig));
   zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {
     package = "zig_0_" + version;
   }) lock.zig;
