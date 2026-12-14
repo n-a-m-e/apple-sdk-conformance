@@ -133,6 +133,17 @@ in {
       ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "handmade" ]; })
     ];
   };
+  # The original and two explicitly prepared r21 variants share one
+  # archive. Use an ordinary upstream linker, not metadata emulation.
+  sdk-stub-differences = let
+    control = (linux [ "minidarwin-21" "minidarwin-21-retargeted" "minidarwin-21-aligned" ]
+      sdks."minidarwin-21".targets [ baselineLinker ]) // { apps = [ "handmade" ]; };
+  in {
+    isolation = [ (control // { hosts = [ "linux" "macos" ]; }) ];
+    # Within Linux, hold the independently verified object fixed while
+    # changing the original/publicly prepared SDK used by the linker.
+    sharedObjects = [ control ];
+  };
   # Deliberate relinks are separate from the fresh compilation cases.
   shared-object-linking = {
     sharedObjects = map (version:

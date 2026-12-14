@@ -35,7 +35,7 @@ Use ordinary Nix attribute merges under `components = base: { ... };` for focuse
 | Compiler and linker variation | `alternative-compilers`, `alternative-linkers`, `zig-compilers`, `zig-embed`, `optimisation`, `mold-comparison` |
 | Original projects and application suites | `isim-samples`, `isim-fixtures`, `llvm-test-suite` |
 | Upstream native regression tests | `macho-discovery`, `macho-cross-discovery`, `llvm-mc-versions`, `llvm-macho-inspection`, `llvm-codegen-versions`, `clang-regression-versions`, `clang-cross-discovery` |
-| Fresh component controls and relink diagnostics | `component-isolation`, `shared-object-linking`, `llvm-patch-differences` |
+| Fresh component controls and relink diagnostics | `component-isolation`, `shared-object-linking`, `llvm-patch-differences`, `sdk-stub-differences` |
 | Explicit historical metadata compatibility | `mold-metadata-compatibility`, `mold-metadata-relink` |
 
 SDK controls include incomplete public header/stub trees and macOS-origin sysroots, not just full iOS SDK candidates. The LLVM synthetic SDK is a negative control. Prepared MiniDarwin variants are explicit controls, not independent SDKs. Refer to the [source provenance audit](design.md#sdk-source-provenance-source-inspection-not-archive-certification).
@@ -62,6 +62,8 @@ The final request runs the selected original Apple ld64 Makefiles, not lit. For 
 Use `isolation` with ordinary application groups, or select `component-isolation`. Fresh candidates and their actual references are compared for single-component changes and host+SDK changes. A host-only interpretation requires matching verified public SDK NARs. A joint host+SDK change does not isolate either alone.
 
 ### Shared-object linker diagnostics
+
+Select `sdk-stub-differences` to compare the original r21 archive, platform-retargeted stubs and version-aligned stubs with the same ordinary upstream Clang/LLD on Linux and macOS. The host-only comparison checks actual public SDK NAR identity; SDK-only comparisons vary the preparation stage. Linux shared-object diagnostics distinguish effects on compilation from effects on linking. The prepared variants are not additional independent SDKs, and no metadata-compatible Mold tool is involved. This control does not establish Apple parity until the original fresh products are measured.
 
 Select `llvm-patch-differences` to compare the current matched LLD release with local patches, ordinary packaging patches only, and pristine upstream packaging on each declared MiniDarwin and Scalino iOS target. Each SDK/target group has the same compiler and Handmade C source and its actual Apple reference. Fresh builds precede directed relinks; compare the two Linux patch contrasts with fixed verified objects before attributing differences to either patch set. Cross-SDK candidate relinks are not added. No patch equivalence or retirement is inferred before measurement.
 

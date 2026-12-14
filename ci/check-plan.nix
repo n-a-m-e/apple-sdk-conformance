@@ -446,6 +446,38 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
   && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
+# Stub preparation is a deliberate controlled input change, not a new
+# SDK or an emulated linker. Compare every stage of preparation on each
+# host, and link the same verified object against each stage on Linux.
+assert let
+  p = focusedPlan "sdk-stub-differences";
+  registry = import ./registry.nix {};
+  sdks = [ "minidarwin-21" "minidarwin-21-retargeted" "minidarwin-21-aligned" ];
+  targets = registry.sdks."minidarwin-21".targets;
+  public = builtins.filter (c: c.sdk != "apple") p.cases;
+  byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
+  keys = rows: lib.sort builtins.lessThan (map builtins.toJSON rows);
+  expected = lib.mapCartesianProduct (c: c) {
+    inherit sdks targets; host = [ "linux" "macos" ];
+  };
+  actual = map (c: { sdks = c.sdk; targets = c.target; inherit (c) host; }) public;
+  pairs = builtins.concatMap (target: let
+    rows = builtins.filter (c: c.target == target && c.host == "linux") public;
+    ref = byId.${(builtins.head rows).ref};
+    all = rows ++ [ ref ];
+    in builtins.concatMap (a: map (b: { left = a.id; right = b.id; })
+      (builtins.filter (b: a.id < b.id) all)) all) targets;
+  controls = builtins.filter (pair: pair.changed == [ "sdk" ] || pair.changed == [ "host" ]) p.isolationPairs;
+  expectedControls = builtins.concatMap (a: lib.concatMap (b:
+    lib.optional (a.id < b.id && a.target == b.target
+      && ((a.host == b.host && a.sdk != b.sdk) || (a.sdk == b.sdk && a.host != b.host)))
+      { left = a.id; right = b.id; changed = if a.host == b.host then [ "sdk" ] else [ "host" ]; }
+  ) public) public;
+in p.excluded == [] && keys actual == keys expected
+  && builtins.all (c: c.compiler == baselineCompiler && c.linker == baselineLinker
+    && c.app == "handmade") public
+  && keys controls == keys expectedControls
+  && keys p.relinkPairs == keys pairs;
 # Exercise several fixtures, targets and profiles in one selection. Compare
 # the indexed control pairing with the independent exhaustive definition.
 assert let
