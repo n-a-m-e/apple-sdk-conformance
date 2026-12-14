@@ -783,6 +783,10 @@ assert let
     compiler = compilers; linker = linkers;
   };
   llvmRows = sdk: apps: version: expected sdk apps [ (clang version) ] [ (lld version) ];
+  alternativeLinkers = lib.filterAttrs (_: d: builtins.elem "linux" d.hosts
+    && d.executable != "ld64.lld" && !(d ? emulatedToolIdentity)) baseRegistry.linkers;
+  directAlternatives = builtins.attrNames (lib.filterAttrs (_: d:
+    (d.clangLinkInterface or null) == "darwin") alternativeLinkers);
   compilerIds = executables: builtins.attrNames (lib.filterAttrs (_: d:
     builtins.elem "linux" d.hosts && builtins.elem d.executable executables) baseRegistry.compilers);
   zig = compilerIds [ "zig" ];
@@ -790,11 +794,20 @@ assert let
   profiles = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
   check = scenario: requested: predicate: let
     p = focusedPlan scenario;
-    rows = builtins.filter (c: c.host == "linux") p.cases;
+    rows = builtins.filter (c: c.host == "linux" && c ? ref) p.cases;
     actual = lib.sort builtins.lessThan (map (c:
       builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
   in requested != [] && p.excluded == [] && actual == lib.uniqueStrings requested
     && builtins.all predicate rows;
+  # Only alternatives with a direct Darwin interface receive the original
+  # Makefile controls. Keep their independent native inventory exact.
+  classicExpected = lib.mapCartesianProduct builtins.toJSON {
+    linker = directAlternatives; compiler = clangs;
+  };
+  classicActual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) linker compiler; })
+    (builtins.filter (c: (c.suite or "") == "classic-ld64")
+      (focusedPlan "alternative-linkers").cases));
   suites = builtins.attrNames (import ./compiler-suites.nix);
   suiteInputs = c: c.flags == baseRegistry.apps.${c.app}.flags
     && c.source.inspectVersion == c.compilerDefinition.version;
@@ -806,6 +819,10 @@ in check "sdk-comparison" (builtins.concatMap (sdk:
   && check "zig-sdks" (builtins.concatMap (sdk:
     expected sdk [ "minimal" "handmade" ] [ baselineCompiler ] [ baselineLinker "cctools" ])
     (map sources.zigSDKName sources.zigSDKVersions)) (_: true)
+  && check "alternative-linkers" (builtins.concatMap (sdk:
+    expected sdk [ "minimal" "handmade" ] [ baselineCompiler ]
+      (builtins.attrNames alternativeLinkers)) sdkFamilies) (_: true)
+  && classicExpected != [] && classicActual == lib.sort builtins.lessThan classicExpected
   && check "zig-compilers" (builtins.concatMap (sdk:
     expected sdk [ "handmade" "zig-c" ] zig [ baselineLinker ]
     ++ expected sdk [ "zig-c" ] clangs [ baselineLinker ]) sdkFamilies) (_: true)
@@ -851,39 +868,6 @@ assert let
 in builtins.all (a: builtins.any (prefix: lib.hasPrefix prefix a.directory)
   (builtins.attrValues groups)) (builtins.attrValues apps)
   && builtins.all check (builtins.attrNames groups);
-# Every alternative with the direct Darwin interface receives the same
-# original upstream Makefile controls; no executable-name eligibility list.
-assert let
-  registry = baseRegistry;
-  linkers = lib.filterAttrs (_: d: builtins.elem "linux" d.hosts
-    && d.executable != "ld64.lld" && !(d ? emulatedToolIdentity)
-    && (d.clangLinkInterface or null) == "darwin") registry.linkers;
-  expected = lib.sort builtins.lessThan (builtins.concatMap (linker:
-    map (version: builtins.toJSON { inherit linker; compiler = clang version; })
-      (builtins.attrNames llvmReleases)) (builtins.attrNames linkers));
-  rows = builtins.filter (c: (c.suite or "") == "classic-ld64")
-    (focusedPlan "alternative-linkers").cases;
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) linker compiler; }) rows);
-in expected != [] && actual == expected;
-# All original application controls use the same alternative-linker sweep on
-# both SDKs. Keep native Makefile regressions independent of SDK selection.
-assert let
-  registry = baseRegistry;
-  p = focusedPlan "alternative-linkers";
-  rows = builtins.filter (c: c.host == "linux" && c ? ref) p.cases;
-  linkers = builtins.attrNames (lib.filterAttrs (_: d:
-    builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
-    && !(d ? emulatedToolIdentity)) registry.linkers);
-  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
-    builtins.concatMap (target: builtins.concatMap (app:
-      map (linker: builtins.toJSON { inherit sdk target app linker; }) linkers
-    ) [ "minimal" "handmade" ]) registry.sdks.${sdk}.targets
-  ) [ mini "scalino-ios" ]);
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) sdk target app linker; }) rows);
-in p.excluded == [] && actual == expected
-  && builtins.all (c: c.compiler == baselineCompiler) rows;
 # Alternative compiler controls cover both SDKs, with only the original
 # x86 assembler architecture restriction.
 assert let
