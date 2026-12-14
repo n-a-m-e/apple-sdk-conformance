@@ -11,12 +11,8 @@ let
     hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
   };
-  llvmCompiler = version: native ("llvmPackages_" + version + ".clang-unwrapped") "clang" // {
-    hosts = [ "linux" "macos" ];
-    nixpkgs = sources.llvmNixpkgs version;
-    inherit version;
-    release = sources.llvmReleases.${version};
-  };
+  llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
+    native pin.package "clang" // pin // { hosts = [ "linux" "macos" ]; };
   assemblerTargets = {
     arm64 = { assemblerArch = "aarch64"; };
     x86_64 = { assemblerArch = "x86-64"; };

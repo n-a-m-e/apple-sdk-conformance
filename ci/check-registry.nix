@@ -20,8 +20,12 @@ assert builtins.deepSeq narLock true;
 assert let
   versions = builtins.attrNames sources.llvmReleases;
 in builtins.all (v:
-  registry.compilers."llvm${v}-clang".hosts == [ "linux" "macos" ]
-  && registry.linkers."llvm${v}-upstream".hosts == [ "linux" "macos" ]
+  let cc = registry.compilers."llvm${v}-clang";
+      ld = registry.linkers."llvm${v}-upstream";
+      matches = d: name: let pin = sources.llvmPackage v name;
+        in builtins.intersectAttrs pin d == pin;
+  in cc.hosts == [ "linux" "macos" ] && ld.hosts == cc.hosts
+    && matches cc "clang-unwrapped" && matches ld "lld"
 ) versions;
 # SDK capability belongs to the definition, not a second host alias.
 assert builtins.all (d: (d.assembly.kind or null) != "archive"

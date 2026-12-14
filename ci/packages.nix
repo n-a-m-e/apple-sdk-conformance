@@ -169,15 +169,15 @@ let
       inherit sdk target pkgs inputs distributionPackages def;
     }))) (filterAttrs (_: d: builtins.elem host d.hosts && d ? assembly) registry.sdks);
   suite = import ./lit-suite.nix;
-  llvmFor = version: (sources.packageSet pkgs inputs (sources.llvmNixpkgs version))."llvmPackages_${version}";
+  llvmFor = version: name: sources.packageFrom pkgs inputs (sources.llvmPackage version name);
   llvmTools = genAttrs' (builtins.attrNames sources.llvmReleases) (version:
-    nameValuePair ("lit-llvm-" + version) (llvmFor version).llvm);
+    nameValuePair ("lit-llvm-" + version) (llvmFor version "llvm"));
   # Reuse native package build inputs to generate the original upstream test sites.
   sitePackages = genAttrs' suite.versions (version:
-    let llvm = llvmFor version; in nameValuePair ("llvm-site-shell-" + version) (pkgs.mkShell {
+    let llvm = llvmFor version "llvm"; in nameValuePair ("llvm-site-shell-" + version) (pkgs.mkShell {
       # Native LLVM installs its TableGen utility alongside the other tools.
-      inputsFrom = [ llvm.llvm llvm.clang-unwrapped llvm.lld ];
-      packages = commonTools ++ [ pkgs.perl llvm.llvm.dev llvm.llvm ];
+      inputsFrom = map (llvmFor version) [ "llvm" "clang-unwrapped" "lld" ];
+      packages = commonTools ++ [ pkgs.perl llvm.dev llvm ];
     }));
 
 in
@@ -185,7 +185,7 @@ in
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [
     python3 diffutils
-    (llvmFor (import ../minimal-build-profiles.nix).handmade.baselineLLVM).llvm
+    (llvmFor (import ../minimal-build-profiles.nix).handmade.baselineLLVM "llvm")
     file
   ]);
 } // sourcePackages // toolPackages // sdkPackages // llvmTools // (if linux then sitePackages // distributionPackages // {

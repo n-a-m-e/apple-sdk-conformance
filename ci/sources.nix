@@ -21,6 +21,13 @@ in {
       package = pkgs.lib.getAttrFromPath (pkgs.lib.splitString "." definition.package)
         (packageSet pkgs inputs (definition.nixpkgs or definition.sourceKey));
     in assert !(definition ? release) || package.version == definition.release; package;
+  # One native package definition for every member of a pinned LLVM release.
+  llvmPackage = version: name: {
+    inherit version;
+    inherit (lock.llvm.${version}) nixpkgs;
+    release = lock.llvm.${version}.version;
+    package = "llvmPackages_" + version + "." + name;
+  };
   llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {

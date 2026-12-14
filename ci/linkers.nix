@@ -23,10 +23,8 @@ let
       "export-trie" "stub-binder" ];
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
-  upstream = v: {
-    linkCommand = direct; version = v; release = releases.${v}; hosts = [ "linux" "macos" ]; baseline = "apple-modern";
-    nixpkgs = sources.llvmNixpkgs v;
-    package = "llvmPackages_" + v + ".lld";
+  upstream = v: sources.llvmPackage v "lld" // {
+    linkCommand = direct; hosts = [ "linux" "macos" ]; baseline = "apple-modern";
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
   };
   llvmVariants = {

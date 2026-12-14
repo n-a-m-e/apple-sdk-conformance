@@ -1,10 +1,7 @@
 let
   sources = import ./ci/sources.nix;
   assemblyLLVM = (import ./minimal-build-profiles.nix).handmade.baselineLLVM;
-  llvmTool = name: {
-    nixpkgs = sources.llvmNixpkgs assemblyLLVM;
-    package = "llvmPackages_" + assemblyLLVM + "." + name;
-  };
+  llvmTool = sources.llvmPackage assemblyLLVM;
   zigReleases = builtins.listToAttrs (map (version: {
     name = "zig-darwin-0" + version;
     value = let release = sources.zigReleases.${version}; in control {
