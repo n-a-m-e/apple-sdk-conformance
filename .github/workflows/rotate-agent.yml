@@ -1,69 +1,11 @@
-name: Rotate agent
+name: Rotate objective and focus
 on:
   push:
     branches: [clean-conformance]
 permissions:
   contents: write
-concurrency:
-  group: agent-rotation-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   rotate:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Select next agent in AGENTS.md
-        run: |
-          python3 - <<'PY'
-          import base64
-          import json
-          import os
-          import random
-          import re
-          import subprocess
-
-          def api(*args, data=None):
-              return subprocess.check_output(
-                  ["gh", "api", *args],
-                  input=json.dumps(data).encode() if data is not None else None
-              ).decode()
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          branch = os.environ["GITHUB_REF_NAME"]
-          root = f"repos/{repo}"
-          head = json.loads(api(f"{root}/git/ref/heads/{branch}"))["object"]["sha"]
-          text = api(f"{root}/contents/AGENTS.md?ref={head}",
-                     "-H", "Accept: application/vnd.github.raw+json")
-          commits = json.loads(api(f"{root}/commits?sha={head}&per_page=30"))
-          agents = re.findall(r"^## (agent[0-9]+)(?:[ \t]|$)", text, re.M)
-          if not agents or len(agents) != len(set(agents)):
-              raise ValueError("Missing or duplicate agent identities")
-          ranks = {}
-          for index, commit in enumerate(commits):
-              for agent in re.findall(r"^Agent-ID: (agent[0-9]+)$",
-                                      commit["commit"]["message"], re.M):
-                  ranks.setdefault(agent, index)
-          rank = lambda agent: ranks.get(agent, len(commits))
-          selected = random.choice([a for a in agents if rank(a) == max(map(rank, agents))])
-          updated, count = re.subn(r"^\*\*Current agent: agent[0-9]+\.\*\*$",
-                                   f"**Current agent: {selected}.**", text, flags=re.M)
-          if count != 1:
-              raise ValueError("Expected exactly one current-agent line")
-          if updated != text:
-              query = """mutation($input: CreateCommitOnBranchInput!) {
-                createCommitOnBranch(input: $input) { commit { oid } }
-              }"""
-              print(api("graphql", "--input", "-", data={"query": query, "variables": {
-                  "input": {
-                      "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
-                      "expectedHeadOid": head,
-                      "message": {"headline": f"Rotate current agent to {selected}"},
-                      "fileChanges": {"additions": [{
-                          "path": "AGENTS.md",
-                          "contents": base64.b64encode(updated.encode()).decode()
-                      }]}
-                  }
-              }}))
-          PY
+    uses: n-a-m-e/agent/.github/workflows/rotate.yml@main
+    with:
+      policy: true
