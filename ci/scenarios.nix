@@ -44,8 +44,10 @@ let
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
   lldVariants = linkerNames (d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts);
-  classicLinkers = linkerNames (d: builtins.elem "linux" d.hosts
-    && d.executable == "aarch64-apple-darwin14-ld");
+  alternativeLinkers = linkerNames (d: builtins.elem "linux" d.hosts
+    && d.executable != "ld64.lld" && !(d ? emulatedToolIdentity));
+  directAlternatives = builtins.filter (name:
+    (linkerRegistry.${name}.clangLinkInterface or null) == "darwin") alternativeLinkers;
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
@@ -155,13 +157,12 @@ in {
   };
   alternative-linkers = {
     applications = [
-      (linux [ mini ] both
-        (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
-          && !(d ? emulatedToolIdentity))))
+      (linux [ mini ] both alternativeLinkers)
     ];
-    # The original classic Makefiles accept an independently selected Clang.
+    # The original Makefiles accept any direct Darwin linker and Clang.
+    # Unsupported relocatable linking is a measured native test failure.
     regressions = builtins.concatMap (linker:
-      map (compiler: { inherit compiler linker; }) openCompilers) classicLinkers;
+      map (compiler: { inherit compiler linker; }) openCompilers) directAlternatives;
   };
   alternative-compilers = {
     applications = [

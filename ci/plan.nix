@@ -140,7 +140,9 @@ let
   classicCases = map (r:
     let inherit (r) compiler linker; cc = compilers.${compiler}; in
     assert builtins.attrNames r == [ "compiler" "linker" ];
-    assert linkers.${linker}.executable == "aarch64-apple-darwin14-ld"
+    # The upstream Makefiles accept a direct Darwin linker via LD.
+    # Actual support for relocatable linking is measured by the tests.
+    assert (linkers.${linker}.clangLinkInterface or null) == "darwin"
       && builtins.elem "linux" linkers.${linker}.hosts;
     assert cc.executable == "clang" && hasLLVMTools cc && builtins.elem "linux" cc.hosts;
     { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;

@@ -203,8 +203,10 @@ let
   };
   classicSelection = {
     name = "classic-toolchains"; hypothesis = "The same native tests can select distinct compiler versions";
-    regressions = map (compiler: { inherit compiler; linker = "cctools"; })
-      (map clang (comparisonVersions ++ [ baseline ]));
+    regressions = builtins.concatMap (linker:
+      map (compiler: { inherit compiler linker; })
+        (map clang (comparisonVersions ++ [ baseline ])))
+      [ "cctools" baselineLinker ];
   };
   classicPlan = resolve "focused" classicSelection;
   mergedLit = resolve "focused" overlappingLit;
@@ -273,6 +275,16 @@ assert builtins.length (builtins.filter (c: c.host == "macos") invalidReferenceP
 # Generic regressionCoverage checks exact identities, union and discovery precedence.
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert validate { experiment = classicSelection; plan = classicPlan; };
+assert lib.uniqueStrings (map (c: c.linker) classicPlan.cases)
+  == lib.uniqueStrings [ "cctools" baselineLinker ];
+# A standalone linker is not a drop-in LD executable.
+assert !(builtins.tryEval (builtins.deepSeq (resolve "focused" {
+  name = "unsupported-ld64-interface"; hypothesis = "Native LD accepts direct Darwin arguments";
+  regressions = [{ compiler = baselineCompiler;
+    linker = builtins.head (builtins.attrNames (lib.filterAttrs (_: d:
+      builtins.elem "linux" d.hosts && !(d ? clangLinkInterface))
+      (import ./registry.nix { experiment = null; }).linkers)); }];
+}) true)).success;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
 assert validate { experiment = discoveryUnion; plan = discoveredLit; };
 # All registered releases accept native discovery for every upstream project.
@@ -479,12 +491,13 @@ in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == version
   && builtins.all (version: builtins.all (scenario:
     builtins.elem (clang version) (compilerIds scenario))
     [ "zig-embed" "zig-compilers" "optimisation" ]) versions;
-# All focused classic linker controls vary the compiler independently of
-# the original selected Makefiles; no release-specific eligibility list.
+# Every alternative with the direct Darwin interface receives the same
+# original upstream Makefile controls; no executable-name eligibility list.
 assert let
   registry = import ./registry.nix { experiment = null; };
   linkers = lib.filterAttrs (_: d: builtins.elem "linux" d.hosts
-    && d.executable == "aarch64-apple-darwin14-ld") registry.linkers;
+    && d.executable != "ld64.lld" && !(d ? emulatedToolIdentity)
+    && (d.clangLinkInterface or null) == "darwin") registry.linkers;
   expected = lib.sort builtins.lessThan (builtins.concatMap (linker:
     map (version: builtins.toJSON { inherit linker; compiler = clang version; })
       (builtins.attrNames llvmReleases)) (builtins.attrNames linkers));
