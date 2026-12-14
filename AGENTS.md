@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reference — Compile the same applications using official Apple tools on macOS.
-- Focus: architecture — Challenge fundamental architectural decisions and assumptions.
+- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
+- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reference
-Focus: architecture
+Objective: evidence
+Focus: determinism
 ```
