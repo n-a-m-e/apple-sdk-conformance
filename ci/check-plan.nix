@@ -504,6 +504,33 @@ in p.excluded == [] && expectedPairs != []
   ;
 in check "shared-object-linking" "mold" (builtins.attrNames llvmReleases)
   && check "mold-metadata-relink" "mold-apple-metadata-compat" [ "22" ];
+# Hold source, compiler and public SDK constant for local/packaging patch
+# comparisons; each group also includes its actual native Apple reference.
+assert let
+  p = focusedPlan "llvm-patch-differences";
+  registry = import ./registry.nix {};
+  candidates = builtins.filter (c: c.host == "linux") p.cases;
+  references = builtins.filter (c: c.host == "macos") p.cases;
+  byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
+  keys = rows: lib.sort builtins.lessThan (map builtins.toJSON rows);
+  groups = builtins.groupBy (c: builtins.toJSON [ c.sdk c.target ]) candidates;
+  expected = builtins.concatMap (sdk: map (target: builtins.toJSON [ sdk target ])
+    registry.sdks.${sdk}.targets) [ mini "scalino-ios" ];
+  pairs = builtins.concatMap (rows:
+    let ref = byId.${(builtins.head rows).ref}; all = rows ++ [ ref ];
+    in builtins.concatMap (a: map (b: { left = a.id; right = b.id; })
+      (builtins.filter (b: a.id < b.id) all)) all
+  ) (builtins.attrValues groups);
+in p.excluded == [] && builtins.attrNames groups == lib.uniqueStrings expected
+  && builtins.all (rows: builtins.length rows == 3
+    && lib.uniqueStrings (map (c: c.linker) rows) == lib.uniqueStrings
+      [ (builtins.replaceStrings [ "-upstream" ] [ "" ] baselineLinker)
+        baselineLinker (builtins.replaceStrings [ "-upstream" ] [ "-pristine" ] baselineLinker) ]
+    && builtins.length (lib.uniqueStrings (map (c: c.ref) rows)) == 1
+    && builtins.all (c: c.compiler == baselineCompiler && c.app == "handmade") rows
+  ) (builtins.attrValues groups)
+  && builtins.all (c: c.linker == "apple-modern" && c.compiler == "apple-clang") references
+  && keys p.relinkPairs == keys pairs;
 assert builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 # The same group declarations work without a named scenario.

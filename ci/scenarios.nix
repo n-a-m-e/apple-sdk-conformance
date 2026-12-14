@@ -140,6 +140,15 @@ in {
         apps = [ "handmade" ]; compilers = [ (clang version) ];
       }) versions;
   };
+  # Compare local and packaging patch effects at a fixed release and SDK.
+  # Each group shares original objects only within its declared SDK/target.
+  llvm-patch-differences = {
+    sharedObjects = map (sdk:
+      (linux [ sdk ] sdks.${sdk}.targets
+        [ (patched baseline) baselineLinker (patched baseline + "-pristine") ]) // {
+        apps = [ "handmade" ];
+      }) [ mini "scalino-ios" ];
+  };
   # Historical metadata emulation must be explicitly selected. It uses the
   # same shared-object machinery and retains its original experiment inputs.
   mold-metadata-relink = {

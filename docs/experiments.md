@@ -35,7 +35,7 @@ Use ordinary Nix attribute merges under `components = base: { ... };` for focuse
 | Compiler and linker variation | `alternative-compilers`, `alternative-linkers`, `zig-compilers`, `zig-embed`, `optimisation`, `mold-comparison` |
 | Original projects and application suites | `isim-samples`, `isim-fixtures`, `llvm-test-suite` |
 | Upstream native regression tests | `macho-discovery`, `macho-cross-discovery`, `llvm-mc-versions`, `llvm-macho-inspection`, `llvm-codegen-versions`, `clang-regression-versions`, `clang-cross-discovery` |
-| Fresh component controls and relink diagnostics | `component-isolation`, `shared-object-linking` |
+| Fresh component controls and relink diagnostics | `component-isolation`, `shared-object-linking`, `llvm-patch-differences` |
 | Explicit historical metadata compatibility | `mold-metadata-compatibility`, `mold-metadata-relink` |
 
 SDK controls include incomplete public header/stub trees and macOS-origin sysroots, not just full iOS SDK candidates. The LLVM synthetic SDK is a negative control. Prepared MiniDarwin variants are explicit controls, not independent SDKs. Refer to the [source provenance audit](design.md#sdk-source-provenance-source-inspection-not-archive-certification).
@@ -62,6 +62,8 @@ The final request runs the selected original Apple ld64 Makefiles, not lit. For 
 Use `isolation` with ordinary application groups, or select `component-isolation`. Fresh candidates and their actual references are compared for single-component changes and host+SDK changes. A host-only interpretation requires matching verified public SDK NARs. A joint host+SDK change does not isolate either alone.
 
 ### Shared-object linker diagnostics
+
+Select `llvm-patch-differences` to compare the current matched LLD release with local patches, ordinary packaging patches only, and pristine upstream packaging on each declared MiniDarwin and Scalino iOS target. Each SDK/target group has the same compiler and Handmade C source and its actual Apple reference. Fresh builds precede directed relinks; compare the two Linux patch contrasts with fixed verified objects before attributing differences to either patch set. Cross-SDK candidate relinks are not added. No patch equivalence or retirement is inferred before measurement.
 
 Use `sharedObjects` with ordinary application groups, or select `shared-object-linking`. Fresh independent builds execute first. Only compatible direct builds selected together are paired; both directed relinks use the original independently verified object from the same run, attempt and replica. Relink outcomes and fixed environment checks remain separate from independent source-build measurements. A cross-host comparison can vary both SDK and linker. Missing or failed inputs leave unknown comparisons, never invented equality.
 
