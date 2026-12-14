@@ -23,7 +23,7 @@ let
   hosts = [ "linux" "macos" ];
   publicComponent = family: d:
     (if family == "sdks" then d ? assembly
-      && (!(builtins.elem "macos" d.hosts) || d.assembly.kind == "archive")
+      && (!(d.assembly ? distribution) || d.hosts == [ "linux" ])
     else d ? package || d ? sourceKey)
       && d.hosts != []
       && builtins.all (host: builtins.elem host hosts) d.hosts

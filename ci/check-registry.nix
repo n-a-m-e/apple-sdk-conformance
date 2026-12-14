@@ -27,9 +27,13 @@ in builtins.all (v:
   in cc.hosts == [ "linux" "macos" ] && ld.hosts == cc.hosts
     && matches cc "clang-unwrapped" && matches ld "lld"
 ) versions;
-# SDK capability belongs to the definition, not a second host alias.
-assert builtins.all (d: (d.assembly.kind or null) != "archive"
-  || d.hosts == [ "linux" "macos" ]) (builtins.attrValues registry.sdks);
+# Source-only staging and archive extraction are available on both hosts.
+# No independent SDK alias or archive-only host restriction is necessary.
+assert builtins.all (d: let a = d.assembly or {}; in
+  !((a.kind or null) == "archive"
+    || (builtins.elem (a.kind or null) [ "tree" "layout" ]
+      && a ? sourceKey && !(a ? package || a ? distribution)))
+  || d.hosts == [ "linux" "macos" ]) (builtins.attrValues (import ../sdks.nix));
 assert builtins.all (version:
   let d = registry.linkers.${"zig" + version + "-native"};
       pin = sources.zigReleases.${version};
@@ -48,7 +52,7 @@ assert builtins.all (d:
   in d.hosts != []
   && builtins.all (host: builtins.elem host [ "linux" "macos" ]) d.hosts
   && (!(builtins.elem "linux" d.hosts) || d ? assembly)
-  && (!(d ? assembly) || !(builtins.elem "macos" d.hosts) || d.assembly.kind == "archive")
+  && (!(a ? distribution) || d.hosts == [ "linux" ])
   && builtins.all (m: builtins.attrNames m == targets) maps
   && ((a.kind or null) != "make" || (a.tools != []
     && builtins.all (tool: tool ? package && builtins.hasAttr tool.nixpkgs sources.flakeInputs) a.tools

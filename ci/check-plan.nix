@@ -478,6 +478,28 @@ in validate { experiment = e; plan = p; }
   && builtins.all (c: c.source.inspectVersion == baseline) open
   && builtins.any (pair: pair.changed == [ "sdk" ]) p.isolationPairs
   && map (c: c.reasons) p.excluded == [ [ "unsupported-native-project-toolchain" ] ];
+# Public source-only SDK layouts and trees use exactly the same definitions
+# on both hosts. Exercise the existing isolation path without multiplying
+# routine experiment selections or claiming that these partial SDKs compile.
+assert let
+  fixture = "llvm" + regressionVersion + "-simulator-fixture";
+  e = { name = "source-sdk-host-controls"; hypothesis = "Native Nix staging is independent of host";
+    isolation = [{
+      apps = [ "minimal" ]; targets = [ "simulator" ]; hosts = [ "linux" "macos" ];
+      sdks = [ fixture "graphics-gd-macos" ];
+      compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+  public = builtins.filter (c: c.sdk != "apple") p.cases;
+  registry = import ./registry.nix { experiment = e; };
+  macPackages = import ./packages.nix { inherit inputs registry; system = "aarch64-darwin"; };
+in validate { experiment = e; plan = p; }
+  && p.excluded == []
+  && builtins.length public == 4
+  && builtins.length (builtins.filter (pair: pair.changed == [ "host" ]) p.isolationPairs) == 2
+  && builtins.all (c: builtins.hasAttr ("sdk-" + c.sdk + "-" + c.target) macPackages)
+    (builtins.filter (c: c.host == "macos") public);
 # Every discovery scenario covers the pinned source catalog, independent
 # of the filenames present at any one upstream revision.
 assert let

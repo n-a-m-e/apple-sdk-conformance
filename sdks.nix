@@ -46,7 +46,13 @@ let
     }) (builtins.attrNames open.variants.${version})
   ) (builtins.attrNames open.variants));
   control = assembly: {
-    hosts = if assembly.kind == "archive" then [ "linux" "macos" ] else [ "linux" ];
+    # Unpacking an archive or staging original source files needs no
+    # host-specific SDK builder. Package/distribution and generated SDKs
+    # keep their conservative Linux host declaration.
+    hosts = if assembly.kind == "archive"
+      || (builtins.elem assembly.kind [ "tree" "layout" ]
+        && assembly ? sourceKey && !(assembly ? package || assembly ? distribution))
+      then [ "linux" "macos" ] else [ "linux" ];
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
