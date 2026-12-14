@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: upstream — Correct unintended deviations from genuine upstream compiler, linker and SDK behaviour.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: duplication — Eliminate redundant implementations and functionality.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
-Focus: upstream
+Objective: reproducibility
+Focus: duplication
 ```
