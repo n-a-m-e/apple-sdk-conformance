@@ -288,6 +288,18 @@ in {
   isim-fixtures = {
     applications = isimProjects "tests/fixtures";
   };
+  # Keep original projects and the pinned builder fixed while varying the
+  # public SDK independently of the iSim distribution that builds them.
+  isim-project-sdks = {
+    applications = builtins.concatMap (sdk:
+      builtins.concatMap (app: let
+        targets = builtins.filter (target: builtins.elem target sdks.${sdk}.targets)
+          appRegistry.${app}.targets;
+      in if targets == [] then [] else [
+        ((linux [ sdk ] targets [ baselineLinker ]) // { apps = [ app ]; })
+      ]) (appNames (a: a.kind == "xcode-project" && (a.sourceKey or null) == "isim"))
+    ) [ "isim" mini "scalino-ios" ];
+  };
   optimisation = {
     applications = map (sdk: (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
       apps = handmadeOptimisations; compilers = openCompilers ++ zigCompilers;

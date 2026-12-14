@@ -861,19 +861,24 @@ assert let
   apps = lib.filterAttrs (_: a:
     a.kind == "xcode-project" && (a.sourceKey or null) == "isim") baseRegistry.apps;
   groups = { isim-samples = "isim/samples/"; isim-fixtures = "isim/tests/fixtures/"; };
-  check = scenario: let
+  check = scenario: selectedApps: sdks: let
     p = focusedPlan scenario;
     expected = lib.sort builtins.lessThan (builtins.concatMap (app:
-      map (target: builtins.toJSON { inherit app target; sdk = "isim";
-        compiler = baselineCompiler; linker = baselineLinker; }) apps.${app}.targets
-    ) (builtins.attrNames (lib.filterAttrs (_: a: lib.hasPrefix groups.${scenario} a.directory) apps)));
+      builtins.concatMap (sdk: map (target: builtins.toJSON {
+        inherit app target sdk; compiler = baselineCompiler; linker = baselineLinker;
+      }) (lib.intersectLists apps.${app}.targets baseRegistry.sdks.${sdk}.targets)) sdks
+    ) (builtins.attrNames selectedApps));
+    rows = builtins.filter (c: c.host == "linux") p.cases;
     actual = lib.sort builtins.lessThan (map (c:
-      builtins.toJSON { inherit (c) app target sdk compiler linker; })
-      (builtins.filter (c: c.host == "linux") p.cases));
-  in expected != [] && p.excluded == [] && actual == expected;
+      builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
+  in expected != [] && p.excluded == [] && actual == expected
+    && builtins.all (c: c.products == [ "executable" "payload.tar" ]) rows;
 in builtins.all (a: builtins.any (prefix: lib.hasPrefix prefix a.directory)
   (builtins.attrValues groups)) (builtins.attrValues apps)
-  && builtins.all check (builtins.attrNames groups);
+  && builtins.all (scenario: check scenario
+    (lib.filterAttrs (_: a: lib.hasPrefix groups.${scenario} a.directory) apps)
+    [ "isim" ]) (builtins.attrNames groups)
+  && check "isim-project-sdks" apps [ "isim" mini "scalino-ios" ];
 # Alternative compiler controls cover both SDKs, with only the original
 # x86 assembler architecture restriction.
 assert let
