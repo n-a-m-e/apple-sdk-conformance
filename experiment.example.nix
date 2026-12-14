@@ -1,6 +1,7 @@
 # Focused experiment example, not permanent linker variants or routine scopes.
 let
-  version = (import ./minimal-build-profiles.nix).handmade.baselineLLVM;
+  # This example reproduces the native-layout ablation of the original LLVM 22 patches.
+  version = "22";
   compiler = "llvm" + version + "-clang";
   linker = "llvm" + version;
   # Native -headerpad takes hexadecimal bytes. The original patch's

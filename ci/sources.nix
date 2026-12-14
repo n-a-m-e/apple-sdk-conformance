@@ -29,6 +29,10 @@ in {
     package = "llvmPackages_" + version + "." + name;
   };
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
+  # Numeric release ordering, not lexicographic attribute order.
+  newestLLVM = builtins.head (builtins.sort
+    (a: b: builtins.compareVersions lock.llvm.${a}.version lock.llvm.${b}.version > 0)
+    (builtins.attrNames lock.llvm));
   zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {
     package = "zig_0_" + version;
   }) lock.zig;

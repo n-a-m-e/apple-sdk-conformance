@@ -187,9 +187,7 @@ in
     python3 diffutils
     # Inspect all candidates with the newest release in the immutable catalog,
     # not with the compiler selected for a particular application experiment.
-    (llvmFor (builtins.head (builtins.sort
-      (a: b: builtins.compareVersions a b > 0)
-      (builtins.attrNames sources.llvmReleases))) "llvm")
+    (llvmFor sources.newestLLVM "llvm")
     file
   ]);
 } // sourcePackages // toolPackages // sdkPackages // llvmTools // (if linux then sitePackages // distributionPackages // {

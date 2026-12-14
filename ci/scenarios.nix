@@ -9,7 +9,10 @@ let
   sim = [ "simulator" ];
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
-  baseline = (import ../minimal-build-profiles.nix).handmade.baselineLLVM;
+  baseline = sources.newestLLVM;
+  # Only the historical Mold reproduction and shared-object control retain
+  # the original release. Routine and generic controls use the catalog.
+  historicalLLVM = "22";
   clang = version: "llvm" + version + "-clang";
   lld = version: "llvm" + version + "-upstream";
   patched = version: "llvm" + version;
@@ -93,9 +96,13 @@ in {
   # Opt-in only: reproduce the proven Mold writer configuration against native ld.
   mold-metadata-compatibility = {
     applications = [
-      ((linux [ "minidarwin-21" ] both [ "mold" "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21" ] both [ "mold" "mold-apple-metadata-compat" ]) // {
+        apps = [ "handmade" ]; compilers = [ (clang historicalLLVM) ];
+      })
       ((linux [ "minidarwin-21-retargeted" "minidarwin-21-aligned" ] both
-        [ "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+        [ "mold-apple-metadata-compat" ]) // {
+        apps = [ "handmade" ]; compilers = [ (clang historicalLLVM) ];
+      })
     ];
   };
   # Fixed-component controls use the same fixture, explicit open compiler
@@ -120,7 +127,9 @@ in {
   # Deliberate relinks are separate from the fresh compilation cases.
   shared-object-linking = {
     sharedObjects = [
-      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" baselineLinker ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" (lld historicalLLVM) ]) // {
+        apps = [ "handmade" ]; compilers = [ (clang historicalLLVM) ];
+      })
     ];
   };
   # One common cross-implementation control, including negative SDK fixtures.

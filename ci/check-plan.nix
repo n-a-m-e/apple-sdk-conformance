@@ -120,7 +120,7 @@ let
     ) p.shards;
   registryChecks = import ./check-registry.nix;
   llvmReleases = (import ./sources.nix).llvmReleases;
-  baseline = (import ../minimal-build-profiles.nix).handmade.baselineLLVM;
+  baseline = (import ./sources.nix).newestLLVM;
   alternatives = builtins.filter (v: v != baseline) (builtins.attrNames llvmReleases);
   comparisonVersions = [ baseline ] ++ lib.take 2 alternatives;
   clang = v: "llvm" + v + "-clang";
@@ -339,7 +339,8 @@ in diagnostic.patches == linkers.mold.patches ++ [ (builtins.elemAt diagnostic.p
   && builtins.all (c: c.sdk == "minidarwin-21" || c.linker == "mold-apple-metadata-compat") candidates
   && builtins.all (c: !(c.sdkDefinition ? stubPreparation)) (builtins.filter (c: c ? sdk) (focusedPlan "sdk-comparison").cases)
   && lib.uniqueStrings (map (c: c.linker) candidates) == [ "mold" "mold-apple-metadata-compat" ]
-  && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern-macos") candidates
+  && builtins.all (c: c.app == "handmade" && c.compilerDefinition.release == llvmReleases."22"
+    && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern-macos") candidates
   && builtins.all (c: c.linker != "mold-apple-metadata-compat") (focusedPlan "alternative-linkers").cases;
 assert let
   p = focusedPlan "component-isolation";
@@ -374,6 +375,8 @@ assert let
       == lib.sort builtins.lessThan (builtins.concatMap (shard: map (replica:
           shard.id + ":" + toString replica) [ 1 2 ]) selected);
 in p.excluded == [] && expectedPairs != []
+  && builtins.all (c: c.compilerDefinition.release == llvmReleases."22")
+    (builtins.filter (c: c.host == "linux") p.cases)
   && pairKeys p.relinkPairs == pairKeys expectedPairs
   && builtins.length p.relinkPairs == builtins.length expectedPairs
   && pairKeys (map (r: builtins.removeAttrs r [ "id" ]) p.relinks) == pairKeys expectedDirections
