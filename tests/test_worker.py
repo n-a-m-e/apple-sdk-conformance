@@ -716,6 +716,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(args[args.index("-derivedDataPath") + 1], str(self.work / "derived"))
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", args)
         self.assertIn("ARCHS=x86_64", args)
+        self.assertEqual(args[args.index("-destination") + 1], "generic/platform=iOS Simulator")
+        self.assertEqual(args[args.index("-sdk") + 1], "iphonesimulator")
         self.assertIn("OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign -Wl,-ld_new", args)
         self.assertEqual(Path("evidence/sdk-build.txt").read_text().strip(), self.sdk_build)
         self.assertFalse(any(k.startswith("ISIM_") for k in env))
@@ -723,6 +725,24 @@ class WorkerTests(unittest.TestCase):
             self.assertNotIn("XCODE_XCCONFIG_FILE", child_env)
             self.assertNotIn("TOOLCHAINS", child_env)
             self.assertEqual(child_env["DEVELOPER_DIR"], str(self.root / "store"))
+
+    def test_apple_project_device_selection_uses_matching_native_destination(self):
+        (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference",
+                    host="macos", target="device", triple="arm64-apple-ios26.2",
+                    compiler="apple-clang", linker="apple-modern",
+                    linkerDefinition={"executable": "ld", "clangLinkInterface": "driver",
+                                      "linkFlags": ["-Wl,-ld_new"]},
+                    source={"sourceKey": "isim"}, appDefinition={
+                        "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
+                        "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
+                        "builderPackage": "isim-distribution"})
+        self.assertEqual(self.measure(case), ("build", 1))
+        args, _, _ = next(c for c in self.commands if c[0][0] == "xcodebuild" and c[0][-1] == "build")
+        self.assertEqual(args[args.index("-sdk") + 1], "iphoneos")
+        self.assertEqual(args[args.index("-destination") + 1], "generic/platform=iOS")
+        self.assertIn("ARCHS=arm64", args)
+        self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=26.2", args)
 
     def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
         store = self.root / "store"

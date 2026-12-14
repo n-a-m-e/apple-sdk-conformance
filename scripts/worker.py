@@ -296,7 +296,8 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             if native_sdk and native_compiler and native_linker:
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
-                cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", "generic/platform=iOS Simulator",
+                destination = "generic/platform=iOS" + (" Simulator" if simulator else "")
+                cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", destination,
                        "-clonedSourcePackagesDirPath", packages,
                        "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
                 products = derived / "Build/Products" / (configuration + "-" + sdkname)

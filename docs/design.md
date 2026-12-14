@@ -39,7 +39,7 @@ Bundle resources and plists come from the pinned fixture; use its declared upstr
 
 ### Original Xcode projects
 
-Use pinned iSim on Linux and installed Xcode on macOS, with original project/workspace, scheme, configuration, deployment target and fresh derived-data paths. Native project references cannot silently substitute packaged open tools. Linux selects the declared SDK, compiler and linker through iSim's upstream interfaces. Both builders use the same declared Clang linker flag conversion; standalone incompatible linker interfaces are excluded rather than silently replaced. Upstream package resolution controls and CocoaPods lock consistency checks avoid relying on inherited package state. Swift fixtures use the declared source-built candidate, not an assumed official Swift binary.
+Use pinned iSim on Linux and installed Xcode on macOS, with original project/workspace, scheme, configuration, deployment target and fresh derived-data paths. Native Xcode's generic destination and SDK both follow the resolved iOS target triple rather than assuming a simulator; the original iSim fixtures retain their declared simulator-only eligibility. Native project references cannot silently substitute packaged open tools. Linux selects the declared SDK, compiler and linker through iSim's upstream interfaces. Both builders use the same declared Clang linker flag conversion; standalone incompatible linker interfaces are excluded rather than silently replaced. Upstream package resolution controls and CocoaPods lock consistency checks avoid relying on inherited package state. Swift fixtures use the declared source-built candidate, not an assumed official Swift binary.
 
 ### Original LLVM application suites
 
