@@ -777,6 +777,23 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "signed application payload"):
                 validate_payload(case, self.root)
 
+    def test_payload_executable_comparison_spans_chunks_and_checks_eof(self):
+        bundle = self.root / "Demo.app"
+        bundle.mkdir()
+        original = b"x" * (1024 * 1024) + b"last"
+        (bundle / "Demo").write_bytes(original)
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
+        with tarfile.open(self.root / "payload.tar", "w") as tar:
+            tar.add(bundle, arcname=bundle.name, filter=canonical_member)
+        case = {"products": ["executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
+        (self.root / "executable").write_bytes(original)
+        validate_payload(case, self.root)
+        for variant in (original[:-1] + b"!", original[:-1], original + b"!"):
+            with self.subTest(length=len(variant), last=variant[-1:]):
+                (self.root / "executable").write_bytes(variant)
+                with self.assertRaisesRegex(ValueError, "payload/executable mismatch"):
+                    validate_payload(case, self.root)
+
     def test_payload_requires_uncompressed_zero_metadata_envelope(self):
         bundle = self.root / "Demo.app"
         bundle.mkdir()

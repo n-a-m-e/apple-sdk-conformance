@@ -497,8 +497,12 @@ def validate_payload(case, root):
                          if p != Path(".")}
             require(names == expected, "wrong payload members")
         member = members[executable]
-        require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
-                "payload/executable mismatch")
+        require(member.isfile(), "payload/executable mismatch")
+        # Compare the exact original bytes without allocating both full executables.
+        with tar.extractfile(member) as embedded, (root / "executable").open("rb") as separate:
+            require(all(chunk == separate.read(len(chunk))
+                        for chunk in iter(lambda: embedded.read(1024 * 1024), b""))
+                    and separate.read(1) == b"", "payload/executable mismatch")
 
 
 def classic_regression(case, data):
