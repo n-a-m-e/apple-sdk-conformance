@@ -278,6 +278,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
         self.assertEqual(sum(c[0] == "diff" for c in commands), 6)
         self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
+        self.assertEqual(sum(c[:2] == ["cmp", "--"] for c in commands), 2)
         self.assertEqual(sum("--relocations" in c and "--section-data" in c for c in commands), 2)
         self.assertEqual(sum("--unwind-info" in c for c in commands), 2)
         self.assertEqual(sum(all(flag in c for flag in ("--bind", "--indirect-symbols",
@@ -291,8 +292,32 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(data["commands"][0]["exit"], 1)
             self.assertTrue((directory / "diffoscope.txt").is_file())
             self.assertTrue((directory / "byte-offsets.txt").is_file())
+            self.assertTrue((directory / "first-difference.txt").is_file())
             for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings", "dyld-fixups"):
                 self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
+
+    def test_diagnostics_locate_difference_beyond_verbose_prefix(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root, suffix in ((self.root, b"a"), (other, b"b")):
+            (root / "payload.tar").write_bytes(b"x" * 65536 + suffix)
+        a, b = ((root, {"payload.tar": digest(root / "payload.tar")})
+                for root in (self.root, other))
+        differences = {}
+        self.assertEqual(product_matches(a, b, ("payload.tar",), differences), {"payload.tar": False})
+        native_run = subprocess.run
+
+        def native(argv, **kwargs):
+            if argv[0] == "cmp":
+                return native_run(argv, **kwargs)
+            return subprocess.CompletedProcess(argv, 0)
+
+        report = self.root.parent / "report"
+        with patch("verify.subprocess.run", side_effect=native):
+            diagnose_differences(report, differences)
+        directory = report / "diagnostics" / "-".join(next(iter(differences)))
+        self.assertIn("65537", (directory / "first-difference.txt").read_text())
+        self.assertEqual((directory / "byte-offsets.txt").read_bytes(), b"")
 
     def test_diagnostic_representatives_independent_of_comparison_order(self):
         roots = {}
@@ -327,7 +352,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.subprocess.run", side_effect=subprocess.TimeoutExpired("tool", 1)) as run:
             diagnose_differences(report, differences)
         self.assertEqual(matches, {"main.o": False})
-        self.assertEqual(run.call_count, 14)
+        self.assertEqual(run.call_count, 15)
         directory = report / "diagnostics" / "-".join(next(iter(differences)))
         data = json.loads((directory / "commands.json").read_text())
         self.assertTrue(all("error" in command for command in data["commands"]))

@@ -116,6 +116,9 @@ def diagnose_differences(report, differences):
         capture("diffoscope.txt", ["nix", "shell", "--no-update-lock-file", ".#diffoscope", "-c",
                                   "diffoscope", "--text", "-", "--max-text-report-size", "1048576",
                                   "--timeout", "90", "--", left, right], timeout=300)
+        # Native cmp locates the first difference (or EOF) over the entire
+        # product, even when the bounded verbose prefix has no differences.
+        capture("first-difference.txt", ["cmp", "--", left, right])
         # GNU cmp lists one-based byte offsets and octal byte values.
         # Bound the inspected prefix, not the strict whole-product comparison.
         capture("byte-offsets.txt", ["cmp", "-l", "-n", "65536", "--", left, right])
