@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
-- Focus: research — Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity; retain genuine patch contrasts until evidence supports retirement.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: evidence
-Focus: research
+Objective: parity
+Focus: integrity
 ```
