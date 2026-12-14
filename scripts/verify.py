@@ -558,7 +558,18 @@ def main():
 
     observations = {cid: {"replicas": [measure(case, r) for r in (1, 2)]}
                     for cid, case in definitions.items()}
+    all_measured = bool(cases) and all(
+        o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
+    report = Path("report")
+    report.mkdir(exist_ok=True)
+    summary = {"identity": identity, "observations": observations,
+               "allSelectedMeasured": all_measured, "comparisonsComplete": False}
 
+    # Preserve the independently validated measurements even if native cmp
+    # or another comparison operation subsequently fails. The same report is
+    # replaced only after all comparison rows have been collected.
+    result_file = report / "results.json"
+    result_file.write_text(json.dumps(summary, indent=2) + "\n")
 
     def products(case, replica):
         return (evidence_root(case, replica),
@@ -646,17 +657,13 @@ def main():
                              "rightLinkerAcrossObjects": product_matches(rfroml, rown, names, differences)})
         relink_comparisons.append(pair | {"comparisons": rows})
 
-    all_measured = bool(cases) and all(
-        o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
-    report = Path("report")
-    report.mkdir(exist_ok=True)
-    summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
     if isolation:
         summary["isolationComparisons"] = isolation
     if relink_results:
         summary["sharedObjectRelinks"] = {key: row for key, (row, _) in relink_results.items()}
         summary["sharedObjectComparisons"] = relink_comparisons
-    (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
+    summary["comparisonsComplete"] = True
+    result_file.write_text(json.dumps(summary, indent=2) + "\n")
     diagnose_differences(report, differences)
     if not all_measured:
         raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")

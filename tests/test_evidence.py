@@ -209,6 +209,24 @@ class EvidenceTests(unittest.TestCase):
                         main()
                     read.assert_not_called()
 
+    def test_measurement_report_survives_native_comparison_failure(self):
+        case = {"id": "a", "ref": "a", "products": ["executable"]}
+        plan = {"cases": [case], "shards": [{"id": "shard", "caseIds": ["a"]}]}
+        outcome = {"status": "complete", "sha256": {"executable": "hash"}}
+        report = self.root / "report" / "results.json"
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", return_value={"exit": 0}), \
+             patch("verify.verified_outcome", return_value=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
+             patch("verify.product_matches", side_effect=OSError("native cmp failed")):
+            with self.assertRaisesRegex(OSError, "native cmp failed"):
+                main()
+        saved = json.loads(report.read_text())
+        self.assertTrue(saved["allSelectedMeasured"])
+        self.assertFalse(saved["comparisonsComplete"])
+        self.assertEqual(saved["observations"], {"a": {"replicas": [outcome, outcome]}})
+
     def test_independent_product_equality(self):
         other = self.root.parent / "other"
         other.mkdir()
