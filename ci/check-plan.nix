@@ -8,6 +8,9 @@ let
   resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
   scenarios = import ./scenarios.nix;
   baseRegistry = import ./registry.nix { experiment = null; };
+  basePackages = import ./packages.nix {
+    system = "x86_64-linux"; inherit pkgs inputs; registry = baseRegistry;
+  };
   # Independent exhaustive oracle for unordered pairs; never use the
   # planner's grouping implementation to validate its own output.
   allPairs = rows: predicate: builtins.concatMap (a: lib.concatMap (b:
@@ -72,8 +75,13 @@ let
   validate = entry:
     let
       p = entry.plan;
-      registry = import ./registry.nix { inherit (entry) experiment; };
-      packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
+      # Without component extensions the registry and native package set
+      # are identical across scopes and focused selections.
+      extended = entry.experiment != null && entry.experiment ? components;
+      registry = if extended then import ./registry.nix { inherit (entry) experiment; } else baseRegistry;
+      packages = if extended then import ./packages.nix {
+        system = "x86_64-linux"; inherit pkgs inputs registry;
+      } else basePackages;
       casesById = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
       shardHost = s: casesById.${builtins.head s.caseIds}.host;
       direct = c: (c.appDefinition.kind or null) == "direct";
@@ -298,10 +306,7 @@ assert builtins.deepSeq registryChecks true;
 # Hestia deduplicates native derivation paths, not package attribute names.
 # Identical source/patch inputs must not be split into target-named derivations.
 assert let
-  packages = import ./packages.nix {
-    system = "x86_64-linux"; inherit inputs pkgs;
-    registry = baseRegistry;
-  };
+  packages = basePackages;
   sdks = baseRegistry.sdks;
   shared = lib.filterAttrs (_: d:
     builtins.elem "linux" d.hosts && !(d ? assets) && !(d.assembly ? triples) && !(d.assembly ? builds)) sdks;
