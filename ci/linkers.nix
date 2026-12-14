@@ -13,6 +13,13 @@ let
     "{compiler}" "-target" "{triple}" "-isysroot" "{sdk}" "{linkFlags}"
     "-Wl,-no_adhoc_codesign" "{object}" "{libraries}" "-o" "{output}"
   ];
+  # The installed ld dispatches the same selector passed by Clang's -Wl.
+  # A version probe must not describe only the default linker when the
+  # measured command explicitly selects the other native implementation.
+  appleLinker = selector: {
+    linkCommand = apple; clangLinkInterface = "driver"; hosts = [ "macos" ];
+    executable = "ld"; versionArgs = [ selector "-v" ]; linkFlags = [ ("-Wl," + selector) ];
+  };
   # One ordered patch series for every registered LLVM version.
   llvmPatches = map (name: "patches/llvm-" + name + ".patch")
     [ "compact-unwind"
@@ -46,10 +53,8 @@ let
       value = upstream version // llvmVariants.${suffix};
     }) (builtins.attrNames llvmVariants)) versions);
 in {
-  apple-modern = { linkCommand = apple; clangLinkInterface = "driver"; hosts = [ "macos" ];
-    executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_new" ]; };
-  apple-classic = { linkCommand = apple; clangLinkInterface = "driver"; hosts = [ "macos" ]; baseline = "apple-classic";
-    executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_classic" ]; };
+  apple-modern = appleLinker "-ld_new";
+  apple-classic = appleLinker "-ld_classic" // { baseline = "apple-classic"; };
   mold = mold // { patches = moldPatches; };
   # Historical exact-match control; emitted tool identity is not provenance.
   mold-apple-metadata-compat = mold // {

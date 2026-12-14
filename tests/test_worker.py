@@ -86,8 +86,8 @@ class WorkerTests(unittest.TestCase):
                               for p in args[3:]}).encode()
         elif "-###" in args:
             out = b"native expanded driver arguments\n"
-        elif args[1:] == ["-v"] and args[0].endswith("/ld"):
-            out = b"Apple ld version 1230.1.0\n"
+        elif args[0].endswith("/ld") and args[1:] in (["-ld_new", "-v"], ["-ld_classic", "-v"]):
+            out = (f"Apple ld selected {args[1]}\n").encode()
         elif args[1:] == ["version"] and args[0].endswith("/zig"):
             out = b"0.17.0\n"
         elif args[0].endswith("/llvm-config"):
@@ -133,7 +133,7 @@ class WorkerTests(unittest.TestCase):
             output = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-femit-bin="))
             Path(output).write_bytes(b"executable")
             rc = int(self.fail_stage == "link")
-        elif "-platform_version" in args or "-Wl,-ld_new" in args:
+        elif "-platform_version" in args or "-Wl,-ld_new" in args or "-Wl,-ld_classic" in args:
             exe = Path(args[args.index("-o") + 1])
             exe.write_bytes(b"executable")
             exe.chmod(0o644)
@@ -255,16 +255,17 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path("evidence/compile-driver-0.txt").exists())
         self.assertFalse(any("-###" in args for args, _, _ in self.commands))
 
-    def test_apple_link_driver_expansion(self):
-        case = dict(self.case, host="macos", sdk="apple", compiler="apple-clang", linker="apple-modern",
-                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"],
+    def test_apple_classic_link_driver_and_version_probe_select_same_linker(self):
+        case = dict(self.case, host="macos", sdk="apple", compiler="apple-clang", linker="apple-classic",
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-ld_classic", "-v"], "linkFlags": ["-Wl,-ld_classic"],
                         "linkCommand": ["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
                                         "{linkFlags}", "-Wl,-no_adhoc_codesign", "{object}",
                                         "{libraries}", "-o", "{output}"]})
         self.assertEqual(self.measure(case), (None, 0))
-        self.assertIn("Apple ld version", Path("evidence/linker-version.txt").read_text())
+        self.assertIn("Apple ld selected -ld_classic", Path("evidence/linker-version.txt").read_text())
+        self.assertIn(["/native/bin/ld", "-ld_classic", "-v"], [args for args, _, _ in self.commands])
         self.assertIn("native expanded driver arguments", Path("evidence/link-driver.txt").read_text())
-        link = next(args for args, _, _ in self.commands if "-Wl,-ld_new" in args and "-###" not in args)
+        link = next(args for args, _, _ in self.commands if "-Wl,-ld_classic" in args and "-###" not in args)
         self.assertIn(link + ["-###"], [args for args, _, _ in self.commands])
 
     def test_failed_diagnostic_is_not_a_failed_build(self):
@@ -557,11 +558,12 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "clangLinkInterface": "driver", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-ld_new", "-v"], "clangLinkInterface": "driver", "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
         self.assertIn("-Wl,-ld_new", Path("evidence/toolchain.cmake").read_text())
+        self.assertIn("Apple ld selected -ld_new", Path("evidence/linker-version.txt").read_text())
         self.assertNotIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertFalse(any(args[:2] == ["nix", "build"] and "lit-llvm-" in args[-1]
                              for args, _, _ in self.commands))
@@ -607,7 +609,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "clangLinkInterface": "driver",
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-ld_new", "-v"], "clangLinkInterface": "driver",
                                       "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
