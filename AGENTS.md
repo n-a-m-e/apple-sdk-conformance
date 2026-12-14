@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
-- Focus: differences — Investigate byte differences using original outputs and upstream diagnostics. Distinguish fresh replica equality, official Apple reference equality and shared-object diagnostics. Require complete fresh outcomes on both sides and all independent/reference comparisons for complete application parity; retain validated partial-product matches without promoting them. Attribute causes only when the controlled inputs and actual identity evidence support the contrast.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: research — Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity. Distinguish upstream source, distribution packaging patches and local behavioural patches; retain genuine contrasts until evidence supports retirement across the affected versions and interfaces, not only a matching small executable.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: minimalism
-Focus: differences
+Objective: parity
+Focus: research
 ```
