@@ -38,6 +38,8 @@ let
     llvm-architecture = { directories = architecture; };
     llvm-more-applications-c = { directories = moreApplications; };
     llvm-more-applications-cxx = { directories = moreCxx; };
+    # Native C++14 code generator, with its original input files.
+    llvm-kimwitu = { directories = [ "MultiSource/Applications/kimwitu++" ]; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
     # Original codec encoder and decoder, discovered by CMake below ALAC.

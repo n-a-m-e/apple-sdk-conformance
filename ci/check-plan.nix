@@ -850,8 +850,9 @@ in check "sdk-comparison" (builtins.concatMap (sdk:
   && check "llvm-test-suite" (
     builtins.concatMap (sdk: llvmRows sdk suites baseline) sdkFamilies
     ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) (c: suiteInputs c
-      && (c.app != "llvm-alac" || c.directories == [ "MultiSource/Applications/ALAC" ]))
-  && builtins.elem "llvm-alac" suites
+      && (c.app != "llvm-alac" || c.directories == [ "MultiSource/Applications/ALAC" ])
+      && (c.app != "llvm-kimwitu" || c.directories == [ "MultiSource/Applications/kimwitu++" ]))
+  && builtins.all (app: builtins.elem app suites) [ "llvm-alac" "llvm-kimwitu" ]
   && check "llvm-lto-versions" (builtins.concatMap
     (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
   && check "bundle-resources" (builtins.concatMap (sdk:
