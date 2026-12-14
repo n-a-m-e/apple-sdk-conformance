@@ -151,6 +151,8 @@ def diagnose_differences(report, differences):
                 ("dyld-fixups", "llvm-objdump", ["--macho", "--arch=all", "--chained-fixups",
                                                "--dyld-info", "--exports-trie"]),
                 ("llvm-nm", "llvm-nm", ["-m", "--numeric-sort"]),
+                ("dwarf", "llvm-dwarfdump", ["--debug-info", "--debug-line",
+                                            "--debug-str", "--debug-line-str"]),
             )
         for name, tool, options in inspections:
             a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"

@@ -358,7 +358,10 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 8)
         self.assertEqual(sum(c[0] == "llvm-readobj" for c in commands), 2)
         self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "diff" for c in commands), 7)
+        self.assertEqual(sum(c[0] == "diff" for c in commands), 8)
+        self.assertEqual(sum(c[0] == "llvm-dwarfdump" and all(flag in c for flag in
+                             ("--debug-info", "--debug-line", "--debug-str", "--debug-line-str"))
+                             for c in commands), 2)
         self.assertEqual(sum(c[0] == "tar" and "--numeric-owner" in c
                              and "--full-time" in c for c in commands), 2)
         self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
@@ -377,7 +380,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue((directory / "diffoscope.txt").is_file())
             self.assertTrue((directory / "byte-offsets.txt").is_file())
             self.assertTrue((directory / "first-difference.txt").is_file())
-            for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings", "dyld-fixups"):
+            for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings", "dyld-fixups", "dwarf"):
                 self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
             self.assertEqual((directory / "tar-members.diff").exists(), key[0] == "archive")
 
@@ -468,7 +471,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.subprocess.run", side_effect=subprocess.TimeoutExpired("tool", 1)) as run:
             diagnose_differences(report, differences)
         self.assertEqual(matches, {"main.o": False})
-        self.assertEqual(run.call_count, 15)
+        self.assertEqual(run.call_count, 17)
         directory = report / "diagnostics" / "-".join(next(iter(differences)))
         data = json.loads((directory / "commands.json").read_text())
         self.assertTrue(all("error" in command for command in data["commands"]))
