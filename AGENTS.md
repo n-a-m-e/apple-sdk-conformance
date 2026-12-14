@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps. Derive generic selections from declared capabilities, keep broad sweeps focused, and check exact requested, excluded and resolved case inventories rather than counts alone. Do not count references, prepared SDK variants or relinks as additional independent public SDK coverage, or exclude an uncertain build merely to improve apparent success.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance. Distinguish checks of retained identity records from independent validation of the original inputs; do not claim a manifest or matching worker-recorded hash certifies an entire toolchain or SDK's component provenance.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reproducibility
-Focus: coverage
+Objective: parity
+Focus: integrity
 ```
