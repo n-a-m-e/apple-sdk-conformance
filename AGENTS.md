@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
-- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
+- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Focus: differences — Investigate byte differences using original outputs and upstream diagnostics. Distinguish fresh replica equality, official Apple reference equality and shared-object diagnostics; attribute causes only when the controlled inputs and actual identity evidence support the contrast.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: minimalism
-Focus: determinism
+Objective: coverage
+Focus: differences
 ```
