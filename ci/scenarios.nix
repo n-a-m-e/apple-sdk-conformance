@@ -110,7 +110,8 @@ in {
     applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets
       [ "mold" "mold-upstream" "mold-main-upstream" ]) [ mini "scalino-ios" ];
   };
-  # Opt-in only: reproduce the proven Mold writer configuration against native ld.
+  # Opt-in only: investigate the historically matching relink configuration
+  # with fresh builds; the original relink evidence does not establish fresh parity.
   mold-metadata-compatibility = {
     applications = [
       ((linux [ "minidarwin-21" ] both [ "mold" "mold-apple-metadata-compat" ]) // {
