@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance.
+- Objective: reference — Compile the same applications using official Apple tools on macOS.
+- Focus: research — Adopt upstream implementations and remove unnecessary patches, forks and tooling.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: refinement
+Objective: reference
+Focus: research
 ```
