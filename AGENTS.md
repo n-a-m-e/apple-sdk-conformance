@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
-- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance.
+- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: minimalism
-Focus: refinement
+Objective: coverage
+Focus: efficiency
 ```
