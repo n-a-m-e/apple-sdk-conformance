@@ -23,11 +23,19 @@ def write_json(path, value):
 def execute(case, work, log, dependencies, shared_object=None):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
-    # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
-    # through the environment. Do not let these override the archived plan.
+    # Native driver search paths and CMake's initial flag variables can
+    # otherwise inject undeclared headers, libraries or compiler arguments.
+    # Upstream lit and iSim environment controls can likewise override the plan.
+    overrides = {
+        "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS",
+        "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
+        "OBJCPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
+        "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
+        "CCC_OVERRIDE_OPTIONS", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "OBJCFLAGS",
+        "OBJCXXFLAGS", "ASMFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH",
+    }
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("LIT_", "ISIM_"))
-           and k not in ("RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS")}
+           if not k.startswith(("LIT_", "ISIM_")) and k not in overrides}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))

@@ -26,7 +26,12 @@ class WorkerTests(unittest.TestCase):
         env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "RC_UUID_SALT": "stale",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
-                                     "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift"})
+                                     "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift",
+                                     "CPATH": "/undeclared/include", "CPLUS_INCLUDE_PATH": "/undeclared/cxx",
+                                     "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
+                                     "CCC_OVERRIDE_OPTIONS": "+-g", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
+                                     "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
+                                     "CMAKE_PREFIX_PATH": "/undeclared/prefix"})
         env.start()
         self.addCleanup(env.stop)
         Path("tests").mkdir()
@@ -213,6 +218,10 @@ class WorkerTests(unittest.TestCase):
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
         self.assertNotIn("RC_UUID_SALT", compile_env)
         self.assertFalse(any(k.startswith("LIT_") or k == "FILECHECK_OPTS" for k in compile_env))
+        for _, env, _ in self.commands:
+            self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
+                              "CCC_OVERRIDE_OPTIONS", "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
+                              "CMAKE_PREFIX_PATH"} & env.keys())
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
         self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))
         link_args, link_env, _ = next(c for c in self.commands if "-platform_version" in c[0])
