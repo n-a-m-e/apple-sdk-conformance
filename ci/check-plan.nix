@@ -92,7 +92,9 @@ let
         // lib.optionalAttrs (a ? file) {
           file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
         })
-      && c.profile.metadataFlags == lib.optionals (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey) (a.metadataFlags or [])
+      && c.profile.metadataFlags == lib.optionals (a.kind == "direct"
+        && builtins.any (argv: builtins.elem "{metadataFlags}" argv) c.compilerDefinition.compileSteps)
+        (a.metadataFlags or [])
       && builtins.elem a.kind [ "direct" "xcode-project" ]
       && builtins.elem "executable" c.products
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
@@ -631,6 +633,29 @@ in validate { experiment = e; plan = p; }
   && builtins.elem ("lit-llvm-" + builtins.head alternatives) p.dependencies
   && builtins.any (c: c.compiler == "no-companions" && c.app == "minimal") p.cases
   && map (c: c.reasons) p.excluded == [ [ "missing-compiler-llvm-tools" ] ];
+# An extension can use the same packaged compiler without requesting
+# fixture metadata flags. Native references remain unmodified.
+assert let
+  e = {
+    name = "compiler-metadata-controls";
+    hypothesis = "Metadata flags follow the actual compile template";
+    components = base: {
+      compilers.no-sdk-metadata = base.compilers.${baselineCompiler} // {
+        compileSteps = map (argv: builtins.filter (arg: arg != "{metadataFlags}") argv)
+          base.compilers.${baselineCompiler}.compileSteps;
+      };
+    };
+    applications = [{
+      apps = [ "handmade" ]; targets = [ "device" ]; hosts = [ "linux" ];
+      sdks = [ mini ]; compilers = [ baselineCompiler "no-sdk-metadata" ]; linkers = [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+  expected = (import ../minimal-build-profiles.nix).handmade.metadataFlags;
+in validate { experiment = e; plan = p; }
+  && p.excluded == [] && builtins.length p.cases == 3 && expected != []
+  && builtins.all (c: c.profile.metadataFlags ==
+    (if c.compiler == baselineCompiler then expected else [])) p.cases;
 # Every discovery scenario covers the pinned source catalog, independent
 # of the filenames present at any one upstream revision.
 assert let

@@ -3,13 +3,12 @@ let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
   # The driver prefix is part of the actual command, not extra metadata.
-  driver = prefix: [ ([ "{compiler}" ] ++ prefix ++ [
-    "-target" "{triple}" "-isysroot" "{sdk}" "{flags}" "{metadataFlags}"
-    "-c" "{source}" "-o" "{object}"
-  ]) ];
+  driver = prefix: metadata: [ ([ "{compiler}" ] ++ prefix ++ [
+    "-target" "{triple}" "-isysroot" "{sdk}" "{flags}"
+  ] ++ metadata ++ [ "-c" "{source}" "-o" "{object}" ]) ];
   native = package: executable: {
     hosts = [ "linux" ];
-    nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
+    nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [] [ "{metadataFlags}" ];
   };
   llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
     native pin.package "clang" // pin // {
@@ -51,13 +50,14 @@ in {
   };
   apple-clang = {
     hosts = [ "macos" ]; executable = "clang";
-    compileSteps = driver []; driverProbeArgs = [ "-###" ];
+    # Native Apple Clang derives SDK metadata from its actual sysroot.
+    compileSteps = driver [] []; driverProbeArgs = [ "-###" ];
   };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = native sources.zigReleases.${version}.package "zig" // {
     inherit (sources.zigReleases.${version}) nixpkgs release;
-    compileSteps = driver [ "cc" ]; versionArgs = [ "version" ]; };
+    compileSteps = driver [ "cc" ] [ "{metadataFlags}" ]; versionArgs = [ "version" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
   value = llvmCompiler version;

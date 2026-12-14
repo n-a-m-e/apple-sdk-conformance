@@ -55,7 +55,9 @@ let
        inherit (a) directories flags;
      } else {
        profile = { inherit (profile) sdkVersion;
-         metadataFlags = lib.optionals (!installedTool cc) (a.metadataFlags or []); };
+         metadataFlags = lib.optionals (a.kind == "direct"
+           && builtins.elem "{metadataFlags}" (builtins.concatLists cc.compileSteps))
+           (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {
