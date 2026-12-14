@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: simplification — Reduce implementation complexity and unnecessary abstractions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: evidence
-Focus: duplication
+Objective: parity
+Focus: simplification
 ```
