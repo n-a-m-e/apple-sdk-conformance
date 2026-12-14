@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, verified_relink_object, link_environment_matches, ios_target, main
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, verified_relink_object, link_environment_matches, fixed_public_sdk_matches, ios_target, main
 
 
 def cmake_reply(reply):
@@ -32,6 +32,22 @@ def cmake_reply(reply):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_fixed_public_sdk_does_not_require_a_direct_object(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root in (self.root, other):
+            (root / "sdk.nar").write_bytes(b"same SDK")
+        public = {"sdkDefinition": {"assembly": {"kind": "archive"}}}
+        for product in ("main.o", "executable", "executables/suite/a"):
+            a, b = ((root, {product: "verified"}) for root in (self.root, other))
+            self.assertTrue(fixed_public_sdk_matches(public, a, b))
+        self.assertIsNone(fixed_public_sdk_matches({"sdkDefinition": {}}, a, b))
+        self.assertIsNone(fixed_public_sdk_matches(public, a, (other, {"main.o": None})))
+        (other / "sdk.nar").write_bytes(b"different SDK")
+        self.assertFalse(fixed_public_sdk_matches(public, a, b))
+        (other / "sdk.nar").unlink()
+        self.assertIsNone(fixed_public_sdk_matches(public, a, b))
+
     def test_shared_target_parser(self):
         for triple, expected in (
             ("arm64-apple-ios17.0", ("arm64", "17.0", "")),

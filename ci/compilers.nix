@@ -8,7 +8,7 @@ let
     "-c" "{source}" "-o" "{object}"
   ]) ];
   native = package: executable: {
-    hosts = [ "linux" ]; baseline = "apple-clang";
+    hosts = [ "linux" ];
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
   };
   llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
@@ -20,7 +20,7 @@ let
     x86_64 = { assemblerArch = "x86-64"; };
   };
   cproc = sourceKey: backend: {
-    hosts = [ "linux" ]; baseline = "apple-clang"; inherit sourceKey;
+    hosts = [ "linux" ]; inherit sourceKey;
     executable = "cproc-qbe";
     targetVariables = {
       arm64 = assemblerTargets.arm64 // { cprocTarget = "aarch64"; qbeTarget = "arm64_apple"; };
@@ -41,13 +41,13 @@ in {
   nasm = native "nasm" "nasm" // { compileSteps = [[ "{compiler}" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
   yasm = native "yasm" "yasm" // { compileSteps = [[ "{compiler}" "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
   rsasm = {
-    hosts = [ "linux" ]; baseline = "apple-clang"; sourceKey = "rsasm";
+    hosts = [ "linux" ]; sourceKey = "rsasm";
     executable = "rsasm";
     targetVariables = assemblerTargets;
     compileSteps = [[ "{compiler}" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ]];
   };
   apple-clang = {
-    hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang";
+    hosts = [ "macos" ]; executable = "clang";
     compileSteps = driver []; driverProbeArgs = [ "-###" ];
   };
 } // builtins.listToAttrs (map (version: {

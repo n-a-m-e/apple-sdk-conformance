@@ -169,6 +169,19 @@ def sdk_evidence(case):
     return {"sdk-version.txt", "sdk-build.txt"} if installed_sdk(case) else {"sdk.nar"}
 
 
+def fixed_public_sdk_matches(case, a, b):
+    # Require actual validated products, not one particular product filename.
+    # An installed Apple SDK has version/build evidence, not a public tree NAR.
+    if "assembly" not in case["sdkDefinition"]:
+        return None
+    if not all(any(sha is not None for sha in hashes.values()) for _, hashes in (a, b)):
+        return None
+    paths = [root / "sdk.nar" for root, _ in (a, b)]
+    if all(p.is_file() for p in paths):
+        return equal(*paths)
+    return None
+
+
 def link_environment_matches(case, a, b):
     # Validated linked outputs must also have matching destination SDK/tool
     # identities before a fixed-link-environment inference is warranted.
@@ -515,11 +528,8 @@ def main():
                 a, b = products(left, i), products(right, j)
                 # A fixed public SDK means identical verified sysroot contents,
                 # not simply the same recipe or catalog name.
-                sdk_equal = None
-                if "sdk" not in pair["changed"] and "assembly" in left["sdkDefinition"]:
-                    paths = [root / "sdk.nar" for root, _ in (a, b)]
-                    if all(p.is_file() for p in paths) and all(h.get("main.o") for _, h in (a, b)):
-                        sdk_equal = equal(*paths)
+                sdk_equal = (fixed_public_sdk_matches(left, a, b)
+                             if "sdk" not in pair["changed"] else None)
                 rows.append({"leftReplica": i, "rightReplica": j, "fixedSdkMatches": sdk_equal,
                              "matches": product_matches(a, b, names, differences)})
         isolation.append(pair | {"replicas": rows})

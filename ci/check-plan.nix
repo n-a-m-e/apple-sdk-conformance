@@ -41,7 +41,7 @@ let
       cases = builtins.filter (c: c ? ref) entry.plan.cases;
       reference = c: select c // {
         host = "macos"; sdk = "apple";
-        compiler = registry.compilers.${c.compiler}.baseline;
+        compiler = "apple-clang";
         linker = registry.linkers.${c.linker}.baseline;
       };
       expected = lib.uniqueStrings (builtins.attrNames requested ++ map (c: builtins.toJSON (reference c))
@@ -432,10 +432,11 @@ in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == version
 # project-toolchain combinations cannot silently become Apple builds.
 assert let
   e = { name = "open-native-controls"; hypothesis = "Host does not select a compiler";
-    applications = [{
+    isolation = [{
       apps = [ "llvm-float" ]; targets = [ "device" ]; hosts = [ "macos" ];
       sdks = [ "apple" "minidarwin-21" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
-    } {
+    }];
+    applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; hosts = [ "macos" ];
       sdks = [ "apple" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
     }];
@@ -445,6 +446,7 @@ assert let
 in validate { experiment = e; plan = p; }
   && builtins.length open == 2
   && builtins.all (c: c.source.inspectVersion == baseline) open
+  && builtins.any (pair: pair.changed == [ "sdk" ]) p.isolationPairs
   && map (c: c.reasons) p.excluded == [ [ "unsupported-native-project-toolchain" ] ];
 # Every discovery scenario covers the pinned source catalog, independent
 # of the filenames present at any one upstream revision.

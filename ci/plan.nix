@@ -18,7 +18,7 @@ let
   selection = c: { inherit (c) app target sdk compiler linker host; };
   caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker c.host ];
   referenceFor = c: selection c // {
-    host = "macos"; sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
+    host = "macos"; sdk = "apple"; compiler = "apple-clang"; linker = linkers.${c.linker}.baseline;
   };
   hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
   installedTool = d: !(d ? package || d ? sourceKey);
@@ -103,16 +103,13 @@ let
     let requests = builtins.concatMap expand groups;
         keys = lib.uniqueStrings (map caseId (requests ++ map referenceFor requests));
     in map (id: applicationsById.${id}) (builtins.filter (id: builtins.hasAttr id applicationsById) keys);
-  controlDimensions = c: {
-    inherit (c) host;
-    inherit (c) sdk compiler linker;
-  };
+  controlDimensions = c: builtins.removeAttrs (selection c) [ "app" "target" ];
   isolationCases = controlCases (select "isolation");
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:
     let a = controlDimensions left; b = controlDimensions right;
         changed = builtins.filter (key: a.${key} != b.${key}) (builtins.attrNames a);
     in lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
-      && left.profile == right.profile
+      && (left.profile or null) == (right.profile or null)
       && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
       { inherit changed; left = left.id; right = right.id; }
   ) isolationCases) isolationCases;
