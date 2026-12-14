@@ -22,6 +22,11 @@
     "dylib-stub.yaml",
     "arm64-reloc-got-load.s",
     "arm64-thunk-for-alignment.s",
-    "arm64-reloc-tlv-load.s"
+    "arm64-reloc-tlv-load.s",
+    "dyld-stub-binder.s",
+    "linkedit-contiguity.s",
+    "x86-64-stubs.s",
+    "arm64-stubs.s",
+    "compact-unwind.s"
   ]
 }
