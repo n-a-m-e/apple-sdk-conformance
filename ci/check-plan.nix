@@ -58,7 +58,11 @@ let
       expected = lib.uniqueStrings (builtins.attrNames requested ++ map (c: builtins.toJSON (reference c))
         (builtins.filter (c: builtins.hasAttr (builtins.toJSON (select c)) requested) cases));
       actual = lib.sort builtins.lessThan (map (c: builtins.toJSON (select c)) (cases ++ entry.plan.excluded));
-    in actual == expected;
+      byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) cases);
+    in actual == expected && builtins.all (c:
+      builtins.hasAttr c.ref byId
+      && select byId.${c.ref} == reference c
+      && byId.${c.ref}.ref == c.ref) cases;
   focusedPlans = map (scenario: let e = {
     name = scenario; hypothesis = "Structural check of focused selection";
     scenarios = [ scenario ];
@@ -333,6 +337,14 @@ in builtins.all supported suitePlan.cases
   && builtins.any (c: c.reasons == [ "unsupported-target" ]) suitePlan.excluded
   && builtins.any (c: builtins.elem "unsupported-fixture-compiler" c.reasons) suitePlan.excluded;
 assert validate { experiment = matrixExample; plan = matrixPlan; };
+# An unchanged case inventory can still point a candidate at the wrong
+# independently built native reference. Exercise the coverage oracle itself.
+assert let
+  candidate = builtins.head (builtins.filter (c: c.host == "linux" && c.target == "device") matrixPlan.cases);
+  other = builtins.head (builtins.filter (c: c.id == c.ref && c.target == "simulator") matrixPlan.cases);
+  incorrect = matrixPlan // { cases = map (c: if c.id == candidate.id
+    then c // { ref = other.id; } else c) matrixPlan.cases; };
+in !(applicationCoverage { experiment = matrixExample; plan = incorrect; } baseRegistry);
 assert validate { experiment = nativeSelection; plan = nativeOnly; };
 assert validate { experiment = invalidReferenceSelection; plan = invalidReferencePlan; };
 assert builtins.length invalidReferencePlan.excluded == 6;
