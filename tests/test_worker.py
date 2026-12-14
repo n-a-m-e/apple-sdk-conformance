@@ -39,6 +39,12 @@ class WorkerTests(unittest.TestCase):
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
                                      "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
+                                     "CMAKE_INCLUDE_PATH": "/undeclared/include",
+                                     "CMAKE_LIBRARY_PATH": "/undeclared/lib",
+                                     "CMAKE_FRAMEWORK_PATH": "/undeclared/frameworks",
+                                     "CMAKE_PROGRAM_PATH": "/undeclared/bin",
+                                     "CMAKE_APPBUNDLE_PATH": "/undeclared/apps",
+                                     "CMAKE_INSTALL_PREFIX": "/undeclared/install",
                                      "CMAKE_C_COMPILER_LAUNCHER": "ccache",
                                      "CMAKE_CXX_LINKER_LAUNCHER": "/undeclared/linker-launcher",
                                      "CMAKE_ASM_COMPILER_LAUNCHER": "/undeclared/assembler-launcher",
@@ -264,6 +270,8 @@ class WorkerTests(unittest.TestCase):
                               "CCC_OVERRIDE_OPTIONS", "CLANG_NO_DEFAULT_CONFIG", "NASMENV",
                               "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+                              "CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
+                              "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
                               "CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_LINKER_LAUNCHER",
                               "CMAKE_ASM_COMPILER_LAUNCHER",
                               "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
@@ -535,6 +543,11 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-Xlinker -fixup_chains", Path("evidence/toolchain.cmake").read_text())
         self.assertIn('set(CMAKE_OSX_DEPLOYMENT_TARGET "26.2")', Path("evidence/toolchain.cmake").read_text())
         self.assertIn('set(CMAKE_SYSTEM_PROCESSOR "aarch64")', Path("evidence/toolchain.cmake").read_text())
+        for registry in ("PACKAGE_REGISTRY", "SYSTEM_PACKAGE_REGISTRY"):
+            self.assertIn(f'set(CMAKE_FIND_USE_{registry} "FALSE")', Path("evidence/toolchain.cmake").read_text())
+        for _, env, _ in self.commands:
+            self.assertFalse({"CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
+                              "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX"} & env.keys())
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())

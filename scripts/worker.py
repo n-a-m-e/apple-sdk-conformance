@@ -49,6 +49,9 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         "CFLAGS", "CXXFLAGS", "CPPFLAGS", "OBJCFLAGS",
         "OBJCXXFLAGS", "ASMFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH",
         "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+        # Native CMake find commands otherwise search inherited locations.
+        "CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
+        "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
         "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
     }
     # CMake initializes language-specific launchers from the environment;
@@ -358,7 +361,8 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
                             C_COMPILER_TARGET=triple, CXX_COMPILER_TARGET=triple, TRY_COMPILE_TARGET_TYPE="STATIC_LIBRARY",
                             AR=ar, RANLIB=ranlib, STRIP=strip, EXE_LINKER_FLAGS_INIT=linkflags, FIND_ROOT_PATH=sysroot,
                             FIND_ROOT_PATH_MODE_PROGRAM="NEVER", FIND_ROOT_PATH_MODE_LIBRARY="ONLY",
-                            FIND_ROOT_PATH_MODE_INCLUDE="ONLY", FIND_ROOT_PATH_MODE_PACKAGE="ONLY")
+                            FIND_ROOT_PATH_MODE_INCLUDE="ONLY", FIND_ROOT_PATH_MODE_PACKAGE="ONLY",
+                            FIND_USE_PACKAGE_REGISTRY="FALSE", FIND_USE_SYSTEM_PACKAGE_REGISTRY="FALSE")
             toolchain.write_text("".join(f'set(CMAKE_{k} "{v}")\n' for k, v in settings.items()))
             run("sha256sum", cc, cxx, ld, ar, ranlib, strip, output=evidence / "tools.sha256")
             tool_version("compiler", cc)
