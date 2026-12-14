@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: architecture — Challenge fundamental architectural decisions and assumptions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
-Focus: refinement
+Objective: parity
+Focus: architecture
 ```
