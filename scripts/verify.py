@@ -82,7 +82,10 @@ def product_matches(a, b, products, differences=None):
             # Equal byte pairs across replicas or configurations need one report.
             kind = "archive" if p == "payload.tar" else "macho"
             pair = tuple(sorted(((ah, a_root / p), (bh, b_root / p))))
-            differences.setdefault((kind, pair[0][0], pair[1][0]), pair)
+            key = (kind, pair[0][0], pair[1][0])
+            # Choose the same original artifacts regardless of comparison
+            # traversal. Never rewrite or synthesize either byte stream.
+            differences[key] = min(pair, differences.get(key, pair))
     return matches
 
 

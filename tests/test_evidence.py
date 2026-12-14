@@ -273,6 +273,27 @@ class EvidenceTests(unittest.TestCase):
             for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings"):
                 self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
 
+    def test_diagnostic_representatives_independent_of_comparison_order(self):
+        roots = {}
+        for name, content in (("a", b"first"), ("z", b"first"),
+                              ("b", b"second"), ("y", b"second")):
+            root = self.root / name
+            root.mkdir()
+            binary = root / "main.o"
+            binary.write_bytes(content)
+            roots[name] = (root, {"main.o": digest(binary)})
+        comparisons = [(roots["z"], roots["y"]), (roots["a"], roots["b"]),
+                       (roots["y"], roots["a"])]
+        forward, backward = {}, {}
+        for a, b in comparisons:
+            self.assertEqual(product_matches(a, b, ("main.o",), forward), {"main.o": False})
+        for a, b in reversed(comparisons):
+            self.assertEqual(product_matches(b, a, ("main.o",), backward), {"main.o": False})
+        self.assertEqual(forward, backward)
+        expected = tuple(sorted((hashes["main.o"], root / "main.o")
+                                for root, hashes in (roots["a"], roots["b"])))
+        self.assertEqual(list(forward.values()), [expected])
+
     def test_diagnostic_failure_does_not_change_matches(self):
         other = self.root.parent / "other"
         other.mkdir()
