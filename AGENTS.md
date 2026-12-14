@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: compilation — Compile applications on Linux without proprietary Apple SDKs.
-- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance.
+- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: compilation
-Focus: integrity
+Focus: exceptions
 ```
