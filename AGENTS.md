@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: simplification — Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
+- Objective: reference — Compile the same applications using official Apple tools on macOS.
+- Focus: differences — Investigate root causes of byte differences using original outputs and upstream diagnostics.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reproducibility
-Focus: simplification
+Objective: reference
+Focus: differences
 ```
