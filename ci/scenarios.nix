@@ -217,7 +217,7 @@ in {
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
     applications = map (version: {
-      apps = basic; targets = sdks.("llvm" + version + "-simulator-fixture").targets;
+      apps = basic; targets = sdks.${"llvm" + version + "-simulator-fixture"}.targets;
       sdks = [ ("llvm" + version + "-simulator-fixture") ];
       compilers = [ (clang version) ]; linkers = [ (lld version) (patched version) ];
     }) suite.versions;

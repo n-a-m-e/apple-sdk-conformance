@@ -26,7 +26,7 @@ in builtins.all (v:
 # with only its execution host changed.
 assert builtins.all (name: let d = registry.sdks.${name}; in
   d.host != "linux" || (d.assembly.kind or null) != "archive"
-  || registry.sdks.(name + "-macos") == (d // { host = "macos"; })
+  || registry.sdks.${name + "-macos"} == (d // { host = "macos"; })
 ) (builtins.attrNames (import ../sdks.nix));
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
