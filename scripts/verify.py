@@ -381,6 +381,15 @@ def application(case, data):
     # All products are required on success; on failure validate completed
     # products independently, without inventing hashes for absent outputs.
     products = expected if not data["exit"] else expected & completed
+    # The worker publishes a direct object only after compilation, and a
+    # direct/project executable only after the native link/build succeeds.
+    # A failed Ninja build is different: completed edges are checked above.
+    stage = data["stage"]
+    premature = (retained if stage in ("compile", "configure")
+                 or (stage == "build" and not cmake) else
+                 retained - {"main.o"} if stage == "link" else set())
+    if stage == "link" and "main.o" in expected:
+        products.add("main.o")
     # A direct link attempt or retained linked product needs the same
     # original linker identity. Failure must not discard the compiled object.
     link_error = None
@@ -394,6 +403,7 @@ def application(case, data):
     for product in sorted(products):
         try:
             require(product in m, "missing completed product")
+            require(product not in premature, "product retained before successful native stage")
             if product == "payload.tar":
                 require("executable" in valid, "payload has no validated executable")
                 validate_payload(case, root)

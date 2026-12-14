@@ -710,15 +710,39 @@ class EvidenceTests(unittest.TestCase):
             outcome = application(case, data)
             self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
             self.assertEqual(outcome["productErrors"], {
-                "executable": "invalid link inputs", "link-inputs": "invalid link inputs"})
+                "executable": "product retained before successful native stage", "link-inputs": "invalid link inputs"})
             outcome = application(case, data | {"stage": None, "exit": 0})
             self.assertEqual(outcome["productErrors"], {"executable": "invalid link inputs"})
             self.application_input_files()
             with patch("verify.valid_tool_hashes", wraps=__import__("verify").valid_tool_hashes) as check:
-                self.assertEqual(application(case, data)["sha256"],
+                self.assertEqual(application(case, data | {"stage": None, "exit": 0})["sha256"],
                                  {"main.o": "hash", "executable": "linked"})
                 self.assertEqual([call.args[0].name for call in check.call_args_list],
                                  ["tools.sha256", "linker.sha256"])
+
+    def test_failed_native_stage_cannot_publish_uncompleted_products(self):
+        self.application_input_files()
+        case = {"host": "linux", "products": ["main.o", "executable", "payload.tar"],
+                "triple": "arm64-apple-ios17.0"}
+        data = {"root": self.root, "manifest": dict.fromkeys(
+            ("tools.sha256", "sdk.nar", "linker.sha256", "main.o", "executable", "payload.tar"), "hash"),
+            "exit": 1}
+        with patch("verify.inspect_unsigned") as inspect:
+            result = application(case, data | {"stage": "compile"})
+            self.assertEqual(result["status"], "invalid")
+            self.assertEqual(result["sha256"], dict.fromkeys(case["products"]))
+            inspect.assert_not_called()
+            result = application(case, data | {"stage": "link"})
+            self.assertEqual(result["status"], "invalid")
+            self.assertEqual(result["sha256"], {"main.o": "hash", "executable": None, "payload.tar": None})
+            inspect.assert_called_once()
+            missing = {k: v for k, v in data["manifest"].items() if k != "main.o"}
+            result = application(case, data | {"stage": "link", "manifest": missing})
+            self.assertEqual(result["productErrors"]["main.o"], "missing completed product")
+            project = case | {"products": ["executable", "payload.tar"]}
+            result = application(project, data | {"stage": "build", "manifest": missing})
+            self.assertEqual(result["status"], "invalid")
+            self.assertEqual(result["sha256"], dict.fromkeys(project["products"]))
 
     def test_invalid_application_input_identities_cannot_supply_products(self):
         self.application_input_files()
