@@ -112,24 +112,28 @@ let
     in map (id: applicationsById.${id}) keys;
   controlDimensions = c: builtins.removeAttrs (selection c) [ "app" "target" ];
   isolationCases = controlCases (select "isolation");
+  # Index only invariant dimensions. Preserve the original row traversal and
+  # comparison semantics without visiting unrelated fixtures or profiles.
+  isolationKey = c: builtins.toJSON [ c.app c.target (c.profile or null) ];
+  isolationGroups = builtins.groupBy isolationKey isolationCases;
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:
     let a = controlDimensions left; b = controlDimensions right;
         changed = builtins.filter (key: a.${key} != b.${key}) (builtins.attrNames a);
-    in lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
-      && (left.profile or null) == (right.profile or null)
+    in lib.optional (left.id < right.id
       && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
       { inherit changed; left = left.id; right = right.id; }
-  ) isolationCases) isolationCases;
+  ) isolationGroups.${isolationKey left}) isolationCases;
   # Pair the direct builds explicitly selected together, including their
   # independent references. The group owns the scope, not a host or linker ID.
+  relinkKey = c: builtins.toJSON [ c.app c.target c.source ];
   relinkPairs = uniqueRequests (builtins.concatMap (group:
     let rows = builtins.filter (c: (c.appDefinition.kind or null) == "direct")
           (controlCases [ group ]);
+        compatible = builtins.groupBy relinkKey rows;
     in builtins.concatMap (left: lib.concatMap (right:
-      lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
-        && left.source == right.source)
+      lib.optional (left.id < right.id)
         { left = left.id; right = right.id; }
-    ) rows) rows
+    ) compatible.${relinkKey left}) rows
   ) (select "sharedObjects"));
   relinks = builtins.concatMap (pair: map (destination: let
     origin = if destination == pair.left then pair.right else pair.left;

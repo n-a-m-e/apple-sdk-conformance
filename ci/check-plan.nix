@@ -406,6 +406,37 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
   && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
+# Exercise several fixtures, targets and profiles in one selection. Compare
+# the indexed control pairing with the independent exhaustive definition.
+assert let
+  e = {
+    name = "multi-fixture-controls";
+    hypothesis = "Grouping must preserve exact compatible pairs";
+    isolation = [{
+      apps = [ "minimal" "handmade" ]; targets = [ "device" "simulator" "simulator-arm64" ];
+      hosts = [ "linux" ]; sdks = [ "scalino-ios" ];
+      compilers = [ baselineCompiler ]; linkers = [ baselineLinker "cctools" ];
+    }];
+    sharedObjects = e.isolation;
+  };
+  p = resolve "focused" e;
+  rows = p.cases;
+  allPairs = predicate: builtins.concatMap (a: lib.concatMap (b:
+    lib.optional (a.id < b.id && a.app == b.app && a.target == b.target
+      && predicate a b) { left = a.id; right = b.id; }
+  ) rows) rows;
+  byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows);
+  changed = a: b: builtins.filter (k: a.${k} != b.${k}) [ "compiler" "host" "linker" "sdk" ];
+  expectedIsolation = map (pair: pair // {
+    changed = changed byId.${pair.left} byId.${pair.right};
+  }) (allPairs (a: b: let diff = changed a b; in a.profile == b.profile
+    && (builtins.length diff == 1 || diff == [ "host" "sdk" ])));
+  expectedRelinks = allPairs (a: b: a.source == b.source);
+  keys = pairs: lib.sort builtins.lessThan (map builtins.toJSON pairs);
+in validate { experiment = e; plan = p; }
+  && p.excluded == [] && expectedIsolation != [] && expectedRelinks != []
+  && keys p.isolationPairs == keys expectedIsolation
+  && keys p.relinkPairs == keys expectedRelinks;
 assert let
   check = scenario: moldLinker: versions: let
   p = focusedPlan scenario;
