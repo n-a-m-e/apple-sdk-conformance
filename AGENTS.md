@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: compilation — Compile applications on Linux without proprietary Apple SDKs.
-- Focus: verification — Independently verify functionality, comparisons and results within authorised execution limits.
+- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
+- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: compilation
-Focus: verification
+Objective: minimalism
+Focus: refinement
 ```
