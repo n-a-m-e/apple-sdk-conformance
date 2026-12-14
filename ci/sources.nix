@@ -12,7 +12,7 @@ let
   newest = release: versions: builtins.head (builtins.sort
     (a: b: builtins.compareVersions (release a) (release b) > 0) versions);
 in {
-  inherit lock uri flakeInputs packageSet;
+  inherit lock uri flakeInputs packageSet newest;
   releaseAsset = pkgs: release: asset: pkgs.fetchurl {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;

@@ -288,6 +288,18 @@ assert let
   };
   p = resolve "focused" selection;
 in validate { experiment = selection; plan = p; };
+# The common test source is the newest eligible pinned source, independent
+# of any particular compiler or linker under test.
+assert let
+  suite = import ./lit-suite.nix;
+  sources = import ./sources.nix;
+  selected = (focusedPlan "macho-cross-discovery").cases;
+in builtins.elem suite.commonVersion suite.versions
+  && builtins.all (v: builtins.compareVersions
+    sources.llvmReleases.${suite.commonVersion} sources.llvmReleases.${v} >= 0) suite.versions
+  && selected != []
+  && builtins.all (c: c.source == suite.matching.${suite.commonVersion}
+    && c.tests == null) selected;
 # Matching tests require a source pin; cross-version discovery still covers every LLD.
 assert let
   suite = import ./lit-suite.nix;

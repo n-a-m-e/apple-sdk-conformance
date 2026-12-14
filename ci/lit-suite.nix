@@ -13,9 +13,12 @@ let
     release = "llvmorg-" + lock.llvm.${version}.version;
   };
 in
-assert builtins.elem catalog.commonVersion versions;
+assert versions != [];
 catalog // {
   inherit versions;
+  # Hold one actual upstream test source fixed across linker variants.
+  # A tool release without a pinned test source cannot become this default.
+  commonVersion = sources.newest (v: sources.llvmReleases.${v}) versions;
   matching = builtins.listToAttrs (map (version: {
     name = version;
     value = pin version;
