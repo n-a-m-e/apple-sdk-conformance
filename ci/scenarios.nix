@@ -259,6 +259,15 @@ in {
       compilers = [ (clang version) ]; linkers = [ (lld version) (patched version) ];
     }) suite.versions;
   };
+  # Reproduce original resource-bearing bundles beyond the iSim-only routine
+  # selection, including the resource-free fixture as a packaging control.
+  bundle-resources = {
+    applications = map (sdk:
+      (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
+        apps = builtins.filter (name: let a = (import ./apps.nix).${name}; in
+          a.kind == "direct" && a ? resources) (builtins.attrNames (import ./apps.nix));
+      }) [ mini "scalino-ios" "isim" ];
+  };
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
     applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {

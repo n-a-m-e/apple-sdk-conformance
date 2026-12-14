@@ -723,6 +723,22 @@ assert let
 in p.excluded == [] && actual == expected
   && builtins.all (c: c.flags == baseRegistry.apps.${c.app}.flags
     && c.source.inspectVersion == c.compilerDefinition.version) rows;
+# Every declared direct resource fixture is selected on each target of the
+# three SDK families, with no resource layout or target silently omitted.
+assert let
+  p = focusedPlan "bundle-resources";
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  apps = builtins.attrNames (lib.filterAttrs (_: a: a.kind == "direct" && a ? resources) baseRegistry.apps);
+  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+    lib.mapCartesianProduct (c: builtins.toJSON (c // {
+      inherit sdk; compiler = baselineCompiler; linker = baselineLinker;
+    })) { app = apps; target = baseRegistry.sdks.${sdk}.targets; }
+  ) [ mini "scalino-ios" "isim" ]);
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
+in apps != [] && p.excluded == [] && actual == expected
+  && builtins.all (c: builtins.elem "payload.tar" c.products
+    && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources) rows;
 # All registered original iSim projects have a named focused selection;
 # qualification remains an execution result, not a registration condition.
 assert let
