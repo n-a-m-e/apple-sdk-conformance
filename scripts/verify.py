@@ -310,30 +310,6 @@ def valid_tool_hashes(path):
                                for line in lines)
 
 
-# A single original-product validator for small fixtures, projects and CMake suites.
-def validate_products(case, data, products):
-    root, m = data["root"], data["manifest"]
-    valid, errors = {}, {}
-    for product in products:
-        try:
-            require(product in m, "missing completed product")
-            if product == "payload.tar":
-                require("executable" in valid, "payload has no validated executable")
-                validate_payload(case, root)
-            else:
-                require(product in ("main.o", "executable") or product.startswith("executables/"),
-                        "unknown declared application product")
-                if product == "executable" and "main.o" in case.get("products", []):
-                    require("linker.sha256" in m, "missing link inputs")
-                    require(valid_tool_hashes(root / "linker.sha256"), "invalid link inputs")
-                inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
-            valid[product] = m[product]
-        except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
-                AttributeError, IndexError, subprocess.SubprocessError) as exc:
-            errors[product] = str(exc)
-    return valid, errors
-
-
 def build_outcome(data):
     # Only native application build commands establish a measured rejection.
     # Site preparation, collection and evidence packaging are infrastructure.
@@ -387,12 +363,34 @@ def application(case, data):
     # All products are required on success; on failure validate completed
     # products independently, without inventing hashes for absent outputs.
     products = expected if not data["exit"] else expected & completed
-    valid, errors = validate_products(case, data, sorted(products))
-    if "main.o" in expected and data["stage"] == "link":
-        if "linker.sha256" not in m:
-            errors["link-inputs"] = "missing failed link inputs"
-        elif not valid_tool_hashes(root / "linker.sha256"):
-            errors["link-inputs"] = "invalid failed link inputs"
+    # A direct link attempt or retained linked product needs the same
+    # original linker identity. Failure must not discard the compiled object.
+    link_error = None
+    if "main.o" in expected and ("executable" in products or data["stage"] == "link"):
+        try:
+            require("linker.sha256" in m, "missing link inputs")
+            require(valid_tool_hashes(root / "linker.sha256"), "invalid link inputs")
+        except (OSError, ValueError) as exc:
+            link_error = str(exc)
+    valid, errors = {}, {}
+    for product in sorted(products):
+        try:
+            require(product in m, "missing completed product")
+            if product == "payload.tar":
+                require("executable" in valid, "payload has no validated executable")
+                validate_payload(case, root)
+            else:
+                require(product in ("main.o", "executable") or product.startswith("executables/"),
+                        "unknown declared application product")
+                if product == "executable":
+                    require(link_error is None, link_error)
+                inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
+            valid[product] = m[product]
+        except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
+                AttributeError, IndexError, subprocess.SubprocessError) as exc:
+            errors[product] = str(exc)
+    if link_error is not None and data["stage"] == "link":
+        errors["link-inputs"] = link_error
     if errors:
         outcome["status"] = "invalid"
         outcome["productErrors"] = errors

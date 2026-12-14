@@ -618,6 +618,20 @@ class EvidenceTests(unittest.TestCase):
             outcome = application(case, data)
             self.assertEqual(outcome["status"], "invalid")
             self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
+            self.assertEqual(outcome["productErrors"], {"link-inputs": "invalid link inputs"})
+            data["manifest"]["executable"] = "linked"
+            outcome = application(case, data)
+            self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
+            self.assertEqual(outcome["productErrors"], {
+                "executable": "invalid link inputs", "link-inputs": "invalid link inputs"})
+            outcome = application(case, data | {"stage": None, "exit": 0})
+            self.assertEqual(outcome["productErrors"], {"executable": "invalid link inputs"})
+            self.application_input_files()
+            with patch("verify.valid_tool_hashes", wraps=__import__("verify").valid_tool_hashes) as check:
+                self.assertEqual(application(case, data)["sha256"],
+                                 {"main.o": "hash", "executable": "linked"})
+                self.assertEqual([call.args[0].name for call in check.call_args_list],
+                                 ["tools.sha256", "linker.sha256"])
 
     def test_invalid_application_input_identities_cannot_supply_products(self):
         self.application_input_files()
