@@ -70,7 +70,7 @@ let
   ];
   full = [
     (native basic both [ "apple-classic" ])
-    (linux [ "minidarwin-21" ] both [ (patched baseline) "cctools" baselineLinker "llvm22-pristine" "mold-upstream" ])
+    (linux [ "minidarwin-21" ] both [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
     (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ (patched baseline) "cctools" ])
     (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
@@ -141,7 +141,7 @@ in {
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [
-      (linux (sdkNames (d: d.host == "linux")) allTargets [ baselineLinker ])
+      (linux (sdkNames (_: true)) allTargets [ baselineLinker ])
     ];
   };
   framework-headers = {
@@ -216,7 +216,11 @@ in {
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
-    applications = [ (linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ baselineLinker (patched baseline) ]) ];
+    applications = map (version: {
+      apps = basic; targets = sdks.("llvm" + version + "-simulator-fixture").targets;
+      sdks = [ ("llvm" + version + "-simulator-fixture") ];
+      compilers = [ (clang version) ]; linkers = [ (lld version) (patched version) ];
+    }) suite.versions;
   };
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {

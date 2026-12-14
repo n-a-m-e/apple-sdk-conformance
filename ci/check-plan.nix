@@ -366,6 +366,25 @@ assert let
 in validate { experiment = e; plan = p; }
   && p.cases == named.cases && p.isolationPairs == named.isolationPairs
   && p.relinks == named.relinks;
+# Relinking is not restricted to a Linux origin or destination.
+assert let
+  e = { name = "native-relinks"; hypothesis = "The same selection works for two native linkers";
+    sharedObjects = [{
+      apps = [ "handmade" ]; targets = [ "simulator" ]; sdks = [ "apple" ];
+      compilers = [ "apple-clang" ]; linkers = [ "apple-modern" "apple-classic" ];
+    }];
+  };
+  p = resolve "focused" e;
+in validate { experiment = e; plan = p; }
+  && builtins.length p.relinkPairs == 1 && builtins.length p.relinks == 2
+  && p.relinkLinux.include == [] && p.relinkMacos.include != [];
+assert let
+  p = focusedPlan "llvm-sdk-fixture";
+  fixtures = builtins.filter (c: c.host == "linux") p.cases;
+  versions = lib.uniqueStrings (map (c: c.compilerDefinition.version) fixtures);
+in p.excluded == [] && versions == (import ./lit-suite.nix).versions
+  && builtins.all (c: c.compilerDefinition.version == c.linkerDefinition.version
+    && c.sdk == "llvm" + c.compilerDefinition.version + "-simulator-fixture") fixtures;
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

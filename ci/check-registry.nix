@@ -22,6 +22,12 @@ in builtins.all (v:
   && registry.linkers."llvm${v}-upstream-macos" ==
     (registry.linkers."llvm${v}-upstream" // { hosts = [ "macos" ]; })
 ) versions;
+# A public archive host variant must be the original input definition
+# with only its execution host changed.
+assert builtins.all (name: let d = registry.sdks.${name}; in
+  d.host != "linux" || (d.assembly.kind or null) != "archive"
+  || registry.sdks.(name + "-macos") == (d // { host = "macos"; })
+) (builtins.attrNames (import ../sdks.nix));
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
