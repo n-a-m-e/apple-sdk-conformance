@@ -519,7 +519,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(link_environment_matches(case, a, b))
         self.assertIsNone(link_environment_matches(case, a, (other, {})))
         (other / "linker.sha256").unlink()
+        # Unknown takes precedence over a known different SDK for this
+        # aggregate fixed-environment check.
         self.assertIsNone(link_environment_matches(case, a, b))
+        (other / "sdk.nar").write_bytes(b"same input")
+        self.assertIsNone(link_environment_matches(case, a, b))
+        (other / "linker.sha256").write_bytes(b"same input")
+        self.assertTrue(link_environment_matches(case, a, b))
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}

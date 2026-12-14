@@ -219,20 +219,23 @@ def fixed_public_sdk_matches(case, a, b):
         return None
     if not all(any(sha is not None for sha in hashes.values()) for _, hashes in (a, b)):
         return None
-    paths = [root / "sdk.nar" for root, _ in (a, b)]
-    if all(p.is_file() for p in paths):
-        return equal(*paths)
-    return None
+    return input_matches(a, b, ("sdk.nar",))["sdk.nar"]
+
+
+def input_matches(a, b, names):
+    # Raw identity records are not product hashes. Compare their original
+    # bytes when both exist, retaining unknown for absent records.
+    return {name: equal(a[0] / name, b[0] / name)
+            if all((root / name).is_file() for root, _ in (a, b)) else None
+            for name in names}
 
 
 def independent_input_matches(a, b):
-    # Compare original identity records, not inferred reasons for a mismatch.
     # Paths in native tool checksums are significant in this raw comparison.
     names = ("host.txt", "source.nar", "sdk.nar", "sdk-version.txt", "sdk-build.txt",
              "xcode.txt", "tools.sha256", "linker.sha256", "builder.nar", "swift.nar")
-    return {name: equal(a[0] / name, b[0] / name)
-            if all((root / name).is_file() for root, _ in (a, b)) else None
-            for name in names if any((root / name).is_file() for root, _ in (a, b))}
+    return input_matches(a, b, (name for name in names
+                                if any((root / name).is_file() for root, _ in (a, b))))
 
 
 def link_environment_matches(case, a, b):
@@ -242,9 +245,8 @@ def link_environment_matches(case, a, b):
         return None
     names = sorted({"linker.sha256", "tools.sha256"} | sdk_evidence(case)
                    | ({"xcode.txt"} if needs_xcode(case) else set()))
-    if not all((root / name).is_file() for root, _ in (a, b) for name in names):
-        return None
-    return all(equal(a[0] / name, b[0] / name) for name in names)
+    matches = input_matches(a, b, names).values()
+    return None if None in matches else all(matches)
 
 
 def source_identity(root, manifest, definition, lock):
