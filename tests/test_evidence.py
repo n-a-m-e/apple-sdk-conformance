@@ -66,11 +66,11 @@ class EvidenceTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve() / "result"
         self.root.mkdir()
         self.identity = {"commit": "abc", "run": "1", "attempt": "2", "plan": "hash"}
-        self.case = {"id": "fixture"}
+        self.case = {"id": "fixture", "host": "linux"}
         self.record = {"identity": self.identity, "case": self.case["id"], "replica": 1, "exit": 0, "stage": None}
         self.write_record()
         (self.root / "worker.log").write_text("native output\n")
-        (self.root / "host.txt").write_text("fixture host\n")
+        (self.root / "host.txt").write_text("Linux 6.14.0 x86_64\n")
         (self.root / "object").write_bytes(b"test object")
         self.manifest()
 
@@ -142,9 +142,22 @@ class EvidenceTests(unittest.TestCase):
         self.invalid()
 
     def test_wrong_replica_even_with_valid_hashes(self):
-        self.write_record(replica=2)
+        for replica in (2, True, 1.0):
+            self.write_record(replica=replica)
+            self.manifest()
+            self.invalid()
+
+    def test_measured_host_must_match_plan_even_with_valid_hashes(self):
+        (self.root / "host.txt").write_text("Darwin 25.0.0 arm64\n")
         self.manifest()
-        self.invalid()
+        with self.assertRaisesRegex(ValueError, "wrong measured host"):
+            self.read()
+        self.case["host"] = "macos"
+        self.assertEqual(self.read()["exit"], 0)
+        (self.root / "host.txt").write_text("Darwin\n")
+        self.manifest()
+        with self.assertRaisesRegex(ValueError, "wrong measured host"):
+            self.read()
 
     def test_wrong_case_even_with_valid_hashes(self):
         self.write_record(case="other")

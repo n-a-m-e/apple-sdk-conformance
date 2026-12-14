@@ -63,9 +63,13 @@ def read_evidence(root, case, replica, identity):
     manifest = verify_manifest(root)
     require({"measurement.json", "worker.log", "host.txt"} <= manifest.keys(), "missing worker identity")
     record = read_json(root / "measurement.json")
-    require({k: record[k] for k in ("identity", "case", "replica")} ==
+    require(type(record["replica"]) is int and
+            {k: record[k] for k in ("identity", "case", "replica")} ==
             {"identity": identity, "case": case["id"], "replica": replica}, "wrong measurement identity")
     require(all((root / name).stat().st_size > 0 for name in ("host.txt", "worker.log")), "empty host or command log")
+    kernel = (root / "host.txt").read_text().splitlines()[0].split()
+    require(len(kernel) >= 3 and kernel[0] == {"linux": "Linux", "macos": "Darwin"}[case["host"]],
+            "wrong measured host")
     rc, stage = record["exit"], record["stage"]
     require(type(rc) is int and 0 <= rc <= 255, "invalid worker exit")
     require((rc == 0 and stage is None) or (rc != 0 and isinstance(stage, str) and stage.strip()),
