@@ -488,17 +488,39 @@ def shared_input(plan, cases, request, replica, identity):
     return root / "main.o", {"origin": origin["id"], "replica": replica, "sha256": sha}
 
 
+def relink_requests(plan, shard):
+    destinations = set(shard["caseIds"])
+    return [r for r in plan["relinks"] if r["destination"] in destinations]
+
+
+def relink_artifact_pattern(plan, shard, replica, identity):
+    # The pinned download-artifact action uses Minimatch with native brace
+    # expansion. Match only origin shards in this attempt and replica.
+    origins = {r["origin"] for r in relink_requests(plan, shard)}
+    by_case = {cid: s["id"] for s in plan["shards"] for cid in s["caseIds"]}
+    shards = sorted({by_case[cid] for cid in origins})
+    require(shards and all(re.fullmatch(r"[a-z0-9.-]+", s) for s in shards),
+            "empty or invalid relink origin shards")
+    attempt = identity["attempt"]
+    require(re.fullmatch(r"[0-9]+", attempt) and replica in (1, 2), "invalid artifact identity")
+    pattern = shards[0] if len(shards) == 1 else "{" + ",".join(shards) + "}"
+    return f"shard-{attempt}-{pattern}-{replica}"
+
+
 def main():
     identity = check_run()
     if sys.argv[1:] == ["--check-run"]:
         return
-    require(not sys.argv[1:], "expected no arguments or --check-run")
+    require(sys.argv[1:] in ([], ["--relink-artifact-pattern"]), "unexpected worker arguments")
     require(Path("flake.lock").is_file(), "reviewed lock required")
     os.umask(0o022)
     replica = int(os.environ["REPLICA"])
     require(replica in (1, 2), "invalid replica")
     plan = read_json("plan.json")
     shard, = [s for s in plan["shards"] if s["id"] == os.environ["SHARD"] and s["runner"] == os.environ["RUNNER_LABEL"]]
+    if sys.argv[1:] == ["--relink-artifact-pattern"]:
+        print(relink_artifact_pattern(plan, shard, replica, identity))
+        return
     cases = {c["id"]: c for c in plan["cases"]}
     dependencies = set(plan["dependencies"])
     results = Path("shard-evidence")
@@ -510,8 +532,8 @@ def main():
     host += "umask=0022\n" + subprocess.check_output(["nix", "--version"], text=True)
     host += subprocess.check_output(["sw_vers"] if sys.platform == "darwin" else ["cat", "/etc/os-release"], text=True)
     relink = os.environ.get("RELINK", "false") == "true"
-    selected = ([(r["id"], cases[r["destination"]], r) for r in plan["relinks"]
-                 if r["destination"] in shard["caseIds"]] if relink else
+    selected = ([(r["id"], cases[r["destination"]], r)
+                 for r in relink_requests(plan, shard)] if relink else
                 [(cid, cases[cid], None) for cid in shard["caseIds"]])
     require(selected, "empty selected shard")
     for cid, case, request in selected:

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from worker import check_run, execute, shared_input, write_manifest
+from worker import check_run, execute, relink_artifact_pattern, shared_input, write_manifest
 from verify import digest, verify_manifest
 from test_evidence import cmake_reply
 
@@ -358,6 +358,24 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(hashes[0], ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")])
         self.assertEqual(len(hashes), 2)
         self.assertEqual(sum("-c" in args and "-###" not in args for args, _, _ in self.commands), 2)
+
+    def test_relink_artifact_pattern_selects_only_current_origin_shards(self):
+        destination = {"id": "ubuntu-24.04-0", "caseIds": ["d"]}
+        # Real runner labels contain a dot; the other shard names exercise
+        # cross-host sources, duplicate origins and irrelevant requests.
+        plan = {"shards": [destination, {"id": "macos-26-1", "caseIds": ["a", "b"]},
+                           {"id": "ubuntu-24.04-2", "caseIds": ["c"]},
+                           {"id": "macos-26-3", "caseIds": ["other"]}],
+                "relinks": [{"origin": origin, "destination": "d"} for origin in ("a", "b", "c")]
+                + [{"origin": "other", "destination": "a"}]}
+        self.assertEqual(relink_artifact_pattern(plan, destination, 2, {"attempt": "7"}),
+                         "shard-7-{macos-26-1,ubuntu-24.04-2}-2")
+        plan["relinks"] = plan["relinks"][:2]
+        self.assertEqual(relink_artifact_pattern(plan, destination, 1, {"attempt": "8"}),
+                         "shard-8-macos-26-1-1")
+        plan["relinks"] = []
+        with self.assertRaisesRegex(ValueError, "empty or invalid"):
+            relink_artifact_pattern(plan, destination, 1, {"attempt": "8"})
 
     def test_shared_input_verifies_current_attempt_replica_and_manifest(self):
         origin = dict(self.case, id="origin", app="fixture")

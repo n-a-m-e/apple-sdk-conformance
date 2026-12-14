@@ -47,11 +47,17 @@ jobs:
           version: v3.1.0
           read-only: 'true'
           wait-manifest-version: ${{ inputs.manifest-version }}
+      - name: Select current-attempt relink origin artifacts
+        if: inputs.relink
+        id: origins
+        run: |
+          pattern="$(python3 scripts/worker.py --relink-artifact-pattern)"
+          printf 'pattern=%s\n' "$pattern" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: inputs.relink
         continue-on-error: true
         with:
-          pattern: shard-${{ github.run_attempt }}-*-${{ env.REPLICA }}
+          pattern: ${{ steps.origins.outputs.pattern }}
           path: results
       - name: Execute planned cases
         run: |
