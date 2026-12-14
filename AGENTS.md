@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: architecture — Challenge fundamental architectural decisions and assumptions.
+- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: architecture
+Objective: coverage
+Focus: determinism
 ```
