@@ -293,6 +293,10 @@ def inspect_bundle_members(tar, main):
     magic = {bytes.fromhex(x) for x in (
         "feedface", "cefaedfe", "feedfacf", "cffaedfe",
         "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
+    # libmagic otherwise prefers MAGIC or $HOME/.magic over its packaged
+    # database. Classification must use the pinned verifier dependency.
+    magic_env = {k: v for k, v in os.environ.items() if k not in ("MAGIC", "HOME")}
+    magic_env["LC_ALL"] = "C"
     for member in tar.getmembers():
         if not member.isfile() or member.name == main:
             continue
@@ -303,7 +307,8 @@ def inspect_bundle_members(tar, main):
             binary = prefix + stream.read()
         # Java class files share the big-endian fat Mach-O magic.
         if prefix == bytes.fromhex("cafebabe") and subprocess.check_output(
-                ["file", "-b", "-"], input=binary, timeout=30).startswith(b"compiled Java class data"):
+                ["file", "-b", "-"], input=binary, timeout=30,
+                env=magic_env).startswith(b"compiled Java class data"):
             continue
         headers = subprocess.check_output(
             ["llvm-objdump", "--macho", "--arch=all", "--private-headers", "-"],

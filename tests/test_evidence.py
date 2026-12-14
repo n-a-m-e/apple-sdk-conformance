@@ -808,6 +808,34 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid bundle input"):
             validate_payload(case, self.root)
 
+    def test_embedded_binary_classification_uses_packaged_magic(self):
+        import io
+        from verify import inspect_bundle_members
+        binary = bytes.fromhex("cafebabe") + b"original bytes"
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w") as tar:
+            member = tarfile.TarInfo("Demo.app/embedded")
+            member.size = len(binary)
+            tar.addfile(member, io.BytesIO(binary))
+        archive.seek(0)
+        with tarfile.open(fileobj=archive, mode="r:") as tar, \
+                patch.dict("os.environ", {"MAGIC": "/custom/magic", "HOME": "/custom/home",
+                                          "LC_ALL": "de_DE.UTF-8"}), \
+                patch("verify.subprocess.check_output") as native:
+            native.return_value = b"compiled Java class data"
+            inspect_bundle_members(tar, "Demo.app/Demo")
+            native.assert_called_once()
+            self.assertEqual(native.call_args.args[0], ["file", "-b", "-"])
+            self.assertEqual(native.call_args.kwargs["input"], binary)
+            env = native.call_args.kwargs["env"]
+            self.assertEqual(env["LC_ALL"], "C")
+            self.assertFalse({"MAGIC", "HOME"} & env.keys())
+            native.reset_mock()
+            native.side_effect = [b"Mach-O universal binary", b"LC_CODE_SIGNATURE"]
+            with self.assertRaisesRegex(ValueError, "signed or unreadable embedded Mach-O"):
+                inspect_bundle_members(tar, "Demo.app/Demo")
+            self.assertEqual(native.call_count, 2)
+
     def test_payload_member_types_and_link_targets(self):
         bundle = self.root / "Demo.app"
         bundle.mkdir()
