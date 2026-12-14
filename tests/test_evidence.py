@@ -269,6 +269,34 @@ class EvidenceTests(unittest.TestCase):
                 {"candidateReplica": i, "appleReplica": j, "matches": dict.fromkeys(names)}
                 for i in (1, 2) for j in (1, 2)])
 
+    def test_reference_and_isolation_reuse_only_identical_artifact_pairs(self):
+        cases = [{"id": "candidate", "ref": "apple", "products": ["executable"]},
+                 {"id": "apple", "ref": "apple", "products": ["executable"]}]
+        plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": ["candidate", "apple"]}],
+                "isolationPairs": [{"left": "apple", "right": "candidate", "changed": ["sdk", "host"]}]}
+        outcome = {"status": "complete", "sha256": {"executable": "same-hash"}}
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", return_value={"exit": 0}), \
+             patch("verify.verified_outcome", return_value=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
+             patch("verify.equal", return_value=True) as compare:
+            main()
+            self.assertEqual(compare.call_count, 6)
+            pairs = {tuple(sorted(p.parent.name for p in call.args)) for call in compare.call_args_list}
+            self.assertEqual(pairs, {
+                ("result-apple-1", "result-apple-2"), ("result-candidate-1", "result-candidate-2"),
+                *((f"result-apple-{i}", f"result-candidate-{j}") for i in (1, 2) for j in (1, 2)),
+            })
+            # A second invocation must not reuse previous verification results.
+            compare.reset_mock()
+            with patch("verify.read_json", side_effect=[{}, plan]):
+                main()
+            self.assertEqual(compare.call_count, 6)
+        report = json.loads((self.root / "report/results.json").read_text())
+        self.assertEqual(len(report["observations"]["candidate"]["referenceMatches"]), 4)
+        self.assertEqual(len(report["isolationComparisons"][0]["replicas"]), 4)
+
     def test_measurement_report_survives_native_comparison_failure(self):
         case = {"id": "a", "ref": "a", "products": ["executable"]}
         plan = {"cases": [case], "shards": [{"id": "shard", "caseIds": ["a"]}]}

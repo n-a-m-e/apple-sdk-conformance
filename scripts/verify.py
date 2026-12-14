@@ -1,5 +1,6 @@
 """Current-attempt plan/evidence verification; no historical imports."""
 from collections import Counter
+from functools import cache, partial
 import hashlib
 import json
 import os
@@ -83,14 +84,14 @@ def equal(a, b):
     return rc == 0
 
 
-def product_matches(a, b, products, differences=None):
+def product_matches(a, b, products, differences=None, *, compare=equal):
     """Compare validated products; collect only actual byte mismatches."""
     a_root, a_hashes = a
     b_root, b_hashes = b
     matches = {}
     for p in products:
         ah, bh = a_hashes.get(p), b_hashes.get(p)
-        matches[p] = equal(a_root / p, b_root / p) if ah is not None and bh is not None else None
+        matches[p] = compare(*sorted((a_root / p, b_root / p))) if ah is not None and bh is not None else None
         if matches[p] is False and differences is not None:
             # Equal byte pairs across replicas or configurations need one report.
             kind = "archive" if p == "payload.tar" else "macho"
@@ -685,13 +686,16 @@ def main():
 
     # One comparison route for individual applications and CMake-discovered products.
     differences = {}
+    # Within this verification only, reuse native cmp results for the same
+    # exact artifact paths. Never share results between runs or replicas by hash.
+    compare_products = partial(product_matches, compare=cache(equal))
     for case in cases:
         row = observations[case["id"]]
         if "ref" not in case:
             continue
         names = product_names(case)
         a, b = products(case, 1), products(case, 2)
-        row["independentMatches"] = product_matches(a, b, sorted(names), differences)
+        row["independentMatches"] = compare_products(a, b, sorted(names), differences)
         if any(match is False for match in row["independentMatches"].values()):
             row["independentInputMatches"] = independent_input_matches(a, b)
         if case["id"] != case["ref"]:
@@ -699,7 +703,7 @@ def main():
             names = sorted(names | product_names(ref))
             row["referenceMatches"] = [
                 {"candidateReplica": i, "appleReplica": j,
-                 "matches": product_matches(products(case, i), products(ref, j), names, differences)}
+                 "matches": compare_products(products(case, i), products(ref, j), names, differences)}
                 for i in (1, 2) for j in (1, 2)
             ]
 
@@ -716,7 +720,7 @@ def main():
                 sdk_equal = (fixed_public_sdk_matches(left, a, b)
                              if "sdk" not in pair["changed"] else None)
                 rows.append({"leftReplica": i, "rightReplica": j, "fixedSdkMatches": sdk_equal,
-                             "matches": product_matches(a, b, names, differences)})
+                             "matches": compare_products(a, b, names, differences)})
         isolation.append(pair | {"replicas": rows})
 
     # These are diagnostics, never independent-build measurements.
@@ -731,7 +735,7 @@ def main():
             paths.append((root, result.get("sha256", {})))
             row["replicas"].append(result)
         names = sorted(product_names(dest) - {"main.o"})
-        row["independentRelinkMatches"] = product_matches(*paths, names, differences)
+        row["independentRelinkMatches"] = compare_products(*paths, names, differences)
         relink_results[dest["id"], origin["id"]] = (row, paths)
 
     relink_comparisons = []
@@ -743,9 +747,9 @@ def main():
         # The same object's fresh and relinked products depend only on its
         # origin replica. Compare each exact artifact pair once, not once
         # per unrelated replica of the other object.
-        left_across = [product_matches(products(left, i), right_relinks[i - 1], names, differences)
+        left_across = [compare_products(products(left, i), right_relinks[i - 1], names, differences)
                        for i in (1, 2)]
-        right_across = [product_matches(left_relinks[j - 1], products(right, j), names, differences)
+        right_across = [compare_products(left_relinks[j - 1], products(right, j), names, differences)
                         for j in (1, 2)]
         rows = []
         for i in (1, 2):
@@ -758,8 +762,8 @@ def main():
                              "rightObjectAcrossLinkers": right_across[j - 1],
                              "leftLinkEnvironmentMatches": link_environment_matches(left, lown, lfromr),
                              "rightLinkEnvironmentMatches": link_environment_matches(right, rfroml, rown),
-                             "leftLinkerAcrossObjects": product_matches(lown, lfromr, names, differences),
-                             "rightLinkerAcrossObjects": product_matches(rfroml, rown, names, differences)})
+                             "leftLinkerAcrossObjects": compare_products(lown, lfromr, names, differences),
+                             "rightLinkerAcrossObjects": compare_products(rfroml, rown, names, differences)})
         relink_comparisons.append(pair | {"comparisons": rows})
 
     if isolation:
