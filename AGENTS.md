@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
+- Focus: differences — Investigate root causes of byte differences using original outputs and upstream diagnostics.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: reproducibility
-Focus: efficiency
+Focus: differences
 ```
