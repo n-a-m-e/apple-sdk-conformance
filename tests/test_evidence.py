@@ -681,6 +681,37 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "signed application payload"):
                 validate_payload(case, self.root)
 
+    def test_direct_payload_requires_exact_nested_resource_inventory(self):
+        bundle = self.root / "Demo.app"
+        (bundle / "Settings.bundle/Base.lproj").mkdir(parents=True)
+        resource = bundle / "Settings.bundle/Base.lproj/Root.strings"
+        resource.write_text("original resource")
+        (bundle / "Demo").write_bytes(b"executable")
+        (self.root / "executable").write_bytes(b"executable")
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
+        case = {"products": ["main.o", "executable", "payload.tar"], "appDefinition": {
+            "leaf": "Demo", "resources": [{"destination": "Settings.bundle/Base.lproj/Root.strings"}]}}
+
+        def archive():
+            with tarfile.open(self.root / "payload.tar", "w") as tar:
+                tar.add(bundle, arcname=bundle.name)
+
+        archive()
+        validate_payload(case, self.root)
+        (bundle / "extra").mkdir()
+        archive()
+        with self.assertRaisesRegex(ValueError, "wrong payload members"):
+            validate_payload(case, self.root)
+        (bundle / "extra").rmdir()
+        resource.unlink()
+        archive()
+        with self.assertRaisesRegex(ValueError, "invalid bundle input"):
+            validate_payload(case, self.root)
+        resource.symlink_to("../../Info.plist")
+        archive()
+        with self.assertRaisesRegex(ValueError, "invalid bundle input"):
+            validate_payload(case, self.root)
+
     def test_payload_member_types_and_link_targets(self):
         bundle = self.root / "Demo.app"
         bundle.mkdir()

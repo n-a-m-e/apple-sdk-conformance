@@ -468,15 +468,13 @@ def validate_payload(case, root):
                         for n in names), "signed application payload")
         inspect_bundle_members(tar, executable)
         if "main.o" in case["products"]:
-            expected = {name, executable}
-            for relative in sorted({"Info.plist"} | {r["destination"] for r in app.get("resources", [])}):
-                member = name + "/" + relative
-                require(members[member].isfile(), "invalid bundle input")
-                expected.add(member)
-                for parent in Path(member).parents:
-                    if str(parent) != ".":
-                        require(members[str(parent)].isdir(), "invalid bundle directory")
-                        expected.add(str(parent))
+            resources = {name + "/" + r["destination"] for r in app.get("resources", [])}
+            require(all(p in members and members[p].isfile() for p in resources), "invalid bundle input")
+            # Every actual ancestor was already checked above. Derive only
+            # the exact declared inventory here, not another tree validator.
+            expected = {executable, plist.name} | resources
+            expected |= {p.as_posix() for member in expected for p in Path(member).parents
+                         if p != Path(".")}
             require(names == expected, "wrong payload members")
         member = members[executable]
         require(member.isfile() and tar.extractfile(member).read() == (root / "executable").read_bytes(),
