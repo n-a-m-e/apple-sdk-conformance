@@ -301,6 +301,40 @@ class EvidenceTests(unittest.TestCase):
                 {"candidateReplica": i, "appleReplica": j, "matches": dict.fromkeys(names)}
                 for i in (1, 2) for j in (1, 2)])
 
+    def test_independent_outcome_differences_compare_inputs_without_common_products(self):
+        cases = [{"id": cid, "ref": cid} for cid in ("outcome", "inventory", "same", "missing")]
+        plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": [c["id"] for c in cases]}]}
+        complete = {"status": "complete", "stage": None, "exit": 0, "sha256": {"executables/a": "a"}}
+        failed = {"status": "build-failed", "stage": "build", "exit": 1, "sha256": {"executables/a": None}}
+        replicas = {
+            "outcome": [complete, failed],
+            "inventory": [complete, complete | {"sha256": {"executables/b": "b"}}],
+            "same": [failed, failed],
+            "missing": [complete, {"status": "missing"}],
+        }
+
+        def read(root, case, replica, identity, *, relink=False):
+            return {"exit": 0, "replica": replica}
+
+        def outcome(case, data, lock):
+            return replicas[case["id"]][data["replica"] - 1]
+
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", side_effect=read), \
+             patch("verify.verified_outcome", side_effect=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
+             patch("verify.independent_input_matches", return_value={"sdk.nar": False}) as inputs:
+            with self.assertRaises(SystemExit):
+                main()
+        self.assertEqual(inputs.call_count, 2)
+        rows = json.loads((self.root / "report/results.json").read_text())["observations"]
+        for cid in ("outcome", "inventory"):
+            self.assertEqual(rows[cid]["independentInputMatches"], {"sdk.nar": False})
+            self.assertTrue(all(match is None for match in rows[cid]["independentMatches"].values()))
+        for cid in ("same", "missing"):
+            self.assertNotIn("independentInputMatches", rows[cid])
+
     def test_reference_and_isolation_reuse_only_identical_artifact_pairs(self):
         cases = [{"id": "candidate", "ref": "apple", "products": ["executable"]},
                  {"id": "apple", "ref": "apple", "products": ["executable"]}]

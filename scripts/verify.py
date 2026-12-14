@@ -716,7 +716,13 @@ def main():
         names = product_names(case)
         a, b = products(case, 1), products(case, 2)
         row["independentMatches"] = compare_products(a, b, sorted(names), differences)
-        if any(match is False for match in row["independentMatches"].values()):
+        first, second = row["replicas"]
+        # A divergent native outcome or product inventory can establish a
+        # reproduction problem even when no common product survives for cmp.
+        measured = all(o["status"] in ("complete", "build-failed") for o in (first, second))
+        divergent = measured and (any(first.get(k) != second.get(k) for k in ("status", "stage", "exit"))
+                                   or a[1].keys() != b[1].keys())
+        if divergent or any(match is False for match in row["independentMatches"].values()):
             row["independentInputMatches"] = independent_input_matches(a, b)
         if case["id"] != case["ref"]:
             ref = definitions[case["ref"]]
