@@ -67,7 +67,7 @@ The final request runs the selected original Apple ld64 Makefiles, not lit. For 
 
 ### Controlled component isolation
 
-Use `isolation` with ordinary application groups, or select `component-isolation`. The generic control uses the newest original MiniDarwin SDK and its declared targets, rather than the historical version-aligned stub variant. The planner pools eligible isolation requests and their actual references across the selected groups, including across named scenarios. It pairs cases with the same fixture, target and direct-build profile for single-component changes or joint host+SDK changes. Unlike relinking, isolation groups do not impose separate pair boundaries. A host-only interpretation requires matching verified public SDK NARs; a joint host+SDK change does not isolate either alone.
+Use `isolation` with ordinary application groups, or select `component-isolation`. The generic control uses the newest original MiniDarwin SDK and the iSim SDK on their declared targets, rather than the historical version-aligned stub variant or a hardcoded simulator target. Apple references follow the selected target union. The planner pools eligible isolation requests and their actual references across the selected groups, including across named scenarios. It pairs cases with the same fixture, target and direct-build profile for single-component changes or joint host+SDK changes. Unlike relinking, isolation groups do not impose separate pair boundaries. A host-only interpretation requires matching verified public SDK NARs; a joint host+SDK change does not isolate either alone.
 
 ### Shared-object linker diagnostics
 

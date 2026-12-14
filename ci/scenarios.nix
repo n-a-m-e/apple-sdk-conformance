@@ -109,7 +109,7 @@ in {
       ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = openCompilers;
       })
-      ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "handmade" ]; })
+      ((linux [ "isim" ] sdks.isim.targets [ baselineLinker ]) // { apps = [ "handmade" ]; })
     ];
   };
   # The original and two explicitly prepared r21 variants share one

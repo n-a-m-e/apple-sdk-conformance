@@ -516,8 +516,17 @@ assert let
   p = focusedPlan "component-isolation";
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
   kinds = lib.uniqueStrings (map (pair: builtins.concatStringsSep "+" pair.changed) p.isolationPairs);
+  sdks = baseRegistry.sdks;
+  expectedTargets = {
+    ${mini} = sdks.${mini}.targets;
+    isim = sdks.isim.targets;
+    apple = sdks.${mini}.targets ++ sdks.isim.targets;
+  };
 in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
-  && lib.uniqueStrings (map (c: c.sdk) p.cases) == lib.uniqueStrings [ mini "isim" "apple" ]
+  && lib.uniqueStrings (map (c: c.sdk) p.cases) == builtins.attrNames expectedTargets
+  && builtins.all (sdk:
+    lib.uniqueStrings (map (c: c.target) (builtins.filter (c: c.sdk == sdk) p.cases))
+      == lib.uniqueStrings expectedTargets.${sdk}) (builtins.attrNames expectedTargets)
   && builtins.all (c: !(c.sdkDefinition ? stubPreparation)) p.cases
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.host == "macos" && c.compilerDefinition ? version) p.cases))
