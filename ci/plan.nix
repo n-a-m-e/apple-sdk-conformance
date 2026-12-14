@@ -128,17 +128,20 @@ let
     in map (id: applicationsById.${id}) keys;
   controlDimensions = c: builtins.removeAttrs (selection c) [ "app" "target" ];
   isolationCases = controlCases applicationGroups.isolation;
-  # Index only invariant dimensions. Preserve the original row traversal and
-  # comparison semantics without visiting unrelated fixtures or profiles.
-  isolationKey = c: builtins.toJSON [ c.app c.target (c.profile or null) ];
-  isolationGroups = builtins.groupBy isolationKey isolationCases;
-  isolationPairs = builtins.concatMap (left: lib.concatMap (right:
-    let a = controlDimensions left; b = controlDimensions right;
-        changed = builtins.filter (key: a.${key} != b.${key}) (builtins.attrNames a);
-    in lib.optional (left.id < right.id
-      && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
-      { inherit changed; left = left.id; right = right.id; }
-  ) isolationGroups.${isolationKey left}) isolationCases;
+  # Group by all dimensions that must stay fixed for each allowed contrast.
+  # The independent exhaustive test oracle checks the same pair inventory.
+  isolationPairs = builtins.sort (a: b: a.left < b.left
+    || (a.left == b.left && a.right < b.right)) (builtins.concatMap (changed:
+    let
+      key = c: builtins.toJSON [ c.app c.target (c.profile or null)
+        (builtins.removeAttrs (controlDimensions c) changed) ];
+      groups = builtins.groupBy key isolationCases;
+    in builtins.concatMap (rows: builtins.concatMap (left: lib.concatMap (right:
+      lib.optional (left.id < right.id
+        && builtins.all (dimension: left.${dimension} != right.${dimension}) changed)
+        { inherit changed; left = left.id; right = right.id; }
+    ) rows) rows) (builtins.attrValues groups)
+  ) [ [ "compiler" ] [ "host" ] [ "linker" ] [ "sdk" ] [ "host" "sdk" ] ]);
   # Pair the direct builds explicitly selected together, including their
   # independent references. The group owns the scope, not a host or linker ID.
   relinkKey = c: builtins.toJSON [ c.app c.target c.source ];
