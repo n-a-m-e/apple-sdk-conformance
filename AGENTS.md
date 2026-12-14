@@ -1,4 +1,4 @@
-**Current agent: agent4.**
+**Current agent: agent7.**
 
 ## Highest-priority repository instruction: GitHub API only
 
