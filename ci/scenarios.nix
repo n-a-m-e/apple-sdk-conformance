@@ -244,14 +244,9 @@ in {
     }) ];
   };
   optimisation = {
-    applications = [
-      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-        apps = handmadeOptimisations; compilers = openCompilers;
-      })
-      ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
-        apps = handmadeOptimisations; compilers = openCompilers ++ zigCompilers;
-      })
-    ];
+    applications = map (sdk: (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
+      apps = handmadeOptimisations; compilers = openCompilers ++ zigCompilers;
+    }) [ mini "scalino-ios" ];
   };
   # Full native directory discovery, not another maintained test inventory.
   macho-discovery = {

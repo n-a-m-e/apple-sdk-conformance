@@ -616,7 +616,7 @@ assert let
       == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
   ) (builtins.attrValues groups);
 in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
-  && check "llvm-test-suite";
+  && check "llvm-test-suite" && check "optimisation";
 # All registered original iSim projects have a named focused selection;
 # qualification remains an execution result, not a registration condition.
 assert let
@@ -642,16 +642,21 @@ assert let
   actual = lib.sort builtins.lessThan (map (c:
     builtins.toJSON { inherit (c) linker compiler; }) rows);
 in expected != [] && actual == expected;
-# Every optimisation profile receives the same Clang sweep on both SDKs;
+# Every optimisation profile receives the same compiler sweep on both SDKs;
 # SDK, target and linker remain fixed within each comparison.
 assert let
-  rows = builtins.filter (c: c.host == "linux" && c.compilerDefinition ? version)
-    (focusedPlan "optimisation").cases;
+  p = focusedPlan "optimisation";
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  registry = import ./registry.nix {};
   groups = builtins.groupBy (c: builtins.toJSON { inherit (c) app sdk target linker; }) rows;
-  expected = builtins.attrNames llvmReleases;
-in groups != {} && builtins.all (cs:
-  lib.uniqueStrings (map (c: c.compilerDefinition.version) cs) == expected
-) (builtins.attrValues groups);
+  expected = builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && builtins.elem d.executable [ "clang" "zig" ]) registry.compilers);
+  profiles = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
+in p.excluded == [] && groups != {}
+  && lib.uniqueStrings (map (c: c.sdk) rows) == lib.uniqueStrings [ mini "scalino-ios" ]
+  && lib.uniqueStrings (map (c: c.app) rows) == profiles
+  && builtins.all (cs: lib.uniqueStrings (map (c: c.compiler) cs) == expected)
+    (builtins.attrValues groups);
 # Open CMake tools remain selected on macOS, and unsupported native
 # project-toolchain combinations cannot silently become Apple builds.
 assert let
