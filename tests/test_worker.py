@@ -45,6 +45,10 @@ class WorkerTests(unittest.TestCase):
                                      "CMAKE_PROGRAM_PATH": "/undeclared/bin",
                                      "CMAKE_APPBUNDLE_PATH": "/undeclared/apps",
                                      "CMAKE_INSTALL_PREFIX": "/undeclared/install",
+                                     "CMAKE_CROSSCOMPILING_EMULATOR": "/undeclared/emulator",
+                                     "CMAKE_C_IMPLICIT_LINK_DIRECTORIES_EXCLUDE": "/selected/lib",
+                                     "CMAKE_CXX_IMPLICIT_LINK_LIBRARIES_EXCLUDE": "System",
+                                     "CMAKE_ASM_IMPLICIT_LINK_DIRECTORIES_EXCLUDE": "/selected/asm/lib",
                                      "CMAKE_C_COMPILER_LAUNCHER": "ccache",
                                      "CMAKE_CXX_LINKER_LAUNCHER": "/undeclared/linker-launcher",
                                      "CMAKE_ASM_COMPILER_LAUNCHER": "/undeclared/assembler-launcher",
@@ -272,6 +276,8 @@ class WorkerTests(unittest.TestCase):
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
                               "CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
                               "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
+                              "CMAKE_CROSSCOMPILING_EMULATOR", "CMAKE_C_IMPLICIT_LINK_DIRECTORIES_EXCLUDE",
+                              "CMAKE_CXX_IMPLICIT_LINK_LIBRARIES_EXCLUDE", "CMAKE_ASM_IMPLICIT_LINK_DIRECTORIES_EXCLUDE",
                               "CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_LINKER_LAUNCHER",
                               "CMAKE_ASM_COMPILER_LAUNCHER",
                               "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
@@ -547,7 +553,10 @@ class WorkerTests(unittest.TestCase):
             self.assertIn(f'set(CMAKE_FIND_USE_{registry} "FALSE")', Path("evidence/toolchain.cmake").read_text())
         for _, env, _ in self.commands:
             self.assertFalse({"CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
-                              "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX"} & env.keys())
+                              "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
+                              "CMAKE_CROSSCOMPILING_EMULATOR"} & env.keys())
+            self.assertFalse(any(k.startswith("CMAKE_") and k.endswith((
+                "_IMPLICIT_LINK_DIRECTORIES_EXCLUDE", "_IMPLICIT_LINK_LIBRARIES_EXCLUDE")) for k in env))
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())

@@ -52,13 +52,19 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         # Native CMake find commands otherwise search inherited locations.
         "CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
         "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
+        # No undeclared emulator may turn a cross-compilation probe into a
+        # host-specific execution, or change the native configuration result.
+        "CMAKE_CROSSCOMPILING_EMULATOR",
         "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
     }
-    # CMake initializes language-specific launchers from the environment;
-    # an inherited launcher could replace execution or reuse cached products.
+    # CMake initializes language-specific launchers and implicit-link
+    # exclusions from the environment. Preserve native driver detection
+    # rather than inherited execution or link-input substitutions.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("LIT_", "ISIM_")) and k not in overrides
-           and not (k.startswith("CMAKE_") and k.endswith(("_COMPILER_LAUNCHER", "_LINKER_LAUNCHER")))}
+           and not (k.startswith("CMAKE_") and k.endswith((
+               "_COMPILER_LAUNCHER", "_LINKER_LAUNCHER",
+               "_IMPLICIT_LINK_DIRECTORIES_EXCLUDE", "_IMPLICIT_LINK_LIBRARIES_EXCLUDE")))}
     # Zig's native cache overrides must point into the fresh case directory,
     # regardless of whether Zig is invoked directly or by an upstream builder.
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
