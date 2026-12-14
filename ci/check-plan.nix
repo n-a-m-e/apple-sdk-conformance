@@ -67,11 +67,18 @@ let
       p = entry.plan;
       registry = import ./registry.nix { inherit (entry) experiment; };
       packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
-      replicas = builtins.concatMap (host:
-        map (r: r // { inherit host; }) p.${host}.include
-      ) [ "linux" "macos" ];
-      replicasByShard = builtins.groupBy (r: r.shard) replicas;
       casesById = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
+      shardHost = s: casesById.${builtins.head s.caseIds}.host;
+      matrixCoverage = host: selected: matrix:
+        let
+          expected = builtins.concatMap (s: map (replica: {
+            shard = s.id; inherit (s) runner; inherit replica;
+          }) [ 1 2 ]) (builtins.filter (s: shardHost s == host) selected);
+          keys = rows: lib.sort builtins.lessThan (map builtins.toJSON rows);
+        in keys matrix.include == keys expected;
+      relinkDestinations = map (r: r.destination) p.relinks;
+      relinkShards = builtins.filter (s: builtins.any
+        (id: builtins.elem id relinkDestinations) s.caseIds) p.shards;
     in
     builtins.deepSeq p true
     && regressionCoverage entry
@@ -115,13 +122,12 @@ let
           || c.compilerDefinition.llvmToolsVersion == c.source.inspectVersion))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite"
       || (c.source ? inspectVersion) == (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey)) p.cases
-    && builtins.length replicas == 2 * builtins.length p.shards
-    && builtins.all (s:
-      let rows = replicasByShard.${s.id} or []; in
-      lib.sort builtins.lessThan (map (r: r.replica) rows) == [ 1 2 ]
-      && builtins.all (r: r.runner == s.runner
-        && builtins.all (id: casesById.${id}.host == r.host) s.caseIds) rows
-    ) p.shards;
+    && builtins.all (s: s.caseIds != []
+      && builtins.all (id: casesById.${id}.host == shardHost s) s.caseIds) p.shards
+    && matrixCoverage "linux" p.shards p.linux
+    && matrixCoverage "macos" p.shards p.macos
+    && matrixCoverage "linux" relinkShards p.relinkLinux
+    && matrixCoverage "macos" relinkShards p.relinkMacos;
   registryChecks = import ./check-registry.nix;
   llvmReleases = (import ./sources.nix).llvmReleases;
   baseline = (import ./sources.nix).newestLLVM;
@@ -469,13 +475,6 @@ assert let
     { destination = pair.left; origin = pair.right; }
     { destination = pair.right; origin = pair.left; }
   ]) expectedPairs;
-  matrixCoverage = host: matrix:
-    let destinations = lib.uniqueStrings (map (r: r.destination)
-          (builtins.filter (r: byId.${r.destination}.host == host) p.relinks));
-        selected = builtins.filter (shard: builtins.any (id: builtins.elem id destinations) shard.caseIds) p.shards;
-    in lib.sort builtins.lessThan (map (r: r.shard + ":" + toString r.replica) matrix.include)
-      == lib.sort builtins.lessThan (builtins.concatMap (shard: map (replica:
-          shard.id + ":" + toString replica) [ 1 2 ]) selected);
 in p.excluded == [] && expectedPairs != []
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.linker == moldLinker) candidates)) == versions
@@ -486,7 +485,6 @@ in p.excluded == [] && expectedPairs != []
   && builtins.length p.relinkPairs == builtins.length expectedPairs
   && pairKeys (map (r: builtins.removeAttrs r [ "id" ]) p.relinks) == pairKeys expectedDirections
   && builtins.length p.relinks == builtins.length expectedDirections
-  && matrixCoverage "linux" p.relinkLinux && matrixCoverage "macos" p.relinkMacos
   && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
     a.app == b.app && a.target == b.target
     && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
