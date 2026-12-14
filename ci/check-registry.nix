@@ -14,6 +14,14 @@ assert rejects (_: { apps = {}; });
 assert rejects (base: { linkers.llvm22 = base.linkers.llvm22; });
 assert rejects (base: { linkers."llvm22-clang" = base.linkers.llvm22; });
 assert builtins.deepSeq narLock true;
+assert let
+  versions = builtins.attrNames sources.llvmReleases;
+in builtins.all (v:
+  registry.compilers."llvm${v}-clang-macos" ==
+    (registry.compilers."llvm${v}-clang" // { hosts = [ "macos" ]; })
+  && registry.linkers."llvm${v}-upstream-macos" ==
+    (registry.linkers."llvm${v}-upstream" // { hosts = [ "macos" ]; })
+) versions;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));

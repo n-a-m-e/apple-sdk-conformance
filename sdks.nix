@@ -53,7 +53,7 @@ let
   # Partial controls retain original headers and exports without completion or retargeting.
   partial = sourceKey: targets: layout:
     control { kind = "layout"; inherit sourceKey layout; } // { inherit targets; };
-in {
+  registry = {
     gamepack-mini = partial "gamepack-mini" [ "device" "simulator" ] { "usr/include" = "tools/winbuild/darwin-stubs/include"; };
     refract-own-sdk = partial "refract-ios" [ "device" ] { "usr/include" = "tools/ios-minimal-sdk/include"; "usr/lib" = "tools/ios-minimal-sdk/lib"; };
     mine-darwin = partial "mine-darwin" [ "device" "simulator" ] { "usr/include" = "sdk/include"; };
@@ -196,11 +196,17 @@ in {
       stubPreparation.base = "minidarwin-21";
     };
     minidarwin-21-aligned = miniAligned;
-    minidarwin-21-aligned-macos = miniAligned // { host = "macos"; };
   }
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";
     value = control { kind = "tree"; inherit ((import ./ci/lit-suite.nix).matching.${version}) sourceKey;
       root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; }
       // { targets = [ "simulator" "simulator-arm64" ]; };
-  }) (import ./ci/lit-suite.nix).versions)
+  }) (import ./ci/lit-suite.nix).versions);
+  portable = builtins.filter (name: let d = registry.${name}; in
+    d.host == "linux" && (d.assembly.kind or null) == "archive"
+  ) (builtins.attrNames registry);
+in registry // builtins.listToAttrs (map (name: {
+  name = name + "-macos";
+  value = registry.${name} // { host = "macos"; };
+}) portable)

@@ -72,7 +72,9 @@ let
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
   uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
-  requestedRows = map makeCase (uniqueRequests (builtins.concatMap expand (select "applications")
+  applicationRequests = builtins.concatMap (key: builtins.concatMap expand (select key))
+    [ "applications" "isolation" "sharedObjects" ];
+  requestedRows = map makeCase (uniqueRequests (applicationRequests
     ++ lib.optionals focused (experiment.cases or [])));
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
@@ -92,9 +94,8 @@ let
   applicationsById = byId applicationRows;
   applicationCases = builtins.attrValues applicationsById;
   # Only explicitly selected control fixtures participate in these comparisons.
-  controlCases = scenario:
-    let requests = if builtins.elem scenario selected then
-      builtins.concatMap expand scenarios.${scenario}.applications else [];
+  controlCases = groups:
+    let requests = builtins.concatMap expand groups;
         keys = lib.uniqueStrings (map caseId (requests ++ map referenceFor requests));
     in map (id: applicationsById.${id}) (builtins.filter (id: builtins.hasAttr id applicationsById) keys);
   controlDimensions = c: {
@@ -103,7 +104,7 @@ let
     compiler = builtins.removeAttrs c.compilerDefinition [ "hosts" ];
     linker = builtins.removeAttrs c.linkerDefinition [ "hosts" ];
   };
-  isolationCases = controlCases "component-isolation";
+  isolationCases = controlCases (select "isolation");
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:
     let a = controlDimensions left; b = controlDimensions right;
         changed = builtins.filter (key: a.${key} != b.${key}) (builtins.attrNames a);
@@ -113,7 +114,7 @@ let
       { inherit changed; left = left.id; right = right.id; }
   ) isolationCases) isolationCases;
   relinkCases = builtins.filter (c: c.host == "linux" && c.ref != c.id
-    && c.appDefinition.kind == "direct") (controlCases "shared-object-linking");
+    && c.appDefinition.kind == "direct") (controlCases (select "sharedObjects"));
   relinkPairs = map (c: { left = c.id; right = c.ref; }) relinkCases
     ++ builtins.concatMap (left: lib.concatMap (right:
       lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
@@ -226,10 +227,10 @@ let
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios
-  && builtins.all (key: builtins.elem key [ "applications" "regressions" ])
+  && builtins.all (key: builtins.elem key [ "applications" "regressions" "isolation" "sharedObjects" ])
     (builtins.attrNames scenarios.${level})) selected;
 assert !focused || builtins.all (key: builtins.elem key
-  [ "name" "hypothesis" "scenarios" "applications" "cases" "regressions" "components" ])
+  [ "name" "hypothesis" "scenarios" "applications" "cases" "regressions" "components" "isolation" "sharedObjects" ])
   (builtins.attrNames experiment);
 assert unique (ids requestedRows);
 assert builtins.length references == builtins.length (builtins.attrNames referencesById);

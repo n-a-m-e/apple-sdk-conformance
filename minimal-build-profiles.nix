@@ -9,6 +9,8 @@
   handmade = rec {
     sdkVersion = (import ./xcode-policy.nix).iosSDKVersion;
     deploymentVersion = "17.0";
+    # Historical Handmade C control, not a planner constraint.
+    baselineLLVM = "22";
     targets = {
       device = "arm64-apple-ios${deploymentVersion}";
       simulator = "x86_64-apple-ios${deploymentVersion}-simulator";

@@ -48,7 +48,6 @@ let
       value = upstream version // llvmVariants.${suffix};
     }) (builtins.attrNames llvmVariants)) versions);
 in {
-  llvm22-upstream-macos = upstream "22" // { hosts = [ "macos" ]; };
   apple-modern = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-modern";
     executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
   apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";
@@ -87,4 +86,7 @@ in {
   forged = independent "forged" "ld64.sold";
   cctools = classic "cctools";
   cctools-current = classic "cctools-current";
-} // llvmLinkers
+} // llvmLinkers // builtins.listToAttrs (map (version: {
+  name = "llvm" + version + "-upstream-macos";
+  value = upstream version // { hosts = [ "macos" ]; };
+}) versions)

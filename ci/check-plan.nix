@@ -31,8 +31,10 @@ let
   applicationCoverage = entry: registry:
     let
       select = c: { inherit (c) app target sdk compiler linker; };
-      groups = builtins.concatMap (name: scenarios.${name}.applications or []) entry.plan.selected
-        ++ (if entry.experiment == null then [] else entry.experiment.applications or []);
+      groups = builtins.concatMap (key:
+        builtins.concatMap (name: scenarios.${name}.${key} or []) entry.plan.selected
+        ++ (if entry.experiment == null then [] else entry.experiment.${key} or []))
+        [ "applications" "isolation" "sharedObjects" ];
       requested = builtins.groupBy builtins.toJSON (builtins.concatMap (g: lib.mapCartesianProduct (c: c) {
         app = g.apps; target = g.targets; sdk = g.sdks; compiler = g.compilers; linker = g.linkers;
       }) groups ++ (if entry.experiment == null then [] else entry.experiment.cases or []));
@@ -334,6 +336,9 @@ assert let
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
   kinds = lib.uniqueStrings (map (pair: builtins.concatStringsSep "+" pair.changed) p.isolationPairs);
 in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
+  && lib.uniqueStrings (map (c: c.compilerDefinition.version)
+    (builtins.filter (c: c.host == "macos" && c.compilerDefinition ? version) p.cases))
+    == builtins.attrNames llvmReleases
   && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
@@ -349,6 +354,18 @@ in p.excluded == [] && builtins.length p.relinkPairs == 6 && builtins.length p.r
     && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
   && builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
+# The same group declarations work without a named scenario.
+assert let
+  e = { name = "direct-control-groups"; hypothesis = "No named scenario dispatch";
+    inherit (scenarios.component-isolation) isolation;
+    inherit (scenarios.shared-object-linking) sharedObjects;
+  };
+  p = resolve "focused" e;
+  named = resolve "focused" { name = "named-controls"; hypothesis = e.hypothesis;
+    scenarios = [ "component-isolation" "shared-object-linking" ]; };
+in validate { experiment = e; plan = p; }
+  && p.cases == named.cases && p.isolationPairs == named.isolationPairs
+  && p.relinks == named.relinks;
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

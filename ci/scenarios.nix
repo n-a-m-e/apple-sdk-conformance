@@ -9,6 +9,12 @@ let
   sim = [ "simulator" ];
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
+  baseline = (import ../minimal-build-profiles.nix).handmade.baselineLLVM;
+  clang = version: "llvm" + version + "-clang";
+  lld = version: "llvm" + version + "-upstream";
+  patched = version: "llvm" + version;
+  baselineCompiler = clang baseline;
+  baselineLinker = lld baseline;
   compilerRegistry = import ./compilers.nix;
   compilerNames = executables: builtins.filter (name:
     let d = compilerRegistry.${name}; in builtins.elem "linux" d.hosts
@@ -16,17 +22,17 @@ let
   ) (builtins.attrNames compilerRegistry);
   sdks = import ../sdks.nix;
   sdkNames = predicate: builtins.filter (name:
-    !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
+    sdks.${name}.host == "linux" && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
     inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
   linux = sdks: targets: linkers: {
-    inherit sdks targets linkers; apps = basic; compilers = [ "llvm22-clang" ];
+    inherit sdks targets linkers; apps = basic; compilers = [ baselineCompiler ];
   };
-  sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" "cctools" ]) names;
+  sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ baselineLinker "cctools" ]) names;
   suites = apps: sdks: {
     inherit apps sdks; targets = [ "device" ];
-    compilers = [ "llvm22-clang" ]; linkers = [ "llvm22-upstream" ];
+    compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
   };
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
@@ -64,27 +70,27 @@ let
   ];
   full = [
     (native basic both [ "apple-classic" ])
-    (linux [ "minidarwin-21" ] both [ "llvm22" "cctools" "llvm22-upstream" "llvm22-pristine" "mold-upstream" ])
-    (linux [ "isim" "ravynos" ] sim [ "mold" "llvm22" "cctools" ])
-    (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ "llvm22" "cctools" ])
-    (linux [ "scalino-ios" ] allTargets [ "llvm22" "llvm22-upstream" "cctools" ])
-    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
+    (linux [ "minidarwin-21" ] both [ (patched baseline) "cctools" baselineLinker "llvm22-pristine" "mold-upstream" ])
+    (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
+    (linux [ "scalino" "puredarwin" "zig-darwin-017" "tinygo-macos" ] both [ (patched baseline) "cctools" ])
+    (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
+    ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
   ];
   experimental = [
-    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
+    ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
     (linux [ "minidarwin-21" ] both lldVariants)
-    ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
+    ((linux [ "isim" ] sim [ baselineLinker ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
     # Framework/header coverage probes; unsupported SDK contents are measured failures.
-    ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+    ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
-    ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
+    ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-    ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+    ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
       compilers = map (v: "llvm" + v + "-clang") versions;
     })
   ];
@@ -106,34 +112,41 @@ in {
   # Fixed-component controls use the same fixture, explicit open compiler
   # metadata, and the same verified public SDK recipe on either host.
   component-isolation = {
-    applications = [
-      ((linux [ "minidarwin-21-aligned" ] both [ "llvm22-upstream" "mold" ]) // { apps = [ "handmade" ]; })
-      ((linux [ "minidarwin-21-aligned" ] both [ "llvm22-upstream" ]) // {
-        apps = [ "handmade" ]; compilers = [ "llvm21-clang" ];
-      })
-      ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "handmade" ]; })
+    # Matched toolchains across hosts for every pinned release.
+    isolation = builtins.concatMap (version: [
+      {
+        apps = [ "handmade" ]; targets = both;
+        sdks = [ "minidarwin-21-aligned" ];
+        compilers = [ (clang version) ]; linkers = [ (lld version) ];
+      }
       {
         apps = [ "handmade" ]; targets = both;
         sdks = [ "apple" "minidarwin-21-aligned-macos" ];
-        compilers = [ "llvm22-clang-macos" ]; linkers = [ "llvm22-upstream-macos" ];
+        compilers = [ (clang version + "-macos") ]; linkers = [ (lld version + "-macos") ];
       }
+    ]) versions ++ [
+      ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker ]) // {
+        apps = [ "handmade" ]; compilers = map clang versions;
+      })
+      ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "handmade" ]; })
     ];
   };
   # Deliberate relinks are separate from the fresh compilation cases.
   shared-object-linking = {
-    applications = [
-      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" "llvm22-upstream" ]) // { apps = [ "handmade" ]; })
+    sharedObjects = [
+      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" baselineLinker ]) // { apps = [ "handmade" ]; })
     ];
   };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [
-      (linux (sdkNames (d: d.host == "linux")) allTargets [ "llvm22-upstream" ])
+      (linux (sdkNames (d: d.host == "linux")) allTargets [ baselineLinker ])
     ];
   };
   framework-headers = {
     applications = map (sdk:
-      (linux [ sdk ] sdks.${sdk}.targets [ "llvm22-upstream" ]) // {
+      (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
         apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
       }) [
         "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers"
@@ -148,21 +161,21 @@ in {
         (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
           && !(d ? emulatedToolIdentity))))
     ];
-    regressions = map (linker: { inherit linker; compiler = "llvm22-clang"; })
+    regressions = map (linker: { inherit linker; compiler = baselineCompiler; })
       (linkerNames (d: builtins.elem "linux" d.hosts && d.executable == "aarch64-apple-darwin14-ld"));
   };
   alternative-compilers = {
     applications = [
-      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ];
       })
-      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
         apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ];
       })
-      ((linux [ "minidarwin-21" ] sim [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" ] sim [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
       })
-      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ];
       })
     ];
@@ -178,22 +191,22 @@ in {
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   zig-sdks = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "layout" && d.assembly ? nixpkgs)) both [ "llvm22-upstream" "cctools" ]) ];
+    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "layout" && d.assembly ? nixpkgs)) both [ baselineLinker "cctools" ]) ];
   };
   zig-compilers = {
     applications = [
-      ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
         apps = [ "handmade" "zig-c" ]; compilers = compilerNames [ "zig" ];
       })
       # Keep the independent Clang control for the original Zig C fixture.
-      ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
         apps = [ "zig-c" ];
       })
     ];
   };
   zig-embed = {
-    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ "llvm22-upstream" ]) // {
-      apps = [ "zig-c-embed" ]; compilers = [ "llvm22-clang" "llvm23-clang" "zig16-cc" "zig17-cc" ];
+    applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
+      apps = [ "zig-c-embed" ]; compilers = [ baselineCompiler "llvm23-clang" "zig16-cc" "zig17-cc" ];
     }) ];
   };
   # Explicitly focused full suite catalog; routine selections remain narrower.
@@ -203,11 +216,11 @@ in {
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
-    applications = [ (linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ "llvm22-upstream" "llvm22" ]) ];
+    applications = [ (linux [ "llvm22-simulator-fixture" ] [ "simulator" "simulator-arm64" ] [ baselineLinker (patched baseline) ]) ];
   };
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
-    applications = [ ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // {
+    applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {
       apps = let catalog = import ./apps.nix; in builtins.filter (name:
         let a = catalog.${name}; in (a.sourceKey or null) == "isim"
           && builtins.match "isim/samples/.+" (a.directory or "") != null
@@ -216,12 +229,12 @@ in {
   };
   optimisation = {
     applications = [
-      ((linux [ "minidarwin-21" ] both [ "llvm22-upstream" ]) // {
+      ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
         apps = handmadeOptimisations;
       })
-      ((linux [ "scalino-ios" ] allTargets [ "llvm22-upstream" ]) // {
+      ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
         apps = handmadeOptimisations;
-        compilers = [ "llvm22-clang" "zig16-cc" "zig17-cc" ];
+        compilers = [ baselineCompiler "zig16-cc" "zig17-cc" ];
       })
     ];
   };
@@ -248,7 +261,7 @@ in {
       lldVariants;
   };
   smoke = { applications = applications.smoke; };
-  full = { applications = applications.full; regressions = cross [ "llvm22" ] ++ matching suite.tests [ "llvm22" "llvm22-upstream" ]; };
+  full = { applications = applications.full; regressions = cross [ (patched baseline) ] ++ matching suite.tests [ (patched baseline) baselineLinker ]; };
   experimental = {
     # Explicit routine scope: registering a new research suite never enables it.
     applications = applications.experimental ++ [
@@ -263,6 +276,6 @@ in {
       ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
     ];
     regressions = cross lldVariants
-      ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = "llvm22-clang"; }];
+      ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = baselineCompiler; }];
   };
 }

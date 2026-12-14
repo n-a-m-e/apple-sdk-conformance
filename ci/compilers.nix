@@ -48,14 +48,12 @@ in {
     compileSteps = [[ "{compiler}" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ]];
   };
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; compileSteps = driver []; };
-  # Same locked open compiler definition on the other host, only for controls.
-  llvm22-clang-macos = llvmCompiler "22" // { hosts = [ "macos" ]; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = native sources.zigReleases.${version}.package "zig" // {
     inherit (sources.zigReleases.${version}) nixpkgs release;
     compileSteps = driver [ "cc" ]; };
-}) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
-  name = "llvm" + version + "-clang";
-  value = llvmCompiler version;
-}) versions)
+}) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (builtins.concatMap (version: map (host: {
+  name = "llvm" + version + "-clang" + (if host == "linux" then "" else "-" + host);
+  value = llvmCompiler version // { hosts = [ host ]; };
+}) [ "linux" "macos" ]) versions)
