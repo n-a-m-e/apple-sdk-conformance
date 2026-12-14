@@ -43,6 +43,14 @@ assert builtins.all (version:
   in d.executable == "zig" && d.package == pin.package
     && d.nixpkgs == pin.nixpkgs && d.release == pin.release
 ) (builtins.attrNames sources.zigReleases);
+# Every header-bearing Zig release resolves to its original package pin.
+assert builtins.all (version:
+  let a = registry.sdks.${sources.zigSDKName version}.assembly;
+      pin = sources.zigReleases.${version};
+  in builtins.intersectAttrs { package = null; nixpkgs = null; release = null; } a
+    == builtins.intersectAttrs { package = null; nixpkgs = null; release = null; } pin
+    && a.layout."usr/include" == "lib/zig/libc/include/" + pin.headers
+) sources.zigSDKVersions;
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));

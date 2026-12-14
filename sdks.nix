@@ -2,7 +2,7 @@ let
   sources = import ./ci/sources.nix;
   llvmTool = source: sources.llvmPackage sources.lock.buildLLVM.${source};
   zigReleases = builtins.listToAttrs (map (version: {
-    name = "zig-darwin-0" + version;
+    name = sources.zigSDKName version;
     value = let release = sources.zigReleases.${version}; in control {
       kind = "layout";
       inherit (release) nixpkgs package release;
@@ -11,7 +11,7 @@ let
         "usr/lib/libSystem.tbd" = "lib/zig/libc/darwin/libSystem.tbd";
       };
     };
-  }) (builtins.filter (version: sources.zigReleases.${version} ? headers) (builtins.attrNames sources.zigReleases)));
+  }) sources.zigSDKVersions);
   mini = sources.sdkReleases.minidarwin;
   miniReleases = builtins.listToAttrs (map (version: {
     name = "minidarwin-" + version;

@@ -501,6 +501,19 @@ in linuxSDKs smoke == [ mini ]
   && builtins.all (v: builtins.compareVersions
     (lib.removePrefix "minidarwin-" mini) v >= 0)
     (builtins.attrNames sources.sdkReleases.minidarwin.versions);
+# SDK-family selection follows its source catalog rather than inferring
+# provenance from a generic SDK assembly layout.
+assert let
+  sources = import ./sources.nix;
+  sdks = (import ./registry.nix { experiment = null; }).sdks;
+  p = focusedPlan "zig-sdks";
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  expected = lib.uniqueStrings (map sources.zigSDKName sources.zigSDKVersions);
+in expected != [] && p.excluded == []
+  && lib.uniqueStrings (map (c: c.sdk) rows) == expected
+  && builtins.all (sdk:
+    lib.uniqueStrings (map (c: c.target) (builtins.filter (c: c.sdk == sdk) rows))
+      == lib.uniqueStrings sdks.${sdk}.targets) expected;
 # Expanded focused version sweeps use registered identities, not fixed lists.
 assert let
   registry = import ./registry.nix { experiment = null; };

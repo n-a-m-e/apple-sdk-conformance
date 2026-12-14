@@ -11,8 +11,10 @@ let
     else inputs.${name}.legacyPackages.${pkgs.system};
   newest = release: versions: builtins.head (builtins.sort
     (a: b: builtins.compareVersions (release a) (release b) > 0) versions);
+  zigSDKVersions = builtins.filter (v: lock.zig.${v} ? headers) (builtins.attrNames lock.zig);
+  zigSDKName = v: "zig-darwin-0" + v;
 in {
-  inherit lock uri flakeInputs packageSet newest;
+  inherit lock uri flakeInputs packageSet newest zigSDKVersions zigSDKName;
   releaseAsset = pkgs: release: asset: pkgs.fetchurl {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;
@@ -34,8 +36,7 @@ in {
   # Numeric release ordering, not lexicographic attribute order.
   newestLLVM = newest (v: lock.llvm.${v}.version) (builtins.attrNames lock.llvm);
   newestMiniDarwinSDK = "minidarwin-" + newest (v: v) (builtins.attrNames lock.sdk.minidarwin.versions);
-  newestZigSDK = "zig-darwin-0" + newest (v: lock.zig.${v}.release)
-    (builtins.filter (v: lock.zig.${v} ? headers) (builtins.attrNames lock.zig));
+  newestZigSDK = zigSDKName (newest (v: lock.zig.${v}.release) zigSDKVersions);
   zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {
     package = "zig_0_" + version;
   }) lock.zig;

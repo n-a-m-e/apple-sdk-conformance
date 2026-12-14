@@ -123,7 +123,7 @@ in {
       ]) versions ++ [
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker ]) // {
-        apps = [ "handmade" ]; compilers = map clang versions;
+        apps = [ "handmade" ]; compilers = openCompilers;
       })
       ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "handmade" ]; })
     ];
@@ -194,12 +194,12 @@ in {
       (sdkNames (d: (d.repo or null) == sources.sdkReleases.minidarwin.repo));
   };
   zig-sdks = {
-    applications = [ (linux (sdkNames (d: (d.assembly.kind or null) == "layout" && d.assembly ? nixpkgs)) both [ baselineLinker "cctools" ]) ];
+    applications = sdkReleases (map sources.zigSDKName sources.zigSDKVersions);
   };
   zig-compilers = {
     applications = [
       ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
-        apps = [ "handmade" "zig-c" ]; compilers = compilerNames [ "zig" ];
+        apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
       })
       # Keep independent Clang controls for the original Zig C fixture.
       ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
