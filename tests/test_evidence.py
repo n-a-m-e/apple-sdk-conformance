@@ -573,6 +573,23 @@ class EvidenceTests(unittest.TestCase):
         archive(("Demo.app/alias", tarfile.SYMTYPE, "resource"),
                 ("Demo.app/hard", tarfile.LNKTYPE, "Demo.app/resource"))
         validate_payload(case, self.root)
+        # Framework-style aliases through another directory symlink.
+        archive(("Demo.app/Versions", tarfile.DIRTYPE, ""),
+                ("Demo.app/Versions/A", tarfile.DIRTYPE, ""),
+                ("Demo.app/Versions/Current", tarfile.SYMTYPE, "A"),
+                ("Demo.app/Current", tarfile.SYMTYPE, "Versions/Current"))
+        validate_payload(case, self.root)
+        # Lexically this target stays in Demo.app; following the first link
+        # before ".." instead reaches outside the bundle.
+        archive(("Demo.app/sub", tarfile.DIRTYPE, ""),
+                ("Demo.app/sub/up", tarfile.SYMTYPE, ".."),
+                ("Demo.app/escape", tarfile.SYMTYPE, "sub/up/../outside"))
+        with self.assertRaisesRegex(ValueError, "external payload symlink"):
+            validate_payload(case, self.root)
+        archive(("Demo.app/a", tarfile.SYMTYPE, "b"),
+                ("Demo.app/b", tarfile.SYMTYPE, "a"))
+        with self.assertRaisesRegex(ValueError, "cyclic payload symlink"):
+            validate_payload(case, self.root)
         for member, error in (
             (("Demo.app/pipe", tarfile.FIFOTYPE, ""), "unsupported payload member type"),
             (("Demo.app/alias", tarfile.SYMTYPE, "/etc/passwd"), "external payload symlink"),

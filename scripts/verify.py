@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import plistlib
-import posixpath
 import re
 from pathlib import Path
 import subprocess
@@ -363,6 +362,41 @@ def application(case, data):
     return outcome
 
 
+def validate_payload_symlinks(members, name):
+    # Resolve against the archived tree, not the host filesystem. Expand a
+    # symlink before consuming subsequent ".." components, as POSIX does.
+    # Memoize resolved link destinations and reject cycles.
+    resolved = {}
+    active = set()
+
+    def resolve(link):
+        if link in resolved:
+            return resolved[link]
+        require(link not in active, "cyclic payload symlink")
+        active.add(link)
+        target = members[link].linkname
+        require(target and not target.startswith("/"), "external payload symlink")
+        parts = link.split("/")[:-1]
+        for component in target.split("/"):
+            if component in ("", "."):
+                continue
+            if component == "..":
+                require(len(parts) > 1, "external payload symlink")
+                parts.pop()
+            else:
+                parts.append(component)
+                candidate = "/".join(parts)
+                if candidate in members and members[candidate].issym():
+                    parts = list(resolve(candidate))
+        active.remove(link)
+        resolved[link] = tuple(parts)
+        return resolved[link]
+
+    for path, member in members.items():
+        if member.issym():
+            require(resolve(path)[0] == name, "external payload symlink")
+
+
 def validate_payload(case, root):
     app = case["appDefinition"]
     leaf = app["leaf"]
@@ -389,11 +423,7 @@ def validate_payload(case, root):
             if member.islnk():
                 require(member.linkname in members and members[member.linkname].isfile(),
                         "hard link has no regular payload target")
-            if member.issym():
-                target = posixpath.normpath(posixpath.join(posixpath.dirname(member.name), member.linkname))
-                require(member.linkname and not posixpath.isabs(member.linkname)
-                        and (target == name or target.startswith(name + "/")),
-                        "external payload symlink")
+        validate_payload_symlinks(members, name)
         plist = members[name + "/Info.plist"]
         require(plist.isfile(), "nonregular Info.plist")
         require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,
