@@ -7,6 +7,12 @@ let
   example = import ../experiment.example.nix;
   resolve = scope: experiment: import ./plan.nix { inherit lib scope experiment; };
   scenarios = import ./scenarios.nix;
+  # Independent exhaustive oracle for unordered pairs; never use the
+  # planner's grouping implementation to validate its own output.
+  allPairs = rows: predicate: builtins.concatMap (a: lib.concatMap (b:
+    lib.optional (a.id < b.id && predicate a b) { left = a.id; right = b.id; }
+  ) rows) rows;
+  pairKeys = pairs: lib.sort builtins.lessThan (map builtins.toJSON pairs);
   focusedNames = lib.subtractLists scopes (builtins.attrNames scenarios);
   # Check the native request contract for every plan, not individual
   # scenario names or a second list of expected upstream tests.
@@ -478,20 +484,17 @@ assert let
   pairs = builtins.concatMap (target: let
     rows = builtins.filter (c: c.target == target && c.host == "linux") public;
     ref = byId.${(builtins.head rows).ref};
-    all = rows ++ [ ref ];
-    in builtins.concatMap (a: map (b: { left = a.id; right = b.id; })
-      (builtins.filter (b: a.id < b.id) all)) all) targets;
+    in allPairs (rows ++ [ ref ]) (_: _: true)) targets;
   controls = builtins.filter (pair: pair.changed == [ "sdk" ] || pair.changed == [ "host" ]) p.isolationPairs;
-  expectedControls = builtins.concatMap (a: lib.concatMap (b:
-    lib.optional (a.id < b.id && a.target == b.target
-      && ((a.host == b.host && a.sdk != b.sdk) || (a.sdk == b.sdk && a.host != b.host)))
-      { left = a.id; right = b.id; changed = if a.host == b.host then [ "sdk" ] else [ "host" ]; }
-  ) public) public;
+  expectedControls = map (pair: pair // {
+    changed = if byId.${pair.left}.host == byId.${pair.right}.host then [ "sdk" ] else [ "host" ];
+  }) (allPairs public (a: b: a.target == b.target
+    && ((a.host == b.host && a.sdk != b.sdk) || (a.sdk == b.sdk && a.host != b.host))));
 in p.excluded == [] && keys actual == keys expected
   && builtins.all (c: c.compiler == baselineCompiler && c.linker == baselineLinker
     && c.app == "handmade") public
-  && keys controls == keys expectedControls
-  && keys p.relinkPairs == keys pairs;
+  && pairKeys controls == pairKeys expectedControls
+  && pairKeys p.relinkPairs == pairKeys pairs;
 # Exercise several fixtures, targets and profiles in one selection. Compare
 # the indexed control pairing with the independent exhaustive definition.
 assert let
@@ -507,22 +510,18 @@ assert let
   };
   p = resolve "focused" e;
   rows = p.cases;
-  allPairs = predicate: builtins.concatMap (a: lib.concatMap (b:
-    lib.optional (a.id < b.id && a.app == b.app && a.target == b.target
-      && predicate a b) { left = a.id; right = b.id; }
-  ) rows) rows;
+  compatible = a: b: a.app == b.app && a.target == b.target;
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows);
   changed = a: b: builtins.filter (k: a.${k} != b.${k}) [ "compiler" "host" "linker" "sdk" ];
   expectedIsolation = map (pair: pair // {
     changed = changed byId.${pair.left} byId.${pair.right};
-  }) (allPairs (a: b: let diff = changed a b; in a.profile == b.profile
+  }) (allPairs rows (a: b: let diff = changed a b; in compatible a b && a.profile == b.profile
     && (builtins.length diff == 1 || diff == [ "host" "sdk" ])));
-  expectedRelinks = allPairs (a: b: a.source == b.source);
-  keys = pairs: lib.sort builtins.lessThan (map builtins.toJSON pairs);
+  expectedRelinks = allPairs rows (a: b: compatible a b && a.source == b.source);
 in validate { experiment = e; plan = p; }
   && p.excluded == [] && expectedIsolation != [] && expectedRelinks != []
-  && keys p.isolationPairs == keys expectedIsolation
-  && keys p.relinkPairs == keys expectedRelinks;
+  && pairKeys p.isolationPairs == pairKeys expectedIsolation
+  && pairKeys p.relinkPairs == pairKeys expectedRelinks;
 assert let
   check = scenario: moldLinker: versions: let
   p = focusedPlan scenario;
@@ -558,14 +557,11 @@ assert let
   candidates = builtins.filter (c: c.host == "linux") p.cases;
   references = builtins.filter (c: c.host == "macos") p.cases;
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
-  keys = rows: lib.sort builtins.lessThan (map builtins.toJSON rows);
   groups = builtins.groupBy (c: builtins.toJSON [ c.sdk c.target ]) candidates;
   expected = builtins.concatMap (sdk: map (target: builtins.toJSON [ sdk target ])
     registry.sdks.${sdk}.targets) [ mini "scalino-ios" ];
   pairs = builtins.concatMap (rows:
-    let ref = byId.${(builtins.head rows).ref}; all = rows ++ [ ref ];
-    in builtins.concatMap (a: map (b: { left = a.id; right = b.id; })
-      (builtins.filter (b: a.id < b.id) all)) all
+    allPairs (rows ++ [ byId.${(builtins.head rows).ref} ]) (_: _: true)
   ) (builtins.attrValues groups);
 in p.excluded == [] && builtins.attrNames groups == lib.uniqueStrings expected
   && builtins.all (rows: builtins.length rows == 3
@@ -576,7 +572,7 @@ in p.excluded == [] && builtins.attrNames groups == lib.uniqueStrings expected
     && builtins.all (c: c.compiler == baselineCompiler && c.app == "handmade") rows
   ) (builtins.attrValues groups)
   && builtins.all (c: c.linker == "apple-modern" && c.compiler == "apple-clang") references
-  && keys p.relinkPairs == keys pairs;
+  && pairKeys p.relinkPairs == pairKeys pairs;
 assert builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 # The same group declarations work without a named scenario.
