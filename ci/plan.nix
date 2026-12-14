@@ -230,12 +230,18 @@ let
   # only shard coordinates; workers read full definitions from the archived plan.
   shards = lib.concatLists (lib.mapAttrsToList (host: rows:
     let runner = runners.${host};
-        n = builtins.length rows;
+        # Keep cheap direct fixtures with the same dependency roots adjacent.
+        # Heavy projects and native suites retain their existing relative order.
+        groups = builtins.partition (c: (c.appDefinition.kind or null) == "direct") rows;
+        direct = lib.concatLists (builtins.attrValues (builtins.groupBy
+          (c: builtins.toJSON [ c.sdk c.target c.compiler c.linker ]) groups.right));
+        ordered = direct ++ groups.wrong;
+        n = builtins.length ordered;
         size = builtins.div (n + 127) 128;
     in builtins.genList (i: {
       id = runner + "-" + toString i;
       inherit runner;
-      caseIds = ids (lib.sublist (i * size) size rows);
+      caseIds = ids (lib.sublist (i * size) size ordered);
     }) (builtins.div (n + size - 1) size)
   ) (builtins.groupBy (c: c.host) cases));
   linuxCases = builtins.filter (c: c.host == "linux") cases;

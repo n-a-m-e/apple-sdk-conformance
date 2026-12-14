@@ -69,6 +69,19 @@ let
       packages = import ./packages.nix { system = "x86_64-linux"; inherit pkgs inputs registry; };
       casesById = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
       shardHost = s: casesById.${builtins.head s.caseIds}.host;
+      direct = c: (c.appDefinition.kind or null) == "direct";
+      dependencyKey = c: builtins.toJSON [ c.sdk c.target c.compiler c.linker ];
+      orderedShards = host: map (id: casesById.${id})
+        (builtins.concatMap (s: s.caseIds) (builtins.filter (s: shardHost s == host) p.shards));
+      locality = host: let
+        rows = orderedShards host;
+        directRows = builtins.filter direct rows;
+        otherRows = builtins.filter (c: !direct c) rows;
+        originalOther = builtins.filter (c: c.host == host && !direct c) p.cases;
+        keys = map dependencyKey directRows;
+      in rows == directRows ++ otherRows
+        && otherRows == originalOther
+        && keys == lib.sort builtins.lessThan keys;
       matrixCoverage = host: selected: matrix:
         let
           expected = builtins.concatMap (s: map (replica: {
@@ -128,6 +141,7 @@ let
       || (c.source ? inspectVersion) == (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey)) p.cases
     && builtins.all (s: s.caseIds != []
       && builtins.all (id: casesById.${id}.host == shardHost s) s.caseIds) p.shards
+    && locality "linux" && locality "macos"
     && matrixCoverage "linux" p.shards p.linux
     && matrixCoverage "macos" p.shards p.macos
     && matrixCoverage "linux" relinkShards p.relinkLinux
