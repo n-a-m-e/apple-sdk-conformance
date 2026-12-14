@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
+- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
+- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: refinement
+Objective: minimalism
+Focus: determinism
 ```
