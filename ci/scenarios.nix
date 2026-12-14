@@ -242,6 +242,15 @@ in {
           apps = [ "llvm-float" ]; compilers = [ (clang version) ];
         }) versions;
   };
+  # Hold the SDK and upstream float fixture constant while comparing LTO
+  # modes on matching compiler/linker releases. Keep this sweep opt-in.
+  llvm-lto-versions = {
+    applications = map (version:
+      (linux [ mini ] miniTargets [ (lld version) ]) // {
+        apps = [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
+        compilers = [ (clang version) ];
+      }) versions;
+  };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
     applications = map (version: {

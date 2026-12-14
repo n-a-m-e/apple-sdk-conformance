@@ -707,6 +707,22 @@ assert let
   ) (builtins.attrValues groups);
 in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
   && check "llvm-test-suite" && check "optimisation";
+# Every LTO mode uses the same matched release pairs and SDK targets.
+# Compare full identities rather than just the number of resolved cases.
+assert let
+  p = focusedPlan "llvm-lto-versions";
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  apps = [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
+  expected = lib.sort builtins.lessThan (builtins.concatMap (version:
+    lib.mapCartesianProduct (c: builtins.toJSON (c // {
+      compiler = clang version; linker = lld version; sdk = mini;
+    })) { app = apps; target = baseRegistry.sdks.${mini}.targets; }
+  ) (builtins.attrNames llvmReleases));
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.flags == baseRegistry.apps.${c.app}.flags
+    && c.source.inspectVersion == c.compilerDefinition.version) rows;
 # All registered original iSim projects have a named focused selection;
 # qualification remains an execution result, not a registration condition.
 assert let

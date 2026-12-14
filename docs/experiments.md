@@ -35,14 +35,14 @@ Use ordinary Nix attribute merges under `components = base: { ... };` for focuse
 | --- | --- |
 | Public SDK and framework coverage | `sdk-comparison`, `framework-headers`, `open-darwin-sdks`, `minidarwin-releases`, `zig-sdks`, `llvm-sdk-fixture` |
 | Compiler and linker variation | `alternative-compilers`, `alternative-linkers`, `zig-compilers`, `zig-embed`, `optimisation`, `mold-comparison` |
-| Original projects and application suites | `isim-samples`, `isim-fixtures`, `llvm-test-suite` |
+| Original projects and application suites | `isim-samples`, `isim-fixtures`, `llvm-test-suite`, `llvm-lto-versions` |
 | Upstream native regression tests | `macho-discovery`, `macho-cross-discovery`, `llvm-mc-versions`, `llvm-macho-inspection`, `llvm-codegen-versions`, `clang-regression-versions`, `clang-cross-discovery` |
 | Fresh component controls and relink diagnostics | `component-isolation`, `shared-object-linking`, `llvm-patch-differences`, `sdk-stub-differences` |
 | Explicit historical metadata compatibility | `mold-metadata-compatibility`, `mold-metadata-relink` |
 
 SDK controls include incomplete public header/stub trees and macOS-origin sysroots, not just full iOS SDK candidates. The LLVM synthetic SDK is a negative control. Prepared MiniDarwin variants are explicit controls, not independent SDKs. Refer to the [source provenance audit](design.md#sdk-source-provenance-source-inspection-not-archive-certification).
 
-Original iSim workspaces and projects use pinned iSim on Linux and Xcode on macOS. Swift cases use the pinned Nixpkgs stage-2 candidate; upstream version and framework requirements remain real constraints. The LLVM application suite uses original CMake directories and native Ninja completion evidence, not a runtime benchmark. Simulator, C23 and optimisation coverage follow the selected catalogs; they are unqualified until measured.
+Original iSim workspaces and projects use pinned iSim on Linux and Xcode on macOS. Swift cases use the pinned Nixpkgs stage-2 candidate; upstream version and framework requirements remain real constraints. The LLVM application suite uses original CMake directories and native Ninja completion evidence, not a runtime benchmark. Simulator, C23 and optimisation coverage follow the selected catalogs; they are unqualified until measured. The focused `llvm-lto-versions` selection compares ordinary optimisation, ThinLTO and full LTO on the same upstream Float directory and newest MiniDarwin SDK across matching pinned Clang/LLD releases and all declared SDK targets. Each mode retains two independent fresh builds and its native Apple reference; unsupported LTO or SDK functionality remains a measured failure.
 
 ### Native regression selection
 
