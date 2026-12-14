@@ -93,6 +93,16 @@ let
   ];
   };
 in {
+  # Establish the native modern/classic contrast without public SDK or
+  # compiler changes, including framework-bearing application fixtures.
+  apple-linker-controls = {
+    isolation = [{
+      apps = basic ++ [ "minimal-c" "bazel-minimal" "handmade-uikit" ];
+      targets = sdks.apple.targets; sdks = [ "apple" ]; hosts = [ "macos" ];
+      compilers = [ "apple-clang" ];
+      linkers = linkerNames (d: builtins.elem "macos" d.hosts && !(d ? package || d ? sourceKey));
+    }];
+  };
   # Compare the original fork, patched fork and merged upstream without porting patches.
   mold-comparison = {
     applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets

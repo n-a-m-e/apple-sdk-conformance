@@ -629,6 +629,23 @@ in validate { experiment = e; plan = p; }
   && builtins.all (c: c.reasons == [ "unsupported-sdk-host" ]) p.excluded
   && p.isolationPairs == [] && p.relinkPairs == [] && p.relinks == []
   && p.relinkLinux.include == [] && p.relinkMacos.include == [];
+# Native linker controls cover each fixture and target using both installed
+# Apple implementations. Neither reference borrows another build or SDK.
+assert let
+  p = focusedPlan "apple-linker-controls";
+  apps = [ "minimal" "handmade" "minimal-c" "bazel-minimal" "handmade-uikit" ];
+  expected = lib.sort builtins.lessThan (lib.mapCartesianProduct (c: builtins.toJSON c) {
+    app = apps; target = baseRegistry.sdks.apple.targets;
+    linker = [ "apple-classic" "apple-modern" ];
+  });
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target linker; }) p.cases);
+  pairs = allPairs p.cases (a: b: a.app == b.app && a.target == b.target && a.linker != b.linker);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.host == "macos" && c.sdk == "apple"
+    && c.compiler == "apple-clang" && c.id == c.ref) p.cases
+  && pairKeys p.isolationPairs == pairKeys (map (pair: pair // { changed = [ "linker" ]; }) pairs)
+  && p.dependencies == [ "verify-tools" ] && p.linux.include == [] && p.relinks == [];
 # Relinking is not restricted to a Linux origin or destination.
 assert let
   e = { name = "native-relinks"; hypothesis = "The same selection works for two native linkers";
