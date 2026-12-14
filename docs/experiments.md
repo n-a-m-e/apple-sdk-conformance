@@ -23,7 +23,9 @@ applications = [{
 }];
 ```
 
-The planner combines selections, deduplicates identical cases and records structurally unsupported requests with reasons. Known fixture, target, host and compiler ISA restrictions are structural; missing SDK functionality or a compiler's rejection of valid attempted inputs is a measured failure. Eligible cases automatically receive an official Apple reference, with the selected modern/classic linker baseline. Do not request duplicate native references or use packaged macOS tools as official references.
+The planner combines selections, deduplicates identical cases and records structurally unsupported requests with reasons in `excluded`. Known fixture, target, host and compiler ISA restrictions are structural; missing SDK functionality or a compiler's rejection of valid attempted inputs is a measured failure. Eligible cases automatically receive an official Apple reference, with the selected modern/classic linker baseline. If that reference is structurally incompatible, the candidate is excluded with a reference-prefixed reason. Do not request duplicate native references or use packaged macOS tools as official references.
+
+For coverage, distinguish registered component definitions, unique requested combinations, structural exclusions, resolved fresh application/reference cases, native regression cases and directed relink requests. These are different inventories, not interchangeable counts. Compare exact identities and exclusion reasons against the intended selection using `ci/check-plan.nix`; registering a component or expanding a plan does not establish a measured result. Count prepared SDKs as variants of their original input, not as additional independent public SDKs. Do not infer that every target or feature works from a successful subset.
 
 Use ordinary Nix attribute merges under `components = base: { ... };` for focused variants of SDKs, compilers, linkers and application fixtures. New identities must not collide with the catalog. Fixture additions use locked source-only inputs and the existing direct, project or compiler-suite route. Tool definitions declare their actual compile/link argv, native interface and ordered patches. Never infer behaviour from an identity suffix. No new builder or permanent alias for a one-off experiment is needed.
 
@@ -111,13 +113,15 @@ for run in old new; do
   jq -S --arg id "$case_id" --slurpfile plan "$run/plan.json" '
     {definition: ($plan[0].cases
                   | map(select(.id == $id)) | first),
+     exclusion: ($plan[0].excluded
+                 | map(select(.id == $id)) | first),
      observation: .observations[$id]}
   ' "$run/results.json" > "$run/case.json"
 done
 diff -u old/case.json new/case.json
 ```
 
-A missing definition or observation remains null (not selected or absent), not a failure. Changed source, SDK, compiler, linker, or flags are visible in the definitions and original verified shard manifests; changed case definitions cannot be treated as a controlled identical-input replay. Host differences and command paths may legitimately differ. Compare raw replica outcomes and retained product hashes as historical observations, then download the original corresponding shard artifacts and use manifest verification, sha256sum and cmp (or diffoscope) for independent byte evidence. A JSON diff alone cannot establish original byte equality. Do not use a historical result as a fresh measurement or expected-failure suppression. The clean branch has no qualified report pair yet, so these commands remain an on-demand procedure, not executed evidence.
+An exclusion record means the combination was requested but structurally ineligible; inspect its reasons. With neither a resolved definition nor an exclusion, the case was not selected. A resolved definition without an observation indicates absent measurement evidence. These are not interchangeable with a recorded native build rejection. Missing values remain null, not inferred failures. Changed source, SDK, compiler, linker, or flags are visible in the definitions and original verified shard manifests; changed case definitions cannot be treated as a controlled identical-input replay. Host differences and command paths may legitimately differ. Compare raw replica outcomes and retained product hashes as historical observations, then download the original corresponding shard artifacts and use manifest verification, sha256sum and cmp (or diffoscope) for independent byte evidence. A JSON diff alone cannot establish original byte equality. Do not use a historical result as a fresh measurement or expected-failure suppression. The clean branch has no qualified report pair yet, so these commands remain an on-demand procedure, not executed evidence.
 
 ### Compare independent native lit outcomes on demand
 

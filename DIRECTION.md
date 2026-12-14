@@ -21,7 +21,7 @@
 - efficiency (2): Reduce resource use, execution time and costs without weakening independent measurements.
 - refinement: Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
 - integrity (2): Eliminate threats to experimental validity, independence and genuine provenance.
-- coverage: Identify untested or unnecessarily excluded combinations and experiment gaps; use declared component capabilities, keep broad sweeps focused and derive generic selections from existing catalogs.
+- coverage: Identify untested or unnecessarily excluded combinations and experiment gaps. Derive generic selections from declared capabilities, keep broad sweeps focused, and check exact requested, excluded and resolved case inventories rather than counts alone. Do not count references, prepared SDK variants or relinks as additional independent public SDK coverage, or exclude an uncertain build merely to improve apparent success.
 - differences (2): Investigate byte differences using original outputs and upstream diagnostics. Distinguish fresh replica equality, official Apple reference equality and shared-object diagnostics; attribute causes only when the controlled inputs and actual identity evidence support the contrast.
 - upstream: Correct unintended deviations from genuine upstream compiler, linker and SDK behaviour.
 - determinism (2): Remove nondeterminism without rewriting measured outputs.
