@@ -37,6 +37,7 @@ class WorkerTests(unittest.TestCase):
                                      "CCC_OVERRIDE_OPTIONS": "+-g", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
+                                     "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
                                      "XCODE_XCCONFIG_FILE": "/undeclared/settings.xcconfig",
                                      "TOOLCHAINS": "undeclared.toolchain", "DEVELOPER_DIR": "/undeclared/xcode"})
         env.start()
@@ -255,7 +256,8 @@ class WorkerTests(unittest.TestCase):
         for _, env, _ in self.commands:
             self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
                               "CCC_OVERRIDE_OPTIONS", "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
-                              "CMAKE_PREFIX_PATH", "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
+                              "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+                              "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
                               "DEVELOPER_DIR"} & env.keys())
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
         self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))

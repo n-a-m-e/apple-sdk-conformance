@@ -47,6 +47,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
         "CCC_OVERRIDE_OPTIONS", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "OBJCFLAGS",
         "OBJCXXFLAGS", "ASMFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH",
+        "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
     }
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("LIT_", "ISIM_")) and k not in overrides}
