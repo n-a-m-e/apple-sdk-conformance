@@ -108,7 +108,7 @@ let
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: !(c.source ? inspectVersion)
       || (builtins.hasAttr c.source.inspectVersion llvmReleases
-        && (!(c ? compiler) || c.compilerDefinition.version == c.source.inspectVersion))) p.cases
+        && (!(c ? compiler) || c.compilerDefinition.llvmToolsVersion == c.source.inspectVersion))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite"
       || (c.source ? inspectVersion) == (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey)) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
@@ -555,6 +555,34 @@ in validate { experiment = e; plan = p; }
   && lib.uniqueStrings (map (c: c.linker)
     (builtins.filter (c: c.app == "minimal" && c.host == "linux") p.cases))
     == lib.uniqueStrings (standalone ++ [ baselineLinker ]);
+# A compiler's version is not a declaration of its auxiliary tools.
+# Both examples use the same actual pinned package; only the explicit
+# companion-tool selection changes CMake eligibility and dependency closure.
+assert let
+  e = {
+    name = "compiler-companion-controls";
+    hypothesis = "Companion LLVM tools are independent of compiler version labels";
+    components = base: {
+      compilers.no-companions = builtins.removeAttrs base.compilers.${baselineCompiler} [ "llvmToolsVersion" ];
+      compilers.explicit-companions = base.compilers.${baselineCompiler} // {
+        llvmToolsVersion = builtins.head alternatives;
+      };
+    };
+    applications = [{
+      apps = [ "minimal" "llvm-float" ]; targets = [ "device" ]; hosts = [ "linux" ];
+      sdks = [ mini ]; compilers = [ "no-companions" "explicit-companions" ]; linkers = [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+  rows = builtins.filter (c: c.host == "linux" && c.app == "llvm-float") p.cases;
+in validate { experiment = e; plan = p; }
+  && builtins.length rows == 1
+  && builtins.all (c: c.compiler == "explicit-companions"
+    && c.compilerDefinition.version == baseline
+    && c.source.inspectVersion == builtins.head alternatives) rows
+  && builtins.elem ("lit-llvm-" + builtins.head alternatives) p.dependencies
+  && builtins.any (c: c.compiler == "no-companions" && c.app == "minimal") p.cases
+  && map (c: c.reasons) p.excluded == [ [ "missing-compiler-llvm-tools" ] ];
 # Every discovery scenario covers the pinned source catalog, independent
 # of the filenames present at any one upstream revision.
 assert let

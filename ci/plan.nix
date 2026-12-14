@@ -20,7 +20,7 @@ let
   referenceFor = c: selection c // {
     host = "macos"; sdk = "apple"; compiler = "apple-clang"; linker = linkers.${c.linker}.baseline or "apple-modern";
   };
-  hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
+  hasLLVMTools = cc: cc ? llvmToolsVersion;
   installedTool = d: !(d ? package || d ? sourceKey);
   makeCase = request:
   let
@@ -49,7 +49,7 @@ let
      request // (toolchain { inherit sdk target compiler linker host; }) // {
        inherit id ref;
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
-         // lib.optionalAttrs (isSuite && !installedTool cc) { inspectVersion = cc.version; };
+         // lib.optionalAttrs (isSuite && !installedTool cc) { inspectVersion = cc.llvmToolsVersion; };
      } // (if isSuite then {
        suite = "compiler-suite";
        inherit (a) directories flags;
@@ -147,7 +147,7 @@ let
       host = "linux"; suite = "classic-ld64";
       tests = classic.tests; target = classic.target;
       source = { sourceKey = classic.source; uri = sources.uri classic.source; inherit (classic) release;
-        inspectVersion = compilers.${compiler}.version; };
+        inspectVersion = cc.llvmToolsVersion; };
       linkerDefinition = linkers.${r.linker};
       compilerDefinition = compilers.${compiler}; }
   ) regressionGroups.wrong;

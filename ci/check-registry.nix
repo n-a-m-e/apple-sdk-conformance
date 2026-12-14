@@ -15,6 +15,8 @@ assert rejects (base: { linkers.mold = base.linkers.mold; });
 assert rejects (base: { linkers.apple-clang = base.linkers.mold; });
 # Extensions cannot create installed Apple tools or pretend to be installed SDKs.
 assert rejects (base: { compilers.installed-control = base.compilers.apple-clang; });
+assert rejects (base: { compilers.invalid-companions =
+  base.compilers."llvm${sources.newestLLVM}-clang" // { llvmToolsVersion = "unregistered"; }; });
 assert rejects (base: { sdks.installed-control = base.sdks.apple; });
 assert builtins.deepSeq narLock true;
 assert let
@@ -25,6 +27,7 @@ in builtins.all (v:
       matches = d: name: let pin = sources.llvmPackage v name;
         in builtins.intersectAttrs pin d == pin;
   in cc.hosts == [ "linux" "macos" ] && ld.hosts == cc.hosts
+    && cc.llvmToolsVersion == v
     && matches cc "clang-unwrapped" && matches ld "lld"
 ) versions;
 # Source-only staging and archive extraction are available on both hosts.

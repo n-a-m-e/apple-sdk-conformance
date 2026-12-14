@@ -14,6 +14,9 @@ let
   llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
     native pin.package "clang" // pin // {
       hosts = [ "linux" "macos" ]; driverProbeArgs = [ "-###" ];
+      # Auxiliary archive/inspection tools are a dependency, not an
+      # inference from the compiler's own version number.
+      llvmToolsVersion = version;
     };
   assemblerTargets = {
     arm64 = { assemblerArch = "aarch64"; };

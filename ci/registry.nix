@@ -1,5 +1,6 @@
 { experiment ? import ./experiment.nix }:
 let
+  sources = import ./sources.nix;
   base = {
     sdks = import ../sdks.nix;
     compilers = import ./compilers.nix;
@@ -18,6 +19,9 @@ let
       upstreamPatches = definition.upstreamPatches or [];
     in
     assert builtins.all (p: builtins.match "https://.+" p.url != null && builtins.match "sha256-.+" p.hash != null) upstreamPatches;
+    assert !(definition ? llvmToolsVersion)
+      || (builtins.isString definition.llvmToolsVersion
+        && builtins.hasAttr definition.llvmToolsVersion sources.llvmReleases);
     definition // { inherit patches upstreamPatches; };
   extendable = builtins.removeAttrs base [ "apps" ];
   hosts = [ "linux" "macos" ];
