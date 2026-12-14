@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import plistlib
+import posixpath
 import re
 from pathlib import Path
 import subprocess
@@ -341,6 +342,23 @@ def validate_payload(case, root):
         executable = name + "/" + leaf
         require(all(Path(n).parts[0] == name for n in names), "wrong application root")
         require(members[name].isdir(), "invalid bundle root")
+        # The payload is a tree, not an extraction instruction stream.
+        # Inspect each original regular file once; hard links may only alias
+        # such a file, and symlinks must not introduce external paths.
+        for member in entries:
+            require(member.isfile() or member.isdir() or member.issym() or member.islnk(),
+                    "unsupported payload member type")
+            require(all(parent.as_posix() in members and members[parent.as_posix()].isdir()
+                        for parent in Path(member.name).parents if parent != Path(".")),
+                    "non-directory payload ancestor")
+            if member.islnk():
+                require(member.linkname in members and members[member.linkname].isfile(),
+                        "hard link has no regular payload target")
+            if member.issym():
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(member.name), member.linkname))
+                require(member.linkname and not posixpath.isabs(member.linkname)
+                        and (target == name or target.startswith(name + "/")),
+                        "external payload symlink")
         plist = members[name + "/Info.plist"]
         require(plist.isfile(), "nonregular Info.plist")
         require(plistlib.loads(tar.extractfile(plist).read())["CFBundleExecutable"] == leaf,

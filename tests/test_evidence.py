@@ -462,6 +462,40 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "signed application payload"):
                 validate_payload(case, self.root)
 
+    def test_payload_member_types_and_link_targets(self):
+        bundle = self.root / "Demo.app"
+        bundle.mkdir()
+        (bundle / "Demo").write_bytes(b"executable")
+        (self.root / "executable").write_bytes(b"executable")
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
+        (bundle / "resource").write_bytes(b"resource")
+        case = {"products": ["executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
+
+        def archive(*extra):
+            with tarfile.open(self.root / "payload.tar", "w") as tar:
+                tar.add(bundle, arcname=bundle.name)
+                for path, kind, target in extra:
+                    member = tarfile.TarInfo(path)
+                    member.type = kind
+                    member.linkname = target
+                    tar.addfile(member)
+
+        archive(("Demo.app/alias", tarfile.SYMTYPE, "resource"),
+                ("Demo.app/hard", tarfile.LNKTYPE, "Demo.app/resource"))
+        validate_payload(case, self.root)
+        for member, error in (
+            (("Demo.app/pipe", tarfile.FIFOTYPE, ""), "unsupported payload member type"),
+            (("Demo.app/alias", tarfile.SYMTYPE, "/etc/passwd"), "external payload symlink"),
+            (("Demo.app/alias", tarfile.SYMTYPE, "../resource"), "external payload symlink"),
+            (("Demo.app/hard", tarfile.LNKTYPE, "Demo.app/missing"), "hard link has no regular payload target"),
+            (("Demo.app/hard", tarfile.LNKTYPE, "Demo.app"), "hard link has no regular payload target"),
+            (("Demo.app/resource/child", tarfile.DIRTYPE, ""), "non-directory payload ancestor"),
+        ):
+            with self.subTest(member=member):
+                archive(member)
+                with self.assertRaisesRegex(ValueError, error):
+                    validate_payload(case, self.root)
+
     def test_shared_native_sdk_evidence(self):
         manifest = dict.fromkeys(("tools.sha256", "toolchain.cmake", "xcode.txt",
                                   "sdk-version.txt", "sdk-build.txt"), "hash")
