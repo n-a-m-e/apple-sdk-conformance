@@ -333,6 +333,13 @@ class EvidenceTests(unittest.TestCase):
             verified_relink_object(self.root, result, "linux", 1, original)
         with self.assertRaisesRegex(ValueError, "complete relink"):
             verified_relink_object(self.root, {"status": "complete"}, "linux", 1, original)
+        for status in ("build-failed", "invalid", "unavailable"):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(ValueError, "relink products have no verified origin"):
+                    verified_relink_object(self.root, {"status": status, "sha256": {
+                        "main.o": None, "executable": sha}}, "linux", 1, original)
+                verified_relink_object(self.root, {"status": status, "sha256": {
+                    "main.o": None, "executable": None}}, "linux", 1, original)
 
     def test_fixed_link_environment_requires_matching_actual_inputs(self):
         other = self.root.parent / "other"

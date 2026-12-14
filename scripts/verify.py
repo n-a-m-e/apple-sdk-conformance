@@ -153,6 +153,8 @@ def verified_relink_object(root, result, origin, replica, original):
                 "relink object does not match independently verified origin")
     else:
         require(result["status"] != "complete", "complete relink has no verified origin object")
+        require(not any(sha is not None for sha in result.get("sha256", {}).values()),
+                "relink products have no verified origin object")
 
 
 def installed_sdk(case):
