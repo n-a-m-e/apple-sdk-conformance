@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reference — Compile the same applications using official Apple tools on macOS.
-- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance.
+- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
+- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reference
-Focus: integrity
+Objective: minimalism
+Focus: exceptions
 ```
