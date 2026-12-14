@@ -759,81 +759,47 @@ assert let
   ) (builtins.attrValues groups);
 in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
   && check "optimisation";
-# Each pinned Zig compiler gets its same-release native linker and a fixed
-# ordinary LLD control, without confusing Zig SDK versions with tool releases.
-assert let
-  p = focusedPlan "zig-native-toolchains";
-  registry = baseRegistry;
-  versions = builtins.attrNames (import ./sources.nix).zigReleases;
-  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
-    builtins.concatMap (version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
-      inherit sdk; compiler = "zig" + version + "-cc";
-    })) {
-      app = [ "minimal-c" "handmade" ]; target = registry.sdks.${sdk}.targets;
-      linker = [ ("zig" + version + "-native") baselineLinker ];
-    }) versions
-  ) [ mini "scalino-ios" ]);
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
-in p.excluded == [] && actual == expected
-  && builtins.all (c: c.linker == baselineLinker
-    || c.compilerDefinition.release == c.linkerDefinition.release) rows;
-# Foundation and UIKit probes exercise the same unmodified LLVM releases
-# and both original SDKs, including every declared simulator architecture.
-assert let
-  p = focusedPlan "framework-llvm-versions";
-  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
-    builtins.concatMap (version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
-      inherit sdk; compiler = clang version; linker = lld version;
-    })) {
-      app = [ "bazel-minimal" "handmade-uikit" ];
-      target = baseRegistry.sdks.${sdk}.targets;
-    }) (builtins.attrNames llvmReleases)
-  ) [ mini "scalino-ios" ]);
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
-in p.excluded == [] && actual == expected
-  && builtins.all (c: c.products == [ "main.o" "executable" "payload.tar" ]
-    && c.appDefinition.linkFlags == baseRegistry.apps.${c.app}.linkFlags) rows;
-# The full application suite and LTO sweep share one exact coverage oracle.
-# The baseline float case overlaps the release sweep and must appear once.
+# One exact inventory oracle for SDK-target application sweeps, with
+# independent fixture and tool identity assertions specific to each sweep.
 assert let
   versions = builtins.attrNames llvmReleases;
-  expectedRows = sdk: apps: version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
-    inherit sdk; compiler = clang version; linker = lld version;
-  })) { app = apps; target = baseRegistry.sdks.${sdk}.targets; };
-  check = scenario: expected: let
+  zigVersions = builtins.attrNames (import ./sources.nix).zigReleases;
+  sdkFamilies = [ mini "scalino-ios" ];
+  # Cartesian dimensions are lists; keep the SDK fixed for each group.
+  expected = sdk: apps: compiler: linkers: lib.mapCartesianProduct builtins.toJSON {
+    sdk = [ sdk ]; app = apps; target = baseRegistry.sdks.${sdk}.targets;
+    compiler = [ compiler ]; linker = linkers;
+  };
+  llvmRows = sdk: apps: version: expected sdk apps (clang version) [ (lld version) ];
+  check = scenario: requested: predicate: let
     p = focusedPlan scenario;
     rows = builtins.filter (c: c.host == "linux") p.cases;
     actual = lib.sort builtins.lessThan (map (c:
       builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
-  in p.excluded == [] && actual == lib.uniqueStrings expected
-    && builtins.all (c: c.flags == baseRegistry.apps.${c.app}.flags
-      && c.source.inspectVersion == c.compilerDefinition.version) rows;
+  in requested != [] && p.excluded == [] && actual == lib.uniqueStrings requested
+    && builtins.all predicate rows;
   suites = builtins.attrNames (import ./compiler-suites.nix);
-in check "llvm-test-suite" (
-    builtins.concatMap (sdk: expectedRows sdk suites baseline) [ mini "scalino-ios" ]
-    ++ builtins.concatMap (expectedRows mini [ "llvm-float" ]) versions)
+  suiteInputs = c: c.flags == baseRegistry.apps.${c.app}.flags
+    && c.source.inspectVersion == c.compilerDefinition.version;
+  resources = builtins.attrNames (lib.filterAttrs (_: a: a.kind == "direct" && a ? resources) baseRegistry.apps);
+in check "zig-native-toolchains" (builtins.concatMap (sdk:
+    builtins.concatMap (version: expected sdk [ "minimal-c" "handmade" ]
+      ("zig" + version + "-cc") [ ("zig" + version + "-native") baselineLinker ]) zigVersions
+  ) sdkFamilies) (c: c.linker == baselineLinker
+    || c.compilerDefinition.release == c.linkerDefinition.release)
+  && check "framework-llvm-versions" (builtins.concatMap (sdk:
+    builtins.concatMap (llvmRows sdk [ "bazel-minimal" "handmade-uikit" ]) versions
+  ) sdkFamilies) (c: c.products == [ "main.o" "executable" "payload.tar" ]
+    && c.appDefinition.linkFlags == baseRegistry.apps.${c.app}.linkFlags)
+  && check "llvm-test-suite" (
+    builtins.concatMap (sdk: llvmRows sdk suites baseline) sdkFamilies
+    ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) suiteInputs
   && check "llvm-lto-versions" (builtins.concatMap
-    (expectedRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions);
-# Every declared direct resource fixture is selected on each target of the
-# three SDK families, with no resource layout or target silently omitted.
-assert let
-  p = focusedPlan "bundle-resources";
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  apps = builtins.attrNames (lib.filterAttrs (_: a: a.kind == "direct" && a ? resources) baseRegistry.apps);
-  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
-    lib.mapCartesianProduct (c: builtins.toJSON (c // {
-      inherit sdk; compiler = baselineCompiler; linker = baselineLinker;
-    })) { app = apps; target = baseRegistry.sdks.${sdk}.targets; }
-  ) [ mini "scalino-ios" "isim" ]);
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
-in apps != [] && p.excluded == [] && actual == expected
-  && builtins.all (c: builtins.elem "payload.tar" c.products
-    && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources) rows;
+    (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
+  && check "bundle-resources" (builtins.concatMap (sdk:
+    expected sdk resources baselineCompiler [ baselineLinker ]
+  ) (sdkFamilies ++ [ "isim" ])) (c: builtins.elem "payload.tar" c.products
+    && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources);
 # All original iSim projects receive their declared targets and selected
 # toolchain in the correct named group, not merely somewhere in the union.
 assert let
