@@ -388,12 +388,13 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             ninja = work / ".ninja_log"
             if ninja.is_file():
                 shutil.copyfile(ninja, evidence / "ninja.log")
-                for p in sorted(completed_paths(ninja) & set(paths)):
-                    binary = work / p
-                    if binary.is_file() and binary.resolve() == binary and binary.stat().st_size:
-                        dest = evidence / "executables" / p
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(binary, dest)
+            # Collect against the exact native log retained for verification.
+            for p in sorted(completed_paths(evidence / "ninja.log") & set(paths)):
+                binary = work / p
+                if binary.is_file() and binary.resolve() == binary and binary.stat().st_size:
+                    dest = evidence / "executables" / p
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(binary, dest)
             if rc:
                 return "build", rc
 

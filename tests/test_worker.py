@@ -508,10 +508,14 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path("evidence/executable").exists())
 
     def test_ninja_keeps_only_completed_edges(self):
+        from ninja_evidence import completed_paths
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
-        self.assertEqual(self.measure(case), ("build", 1))
+        with patch("worker.completed_paths", wraps=completed_paths) as completed:
+            self.assertEqual(self.measure(case), ("build", 1))
+        completed.assert_called_once_with(self.root / "evidence/ninja.log")
+        self.assertEqual(Path("evidence/ninja.log").read_bytes(), (self.work / ".ninja_log").read_bytes())
         configure = next(args for args, _, _ in self.commands if args[0] == "cmake" and "-S" in args)
         self.assertFalse(any(arg.startswith(("-DARCH=", "-DENDIAN=")) for arg in configure))
         self.assertIn("-DHAVE_RE_COMP:BOOL=NO", configure)
