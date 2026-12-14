@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reference — Compile the same applications using official Apple tools on macOS.
-- Focus: architecture — Challenge fundamental architectural decisions and assumptions.
+- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
+- Focus: duplication — Eliminate redundant implementations and functionality.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reference
-Focus: architecture
+Objective: minimalism
+Focus: duplication
 ```
