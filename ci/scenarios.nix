@@ -64,36 +64,6 @@ let
     map (directory: { inherit llvm project directory; tests = null; }
       // (if project == "clang" then { compiler = clang llvm; } else {})) directories
   ) suite.versions;
-  applications = {
-  smoke = [
-    (linux [ mini ] miniTargets [ "mold" ])
-  ];
-  full = [
-    (linux [ mini ] miniTargets [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
-    (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
-    (linux [ "scalino" "puredarwin" zigSDK "tinygo-macos" ] both [ (patched baseline) "cctools" ])
-    (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
-    ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
-  ];
-  experimental = [
-    ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ mini ] miniTargets lldVariants)
-    ((linux [ "isim" ] sim [ baselineLinker ]) // {
-      apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
-    })
-    # Framework/header coverage probes; unsupported SDK contents are measured failures.
-    ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-      apps = [ "bazel-minimal" "handmade-uikit" ];
-    })
-    ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
-      apps = [ "bazel-minimal" "handmade-uikit" ];
-    })
-    # Hold the SDK and linker constant to isolate compiler differences.
-    ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-      compilers = openCompilers;
-    })
-  ];
-  };
 in {
   # Establish the native modern/classic contrast without public SDK or
   # compiler changes, including framework-bearing application fixtures.
@@ -341,11 +311,40 @@ in {
     regressions = map (linker: macho linker suite.commonVersion null)
       lldVariants;
   };
-  smoke = { applications = applications.smoke; };
-  full = { applications = applications.full; regressions = cross [ (patched baseline) ] ++ matching suite.tests [ (patched baseline) baselineLinker ]; };
+  smoke = {
+    applications = [
+      (linux [ mini ] miniTargets [ "mold" ])
+    ];
+  };
+  full = {
+    applications = [
+      (linux [ mini ] miniTargets [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
+      (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
+      (linux [ "scalino" "puredarwin" zigSDK "tinygo-macos" ] both [ (patched baseline) "cctools" ])
+      (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
+      ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "bazel-minimal" "handmade-uikit" ]; })
+    ];
+    regressions = cross [ (patched baseline) ] ++ matching suite.tests [ (patched baseline) baselineLinker ];
+  };
   experimental = {
     # Explicit routine scope: registering a new research suite never enables it.
-    applications = applications.experimental ++ [
+    applications = [
+      ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
+      (linux [ mini ] miniTargets lldVariants)
+      ((linux [ "isim" ] sim [ baselineLinker ]) // {
+        apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
+      })
+      # Framework/header coverage probes; unsupported SDK contents are measured failures.
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
+        apps = [ "bazel-minimal" "handmade-uikit" ];
+      })
+      ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
+        apps = [ "bazel-minimal" "handmade-uikit" ];
+      })
+      # Hold the SDK and linker constant to isolate compiler differences.
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
+        compilers = openCompilers;
+      })
       ((linux [ mini ] [ "device" ] [ baselineLinker ]) // { apps = [ "llvm-c" ]; })
       ((linux [ mini "scalino-ios" ] [ "device" ] [ baselineLinker ]) // { apps = [ "llvm-cxx" "llvm-float" ]; })
       ((linux [ "scalino-ios" ] [ "simulator-arm64" ] [ baselineLinker ]) // { apps = [ "llvm-float" ]; })
