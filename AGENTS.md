@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: expansion — Enable additional SDKs, compilers, linkers and application fixtures.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: necessity — Remove functionality unrelated to the objectives.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: expansion
+Objective: reproducibility
+Focus: necessity
 ```
