@@ -12,8 +12,8 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import (application, check_run, digest, manifest_names, read_evidence,
-                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target,
+from verify import (verified_outcome, check_run, digest, manifest_names, read_evidence,
+                    read_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
                     validate_xcode, planned_cases, result_root, llvm_configuration, llvm_package_inventory)
 
 
@@ -488,8 +488,7 @@ def shared_input(shards, cases, request, replica, identity):
     root = result_root(shards[origin["id"]], origin["id"], replica, identity)
     data = read_evidence(root, origin, replica, identity)
     require(data is not None, "missing current-attempt origin evidence")
-    source_identity(root, data["manifest"], origin["source"], read_json("flake.lock"))
-    outcome = application(origin, data)
+    outcome = verified_outcome(origin, data, read_json("flake.lock"))
     sha = outcome.get("sha256", {}).get("main.o")
     require(sha is not None, "origin has no verified object")
     return root / "main.o", {"origin": origin["id"], "replica": replica, "sha256": sha}

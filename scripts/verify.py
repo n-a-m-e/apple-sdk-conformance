@@ -520,6 +520,13 @@ def result_root(shard, case_id, replica, identity, *, relink=False):
     return Path("results") / f'{prefix}-{identity["attempt"]}-{shard}-{replica}' / f'result-{case_id}-{replica}'
 
 
+def verified_outcome(case, data, lock):
+    if data["exit"] and data["stage"] == "setup":
+        return {"status": "unavailable", "stage": "setup", "exit": data["exit"]}
+    source_identity(data["root"], data["manifest"], case["source"], lock)
+    return (application if "ref" in case else regression)(case, data)
+
+
 def main():
     identity = check_run()
     lock = read_json(Path("flake.lock"))
@@ -536,12 +543,8 @@ def main():
             data = read_evidence(evidence if evidence is not None else evidence_root(case, replica), case, replica, identity)
             if data is None:
                 return {"status": "missing"}
-            root, manifest, rc = data["root"], data["manifest"], data["exit"]
-            if rc and data["stage"] == "setup":
-                outcome = {"status": "unavailable", "stage": "setup", "exit": rc}
-            else:
-                source_identity(root, manifest, case["source"], lock)
-                outcome = (application if "ref" in case else regression)(case, data)
+            rc = data["exit"]
+            outcome = verified_outcome(case, data, lock)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
             outcome = {"status": "invalid", "detail": str(exc)}
             if rc is not None:

@@ -401,7 +401,7 @@ class WorkerTests(unittest.TestCase):
             planned_cases(plan)
 
     def test_shared_input_verifies_current_attempt_replica_and_manifest(self):
-        origin = dict(self.case, id="origin", app="fixture")
+        origin = dict(self.case, id="origin", app="fixture", ref="apple-reference")
         dest = dict(origin, id="destination")
         cases = {"origin": origin, "destination": dest}
         shards = {"origin": "source-shard", "destination": "destination-shard"}
@@ -419,6 +419,13 @@ class WorkerTests(unittest.TestCase):
             path, metadata = shared_input(shards, cases, request, 1, identity)
             self.assertEqual(path, root / "main.o")
             self.assertEqual(metadata, {"origin": "origin", "replica": 1, "sha256": digest(path)})
+            # Even a manifest-covered object cannot bypass the common setup gate.
+            (root / "measurement.json").write_text(json.dumps(record | {"stage": "setup"}))
+            write_manifest(root)
+            with self.assertRaisesRegex(ValueError, "origin has no verified object"):
+                shared_input(shards, cases, request, 1, identity)
+            (root / "measurement.json").write_text(json.dumps(record))
+            write_manifest(root)
             with self.assertRaisesRegex(ValueError, "missing current-attempt"):
                 shared_input(shards, cases, request, 2, identity)
             with self.assertRaisesRegex(ValueError, "missing current-attempt"):
