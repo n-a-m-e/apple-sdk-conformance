@@ -119,6 +119,12 @@ in {
       }
     ];
   };
+  # Deliberate relinks are separate from the fresh compilation cases.
+  shared-object-linking = {
+    applications = [
+      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+    ];
+  };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [

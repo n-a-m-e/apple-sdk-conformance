@@ -352,6 +352,17 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(len(hashes), 2)
         self.assertEqual(sum("-c" in args and "-###" not in args for args, _, _ in self.commands), 2)
 
+    def test_shared_object_is_linked_without_compilation(self):
+        original = self.root / "original.o"
+        original.write_bytes(b"independent origin object")
+        with patch("worker.subprocess.run", side_effect=self.fake_run):
+            with Path("evidence/worker.log").open("wb") as log:
+                self.assertEqual(execute(self.case, self.work, log,
+                    {"sdk-public-device", "llvm22-clang", "llvm22-upstream"}, shared_object=original), (None, 0))
+        self.assertEqual(Path("evidence/main.o").read_bytes(), original.read_bytes())
+        self.assertFalse(any("-c" in args or "-###" in args for args, _, _ in self.commands))
+        self.assertTrue(Path("evidence/executable").is_file())
+
     def test_failed_compile_does_not_publish(self):
         self.fail_stage = "compile"
         self.assertEqual(self.measure(), ("compile", 1))

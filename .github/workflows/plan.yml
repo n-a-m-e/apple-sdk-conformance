@@ -9,6 +9,10 @@ on:
         value: ${{ jobs.plan.outputs.linux }}
       macos:
         value: ${{ jobs.plan.outputs.macos }}
+      relink-linux:
+        value: ${{ jobs.plan.outputs.relink-linux }}
+      relink-macos:
+        value: ${{ jobs.plan.outputs.relink-macos }}
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,8 @@ jobs:
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       macos: ${{ steps.plan.outputs.macos }}
+      relink-linux: ${{ steps.plan.outputs.relink-linux }}
+      relink-macos: ${{ steps.plan.outputs.relink-macos }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,7 +45,7 @@ jobs:
           git diff --quiet HEAD --
           nix eval --json --no-update-lock-file ".#lib.plan" --apply "plan: plan { scope = \"$scope\"; }" > plan.json
           jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg plan "$(sha256sum plan.json | cut -d' ' -f1)" '{commit:$commit,run:$run,attempt:$attempt,plan:$plan}' > run.json
-          jq -r '"linux=\(.linux | tojson)", "macos=\(.macos | tojson)"' plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"linux=\(.linux | tojson)", "macos=\(.macos | tojson)", "relink-linux=\(.relinkLinux | tojson)", "relink-macos=\(.relinkMacos | tojson)"' plan.json >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-plan-${{ github.run_attempt }}

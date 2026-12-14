@@ -112,6 +112,13 @@ let
       && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
       { inherit changed; left = left.id; right = right.id; }
   ) isolationCases) isolationCases;
+  relinkPairs = map (c: { left = c.id; right = c.ref; })
+    (builtins.filter (c: c.host == "linux" && c.ref != c.id
+      && c.appDefinition.kind == "direct") (controlCases "shared-object-linking"));
+  relinks = builtins.concatMap (pair: map (destination: let
+    origin = if destination == pair.left then pair.right else pair.left;
+  in { id = destination + "--from--" + origin; inherit destination origin; })
+    [ pair.left pair.right ]) relinkPairs;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null;
@@ -204,10 +211,13 @@ let
         ++ lib.optional (version != null) ("lit-llvm-" + version)
         ++ lib.optional (c ? project) ("llvm-site-shell-" + version)
     ) linuxCases);
-  matrix = runner: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
-    (builtins.filter (s: s.runner == runner) shards); };
-  linux = matrix runners.linux;
-  macos = matrix runners.macos;
+  matrix = runner: selectedShards: { include = builtins.concatMap (s: map (replica: { shard = s.id; inherit replica; inherit (s) runner; }) [ 1 2 ])
+    (builtins.filter (s: s.runner == runner) selectedShards); };
+  linux = matrix runners.linux shards;
+  macos = matrix runners.macos shards;
+  relinkShards = builtins.filter (s: builtins.any (r: builtins.elem r.destination s.caseIds) relinks) shards;
+  relinkLinux = matrix runners.linux relinkShards;
+  relinkMacos = matrix runners.macos relinkShards;
 in
 assert builtins.hasAttr scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios
@@ -225,7 +235,7 @@ assert builtins.length cases == builtins.length (builtins.attrNames casesById);
 assert builtins.all (c: !(c ? ref) || (builtins.hasAttr c.ref casesById && casesById.${c.ref}.host == "macos")) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
-{ inherit scope selected cases excluded shards dependencies isolationPairs;
+{ inherit scope selected cases excluded shards dependencies isolationPairs relinkPairs relinks relinkLinux relinkMacos;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   inherit linux macos;
 }

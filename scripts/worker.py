@@ -12,14 +12,15 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import check_run, manifest_names, read_json, require
+from verify import (application, check_run, digest, manifest_names, read_evidence,
+                    read_json, require, source_identity)
 
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n")
 
 
-def execute(case, work, log, dependencies):
+def execute(case, work, log, dependencies, shared_object=None):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
     # Upstream lit accepts LIT_OPTS, filters, sharding and XFAIL overrides
@@ -184,12 +185,18 @@ def execute(case, work, log, dependencies):
             # Missing tools are preparation failures, not compiler failures.
             run("sha256sum", *dict.fromkeys(cmd[0] for cmd in commands), output=evidence / "tools.sha256")
             tool_version("compiler", cc)
-            stage = "compile"
-            for index, cmd in enumerate(commands):
-                driver_command(f"compile-driver-{index}.txt", cmd)
-                run(*cmd)
-            stage = "collect"
-            (payload / "main.o").replace(evidence / "main.o")
+            if shared_object is None:
+                stage = "compile"
+                for index, cmd in enumerate(commands):
+                    driver_command(f"compile-driver-{index}.txt", cmd)
+                    run(*cmd)
+                stage = "collect"
+                (payload / "main.o").replace(evidence / "main.o")
+            else:
+                stage = "relink-input"
+                shutil.copyfile(shared_object, evidence / "main.o")
+                require(digest(evidence / "main.o") == digest(shared_object), "shared object changed")
+                log.write(b"Relinking a separately verified current-attempt object; no compilation\n")
             stage = "linker"
             definition = case["linkerDefinition"]
             ld = tool("linker")
@@ -451,6 +458,24 @@ def write_manifest(root):
                        stdout=stream, check=True)
 
 
+def shared_input(plan, cases, request, replica, identity):
+    origin = cases[request["origin"]]
+    dest = cases[request["destination"]]
+    require(origin["id"] != dest["id"] and origin["app"] == dest["app"]
+            and origin["target"] == dest["target"] and origin["source"] == dest["source"]
+            and origin["appDefinition"]["kind"] == dest["appDefinition"]["kind"] == "direct",
+            "incompatible shared-object cases")
+    shard, = [s["id"] for s in plan["shards"] if origin["id"] in s["caseIds"]]
+    root = Path("results") / f'shard-{identity["attempt"]}-{shard}-{replica}' / f'result-{origin["id"]}-{replica}'
+    data = read_evidence(root, origin, replica, identity)
+    require(data is not None, "missing current-attempt origin evidence")
+    source_identity(root, data["manifest"], origin["source"], read_json("flake.lock"))
+    outcome = application(origin, data)
+    sha = outcome.get("sha256", {}).get("main.o")
+    require(sha is not None, "origin has no verified object")
+    return root / "main.o", {"origin": origin["id"], "replica": replica, "sha256": sha}
+
+
 def main():
     identity = check_run()
     if sys.argv[1:] == ["--check-run"]:
@@ -472,9 +497,13 @@ def main():
         host += key + "=" + "/".join(os.environ.get(n, "unknown" if len(names) > 1 else "unset") for n in names) + "\n"
     host += "umask=0022\n" + subprocess.check_output(["nix", "--version"], text=True)
     host += subprocess.check_output(["sw_vers"] if sys.platform == "darwin" else ["cat", "/etc/os-release"], text=True)
-    for cid in shard["caseIds"]:
+    relink = os.environ.get("RELINK", "false") == "true"
+    selected = ([(r["id"], cases[r["destination"]], r) for r in plan["relinks"]
+                 if r["destination"] in shard["caseIds"]] if relink else
+                [(cid, cases[cid], None) for cid in shard["caseIds"]])
+    require(selected, "empty selected shard")
+    for cid, case, request in selected:
         require(re.fullmatch(r"[a-zA-Z0-9_.+-]+", cid) and cid not in (".", ".."), "unsafe case ID")
-        case = cases[cid]
         print(f"Measuring {cid}, replica {replica}", flush=True)
         evidence = Path("evidence")
         evidence.mkdir()
@@ -482,7 +511,16 @@ def main():
         (evidence / "host.txt").write_text(host)
         with tempfile.TemporaryDirectory(prefix="conformance.", dir=os.environ["RUNNER_TEMP"]) as scratch:
             with (evidence / "worker.log").open("wb") as log:
-                stage, rc = execute(case, Path(scratch).resolve(), log, dependencies)
+                if request is None:
+                    stage, rc = execute(case, Path(scratch).resolve(), log, dependencies)
+                else:
+                    try:
+                        shared, origin = shared_input(plan, cases, request, replica, identity)
+                        write_json(evidence / "relink-input.json", origin)
+                        stage, rc = execute(case, Path(scratch).resolve(), log, dependencies, shared_object=shared)
+                    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
+                        log.write(traceback.format_exc().encode())
+                        stage, rc = "relink-input", 1
         if rc < 0:
             rc = 128 - rc
         write_json(evidence / "measurement.json", {

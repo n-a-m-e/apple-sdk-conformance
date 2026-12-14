@@ -404,10 +404,10 @@ def main():
     def evidence_root(case, replica):
         return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
 
-    def measure(case, replica):
+    def measure(case, replica, evidence=None):
         rc = None
         try:
-            data = read_evidence(evidence_root(case, replica), case, replica, identity)
+            data = read_evidence(evidence if evidence is not None else evidence_root(case, replica), case, replica, identity)
             if data is None:
                 return {"status": "missing"}
             root, manifest, rc = data["root"], data["manifest"], data["exit"]
@@ -474,6 +474,56 @@ def main():
                              "matches": product_matches(a, b, names, differences)})
         isolation.append(pair | {"replicas": rows})
 
+    # These are diagnostics, never independent-build measurements.
+    relink_results = {}
+    relink_by_direction = {}
+    for request in plan.get("relinks", []):
+        dest, origin = (definitions[request[key]] for key in ("destination", "origin"))
+        relink_by_direction[dest["id"], origin["id"]] = request["id"]
+        row = {"destination": dest["id"], "origin": origin["id"], "replicas": []}
+        paths = []
+        for replica in (1, 2):
+            root = Path("results") / f'relink-{identity["attempt"]}-{shards[dest["id"]]}-{replica}' / f'result-{request["id"]}-{replica}'
+            result = measure(dest | {"id": request["id"]}, replica, root)
+            try:
+                expected_root, expected_hashes = products(origin, replica)
+                expected = expected_hashes.get("main.o")
+                actual = result.get("sha256", {}).get("main.o")
+                if actual is not None:
+                    require(expected is not None and actual == expected
+                            and read_json(root / "relink-input.json") == {
+                                "origin": origin["id"], "replica": replica, "sha256": expected}
+                            and equal(root / "main.o", expected_root / "main.o"),
+                            "relink object does not match independently verified origin")
+                else:
+                    require(result["status"] != "complete", "complete relink has no verified origin object")
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                result = {"status": "invalid", "detail": str(exc)}
+            paths.append((root, result.get("sha256", {})))
+            row["replicas"].append(result)
+        names = sorted(set(dest["products"]) - {"main.o"})
+        row["independentRelinkMatches"] = product_matches(*paths, names, differences)
+        relink_results[request["id"]] = (row, paths)
+
+    relink_comparisons = []
+    for pair in plan.get("relinkPairs", []):
+        left, right = (definitions[pair[key]] for key in ("left", "right"))
+        names = sorted((product_names(left) | product_names(right)) - {"main.o"})
+        rows = []
+        for i in (1, 2):
+            for j in (1, 2):
+                # A source object's replica travels intact to each linker.
+                # Compare all replica combinations, with the origin explicit.
+                lown, rown = products(left, i), products(right, j)
+                lfromr = relink_results[relink_by_direction[left["id"], right["id"]]][1][j - 1]
+                rfroml = relink_results[relink_by_direction[right["id"], left["id"]]][1][i - 1]
+                rows.append({"leftReplica": i, "rightReplica": j,
+                             "leftObjectAcrossLinkers": product_matches(lown, rfroml, names, differences),
+                             "rightObjectAcrossLinkers": product_matches(lfromr, rown, names, differences),
+                             "leftLinkerAcrossObjects": product_matches(lown, lfromr, names, differences),
+                             "rightLinkerAcrossObjects": product_matches(rfroml, rown, names, differences)})
+        relink_comparisons.append(pair | {"comparisons": rows})
+
     all_measured = bool(cases) and all(
         o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
     report = Path("report")
@@ -481,6 +531,9 @@ def main():
     summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
     if isolation:
         summary["isolationComparisons"] = isolation
+    if relink_results:
+        summary["sharedObjectRelinks"] = {key: row for key, (row, _) in relink_results.items()}
+        summary["sharedObjectComparisons"] = relink_comparisons
     (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
     diagnose_differences(report, differences)
     if not all_measured:

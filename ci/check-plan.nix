@@ -337,6 +337,16 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
   && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
+assert let
+  p = focusedPlan "shared-object-linking";
+  byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
+in p.excluded == [] && builtins.length p.relinkPairs == 2 && builtins.length p.relinks == 4
+  && builtins.length p.relinkLinux.include == 4 && builtins.length p.relinkMacos.include == 4
+  && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
+    a.host != b.host && a.app == b.app && a.target == b.target
+    && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
+  && builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
+    && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

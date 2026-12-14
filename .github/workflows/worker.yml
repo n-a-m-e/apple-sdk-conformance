@@ -13,6 +13,9 @@ on:
         type: string
       manifest-version:
         type: string
+      relink:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -27,6 +30,7 @@ jobs:
       LC_ALL: C
       TZ: UTC
       ZERO_AR_DATE: '1'
+      RELINK: ${{ inputs.relink }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -43,11 +47,22 @@ jobs:
           version: v3.1.0
           read-only: 'true'
           wait-manifest-version: ${{ inputs.manifest-version }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.relink
+        continue-on-error: true
+        with:
+          pattern: shard-${{ github.run_attempt }}-*
+          path: results
       - name: Execute planned cases
-        run: nix shell --no-update-lock-file ".#worker-tools" -c python3 scripts/worker.py
+        run: |
+          if [ "$RELINK" = true ]; then
+            nix shell --no-update-lock-file ".#worker-tools" ".#verify-tools" -c python3 scripts/worker.py
+          else
+            nix shell --no-update-lock-file ".#worker-tools" -c python3 scripts/worker.py
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: shard-${{ github.run_attempt }}-${{ env.SHARD }}-${{ env.REPLICA }}
+          name: ${{ inputs.relink && 'relink' || 'shard' }}-${{ github.run_attempt }}-${{ env.SHARD }}-${{ env.REPLICA }}
           path: shard-evidence/
           if-no-files-found: error

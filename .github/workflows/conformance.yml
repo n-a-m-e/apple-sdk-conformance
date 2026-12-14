@@ -48,7 +48,36 @@ jobs:
       replica: ${{ matrix.replica }}
       runner: ${{ matrix.runner }}
       manifest-version: ${{ needs.dependencies.outputs.manifest-version }}
-  verify:
+  relink-linux:
     needs: [plan, dependencies, macos, linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.relink-linux != '{"include":[]}' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.relink-linux) }}
+    uses: ./.github/workflows/worker.yml
+    with:
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
+      runner: ${{ matrix.runner }}
+      manifest-version: ${{ needs.dependencies.outputs.manifest-version }}
+      relink: true
+  relink-macos:
+    needs: [plan, macos, linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.relink-macos != '{"include":[]}' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.relink-macos) }}
+    uses: ./.github/workflows/worker.yml
+    with:
+      shard: ${{ matrix.shard }}
+      replica: ${{ matrix.replica }}
+      runner: ${{ matrix.runner }}
+      relink: true
+  verify:
+    needs: [plan, dependencies, macos, linux, relink-linux, relink-macos]
     if: ${{ always() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/verify.yml
+    with:
+      relink: ${{ needs.plan.outputs.relink-linux != '{"include":[]}' || needs.plan.outputs.relink-macos != '{"include":[]}' }}
