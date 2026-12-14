@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
-- Focus: simplification — Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
+- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: minimalism
-Focus: simplification
+Objective: parity
+Focus: integrity
 ```
