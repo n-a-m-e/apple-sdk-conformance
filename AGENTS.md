@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps.
+- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: coverage
-Focus: coverage
+Focus: efficiency
 ```
