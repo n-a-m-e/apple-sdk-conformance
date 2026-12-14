@@ -214,10 +214,13 @@ in {
   };
   # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
-    applications = [ (suites (builtins.attrNames (import ./compiler-suites.nix))
-      [ mini "scalino-ios" ]) ]
+    applications = map (sdk:
+      (suites (builtins.attrNames (import ./compiler-suites.nix)) [ sdk ]) // {
+        targets = sdks.${sdk}.targets;
+      }) [ mini "scalino-ios" ]
       ++ map (version:
         (suites [ "llvm-float" ] [ mini ]) // {
+          targets = miniTargets;
           compilers = [ (clang version) ]; linkers = [ (lld version) ];
         }) versions;
   };

@@ -615,7 +615,8 @@ assert let
     lib.uniqueStrings (map (c: c.target) cs)
       == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
   ) (builtins.attrValues groups);
-in check "zig-compilers" && check "zig-embed" && check "mold-comparison";
+in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
+  && check "llvm-test-suite";
 # All registered original iSim projects have a named focused selection;
 # qualification remains an execution result, not a registration condition.
 assert let
