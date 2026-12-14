@@ -273,14 +273,17 @@ class EvidenceTests(unittest.TestCase):
             diagnose_differences(report, differences)
         commands = [c.args[0] for c in run.call_args_list]
         self.assertEqual(sum(c[0] == "nix" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 6)
+        self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 8)
         self.assertEqual(sum(c[0] == "llvm-readobj" for c in commands), 2)
         self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "diff" for c in commands), 5)
+        self.assertEqual(sum(c[0] == "diff" for c in commands), 6)
         self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
         self.assertEqual(sum("--relocations" in c and "--section-data" in c for c in commands), 2)
         self.assertEqual(sum("--unwind-info" in c for c in commands), 2)
-        self.assertEqual(sum("--bind" in c and "--indirect-symbols" in c for c in commands), 2)
+        self.assertEqual(sum(all(flag in c for flag in ("--bind", "--indirect-symbols",
+                                                       "--weak-bind", "--rebase")) for c in commands), 2)
+        self.assertEqual(sum(all(flag in c for flag in ("--chained-fixups", "--dyld-info",
+                                                       "--exports-trie")) for c in commands), 2)
         for key, pair in differences.items():
             directory = report / "diagnostics" / "-".join(key)
             data = json.loads((directory / "commands.json").read_text())
@@ -288,7 +291,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(data["commands"][0]["exit"], 1)
             self.assertTrue((directory / "diffoscope.txt").is_file())
             self.assertTrue((directory / "byte-offsets.txt").is_file())
-            for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings"):
+            for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings", "dyld-fixups"):
                 self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
 
     def test_diagnostic_representatives_independent_of_comparison_order(self):
@@ -324,7 +327,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.subprocess.run", side_effect=subprocess.TimeoutExpired("tool", 1)) as run:
             diagnose_differences(report, differences)
         self.assertEqual(matches, {"main.o": False})
-        self.assertEqual(run.call_count, 12)
+        self.assertEqual(run.call_count, 14)
         directory = report / "diagnostics" / "-".join(next(iter(differences)))
         data = json.loads((directory / "commands.json").read_text())
         self.assertTrue(all("error" in command for command in data["commands"]))

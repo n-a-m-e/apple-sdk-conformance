@@ -127,7 +127,9 @@ def diagnose_differences(report, differences):
                                                 "--section-headers", "--disassemble", "--reloc"]),
                 ("unwind", "llvm-objdump", ["--macho", "--arch=all", "--unwind-info"]),
                 ("bindings", "llvm-objdump", ["--macho", "--arch=all", "--bind", "--lazy-bind",
-                                            "--indirect-symbols"]),
+                                            "--weak-bind", "--rebase", "--indirect-symbols"]),
+                ("dyld-fixups", "llvm-objdump", ["--macho", "--arch=all", "--chained-fixups",
+                                               "--dyld-info", "--exports-trie"]),
                 ("llvm-nm", "llvm-nm", ["-m", "--numeric-sort"]),
             ):
                 a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"
