@@ -11,7 +11,7 @@
 # Focus
 
 - exceptions (3): Eliminate unnecessary special cases and hardcoded assumptions.
-- research (3): Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity; retain genuine patch contrasts until evidence supports retirement.
+- research (3): Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity. Distinguish upstream source, distribution packaging patches and local behavioural patches; retain genuine contrasts until evidence supports retirement across the affected versions and interfaces, not only a matching small executable.
 - simplification (3): Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
 - duplication (2): Eliminate redundant implementations and functionality.
 - expansion: Enable additional SDKs, compilers, linkers and application fixtures.
