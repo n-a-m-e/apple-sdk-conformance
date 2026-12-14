@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: differences — Investigate root causes of byte differences using original outputs and upstream diagnostics.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
-Focus: differences
+Objective: reproducibility
+Focus: exceptions
 ```
