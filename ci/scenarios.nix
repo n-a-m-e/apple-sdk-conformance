@@ -39,6 +39,8 @@ let
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
   lldVariants = linkerNames (d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts);
+  classicLinkers = linkerNames (d: builtins.elem "linux" d.hosts
+    && d.executable == "aarch64-apple-darwin14-ld");
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
@@ -78,7 +80,7 @@ let
     })
     # Hold the SDK and linker constant to isolate compiler differences.
     ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
-      compilers = map (v: "llvm" + v + "-clang") versions;
+      compilers = openCompilers;
     })
   ];
   };
@@ -141,8 +143,9 @@ in {
         (linkerNames (d: builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
           && !(d ? emulatedToolIdentity))))
     ];
-    regressions = map (linker: { inherit linker; compiler = baselineCompiler; })
-      (linkerNames (d: builtins.elem "linux" d.hosts && d.executable == "aarch64-apple-darwin14-ld"));
+    # The original classic Makefiles accept an independently selected Clang.
+    regressions = builtins.concatMap (linker:
+      map (compiler: { inherit compiler linker; }) openCompilers) classicLinkers;
   };
   alternative-compilers = {
     applications = [
@@ -178,9 +181,9 @@ in {
       ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
         apps = [ "handmade" "zig-c" ]; compilers = compilerNames [ "zig" ];
       })
-      # Keep the independent Clang control for the original Zig C fixture.
+      # Keep independent Clang controls for the original Zig C fixture.
       ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
-        apps = [ "zig-c" ];
+        apps = [ "zig-c" ]; compilers = openCompilers;
       })
     ];
   };
@@ -218,11 +221,10 @@ in {
   optimisation = {
     applications = [
       ((linux [ "minidarwin-21" ] both [ baselineLinker ]) // {
-        apps = handmadeOptimisations;
+        apps = handmadeOptimisations; compilers = openCompilers;
       })
       ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
-        apps = handmadeOptimisations;
-        compilers = [ baselineCompiler ] ++ zigCompilers;
+        apps = handmadeOptimisations; compilers = openCompilers ++ zigCompilers;
       })
     ];
   };

@@ -428,8 +428,33 @@ assert let
 in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == versions
   && builtins.all (name: builtins.elem name (compilerIds "optimisation")
     && builtins.elem name (compilerIds "zig-embed")) (builtins.attrNames zig)
-  && builtins.all (version: builtins.elem ("llvm" + version + "-clang")
-    (compilerIds "zig-embed")) versions;
+  && builtins.all (version: builtins.all (scenario:
+    builtins.elem (clang version) (compilerIds scenario))
+    [ "zig-embed" "zig-compilers" "optimisation" ]) versions;
+# All focused classic linker controls vary the compiler independently of
+# the original selected Makefiles; no release-specific eligibility list.
+assert let
+  registry = import ./registry.nix { experiment = null; };
+  linkers = lib.filterAttrs (_: d: builtins.elem "linux" d.hosts
+    && d.executable == "aarch64-apple-darwin14-ld") registry.linkers;
+  expected = lib.sort builtins.lessThan (builtins.concatMap (linker:
+    map (version: builtins.toJSON { inherit linker; compiler = clang version; })
+      (builtins.attrNames llvmReleases)) (builtins.attrNames linkers));
+  rows = builtins.filter (c: (c.suite or "") == "classic-ld64")
+    (focusedPlan "alternative-linkers").cases;
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) linker compiler; }) rows);
+in expected != [] && actual == expected;
+# Every optimisation profile receives the same Clang sweep on both SDKs;
+# SDK, target and linker remain fixed within each comparison.
+assert let
+  rows = builtins.filter (c: c.host == "linux" && c.compilerDefinition ? version)
+    (focusedPlan "optimisation").cases;
+  groups = builtins.groupBy (c: builtins.toJSON { inherit (c) app sdk target linker; }) rows;
+  expected = builtins.attrNames llvmReleases;
+in groups != {} && builtins.all (cs:
+  lib.uniqueStrings (map (c: c.compilerDefinition.version) cs) == expected
+) (builtins.attrValues groups);
 # Open CMake tools remain selected on macOS, and unsupported native
 # project-toolchain combinations cannot silently become Apple builds.
 assert let
