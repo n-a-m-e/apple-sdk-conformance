@@ -319,10 +319,32 @@ assert let
   suite = import ./lit-suite.nix;
   linkers = (import ./registry.nix { experiment = null; }).linkers;
   lld = lib.filterAttrs (_: d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts) linkers;
-  matching = lib.filterAttrs (_: d: builtins.hasAttr d.version suite.matching) lld;
+  matching = lib.filterAttrs (_: d: d ? version && d ? release
+    && builtins.hasAttr d.version suite.matching
+    && suite.matching.${d.version}.release == "llvmorg-" + d.release) lld;
   selected = scenario: lib.uniqueStrings (map (c: c.linker) (focusedPlan scenario).cases);
 in selected "macho-discovery" == builtins.attrNames matching
   && selected "macho-cross-discovery" == builtins.attrNames lld;
+# The test source pin is independent of the linker's release label.
+# Use the same real locked LLD package with its major-version label removed.
+assert let
+  e = {
+    name = "independent-lit-linker"; hypothesis = "The native driver alias is sufficient for cross-source tests";
+    components = base: {
+      linkers.unversioned-lld = builtins.removeAttrs base.linkers.${baselineLinker} [ "version" ];
+    };
+    regressions = [{
+      llvm = regressionVersion; project = "lld"; directory = "MachO";
+      tests = null; linker = "unversioned-lld";
+    }];
+  };
+  p = resolve "focused" e;
+in validate { experiment = e; plan = p; }
+  && p.excluded == [] && builtins.length p.cases == 1
+  && builtins.all (c: c.source == (import ./lit-suite.nix).matching.${regressionVersion}
+    && c.linkerDefinition.release == llvmReleases.${baseline}
+    && !(c.linkerDefinition ? version)) p.cases
+  && builtins.elem "unversioned-lld" p.dependencies;
 assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
 assert let
   p = focusedPlan "framework-headers";

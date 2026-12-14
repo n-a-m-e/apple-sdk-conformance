@@ -51,9 +51,12 @@ let
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
-  # Only version-matched tests need a source pin for the selected linker.
+  # Matching means the exact upstream source release, not just a major
+  # version label. Cross-version tests need no candidate release metadata.
   matching = tests: names: map (linker: macho linker linkerRegistry.${linker}.version tests)
-    (builtins.filter (linker: builtins.hasAttr linkerRegistry.${linker}.version suite.matching) names);
+    (builtins.filter (linker: let d = linkerRegistry.${linker}; in
+      d ? version && d ? release && builtins.hasAttr d.version suite.matching
+      && suite.matching.${d.version}.release == "llvmorg-" + d.release) names);
   # Let the pinned upstream lit site discover its actual tests. Do not
   # maintain release allowlists or assume identical filenames across releases.
   discover = project: directories: builtins.concatMap (llvm:
