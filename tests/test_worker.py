@@ -36,7 +36,7 @@ class WorkerTests(unittest.TestCase):
                                      "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
                                      "CCC_OVERRIDE_OPTIONS": "+-g", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
-                                     "CMAKE_PREFIX_PATH": "/undeclared/prefix"})
+                                     "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip"})
         env.start()
         self.addCleanup(env.stop)
         Path("tests").mkdir()
@@ -332,6 +332,10 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(exe.stat().st_mode & 0o777, 0o644)
         self.assertEqual((exe.parent / "Info.plist").read_bytes(), b"original plist")
         self.assertTrue(Path("evidence/payload.tar").is_file())
+        args, env, _ = next(c for c in self.commands if c[0][0] == "tar")
+        self.assertNotIn("TAR_OPTIONS", env)
+        self.assertEqual(args[1:7], ["--format=gnu", "--sort=name", "--mtime=@0",
+                                     "--owner=0", "--group=0", "--numeric-owner"])
 
     def test_target_triple_drives_platform_and_deployment(self):
         case = dict(self.case, target="alternate-label", triple="arm64-apple-ios17.4-simulator")

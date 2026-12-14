@@ -441,8 +441,12 @@ def validate_payload_symlinks(members, name):
 def validate_payload(case, root):
     app = case["appDefinition"]
     leaf = app["leaf"]
-    with tarfile.open(root / "payload.tar") as tar:
+    # The measured product is an uncompressed archive with explicitly zeroed
+    # envelope metadata, not an arbitrary tar-compatible encoding of the bundle.
+    with tarfile.open(root / "payload.tar", "r:") as tar:
         entries = tar.getmembers()
+        require(all(m.mtime == m.uid == m.gid == 0 for m in entries),
+                "noncanonical payload timestamp or ownership")
         members = {member.name: member for member in entries}
         names = members.keys()
         require(names and len(names) == len(entries), "duplicate or empty payload")

@@ -38,6 +38,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
     # Upstream lit and iSim environment controls can likewise override the plan.
     overrides = {
         "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS", "CLANG",
+        "TAR_OPTIONS",
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
         "OBJCPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
         "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",

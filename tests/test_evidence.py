@@ -31,6 +31,13 @@ def cmake_reply(reply):
         "codemodel-v2": {"jsonFile": "codemodel.json"}}}))
 
 
+def canonical_member(member):
+    """Use the worker envelope contract for synthetic archive fixtures."""
+    member.mtime = member.uid = member.gid = 0
+    member.uname = member.gname = ""
+    return member
+
+
 class EvidenceTests(unittest.TestCase):
     def test_fixed_public_sdk_does_not_require_a_direct_object(self):
         other = self.root.parent / "other"
@@ -700,7 +707,7 @@ class EvidenceTests(unittest.TestCase):
         (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
         def archive():
             with tarfile.open(self.root / "payload.tar", "w") as tar:
-                tar.add(bundle, arcname=bundle.name)
+                tar.add(bundle, arcname=bundle.name, filter=canonical_member)
         archive()
         fixture = {"products": ["main.o", "executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
         project = {"products": ["executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
@@ -712,7 +719,7 @@ class EvidenceTests(unittest.TestCase):
             validate_payload(fixture, self.root)
         validate_payload(project, self.root)
         with tarfile.open(self.root / "payload.tar", "a") as tar:
-            tar.add(bundle / "resource.txt", arcname="Demo.app/resource.txt")
+            tar.add(bundle / "resource.txt", arcname="Demo.app/resource.txt", filter=canonical_member)
         for case in (fixture, project):
             with self.assertRaisesRegex(ValueError, "duplicate or empty payload"):
                 validate_payload(case, self.root)
@@ -722,6 +729,34 @@ class EvidenceTests(unittest.TestCase):
         for case in (fixture, project):
             with self.assertRaisesRegex(ValueError, "signed application payload"):
                 validate_payload(case, self.root)
+
+    def test_payload_requires_uncompressed_zero_metadata_envelope(self):
+        bundle = self.root / "Demo.app"
+        bundle.mkdir()
+        (bundle / "Demo").write_bytes(b"executable")
+        (self.root / "executable").write_bytes(b"executable")
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Demo"}))
+        case = {"products": ["executable", "payload.tar"], "appDefinition": {"leaf": "Demo"}}
+
+        def archive(mode="w", field=None):
+            def metadata(member):
+                canonical_member(member)
+                if field and member.name == "Demo.app/Demo":
+                    setattr(member, field, 1)
+                return member
+            with tarfile.open(self.root / "payload.tar", mode, format=tarfile.GNU_FORMAT) as tar:
+                tar.add(bundle, arcname=bundle.name, filter=metadata)
+
+        archive()
+        validate_payload(case, self.root)
+        for field in ("mtime", "uid", "gid"):
+            with self.subTest(field=field):
+                archive(field=field)
+                with self.assertRaisesRegex(ValueError, "noncanonical payload timestamp or ownership"):
+                    validate_payload(case, self.root)
+        archive(mode="w:gz")
+        with self.assertRaises(tarfile.ReadError):
+            validate_payload(case, self.root)
 
     def test_direct_payload_requires_exact_nested_resource_inventory(self):
         bundle = self.root / "Demo.app"
@@ -736,7 +771,7 @@ class EvidenceTests(unittest.TestCase):
 
         def archive():
             with tarfile.open(self.root / "payload.tar", "w") as tar:
-                tar.add(bundle, arcname=bundle.name)
+                tar.add(bundle, arcname=bundle.name, filter=canonical_member)
 
         archive()
         validate_payload(case, self.root)
@@ -765,7 +800,7 @@ class EvidenceTests(unittest.TestCase):
 
         def archive(*extra):
             with tarfile.open(self.root / "payload.tar", "w") as tar:
-                tar.add(bundle, arcname=bundle.name)
+                tar.add(bundle, arcname=bundle.name, filter=canonical_member)
                 for path, kind, target in extra:
                     member = tarfile.TarInfo(path)
                     member.type = kind
