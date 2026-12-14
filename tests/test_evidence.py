@@ -325,7 +325,9 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 8)
         self.assertEqual(sum(c[0] == "llvm-readobj" for c in commands), 2)
         self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "diff" for c in commands), 6)
+        self.assertEqual(sum(c[0] == "diff" for c in commands), 7)
+        self.assertEqual(sum(c[0] == "tar" and "--numeric-owner" in c
+                             and "--full-time" in c for c in commands), 2)
         self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
         self.assertEqual(sum(c[:2] == ["cmp", "--"] for c in commands), 2)
         self.assertEqual(sum("--relocations" in c and "--section-data" in c for c in commands), 2)
@@ -344,6 +346,38 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue((directory / "first-difference.txt").is_file())
             for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings", "dyld-fixups"):
                 self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
+            self.assertEqual((directory / "tar-members.diff").exists(), key[0] == "archive")
+
+    def test_archive_diagnostics_show_member_mode_difference(self):
+        import io
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root, mode in ((self.root, 0o644), (other, 0o755)):
+            with tarfile.open(root / "payload.tar", "w") as archive:
+                member = tarfile.TarInfo("Demo.app/resource")
+                member.mode, member.size = mode, 1
+                archive.addfile(member, io.BytesIO(b"x"))
+        a, b = ((root, {"payload.tar": digest(root / "payload.tar")})
+                for root in (self.root, other))
+        differences = {}
+        self.assertEqual(product_matches(a, b, ("payload.tar",), differences), {"payload.tar": False})
+        native_run = subprocess.run
+
+        def native(argv, **kwargs):
+            if argv[0] in ("tar", "cmp", "diff"):
+                return native_run(argv, **kwargs)
+            return subprocess.CompletedProcess(argv, 0)
+
+        report = self.root.parent / "report"
+        with patch("verify.subprocess.run", side_effect=native):
+            diagnose_differences(report, differences)
+        directory = report / "diagnostics" / "-".join(next(iter(differences)))
+        delta = (directory / "tar-members.diff").read_text()
+        self.assertIn("-rw-r--r--", delta)
+        self.assertIn("-rwxr-xr-x", delta)
+        self.assertIn("Demo.app/resource", delta)
+        self.assertEqual(digest(a[0] / "payload.tar"), a[1]["payload.tar"])
+        self.assertEqual(digest(b[0] / "payload.tar"), b[1]["payload.tar"])
 
     def test_diagnostics_locate_difference_beyond_verbose_prefix(self):
         other = self.root.parent / "other"

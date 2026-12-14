@@ -134,8 +134,13 @@ def diagnose_differences(report, differences):
         # GNU cmp lists one-based byte offsets and octal byte values.
         # Bound the inspected prefix, not the strict whole-product comparison.
         capture("byte-offsets.txt", ["cmp", "-l", "-n", "65536", "--", left, right])
-        if kind == "macho":
-            for name, tool, options in (
+        # GNU tar lists original member order, mode, owner, size, timestamp
+        # and link targets without extracting or normalizing either archive.
+        if kind == "archive":
+            inspections = (("tar-members", "tar", ["--list", "--verbose", "--numeric-owner",
+                           "--full-time", "--quoting-style=escape", "--file"]),)
+        else:
+            inspections = (
                 ("llvm-readobj", "llvm-readobj", ["--file-headers", "--sections", "--symbols",
                                                 "--relocations", "--section-data"]),
                 ("llvm-objdump", "llvm-objdump", ["--macho", "--arch=all", "--private-headers",
@@ -146,12 +151,13 @@ def diagnose_differences(report, differences):
                 ("dyld-fixups", "llvm-objdump", ["--macho", "--arch=all", "--chained-fixups",
                                                "--dyld-info", "--exports-trie"]),
                 ("llvm-nm", "llvm-nm", ["-m", "--numeric-sort"]),
-            ):
-                a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"
-                ac = capture(a.name, [tool, *options, left])
-                bc = capture(b.name, [tool, *options, right])
-                if ac == bc == 0:
-                    capture(f"{name}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
+            )
+        for name, tool, options in inspections:
+            a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"
+            ac = capture(a.name, [tool, *options, left])
+            bc = capture(b.name, [tool, *options, right])
+            if ac == bc == 0:
+                capture(f"{name}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
         (directory / "commands.json").write_text(json.dumps({
             "inputs": [{"sha256": sha, "path": str(path)} for sha, path in pair],
             "commands": commands,
