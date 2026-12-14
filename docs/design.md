@@ -58,3 +58,5 @@ Component-isolation and shared-object requests use the same application selectio
 Focused version sweeps derive their selections from the registered LLVM and Zig components. Generic structural checks derive relink pair coverage, directed inputs and shard/replica coverage from the selected cases, rather than asserting one historical matrix size. The common verification environment uses the pinned historical LLVM baseline package set for native inspection. Missing fixed-environment evidence remains unknown, never a matching identity or a verifier-wide failure.
 
 Structural planning samples derive their baseline and alternative compiler/linker selections from the pinned release catalog, and regression planning samples use the declared common lit source. Matched cross-host Clang/LLD controls now share a single application group per release.
+
+All SDK make-assembly tools use explicit pinned package definitions through the existing package resolver. Native Zig linker selections derive from the registered Zig releases, not a single hardcoded release.

@@ -166,7 +166,7 @@ class WorkerTests(unittest.TestCase):
         if dependencies is None:
             dependencies = {
                 "sdk-public-device", "sdk-public-alternate-label", "sdk-isim-simulator",
-                "llvm22-clang", "llvm22-upstream", "zig-native", "source-fixture", "source-suite",
+                "llvm22-clang", "llvm22-upstream", "zig17-native", "source-fixture", "source-suite",
                 "source-isim", "isim-distribution", "swift-624", "source-lit22",
                 "lit-llvm-22", "llvm-site-shell-22",
             }
@@ -319,7 +319,7 @@ class WorkerTests(unittest.TestCase):
             with self.subTest(triple=triple):
                 self.commands.clear()
                 case = dict(self.case, target="alternate-label", triple=triple,
-                            linker="zig-native", linkerDefinition=definition)
+                            linker="zig17-native", linkerDefinition=definition)
                 self.assertEqual(self.measure(case), (None, 0))
                 args = next(args for args, _, _ in self.commands if args[0].endswith("/zig") and args[1] == "build-exe")
                 self.assertEqual(args[args.index("-target") + 1], expected)

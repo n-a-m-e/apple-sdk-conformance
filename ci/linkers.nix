@@ -67,14 +67,6 @@ in {
   zld-luuk = independent "zld-luuk" "ld64.zld";
   zelda = independent "zelda" "ld64.zld";
   zld-moosichu = independent "zld-moosichu" "ld64.zld";
-  zig-native = {
-    hosts = [ "linux" ]; baseline = "apple-modern";
-    inherit (sources.zigReleases."17") nixpkgs package release;
-    executable = "zig"; linkFlags = [];
-    linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "{processor}-ios.{deployment}{abiSuffix}"
-      "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
-      "-fno-adhoc-codesign" "{libraries}" "-femit-bin={output}" ];
-  };
   # The upstream Mach-O backend only supports static output. Request the
   # original dynamic application anyway, without an alternate static link.
   xold = independent "xold" "xold" // {
@@ -86,4 +78,14 @@ in {
   forged = independent "forged" "ld64.sold";
   cctools = classic "cctools";
   cctools-current = classic "cctools-current";
-} // llvmLinkers
+} // llvmLinkers // builtins.listToAttrs (map (version: {
+  name = "zig" + version + "-native";
+  value = {
+    hosts = [ "linux" ]; baseline = "apple-modern";
+    inherit (sources.zigReleases.${version}) nixpkgs package release;
+    executable = "zig"; linkFlags = [];
+    linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "{processor}-ios.{deployment}{abiSuffix}"
+      "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
+      "-fno-adhoc-codesign" "{libraries}" "-femit-bin={output}" ];
+  };
+}) (builtins.attrNames sources.zigReleases))

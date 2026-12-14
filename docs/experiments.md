@@ -95,6 +95,7 @@ Use the same application group format as routine scenarios. For example:
 ```nix
 applications = [{
   apps = [ "handmade" ];
+  hosts = [ "linux" ];
   targets = [ "device" "simulator" ];
   sdks = [ "minidarwin-21" "isim" ];
   compilers = [ "llvm21-clang" "llvm22-clang" ];
@@ -272,3 +273,5 @@ The focused `zig-embed` group now selects all registered open LLVM Clang and Zig
 LLVM Clang and LLD use the same component identifiers on both hosts, including patched, packaged and pristine LLD candidates. Selecting a macOS SDK case selects the native Darwin package; there are no compiler/linker host-suffixed aliases. Focused extensions may declare compatible host sets for package/source-backed tools, or public SDK assemblies with a supported host. Installed Apple tools and installed SDK definitions cannot be introduced through extensions. The example native-layout control takes its LLVM release from the explicit baseline profile. New Darwin tool variants remain execution-unqualified.
 
 Application selections declare `hosts = [ "linux" ];` (or `[ "linux" "macos" ]` for cross-host controls); exact cases declare `host`. Case identity includes the host as its final dimension. Public archive SDKs have one identifier, and unsupported host selections are explicit structural exclusions. No host-suffixed SDK aliases are retained.
+
+Native Zig linker candidates now derive from every registered Zig release, with identifiers such as `zig17-native` and the unchanged native command. Unsupported historical flags are measured rejections, not a separate invocation or implicit fallback. SDK make-assembly tools use the same pinned package resolver as the compiler/linker catalog; the two LLVM-dependent builders select their assembly tools from the declared baseline rather than a literal LLVM package path.

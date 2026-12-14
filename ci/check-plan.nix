@@ -177,7 +177,7 @@ let
       linkers.invalid-baseline = base.linkers.mold // { baseline = "mold"; };
     };
     applications = [{
-      apps = [ "minimal" ]; targets = [ "device" ];
+      apps = [ "minimal" ]; targets = [ "device" ]; hosts = [ "linux" ];
       sdks = [ "minidarwin-21" "scalino-ios" ]; compilers = [ baselineCompiler ];
       linkers = [ "invalid-baseline" baselineLinker ];
     }];

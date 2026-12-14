@@ -26,6 +26,12 @@ in builtins.all (v:
 # SDK capability belongs to the definition, not a second host alias.
 assert builtins.all (d: (d.assembly.kind or null) != "archive"
   || d.hosts == [ "linux" "macos" ]) (builtins.attrValues registry.sdks);
+assert builtins.all (version:
+  let d = registry.linkers.${"zig" + version + "-native"};
+      pin = sources.zigReleases.${version};
+  in d.executable == "zig" && d.package == pin.package
+    && d.nixpkgs == pin.nixpkgs && d.release == pin.release
+) (builtins.attrNames sources.zigReleases);
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
@@ -41,6 +47,7 @@ assert builtins.all (d:
   && (!(d ? assembly) || !(builtins.elem "macos" d.hosts) || d.assembly.kind == "archive")
   && builtins.all (m: builtins.attrNames m == targets) maps
   && ((a.kind or null) != "make" || (a.tools != []
+    && builtins.all (tool: tool ? package && builtins.hasAttr tool.nixpkgs sources.flakeInputs) a.tools
     && builtins.all (b: b.buildFlags != [] && b.layout != {}) (builtins.attrValues a.builds))))
   (builtins.attrValues registry.sdks);
 # Prepared controls must inherit every original SDK input and declare only

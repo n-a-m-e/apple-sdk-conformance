@@ -1,5 +1,10 @@
 let
   sources = import ./ci/sources.nix;
+  assemblyLLVM = (import ./minimal-build-profiles.nix).handmade.baselineLLVM;
+  llvmTool = name: {
+    nixpkgs = sources.llvmNixpkgs assemblyLLVM;
+    package = "llvmPackages_" + assemblyLLVM + "." + name;
+  };
   zigReleases = builtins.listToAttrs (map (version: {
     name = "zig-darwin-0" + version;
     value = let release = sources.zigReleases.${version}; in control {
@@ -169,7 +174,7 @@ let
     # The upstream loader generates x86_64 macOS exports only.
     bitten-darwin = targeted {
       kind = "make"; sourceKey = "bitten";
-      tools = [ "llvmPackages_22.clang" ];
+      tools = [ (llvmTool "clang") ];
       makeFlags = [ "CC=gcc" "CLANG=clang" ];
       builds.simulator = {
         buildFlags = [ "build/MacOSX.sdk/.stamp" "build/sdk/libSystem.tbd" ];
@@ -182,7 +187,7 @@ let
     # Original macOS libraries are a cross-platform negative control.
     tinygo-macos = targeted {
       kind = "make"; sourceKey = "tinygo";
-      tools = [ "llvmPackages_22.clang-unwrapped" "llvmPackages_22.lld" ];
+      tools = map llvmTool [ "clang-unwrapped" "lld" ];
       makeFlags = [ "CLANG=clang" ];
       builds = builtins.mapAttrs (_: root: {
         buildFlags = [ root ];

@@ -64,8 +64,7 @@ let
       ''
     else if a.kind == "make" then
       assemble (a // a.builds.${target} // {
-        nativeBuildInputs = map (package:
-          sources.packageFrom pkgs inputs { nixpkgs = "nixpkgs"; inherit package; }) a.tools;
+        nativeBuildInputs = map (sources.packageFrom pkgs inputs) a.tools;
       }) upstream.outPath
     else assemble a treeSource;
   patches = import ./patches.nix { inherit pkgs; definition = def; };
