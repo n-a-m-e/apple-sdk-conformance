@@ -146,10 +146,12 @@ def diagnose_differences(report, differences):
                            "--full-time", "--quoting-style=escape", "--file"]),)
         else:
             inspections = (
-                ("llvm-readobj", "llvm-readobj", ["--file-headers", "--sections", "--symbols",
+                # readobj supplies detailed sections; objdump's private headers
+                # already include the Mach-O header and load commands.
+                ("llvm-readobj", "llvm-readobj", ["--sections", "--symbols",
                                                 "--relocations", "--section-data"]),
                 ("llvm-objdump", "llvm-objdump", ["--macho", "--arch=all", "--private-headers",
-                                                "--section-headers", "--disassemble", "--reloc"]),
+                                                "--disassemble", "--reloc"]),
                 ("unwind", "llvm-objdump", ["--macho", "--arch=all", "--unwind-info"]),
                 ("bindings", "llvm-objdump", ["--macho", "--arch=all", "--bind", "--lazy-bind",
                                             "--weak-bind", "--rebase", "--indirect-symbols"]),

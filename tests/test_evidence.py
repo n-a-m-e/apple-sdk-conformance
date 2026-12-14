@@ -441,7 +441,11 @@ class EvidenceTests(unittest.TestCase):
                              and "--full-time" in c for c in commands), 2)
         self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
         self.assertEqual(sum(c[:2] == ["cmp", "--"] for c in commands), 2)
-        self.assertEqual(sum("--relocations" in c and "--section-data" in c for c in commands), 2)
+        self.assertEqual(sum("--sections" in c and "--relocations" in c and "--section-data" in c
+                             for c in commands), 2)
+        self.assertEqual(sum("--private-headers" in c and "--disassemble" in c and "--reloc" in c
+                             for c in commands), 2)
+        self.assertFalse(any("--file-headers" in c or "--section-headers" in c for c in commands))
         self.assertEqual(sum("--unwind-info" in c for c in commands), 2)
         self.assertEqual(sum(all(flag in c for flag in ("--bind", "--indirect-symbols",
                                                        "--weak-bind", "--rebase")) for c in commands), 2)
