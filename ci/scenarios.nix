@@ -39,10 +39,6 @@ let
     let a = catalog.${name}; in (a.sourceKey or null) == "isim"
       && builtins.match ("isim/" + directory + "/.+") (a.directory or "") != null
   ) (builtins.attrNames catalog);
-  suites = apps: sdks: {
-    inherit apps sdks; hosts = [ "linux" ]; targets = [ "device" ];
-    compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
-  };
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
   lldVariants = linkerNames (d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts);
@@ -238,13 +234,12 @@ in {
   # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
     applications = map (sdk:
-      (suites (builtins.attrNames (import ./compiler-suites.nix)) [ sdk ]) // {
-        targets = sdks.${sdk}.targets;
+      (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
+        apps = builtins.attrNames (import ./compiler-suites.nix);
       }) [ mini "scalino-ios" ]
       ++ map (version:
-        (suites [ "llvm-float" ] [ mini ]) // {
-          targets = miniTargets;
-          compilers = [ (clang version) ]; linkers = [ (lld version) ];
+        (linux [ mini ] miniTargets [ (lld version) ]) // {
+          apps = [ "llvm-float" ]; compilers = [ (clang version) ];
         }) versions;
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
@@ -303,9 +298,9 @@ in {
   experimental = {
     # Explicit routine scope: registering a new research suite never enables it.
     applications = applications.experimental ++ [
-      (suites [ "llvm-c" ] [ mini ])
-      (suites [ "llvm-cxx" "llvm-float" ] [ mini "scalino-ios" ])
-      ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
+      ((linux [ mini ] [ "device" ] [ baselineLinker ]) // { apps = [ "llvm-c" ]; })
+      ((linux [ mini "scalino-ios" ] [ "device" ] [ baselineLinker ]) // { apps = [ "llvm-cxx" "llvm-float" ]; })
+      ((linux [ "scalino-ios" ] [ "simulator-arm64" ] [ baselineLinker ]) // { apps = [ "llvm-float" ]; })
     ];
     regressions = cross lldVariants
       ++ matching suite.tests lldVariants ++ [{ linker = "cctools"; compiler = baselineCompiler; }];
