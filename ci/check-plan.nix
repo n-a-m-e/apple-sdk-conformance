@@ -60,12 +60,34 @@ let
       actual = lib.sort builtins.lessThan (map (c: builtins.toJSON (select c)) (cases ++ entry.plan.excluded));
       byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) cases);
       sources = import ./sources.nix;
-      fixtureMatches = c: let a = registry.apps.${c.app}; in
-        builtins.removeAttrs c.source [ "inspectVersion" ] == lib.optionalAttrs (a ? sourceKey) {
+      fixtureMatches = c: let
+        a = registry.apps.${c.app};
+        direct = a.kind == "direct";
+        suite = a.kind == "compiler-suite";
+        expectedProducts = lib.optional direct "main.o" ++ [ "executable" ]
+          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
+        expectedFixture = builtins.removeAttrs a [
+          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
+        ] // lib.optionalAttrs (a ? file) {
+          file = builtins.replaceStrings [ "{arch}" ]
+            [ (builtins.head (lib.splitString "-" targets.${c.target})) ] a.file;
+        };
+        expectedProfile = {
+          sdkVersion = (import ../minimal-build-profiles.nix).handmade.sdkVersion;
+          metadataFlags = lib.optionals
+            (builtins.any (argv: builtins.elem "{metadataFlags}" argv) registry.compilers.${c.compiler}.compileSteps)
+            (a.metadataFlags or []);
+        };
+      in builtins.removeAttrs c.source [ "inspectVersion" ] == lib.optionalAttrs (a ? sourceKey) {
           inherit (a) sourceKey; uri = sources.uri a.sourceKey;
         }
-        && (a.kind != "compiler-suite" || ((c.suite or null) == "compiler-suite"
-          && c.directories == a.directories && c.flags == a.flags));
+        && (c.sdkDefinition or null) == registry.sdks.${c.sdk}
+        && (if suite then (c.suite or null) == "compiler-suite"
+          && c.directories == a.directories && c.flags == a.flags
+          && !(c ? appDefinition) && !(c ? products)
+        else !(c ? suite) && (c.appDefinition or null) == expectedFixture
+          && (c.products or null) == expectedProducts)
+        && (if direct then (c.profile or null) == expectedProfile else !(c ? profile));
     in actual == expected && builtins.all (c:
       fixtureMatches c && builtins.hasAttr c.ref byId
       && select byId.${c.ref} == reference c
@@ -135,23 +157,6 @@ let
     && builtins.elem "verify-tools" p.dependencies
     && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: builtins.isAttrs c.source) p.cases
-    && builtins.all (c: (c ? profile) == ((c.appDefinition.kind or null) == "direct")
-      && (!(c ? profile) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ])) p.cases
-    && builtins.all (c: let a = registry.apps.${c.app}; in
-      c.appDefinition == (builtins.removeAttrs a [
-        "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
-      ]
-        // lib.optionalAttrs (a ? file) {
-          file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
-        })
-      && (a.kind != "direct" || c.profile.metadataFlags == lib.optionals
-        (builtins.any (argv: builtins.elem "{metadataFlags}" argv) c.compilerDefinition.compileSteps)
-        (a.metadataFlags or []))
-      && builtins.elem a.kind [ "direct" "xcode-project" ]
-      && builtins.elem "executable" c.products
-      && (builtins.elem "main.o" c.products) == (a.kind == "direct")
-      && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
-      (builtins.filter (c: c ? appDefinition) p.cases)
     && builtins.all (c: builtins.elem c.host [ "linux" "macos" ]
       && (!(c ? sdk) || (builtins.elem c.host registry.sdks.${c.sdk}.hosts
         && c.triple == targets.${c.target}))
@@ -360,6 +365,20 @@ assert let
 in check { flags = reference.flags ++ [ "-g" ]; }
   && check { directories = reference.directories ++ [ "wrong-directory" ]; }
   && check { source = reference.source // { uri = "github:wrong/source"; }; };
+# Exact identities alone cannot detect a missing fixture, added product,
+# changed SDK recipe or wrong direct-build metadata on a resolved case.
+assert let
+  p = matrixPlan;
+  candidate = builtins.head (builtins.filter (c: c.host == "linux") p.cases);
+  check = transform: !(applicationCoverage {
+    experiment = matrixExample;
+    plan = p // { cases = map (c: if c.id == candidate.id then transform c else c) p.cases; };
+  } baseRegistry);
+in check (c: builtins.removeAttrs c [ "appDefinition" ])
+  && check (c: c // { products = c.products ++ [ "unexpected" ]; })
+  && check (c: c // { products = c.products ++ [ "main.o" ]; })
+  && check (c: c // { sdkDefinition = c.sdkDefinition // { targets = []; }; })
+  && check (c: c // { profile = c.profile // { sdkVersion = "0.0"; }; });
 # The shared coverage check verifies exact requested identities. Check the
 # fixture's eligibility independently, rather than its current matrix size.
 assert let
