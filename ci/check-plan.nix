@@ -124,7 +124,8 @@ let
     && builtins.elem "verify-tools" p.dependencies
     && (builtins.any (c: c.host == "linux") p.cases || p.dependencies == [ "verify-tools" ])
     && builtins.all (c: builtins.isAttrs c.source) p.cases
-    && builtins.all (c: !(c ? appDefinition) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ]) p.cases
+    && builtins.all (c: (c ? profile) == ((c.appDefinition.kind or null) == "direct")
+      && (!(c ? profile) || builtins.attrNames c.profile == [ "metadataFlags" "sdkVersion" ])) p.cases
     && builtins.all (c: let a = registry.apps.${c.app}; in
       c.appDefinition == (builtins.removeAttrs a [
         "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
@@ -132,9 +133,9 @@ let
         // lib.optionalAttrs (a ? file) {
           file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
         })
-      && c.profile.metadataFlags == lib.optionals (a.kind == "direct"
-        && builtins.any (argv: builtins.elem "{metadataFlags}" argv) c.compilerDefinition.compileSteps)
-        (a.metadataFlags or [])
+      && (a.kind != "direct" || c.profile.metadataFlags == lib.optionals
+        (builtins.any (argv: builtins.elem "{metadataFlags}" argv) c.compilerDefinition.compileSteps)
+        (a.metadataFlags or []))
       && builtins.elem a.kind [ "direct" "xcode-project" ]
       && builtins.elem "executable" c.products
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
@@ -521,7 +522,7 @@ assert let
   changed = a: b: builtins.filter (k: a.${k} != b.${k}) [ "compiler" "host" "linker" "sdk" ];
   expectedIsolation = map (pair: pair // {
     changed = changed byId.${pair.left} byId.${pair.right};
-  }) (allPairs rows (a: b: let diff = changed a b; in compatible a b && a.profile == b.profile
+  }) (allPairs rows (a: b: let diff = changed a b; in compatible a b && (a.profile or null) == (b.profile or null)
     && (builtins.length diff == 1 || diff == [ "host" "sdk" ])));
   expectedRelinks = allPairs rows (a: b: compatible a b && a.source == b.source);
 in validate { experiment = e; plan = p; }

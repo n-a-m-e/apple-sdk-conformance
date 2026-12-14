@@ -58,10 +58,6 @@ let
        suite = "compiler-suite";
        inherit (a) directories flags;
      } else {
-       profile = { inherit (profile) sdkVersion;
-         metadataFlags = lib.optionals (a.kind == "direct"
-           && builtins.elem "{metadataFlags}" (builtins.concatLists cc.compileSteps))
-           (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {
@@ -69,6 +65,11 @@ let
        };
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
+     } // lib.optionalAttrs (a.kind == "direct") {
+       profile = { inherit (profile) sdkVersion;
+         metadataFlags = lib.optionals
+           (builtins.elem "{metadataFlags}" (builtins.concatLists cc.compileSteps))
+           (a.metadataFlags or []); };
      });
   byId = rows: builtins.listToAttrs (map (c: { name = c.id; value = c; }) rows);
   scenarios = import ./scenarios.nix;
