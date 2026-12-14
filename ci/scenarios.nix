@@ -133,9 +133,12 @@ in {
     sharedObjects = map (version:
       (linux [ "minidarwin-21-aligned" ] both [ "mold" (lld version) ]) // {
         apps = [ "handmade" ]; compilers = [ (clang version) ];
-      }) versions ++ [
-      # Preserve the opt-in historical writer-identity diagnostic, without
-      # making it a prerequisite of ordinary shared-object comparisons.
+      }) versions;
+  };
+  # Historical metadata emulation must be explicitly selected. It uses the
+  # same shared-object machinery and retains its original experiment inputs.
+  mold-metadata-relink = {
+    sharedObjects = [
       ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" (lld historicalLLVM) ]) // {
         apps = [ "handmade" ]; compilers = [ (clang historicalLLVM) ];
       })

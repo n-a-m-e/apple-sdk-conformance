@@ -385,20 +385,20 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
     && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
   && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 assert let
-  p = focusedPlan "shared-object-linking";
+  check = scenario: moldLinker: versions: let
+  p = focusedPlan scenario;
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
   candidates = builtins.filter (c: c.host == "linux") p.cases;
   references = builtins.filter (c: c.host == "macos") p.cases;
-  # Each version's ordinary Mold and matched LLD share the Apple reference.
-  # Historical emulation is an additional group with the original LLD and
-  # reference, not a reason to pair unrelated releases or ordinary Mold.
+  # Each selected Mold variant and matched LLD share the Apple reference.
+  # The same contract applies to ordinary and explicitly historical groups.
   ordered = a: b: if a.id < b.id then { left = a.id; right = b.id; }
     else { left = b.id; right = a.id; };
   expectedPairs = (map (c: ordered c byId.${c.ref}) candidates)
     ++ builtins.concatMap (c: map (d: ordered c d)
       (builtins.filter (d: d.target == c.target && d.compiler == c.compiler
         && d.linker == lld c.compilerDefinition.version) candidates))
-      (builtins.filter (c: builtins.elem c.linker [ "mold" "mold-apple-metadata-compat" ]) candidates);
+      (builtins.filter (c: c.linker == moldLinker) candidates);
   pairKeys = pairs: lib.uniqueStrings (map builtins.toJSON pairs);
   expectedDirections = builtins.concatMap (pair: [
     { destination = pair.left; origin = pair.right; }
@@ -413,11 +413,9 @@ assert let
           shard.id + ":" + toString replica) [ 1 2 ]) selected);
 in p.excluded == [] && expectedPairs != []
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
-    (builtins.filter (c: c.linker == "mold") candidates)) == builtins.attrNames llvmReleases
-  && lib.uniqueStrings (map (c: c.compilerDefinition.version)
-    (builtins.filter (c: c.linker == "mold-apple-metadata-compat") candidates)) == [ "22" ]
-  && builtins.all (c: c.linker == "mold" || c.linker == "mold-apple-metadata-compat"
-    || c.linker == lld c.compilerDefinition.version) candidates
+    (builtins.filter (c: c.linker == moldLinker) candidates)) == versions
+  && builtins.all (c: builtins.elem c.compilerDefinition.version versions
+    && (c.linker == moldLinker || c.linker == lld c.compilerDefinition.version)) candidates
   && builtins.all (c: c.compiler == "apple-clang" && c.linker == "apple-modern") references
   && pairKeys p.relinkPairs == pairKeys expectedPairs
   && builtins.length p.relinkPairs == builtins.length expectedPairs
@@ -427,7 +425,10 @@ in p.excluded == [] && expectedPairs != []
   && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
     a.app == b.app && a.target == b.target
     && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
-  && builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
+  ;
+in check "shared-object-linking" "mold" (builtins.attrNames llvmReleases)
+  && check "mold-metadata-relink" "mold-apple-metadata-compat" [ "22" ];
+assert builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 # The same group declarations work without a named scenario.
 assert let
