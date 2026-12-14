@@ -854,13 +854,19 @@ in check "llvm-mc-versions" "llvm" [ "MC/MachO" ]
 assert let
   suite = import ./lit-suite.nix;
   rows = (focusedPlan "clang-cross-discovery").cases;
+  # The matched scenario above independently checks the intended directories.
+  # Both experiments must select the same inventory at the common source.
+  matched = builtins.filter (c: c.source.inspectVersion == suite.commonVersion)
+    (focusedPlan "clang-regression-versions").cases;
+  directories = lib.uniqueStrings (map (c: c.directory) matched);
   expected = lib.sort builtins.lessThan (builtins.concatMap (version:
     map (directory: builtins.toJSON { compiler = clang version; inherit directory; })
-      [ "CodeGen" "CodeGenObjC" "Driver" ]) (builtins.attrNames llvmReleases));
+      directories) (builtins.attrNames llvmReleases));
   actual = lib.sort builtins.lessThan (map (c:
     builtins.toJSON { inherit (c) compiler directory; }) rows);
-in actual == expected && builtins.all (c: c.project == "clang" && c.tests == null
-  && c.source == suite.matching.${suite.commonVersion}) rows;
+in directories != [] && actual == expected
+  && builtins.all (c: c.project == "clang" && c.tests == null
+    && c.source == suite.matching.${suite.commonVersion}) rows;
 # A focused fixture variant can reuse an original pinned source without a
 # permanent catalog entry. It receives its own fresh Apple references.
 assert let

@@ -61,6 +61,7 @@ let
       && suite.matching.${d.version}.release == "llvmorg-" + d.release) names);
   # Let the pinned upstream lit site discover its actual tests. Do not
   # maintain release allowlists or assume identical filenames across releases.
+  clangDirectories = [ "CodeGen" "CodeGenObjC" "Driver" ];
   discover = project: directories: builtins.concatMap (llvm:
     map (directory: { inherit llvm project directory; tests = null; }
       // (if project == "clang" then { compiler = clang llvm; } else {})) directories
@@ -264,14 +265,14 @@ in {
     regressions = discover "llvm" [ "CodeGen/AArch64" "CodeGen/X86" ];
   };
   clang-regression-versions = {
-    regressions = discover "clang" [ "CodeGen" "CodeGenObjC" "Driver" ];
+    regressions = discover "clang" clangDirectories;
   };
   # Fixed upstream test source, independently selected Clang executable.
   clang-cross-discovery = {
     regressions = builtins.concatMap (compiler: map (directory: {
       inherit compiler directory;
       llvm = suite.commonVersion; project = "clang"; tests = null;
-    }) [ "CodeGen" "CodeGenObjC" "Driver" ]) openCompilers;
+    }) clangDirectories) openCompilers;
   };
   macho-cross-discovery = {
     regressions = map (linker: macho linker suite.commonVersion null)
