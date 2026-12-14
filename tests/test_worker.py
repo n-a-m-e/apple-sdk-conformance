@@ -801,7 +801,10 @@ class WorkerTests(unittest.TestCase):
                     tests=["weak_import-r"],
                     source={"sourceKey": "ld64", "inspectVersion": "22"})
         case.update(linker="cctools", linkerDefinition={"executable": "aarch64-apple-darwin14-ld"})
-        self.assertEqual(self.measure(case, {"source-ld64", "llvm22-clang", "cctools", "lit-llvm-22"}), (None, 0))
+        with patch.dict(os.environ, {"MAKEFLAGS": "-n", "MFLAGS": "-n", "GNUMAKEFLAGS": "-i",
+                                     "MAKEOVERRIDES": "CC=unselected", "MAKEFILES": "/undeclared/Makefile",
+                                     "LD_UNIT_TEST_CONCURRENCY": "99"}):
+            self.assertEqual(self.measure(case, {"source-ld64", "llvm22-clang", "cctools", "lit-llvm-22"}), (None, 0))
         for name in ("bin", "include"):
             self.assertEqual((self.work / "unit-tests" / name).readlink(), upstream / name)
         copies = [args for args, _, _ in self.commands if args[0] == "cp"]
@@ -809,6 +812,8 @@ class WorkerTests(unittest.TestCase):
                                   str(self.work / "unit-tests/test-cases")]])
         args, env, cwd = next(c for c in self.commands if c[0][0] == "timeout")
         self.assertIn(f"BUILT_PRODUCTS_DIR={self.work}/bin", args)
+        self.assertFalse({"MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES"} & env.keys())
+        self.assertEqual(env["LD_UNIT_TEST_CONCURRENCY"], "2")
         self.assertEqual(env["PATH"], os.environ["PATH"])
         self.assertEqual(cwd, self.work / "unit-tests/test-cases")
         self.assertTrue(Path("evidence/make-recursive.txt").is_file())

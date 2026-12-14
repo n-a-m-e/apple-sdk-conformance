@@ -484,6 +484,10 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             run("chmod", "-R", "u+w", tests)
             (work / "bin/nm").symlink_to(nm)
             resource = run(cc, "-print-resource-dir", capture=True)
+            # Native recursive Make inherits flags and command-line variables
+            # from its parent; do not let a runner skip or alter the tests.
+            for name in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES"):
+                env.pop(name, None)
             env["LD_UNIT_TEST_CONCURRENCY"] = "2"
             stage = "test"
             run("timeout", "360", "perl", "../bin/make-recursive.pl", "all", "ARCH=" + target.split("-", 1)[0],
