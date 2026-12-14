@@ -25,13 +25,15 @@ def executable_paths(reply, directories):
             raise ValueError("wrong CMake target identity")
         if target["type"] != "EXECUTABLE":
             continue
+        # The plan selects source directories, not executable destinations.
+        source = target["paths"]["source"]
+        if not any(source == d or source.startswith(d + "/") for d in directories):
+            continue
         primary = [a["path"] for a in target["artifacts"]
                    if Path(a["path"]).name == target["nameOnDisk"]]
         if len(primary) != 1:
             raise ValueError("ambiguous CMake primary executable")
-        path = primary[0]
-        if any(path.startswith(d + "/") for d in directories):
-            paths.append(path)
+        paths.append(primary[0])
     if not paths or len(paths) != len(set(paths)) or not all(
         re.fullmatch(r"([A-Za-z0-9_+.-]+/)*[A-Za-z0-9_+.-]+", p)
         and not {".", ".."} & set(p.split("/")) for p in paths

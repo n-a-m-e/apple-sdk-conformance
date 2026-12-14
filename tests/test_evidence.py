@@ -24,6 +24,7 @@ def cmake_reply(reply):
         filename = "target-" + name + ".json"
         targets.append({"id": name, "jsonFile": filename})
         (reply / filename).write_text(json.dumps({"id": name, "type": kind,
+            "paths": {"source": str(Path(paths[0]).parent)},
             "nameOnDisk": name, "artifacts": [{"path": path} for path in paths]}))
     (reply / "codemodel.json").write_text(json.dumps({"kind": "codemodel",
         "version": {"major": 2, "minor": 0}, "configurations": [{"targets": targets}]}))
@@ -39,6 +40,19 @@ def canonical_member(member):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_cmake_selection_follows_source_directory_not_output_path(self):
+        from ninja_evidence import executable_paths
+        reply = self.root / "cmake-reply"
+        cmake_reply(reply)
+        for name, source, output in (("a", "suite/nested", "bin/a"),
+                                     ("helper", "suite-other", "suite/helper")):
+            path = reply / f"target-{name}.json"
+            target = json.loads(path.read_text())
+            target["paths"]["source"] = source
+            target["artifacts"] = [{"path": output}]
+            path.write_text(json.dumps(target))
+        self.assertEqual(executable_paths(reply, ["suite"]), ["bin/a", "suite/b"])
+
     def test_fixed_public_sdk_does_not_require_a_direct_object(self):
         other = self.root.parent / "other"
         other.mkdir()
