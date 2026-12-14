@@ -82,8 +82,12 @@ let
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
   uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
-  applicationRequests = builtins.concatMap (key: builtins.concatMap expand (select key))
-    [ "applications" "isolation" "sharedObjects" ];
+  # Share native Cartesian expansion between fresh-build requests and
+  # comparisons. Preserve individual group boundaries for shared objects.
+  applicationGroups = builtins.listToAttrs (map (key: {
+    name = key; value = map expand (select key);
+  }) [ "applications" "isolation" "sharedObjects" ]);
+  applicationRequests = lib.concatLists (lib.concatLists (builtins.attrValues applicationGroups));
   requestedRows = map makeCase (uniqueRequests (applicationRequests
     ++ lib.optionals focused (experiment.cases or [])));
   # Keep structural exclusions, but never exclude a suspected build failure.
@@ -115,12 +119,12 @@ let
   # An excluded request cannot pull unrelated references into a group.
   eligibleById = byId eligible;
   controlCases = groups:
-    let requests = map caseId (builtins.concatMap expand groups);
+    let requests = map caseId (lib.concatLists groups);
         rows = map (id: eligibleById.${id}) (builtins.filter (id: builtins.hasAttr id eligibleById) requests);
         keys = lib.uniqueStrings (builtins.concatMap (c: [ c.id c.ref ]) rows);
     in map (id: applicationsById.${id}) keys;
   controlDimensions = c: builtins.removeAttrs (selection c) [ "app" "target" ];
-  isolationCases = controlCases (select "isolation");
+  isolationCases = controlCases applicationGroups.isolation;
   # Index only invariant dimensions. Preserve the original row traversal and
   # comparison semantics without visiting unrelated fixtures or profiles.
   isolationKey = c: builtins.toJSON [ c.app c.target (c.profile or null) ];
@@ -143,7 +147,7 @@ let
       lib.optional (left.id < right.id)
         { left = left.id; right = right.id; }
     ) compatible.${relinkKey left}) rows
-  ) (select "sharedObjects"));
+  ) applicationGroups.sharedObjects);
   relinks = builtins.concatMap (pair: map (destination: let
     origin = if destination == pair.left then pair.right else pair.left;
   in { id = destination + "--from--" + origin; inherit destination origin; })
