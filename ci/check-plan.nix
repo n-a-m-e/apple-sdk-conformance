@@ -843,6 +843,26 @@ assert let
     builtins.toJSON { inherit (c) compiler directory; }) rows);
 in actual == expected && builtins.all (c: c.project == "clang" && c.tests == null
   && c.source == suite.matching.${suite.commonVersion}) rows;
+# A focused fixture variant can reuse an original pinned source without a
+# permanent catalog entry. It receives its own fresh Apple references.
+assert let
+  e = {
+    name = "focused-fixture";
+    hypothesis = "Use an experiment-local fixture with a pinned source and original build route";
+    components = base: {
+      apps.focused-c = base.apps.zig-c // { flags = [ "-O2" "-g0" ]; };
+    };
+    applications = [{
+      apps = [ "focused-c" ]; sdks = [ mini ]; targets = [ "device" ];
+      hosts = [ "linux" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+in validate { experiment = e; plan = p; }
+  && p.excluded == [] && builtins.length p.cases == 2
+  && builtins.all (c: c.app == "focused-c" && c.source.sourceKey == "zig-fixtures"
+    && c.appDefinition.flags == [ "-O2" "-g0" ]) p.cases
+  && !(builtins.hasAttr "focused-c" (import ./registry.nix { experiment = null; }).apps);
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

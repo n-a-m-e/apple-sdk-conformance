@@ -10,7 +10,12 @@ in
 assert builtins.deepSeq registry true;
 # Unknown families and colliding identities must never be silently ignored.
 assert rejects (_: { unknown = {}; });
-assert rejects (_: { apps = {}; });
+assert rejects (base: { apps.handmade = base.apps.handmade; });
+assert rejects (base: { apps.unlocked = base.apps.handmade // { sourceKey = "unknown"; }; });
+assert rejects (base: { apps.package-source = base.apps.handmade // { sourceKey = "nixpkgs"; }; });
+assert rejects (base: { apps.arbitrary-builder = base.apps.handmade // { kind = "custom"; }; });
+assert rejects (base: { apps.unsafe-leaf = base.apps.handmade // { leaf = "../outside"; }; });
+assert rejects (base: { apps.local-source = base.apps.minimal; });
 assert rejects (base: { linkers.mold = base.linkers.mold; });
 assert rejects (base: { linkers.apple-clang = base.linkers.mold; });
 # Extensions cannot create installed Apple tools or pretend to be installed SDKs.

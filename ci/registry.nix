@@ -23,7 +23,13 @@ let
       || (builtins.isString definition.llvmToolsVersion
         && builtins.hasAttr definition.llvmToolsVersion sources.llvmReleases);
     definition // { inherit patches upstreamPatches; };
-  extendable = builtins.removeAttrs base [ "apps" ];
+  # Focused fixtures use the same worker routes and locked source inputs
+  # as catalog fixtures; there is no experiment-specific builder.
+  publicFixture = d:
+    d ? sourceKey && builtins.hasAttr d.sourceKey sources.flakeInputs
+    && !(sources.flakeInputs.${d.sourceKey}.flake or true)
+    && builtins.elem d.kind [ "direct" "xcode-project" "compiler-suite" ]
+    && (d.kind == "compiler-suite" || builtins.match "[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" d.leaf != null);
   hosts = [ "linux" "macos" ];
   publicComponent = family: d:
     (if family == "sdks" then d ? assembly
@@ -37,11 +43,13 @@ let
     let additions = extra.${family} or {}; in
     assert builtins.intersectAttrs defs additions == {};
     assert builtins.all (name: builtins.match "[a-z0-9][a-z0-9-]*" name != null
-      && publicComponent family additions.${name})
+      && (if family == "apps" then publicFixture additions.${name}
+          else publicComponent family additions.${name}))
       (builtins.attrNames additions);
-    builtins.mapAttrs (_: normalize) (defs // additions);
-  resolved = { inherit (base) apps; } // builtins.mapAttrs merge extendable;
+    if family == "apps" then defs // additions
+    else builtins.mapAttrs (_: normalize) (defs // additions);
+  resolved = builtins.mapAttrs merge base;
 in
-assert builtins.attrNames (builtins.intersectAttrs extendable extra) == builtins.attrNames extra;
+assert builtins.attrNames (builtins.intersectAttrs base extra) == builtins.attrNames extra;
 assert builtins.intersectAttrs resolved.compilers resolved.linkers == {};
 resolved
