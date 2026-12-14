@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
+- Focus: duplication — Eliminate redundant implementations and functionality.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: parity
-Focus: determinism
+Focus: duplication
 ```
