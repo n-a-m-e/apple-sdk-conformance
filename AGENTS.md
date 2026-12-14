@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: reference — Compile the same applications using official Apple tools on macOS.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: reference
-Focus: duplication
+Focus: integrity
 ```
