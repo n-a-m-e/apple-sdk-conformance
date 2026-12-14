@@ -328,7 +328,24 @@ in builtins.all (sdk:
   in builtins.length (lib.unique paths) == 1
 ) (builtins.attrNames shared);
 # Shared exact-selection coverage checks every requested toolchain combination.
-assert sample.excluded == [];
+# The native-layout example must include direct fresh contrasts between
+# the patched baseline and each native-argument variant for every release.
+assert let
+  rows = builtins.filter (c: c.host == "linux") sample.cases;
+  expected = lib.sort builtins.lessThan (builtins.concatMap (version:
+    builtins.concatMap (target: lib.mapCartesianProduct builtins.toJSON {
+      app = [ "minimal" "handmade" ]; target = [ target ]; compiler = [ (clang version) ];
+      sdk = [ "scalino-ios" ];
+      linker = [ ("llvm" + version) ] ++ map (kind:
+        "llvm" + version + "-native-" + kind + "-" + target) [ "header" "stubs" "layout" ];
+    }) baseRegistry.sdks.scalino-ios.targets
+  ) (builtins.attrNames llvmReleases));
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target compiler sdk linker; }) rows);
+  pairs = allPairs rows (a: b: a.app == b.app && a.target == b.target
+    && a.compiler == b.compiler && a.linker != b.linker);
+in sample.excluded == [] && actual == expected
+  && pairKeys sample.isolationPairs == pairKeys (map (pair: pair // { changed = [ "linker" ]; }) pairs);
 assert validate { experiment = projectSelection; plan = projectToolchains; };
 assert lib.sort builtins.lessThan (map (c: builtins.concatStringsSep "," c.reasons) projectToolchains.excluded)
   == [ "unsupported-compiler-driver-linker-interface" "unsupported-fixture-linker" "unsupported-fixture-target" ];
