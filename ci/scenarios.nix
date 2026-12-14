@@ -162,9 +162,8 @@ in {
       }) (sdkNames (_: true));
   };
   alternative-linkers = {
-    applications = [
-      (linux [ mini ] miniTargets alternativeLinkers)
-    ];
+    applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets alternativeLinkers)
+      [ mini "scalino-ios" ];
     # The original Makefiles accept any direct Darwin linker and Clang.
     # Unsupported relocatable linking is a measured native test failure.
     regressions = builtins.concatMap (linker:

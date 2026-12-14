@@ -642,6 +642,24 @@ assert let
   actual = lib.sort builtins.lessThan (map (c:
     builtins.toJSON { inherit (c) linker compiler; }) rows);
 in expected != [] && actual == expected;
+# All original application controls use the same alternative-linker sweep on
+# both SDKs. Keep native Makefile regressions independent of SDK selection.
+assert let
+  registry = import ./registry.nix {};
+  p = focusedPlan "alternative-linkers";
+  rows = builtins.filter (c: c.host == "linux" && c ? ref) p.cases;
+  linkers = builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && d.executable != "ld64.lld"
+    && !(d ? emulatedToolIdentity)) registry.linkers);
+  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+    builtins.concatMap (target: builtins.concatMap (app:
+      map (linker: builtins.toJSON { inherit sdk target app linker; }) linkers
+    ) [ "minimal" "handmade" ]) registry.sdks.${sdk}.targets
+  ) [ mini "scalino-ios" ]);
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) sdk target app linker; }) rows);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.compiler == baselineCompiler) rows;
 # Every optimisation profile receives the same compiler sweep on both SDKs;
 # SDK, target and linker remain fixed within each comparison.
 assert let
