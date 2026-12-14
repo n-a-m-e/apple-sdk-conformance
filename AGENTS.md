@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance. Distinguish checks of retained identity records from independent validation of the original inputs; do not claim a manifest or matching worker-recorded hash certifies an entire toolchain or SDK's component provenance.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: reproducibility
-Focus: duplication
+Focus: integrity
 ```
