@@ -20,11 +20,14 @@ let
   focusedNames = lib.subtractLists scopes (builtins.attrNames scenarios);
   # Check the native request contract for every plan, not individual
   # scenario names or a second list of expected upstream tests.
-  regressionCoverage = entry:
+  regressionCoverage = entry: registry:
     let
       requests = builtins.concatMap (name: scenarios.${name}.regressions or []) entry.plan.selected
         ++ (if entry.experiment == null then [] else entry.experiment.regressions or []);
       cases = builtins.filter (c: !(c ? ref)) entry.plan.cases;
+      suite = import ./lit-suite.nix;
+      classic = builtins.fromJSON (builtins.readFile ../tests/ld64-regressions.json);
+      sources = import ./sources.nix;
       requested = builtins.groupBy (r: builtins.toJSON (builtins.removeAttrs r [ "tests" ])) requests;
       key = c: builtins.toJSON (if c.suite == "lit" then {
         llvm = c.source.inspectVersion; inherit (c) project directory;
@@ -34,9 +37,14 @@ let
     in lib.sort builtins.lessThan (map key cases) == builtins.attrNames requested
       && builtins.all (c:
         let selected = requested.${key c}; in
-        c.suite != "lit" ||
-          (if builtins.any (r: r.tests == null) selected then c.tests == null
-           else c.tests != null && lib.sort builtins.lessThan c.tests == lib.uniqueStrings (builtins.concatMap (r: r.tests) selected))
+        c.host == "linux" && (if c.suite == "lit" then
+          c.source == suite.matching.${c.source.inspectVersion}
+          && (if builtins.any (r: r.tests == null) selected then c.tests == null
+              else c.tests != null && lib.sort builtins.lessThan c.tests == lib.uniqueStrings (builtins.concatMap (r: r.tests) selected))
+        else c.suite == "classic-ld64" && c.tests == classic.tests
+          && c.target == classic.target
+          && c.source == { sourceKey = classic.source; uri = sources.uri classic.source;
+            inherit (classic) release; inspectVersion = registry.compilers.${c.compiler}.llvmToolsVersion; })
       ) cases;
   # Check exact application selections, not hand-maintained scenario counts.
   applicationCoverage = entry: registry:
@@ -146,7 +154,7 @@ let
         (id: builtins.elem id relinkDestinations) s.caseIds) p.shards;
     in
     builtins.deepSeq p true
-    && regressionCoverage entry
+    && regressionCoverage entry registry
     && applicationCoverage entry registry
     && builtins.all (row: row.reasons != []) p.excluded
     && (p.cases ++ p.excluded) != []
@@ -421,6 +429,20 @@ assert !(builtins.tryEval (builtins.deepSeq (resolve "focused" {
 }) true)).success;
 assert validate { experiment = overlappingLit; plan = mergedLit; };
 assert validate { experiment = discoveryUnion; plan = discoveredLit; };
+# Native test-source and Makefile inventories must remain exact even when
+# the requested compiler/linker and directory identities are unchanged.
+assert let
+  check = experiment: p: transform: let
+    first = builtins.head p.cases;
+  in !(regressionCoverage {
+    inherit experiment;
+    plan = p // { cases = map (c: if c.id == first.id then transform c else c) p.cases; };
+  } baseRegistry);
+in check discoverySelection nativeDiscovery (c: c // { source = c.source // { commit = "wrong"; }; })
+  && check discoverySelection nativeDiscovery (c: c // { source = c.source // { uri = "github:wrong/source"; }; })
+  && check classicSelection classicPlan (c: c // { tests = builtins.tail c.tests; })
+  && check classicSelection classicPlan (c: c // { target = "arm64-apple-macos11.0"; })
+  && check classicSelection classicPlan (c: c // { source = c.source // { release = "wrong"; }; });
 # All registered releases accept native discovery for every upstream project.
 assert let
   suite = import ./lit-suite.nix;
