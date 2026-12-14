@@ -37,15 +37,24 @@ def manifest_names(root):
     return names
 
 
+def manifest_contents(root):
+    # Derive paths and hashes from the actual tree, not uploaded records.
+    hashes = {name: digest(root / name) for name in manifest_names(root)}
+    contents = b"".join(h.encode("ascii") + b"  ./" + os.fsencode(n) + b"\n"
+                        for n, h in hashes.items())
+    return hashes, contents
+
+
+def write_manifest(root):
+    _, contents = manifest_contents(root)
+    (root / "SHA256SUMS").write_bytes(contents)
+
+
 def verify_manifest(root):
-    # Recompute the canonical inventory from actual files; never interpret
-    # paths supplied by an uploaded checksum manifest.
-    names = manifest_names(root)
+    hashes, contents = manifest_contents(root)
     manifest_file = root / "SHA256SUMS"
     require(manifest_file.is_file(), "missing manifest")
-    hashes = {name: digest(root / name) for name in names}
-    require(manifest_file.read_bytes() == b"".join(
-        h.encode("ascii") + b"  ./" + os.fsencode(n) + b"\n" for n, h in hashes.items()), "manifest or checksum mismatch")
+    require(manifest_file.read_bytes() == contents, "manifest or checksum mismatch")
     return hashes
 
 

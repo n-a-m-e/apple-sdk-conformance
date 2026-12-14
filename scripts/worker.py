@@ -12,7 +12,7 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import (verified_outcome, check_run, digest, manifest_names, read_evidence,
+from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
                     read_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
                     validate_xcode, planned_cases, result_root, llvm_configuration, llvm_package_inventory)
 
@@ -478,13 +478,6 @@ def execute(case, work, log, dependencies, shared_object=None):
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         log.write(traceback.format_exc().encode())
         return "infrastructure" if stage != "setup" else stage, 1
-
-
-def write_manifest(root):
-    names = [os.fsencode("./" + name) for name in manifest_names(root)]
-    with (root / "SHA256SUMS").open("wb") as stream:
-        subprocess.run(["xargs", "-0", "sha256sum", "--"], cwd=root, input=b"\0".join(names) + b"\0",
-                       stdout=stream, check=True)
 
 
 def shared_input(shards, cases, request, replica, identity):

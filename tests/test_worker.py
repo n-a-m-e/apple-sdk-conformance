@@ -750,13 +750,17 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 operation(root)
 
-    def test_native_manifest_agrees_with_independent_reader(self):
+    def test_shared_manifest_agrees_with_native_sha256sum(self):
         root = Path("evidence")
         (root / "nested").mkdir()
         (root / "nested/SHA256SUMS").write_text("nested")
         (root / "file").write_text("original")
+        (root / "a space").write_text("space")
         write_manifest(root)
-        self.assertEqual(set(verify_manifest(root)), {"file", "nested/SHA256SUMS"})
+        names = ["./a space", "./file", "./nested/SHA256SUMS"]
+        native = subprocess.check_output(["sha256sum", "--", *names], cwd=root)
+        self.assertEqual((root / "SHA256SUMS").read_bytes(), native)
+        self.assertEqual(set(verify_manifest(root)), {"a space", "file", "nested/SHA256SUMS"})
         write_manifest(root)
         self.assertEqual(set(verify_manifest(root)), {"file", "nested/SHA256SUMS"})
         (root / "file").write_text("changed")
