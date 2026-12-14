@@ -660,6 +660,29 @@ assert let
     builtins.toJSON { inherit (c) sdk target app linker; }) rows);
 in p.excluded == [] && actual == expected
   && builtins.all (c: c.compiler == baselineCompiler) rows;
+# Alternative compiler controls cover both SDKs, with only the original
+# x86 assembler architecture restriction.
+assert let
+  registry = import ./registry.nix {};
+  p = focusedPlan "alternative-compilers";
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  fixtures = { tcc = "handmade"; cproc-qbe = "minimal-c"; rsasm = "minimal";
+    nasm = "minimal"; yasm = "minimal"; };
+  compilers = lib.filterAttrs (_: d: builtins.elem "linux" d.hosts
+    && builtins.hasAttr d.executable fixtures) registry.compilers;
+  triples = (import ../minimal-build-profiles.nix).handmade.targets;
+  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+    builtins.concatMap (compiler:
+      let executable = compilers.${compiler}.executable; in
+      map (target: builtins.toJSON { inherit sdk compiler target; app = fixtures.${executable}; })
+        (builtins.filter (target: !(builtins.elem executable [ "nasm" "yasm" ])
+          || lib.hasPrefix "x86_64-" triples.${target}) registry.sdks.${sdk}.targets)
+    ) (builtins.attrNames compilers)
+  ) [ mini "scalino-ios" ]);
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) sdk compiler target app; }) rows);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.linker == baselineLinker) rows;
 # Every optimisation profile receives the same compiler sweep on both SDKs;
 # SDK, target and linker remain fixed within each comparison.
 assert let

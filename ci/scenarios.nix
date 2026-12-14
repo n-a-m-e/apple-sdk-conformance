@@ -170,20 +170,21 @@ in {
       map (compiler: { inherit compiler linker; }) openCompilers) directAlternatives;
   };
   alternative-compilers = {
-    applications = [
-      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-        apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ];
-      })
-      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-        apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ];
-      })
-      ((linux [ mini ] sim [ baselineLinker ]) // {
-        apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
-      })
-      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
-        apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ];
-      })
-    ];
+    applications = builtins.concatMap (sdk:
+      let
+        targets = sdks.${sdk}.targets;
+        control = linux [ sdk ] targets [ baselineLinker ];
+        x86Targets = builtins.filter (target: builtins.match "x86_64-.*"
+          (import ../minimal-build-profiles.nix).handmade.targets.${target} != null) targets;
+      in [
+        (control // { apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ]; })
+        (control // { apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ]; })
+        (control // { apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ]; })
+      ] ++ (if x86Targets == [] then [] else [
+        (control // {
+          targets = x86Targets; apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
+        })
+      ])) [ mini "scalino-ios" ];
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
