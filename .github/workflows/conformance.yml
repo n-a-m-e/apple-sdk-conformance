@@ -83,5 +83,3 @@ jobs:
     needs: [plan, dependencies, macos, linux, relink-linux, relink-macos]
     if: ${{ always() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/verify.yml
-    with:
-      relink: ${{ needs.plan.outputs.relink-linux != '{"include":[]}' || needs.plan.outputs.relink-macos != '{"include":[]}' }}
