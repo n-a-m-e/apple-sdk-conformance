@@ -34,7 +34,8 @@ class WorkerTests(unittest.TestCase):
                                      "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift",
                                      "CPATH": "/undeclared/include", "CPLUS_INCLUDE_PATH": "/undeclared/cxx",
                                      "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
-                                     "CCC_OVERRIDE_OPTIONS": "+-g", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
+                                     "CCC_OVERRIDE_OPTIONS": "+-g", "CLANG_NO_DEFAULT_CONFIG": "1",
+                                     "NASMENV": "-DUNDECLARED=1", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
                                      "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
@@ -257,7 +258,8 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(any(k.startswith("LIT_") or k == "FILECHECK_OPTS" for k in compile_env))
         for _, env, _ in self.commands:
             self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
-                              "CCC_OVERRIDE_OPTIONS", "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
+                              "CCC_OVERRIDE_OPTIONS", "CLANG_NO_DEFAULT_CONFIG", "NASMENV",
+                              "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
                               "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
                               "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
