@@ -552,6 +552,29 @@ in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == version
   && builtins.all (version: builtins.all (scenario:
     builtins.elem (clang version) (compilerIds scenario))
     [ "zig-embed" "zig-compilers" "optimisation" ]) versions;
+# Focused Zig controls must cover every declared target for each selected SDK,
+# fixture and compiler, not just the historical device/Intel pair.
+assert let
+  sdks = (import ./registry.nix {}).sdks;
+  check = scenario: let
+    p = focusedPlan scenario;
+    rows = builtins.filter (c: c.host == "linux") p.cases;
+    groups = builtins.groupBy (c: builtins.toJSON { inherit (c) app sdk compiler linker; }) rows;
+  in p.excluded == [] && groups != {} && builtins.all (cs:
+    lib.uniqueStrings (map (c: c.target) cs)
+      == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
+  ) (builtins.attrValues groups);
+in check "zig-compilers" && check "zig-embed";
+# All registered original iSim projects have a named focused selection;
+# qualification remains an execution result, not a registration condition.
+assert let
+  apps = (import ./registry.nix {}).apps;
+  expected = builtins.attrNames (lib.filterAttrs (_: a:
+    a.kind == "xcode-project" && (a.sourceKey or null) == "isim") apps);
+  plans = map focusedPlan [ "isim-samples" "isim-fixtures" ];
+  rows = builtins.filter (c: c.host == "linux") (builtins.concatMap (p: p.cases) plans);
+in expected != [] && builtins.all (p: p.excluded == []) plans
+  && lib.uniqueStrings (map (c: c.app) rows) == expected;
 # Every alternative with the direct Darwin interface receives the same
 # original upstream Makefile controls; no executable-name eligibility list.
 assert let

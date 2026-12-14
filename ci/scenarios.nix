@@ -37,6 +37,10 @@ let
     inherit sdks targets linkers; hosts = [ "linux" ]; apps = basic; compilers = [ baselineCompiler ];
   };
   sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ baselineLinker "cctools" ]) names;
+  isimProjects = directory: let catalog = import ./apps.nix; in builtins.filter (name:
+    let a = catalog.${name}; in (a.sourceKey or null) == "isim"
+      && builtins.match ("isim/" + directory + "/.+") (a.directory or "") != null
+  ) (builtins.attrNames catalog);
   suites = apps: sdks: {
     inherit apps sdks; hosts = [ "linux" ]; targets = [ "device" ];
     compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
@@ -200,20 +204,17 @@ in {
     applications = sdkReleases (map sources.zigSDKName sources.zigSDKVersions);
   };
   zig-compilers = {
-    applications = [
-      ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
-        apps = [ "handmade" "zig-c" ]; compilers = zigCompilers;
-      })
-      # Keep independent Clang controls for the original Zig C fixture.
-      ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
-        apps = [ "zig-c" ]; compilers = openCompilers;
-      })
-    ];
+    applications = builtins.concatMap (sdk:
+      let control = linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]; in [
+        (control // { apps = [ "handmade" "zig-c" ]; compilers = zigCompilers; })
+        # Keep independent Clang controls for the original Zig C fixture.
+        (control // { apps = [ "zig-c" ]; compilers = openCompilers; })
+      ]) [ mini "scalino-ios" ];
   };
   zig-embed = {
-    applications = [ ((linux [ mini "scalino-ios" ] both [ baselineLinker ]) // {
+    applications = map (sdk: (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
       apps = [ "zig-c-embed" ]; compilers = openCompilers ++ zigCompilers;
-    }) ];
+    }) [ mini "scalino-ios" ];
   };
   # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
@@ -235,10 +236,12 @@ in {
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
     applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {
-      apps = let catalog = import ./apps.nix; in builtins.filter (name:
-        let a = catalog.${name}; in (a.sourceKey or null) == "isim"
-          && builtins.match "isim/samples/.+" (a.directory or "") != null
-      ) (builtins.attrNames catalog);
+      apps = isimProjects "samples";
+    }) ];
+  };
+  isim-fixtures = {
+    applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {
+      apps = isimProjects "tests/fixtures";
     }) ];
   };
   optimisation = {
