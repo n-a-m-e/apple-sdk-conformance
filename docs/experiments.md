@@ -27,7 +27,7 @@ The planner combines selections, deduplicates identical cases and records struct
 
 For coverage, distinguish registered component definitions, unique requested combinations, structural exclusions, resolved fresh application/reference cases, native regression cases and directed relink requests. These are different inventories, not interchangeable counts. Compare exact identities and exclusion reasons against the intended selection using `ci/check-plan.nix`; registering a component or expanding a plan does not establish a measured result. Count prepared SDKs as variants of their original input, not as additional independent public SDKs. Do not infer that every target or feature works from a successful subset.
 
-Use ordinary Nix attribute merges under `components = base: { ... };` for focused variants of SDKs, compilers, linkers and application fixtures. New identities must not collide with the catalog. Fixture additions use locked source-only inputs and the existing direct, project or compiler-suite route. Tool definitions declare their actual compile/link argv, native interface and ordered patches. Never infer behaviour from an identity suffix. No new builder or permanent alias for a one-off experiment is needed.
+Use ordinary Nix attribute merges under `components = base: { ... };` for focused variants of SDKs, compilers, linkers and application fixtures. New identities must not collide with the catalog. Named scenarios resolve their selections from the base catalogs; explicitly select additional experiment components using groups or exact cases rather than assuming a named sweep includes them. Fixture additions use locked source-only inputs and the existing direct, project or compiler-suite route. Tool definitions declare their actual compile/link argv, native interface and ordered patches. Never infer behaviour from an identity suffix. No new builder or permanent alias for a one-off experiment is needed.
 
 ## Focused scenario guide
 
@@ -61,7 +61,7 @@ The final request runs the selected original Apple ld64 Makefiles, not lit. For 
 
 ### Controlled component isolation
 
-Use `isolation` with ordinary application groups, or select `component-isolation`. Fresh candidates and their actual references are compared for single-component changes and host+SDK changes. A host-only interpretation requires matching verified public SDK NARs. A joint host+SDK change does not isolate either alone.
+Use `isolation` with ordinary application groups, or select `component-isolation`. The planner pools eligible isolation requests and their actual references across the selected groups, including across named scenarios. It pairs cases with the same fixture, target and direct-build profile for single-component changes or joint host+SDK changes. Unlike relinking, isolation groups do not impose separate pair boundaries. A host-only interpretation requires matching verified public SDK NARs; a joint host+SDK change does not isolate either alone.
 
 ### Shared-object linker diagnostics
 
@@ -69,7 +69,7 @@ Select `sdk-stub-differences` to compare the original r21 archive, platform-reta
 
 Select `llvm-patch-differences` to compare the current matched LLD release with local patches, ordinary packaging patches only, and pristine upstream packaging on each declared MiniDarwin and Scalino iOS target. Each SDK/target group has the same compiler and Handmade C source and its actual Apple reference. Fresh builds precede directed relinks; compare the two Linux patch contrasts with fixed verified objects before attributing differences to either patch set. Cross-SDK candidate relinks are not added. No patch equivalence or retirement is inferred before measurement.
 
-Use `sharedObjects` with ordinary application groups, or select `shared-object-linking`. Fresh independent builds execute first. Only compatible direct builds selected together are paired; both directed relinks use the original independently verified object from the same run, attempt and replica. Relink outcomes and fixed environment checks remain separate from independent source-build measurements. A cross-host comparison can vary both SDK and linker. Missing or failed inputs leave unknown comparisons, never invented equality.
+Use `sharedObjects` with ordinary application groups, or select `shared-object-linking`. Fresh independent builds execute first. Each shared-object group independently selects compatible direct builds and their actual references with the same fixture, target and source. The union of these pair inventories is deduplicated; combining named scenarios does not add relinks between unrelated groups. Both directed relinks use the original independently verified object from the same run, attempt and replica. Relink outcomes and fixed environment checks remain separate from independent source-build measurements. A cross-host comparison can vary both SDK and linker. Missing or failed inputs leave unknown comparisons, never invented equality.
 
 ## Evidence retention
 
