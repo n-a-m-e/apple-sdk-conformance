@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: simplification — Reduce implementation complexity and unnecessary abstractions.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: simplification
+Objective: reproducibility
+Focus: coverage
 ```
