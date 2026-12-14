@@ -28,7 +28,6 @@ in {
     release = lock.llvm.${version}.version;
     package = "llvmPackages_" + version + "." + name;
   };
-  llvmNixpkgs = version: lock.llvm.${version}.nixpkgs;
   llvmReleases = builtins.mapAttrs (_: v: v.version) lock.llvm;
   zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {
     package = "zig_0_" + version;

@@ -89,7 +89,7 @@ assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.a
 assert builtins.all (d: (!(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
   && (!(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
   && builtins.isBool (d.packagingPatches or true)) tools;
-assert builtins.all (v: builtins.hasAttr (sources.llvmNixpkgs v) sources.flakeInputs)
+assert builtins.all (v: builtins.hasAttr (sources.llvmPackage v "llvm").nixpkgs sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
 assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);

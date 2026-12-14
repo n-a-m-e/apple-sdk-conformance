@@ -45,26 +45,11 @@ let
   # Only version-matched tests need a source pin for the selected linker.
   matching = tests: names: map (linker: macho linker linkerRegistry.${linker}.version tests)
     (builtins.filter (linker: builtins.hasAttr linkerRegistry.${linker}.version suite.matching) names);
-  # Deliberate identical-file controls: some files do not exist in older releases.
-  compilerFileControls = [ "21" "22" "23" ];
-  codegenRegressions = llvm: [
-      { inherit llvm; project = "llvm"; directory = "CodeGen/AArch64"; tests = [
-        "addrsig-macho.ll" "arm64-code-model-large-darwin.ll" "arm64-darwin-cc.ll"
-        "arm64-tls-darwin.ll" "darwinpcs-tail.ll"
-      ]; }
-      { inherit llvm; project = "llvm"; directory = "CodeGen/X86"; tests = [ "asm-modifier-macho.ll" ]; }
-    ];
-  clangRegressions = llvm: [
-      { inherit llvm; project = "clang"; directory = "CodeGen"; tests = [
-        "darwin-sdk-version.c" "darwin-target-variant.c"
-      ]; }
-      { inherit llvm; project = "clang"; directory = "CodeGenObjC"; tests = [
-        "optimized-setter-ios-device.m"
-      ]; }
-      { inherit llvm; project = "clang"; directory = "Driver"; tests = [
-        "apple-os-triples.c" "darwin-invalid-os-versions.c"
-      ]; }
-    ];
+  # Let the pinned upstream lit site discover its actual tests. Do not
+  # maintain release allowlists or assume identical filenames across releases.
+  discover = project: directories: builtins.concatMap (llvm:
+    map (directory: { inherit llvm project directory; tests = null; }) directories
+  ) suite.versions;
   applications = {
   smoke = [
     (native basic both [ "apple-modern" ])
@@ -249,18 +234,16 @@ in {
     regressions = matching null lldVariants;
   };
   llvm-mc-versions = {
-    regressions = map (llvm: { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }) suite.versions;
+    regressions = discover "llvm" [ "MC/MachO" ];
   };
   llvm-macho-inspection = {
-    regressions = builtins.concatMap (llvm: map (directory: {
-      inherit llvm directory; project = "llvm"; tests = null;
-    }) [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]) suite.versions;
+    regressions = discover "llvm" [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ];
   };
   llvm-codegen-versions = {
-    regressions = builtins.concatMap codegenRegressions compilerFileControls;
+    regressions = discover "llvm" [ "CodeGen/AArch64" "CodeGen/X86" ];
   };
   clang-regression-versions = {
-    regressions = builtins.concatMap clangRegressions compilerFileControls;
+    regressions = discover "clang" [ "CodeGen" "CodeGenObjC" "Driver" ];
   };
   macho-cross-discovery = {
     regressions = map (linker: macho linker suite.commonVersion null)

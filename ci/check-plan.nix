@@ -446,6 +446,21 @@ in validate { experiment = e; plan = p; }
   && builtins.length open == 2
   && builtins.all (c: c.source.inspectVersion == baseline) open
   && map (c: c.reasons) p.excluded == [ [ "unsupported-native-project-toolchain" ] ];
+# Every discovery scenario covers the pinned source catalog, independent
+# of the filenames present at any one upstream revision.
+assert let
+  versions = (import ./lit-suite.nix).versions;
+  check = scenario: project: directories:
+    let rows = (focusedPlan scenario).cases;
+        expected = lib.sort builtins.lessThan (builtins.concatMap (v: map (d:
+          builtins.toJSON { llvm = v; inherit project; directory = d; }) directories) versions);
+        actual = lib.sort builtins.lessThan (map (c:
+          builtins.toJSON { llvm = c.source.inspectVersion; inherit (c) project directory; }) rows);
+    in actual == expected && builtins.all (c: c.tests == null) rows;
+in check "llvm-mc-versions" "llvm" [ "MC/MachO" ]
+  && check "llvm-macho-inspection" "llvm" [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]
+  && check "llvm-codegen-versions" "llvm" [ "CodeGen/AArch64" "CodeGen/X86" ]
+  && check "clang-regression-versions" "clang" [ "CodeGen" "CodeGenObjC" "Driver" ];
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
