@@ -39,6 +39,9 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
     overrides = {
         "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS", "CLANG",
         "TAR_OPTIONS",
+        # xcodebuild and xcrun can otherwise select an undeclared settings
+        # file or toolchain, even with explicit project arguments.
+        "XCODE_XCCONFIG_FILE", "TOOLCHAINS", "DEVELOPER_DIR",
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
         "OBJCPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
         "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",

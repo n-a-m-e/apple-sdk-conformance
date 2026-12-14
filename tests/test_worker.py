@@ -36,7 +36,9 @@ class WorkerTests(unittest.TestCase):
                                      "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
                                      "CCC_OVERRIDE_OPTIONS": "+-g", "CFLAGS": "-g", "LDFLAGS": "-L/undeclared/lib",
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
-                                     "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip"})
+                                     "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
+                                     "XCODE_XCCONFIG_FILE": "/undeclared/settings.xcconfig",
+                                     "TOOLCHAINS": "undeclared.toolchain", "DEVELOPER_DIR": "/undeclared/xcode"})
         env.start()
         self.addCleanup(env.stop)
         Path("tests").mkdir()
@@ -253,7 +255,8 @@ class WorkerTests(unittest.TestCase):
         for _, env, _ in self.commands:
             self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
                               "CCC_OVERRIDE_OPTIONS", "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
-                              "CMAKE_PREFIX_PATH"} & env.keys())
+                              "CMAKE_PREFIX_PATH", "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
+                              "DEVELOPER_DIR"} & env.keys())
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
         self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))
         link_args, link_env, _ = next(c for c in self.commands if "-platform_version" in c[0])
@@ -697,6 +700,10 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign -Wl,-ld_new", args)
         self.assertEqual(Path("evidence/sdk-build.txt").read_text().strip(), self.sdk_build)
         self.assertFalse(any(k.startswith("ISIM_") for k in env))
+        for _, child_env, _ in self.commands:
+            self.assertNotIn("XCODE_XCCONFIG_FILE", child_env)
+            self.assertNotIn("TOOLCHAINS", child_env)
+            self.assertEqual(child_env["DEVELOPER_DIR"], str(self.root / "store"))
 
     def test_lld_site_uses_same_scratch_tools_and_virtual_paths(self):
         store = self.root / "store"
