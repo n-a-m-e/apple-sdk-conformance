@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
+- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
+- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
-Focus: efficiency
+Objective: evidence
+Focus: exceptions
 ```
