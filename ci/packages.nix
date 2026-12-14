@@ -183,7 +183,11 @@ let
 in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
-  verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
+  verify-tools = environment "conformance-verify-tools" (with pkgs; [
+    python3 diffutils
+    (llvmFor (import ../minimal-build-profiles.nix).handmade.baselineLLVM).llvm
+    file
+  ]);
 } // sourcePackages // toolPackages // sdkPackages // (if linux then llvmTools // sitePackages // distributionPackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.

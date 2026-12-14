@@ -297,6 +297,8 @@ class EvidenceTests(unittest.TestCase):
         (other / "sdk.nar").write_bytes(b"other SDK")
         self.assertFalse(link_environment_matches(case, a, b))
         self.assertIsNone(link_environment_matches(case, a, (other, {})))
+        (other / "linker.sha256").unlink()
+        self.assertIsNone(link_environment_matches(case, a, b))
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}

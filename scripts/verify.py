@@ -159,6 +159,8 @@ def link_environment_matches(case, a, b):
     native = case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {})
     names = ["linker.sha256", "tools.sha256"] + (
         ["xcode.txt", "sdk-version.txt", "sdk-build.txt"] if native else ["sdk.nar"])
+    if not all((root / name).is_file() for root, _ in (a, b) for name in names):
+        return None
     return all(equal(a[0] / name, b[0] / name) for name in names)
 
 

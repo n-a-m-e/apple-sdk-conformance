@@ -345,12 +345,29 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
 assert let
   p = focusedPlan "shared-object-linking";
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
-in p.excluded == [] && builtins.length p.relinkPairs == 6 && builtins.length p.relinks == 12
-  && builtins.length p.relinkLinux.include == 8 && builtins.length p.relinkMacos.include == 4
-  && builtins.length (builtins.filter (r: byId.${r.left}.host == byId.${r.right}.host) p.relinkPairs) == 2
+  expectedPairs = builtins.concatMap (left: map (right: { left = left.id; right = right.id; })
+    (builtins.filter (right: left.id < right.id && left.app == right.app
+      && left.target == right.target && left.source == right.source) p.cases)) p.cases;
+  pairKeys = pairs: lib.uniqueStrings (map builtins.toJSON pairs);
+  expectedDirections = builtins.concatMap (pair: [
+    { destination = pair.left; origin = pair.right; }
+    { destination = pair.right; origin = pair.left; }
+  ]) expectedPairs;
+  matrixCoverage = host: matrix:
+    let destinations = lib.uniqueStrings (map (r: r.destination)
+          (builtins.filter (r: byId.${r.destination}.host == host) p.relinks));
+        selected = builtins.filter (shard: builtins.any (id: builtins.elem id destinations) shard.caseIds) p.shards;
+    in lib.sort builtins.lessThan (map (r: r.shard + ":" + toString r.replica) matrix.include)
+      == lib.sort builtins.lessThan (builtins.concatMap (shard: map (replica:
+          shard.id + ":" + toString replica) [ 1 2 ]) selected);
+in p.excluded == [] && expectedPairs != []
+  && pairKeys p.relinkPairs == pairKeys expectedPairs
+  && builtins.length p.relinkPairs == builtins.length expectedPairs
+  && pairKeys (map (r: builtins.removeAttrs r [ "id" ]) p.relinks) == pairKeys expectedDirections
+  && builtins.length p.relinks == builtins.length expectedDirections
+  && matrixCoverage "linux" p.relinkLinux && matrixCoverage "macos" p.relinkMacos
   && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
-    (a.host != b.host || (a.sdk == b.sdk && a.compiler == b.compiler && a.linker != b.linker))
-    && a.app == b.app && a.target == b.target
+    a.app == b.app && a.target == b.target
     && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
   && builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
@@ -385,6 +402,21 @@ assert let
 in p.excluded == [] && versions == (import ./lit-suite.nix).versions
   && builtins.all (c: c.compilerDefinition.version == c.linkerDefinition.version
     && c.sdk == "llvm" + c.compilerDefinition.version + "-simulator-fixture") fixtures;
+# Expanded focused version sweeps use registered identities, not fixed lists.
+assert let
+  registry = import ./registry.nix { experiment = null; };
+  zig = lib.filterAttrs (_: d: d.executable == "zig" && builtins.elem "linux" d.hosts) registry.compilers;
+  versions = builtins.attrNames llvmReleases;
+  cases = (focusedPlan "llvm-test-suite").cases;
+  floating = builtins.filter (c: c.host == "linux" && c.app == "llvm-float"
+    && c.sdk == "minidarwin-21" && c.compilerDefinition.version == c.linkerDefinition.version) cases;
+  compilerIds = scenario: lib.uniqueStrings (map (c: c.compiler)
+    (builtins.filter (c: c.host == "linux") (focusedPlan scenario).cases));
+in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == versions
+  && builtins.all (name: builtins.elem name (compilerIds "optimisation")
+    && builtins.elem name (compilerIds "zig-embed")) (builtins.attrNames zig)
+  && builtins.all (version: builtins.elem ("llvm" + version + "-clang")
+    (compilerIds "zig-embed")) versions;
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

@@ -20,6 +20,8 @@ let
     let d = compilerRegistry.${name}; in builtins.elem "linux" d.hosts
       && builtins.elem d.executable executables
   ) (builtins.attrNames compilerRegistry);
+  zigCompilers = compilerNames [ "zig" ];
+  openCompilers = map clang versions;
   sdks = import ../sdks.nix;
   sdkNames = predicate: builtins.filter (name:
     sdks.${name}.host == "linux" && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
@@ -206,13 +208,17 @@ in {
   };
   zig-embed = {
     applications = [ ((linux [ "minidarwin-21" "scalino-ios" ] both [ baselineLinker ]) // {
-      apps = [ "zig-c-embed" ]; compilers = [ baselineCompiler "llvm23-clang" "zig16-cc" "zig17-cc" ];
+      apps = [ "zig-c-embed" ]; compilers = openCompilers ++ zigCompilers;
     }) ];
   };
   # Explicitly focused full suite catalog; routine selections remain narrower.
   llvm-test-suite = {
     applications = [ (suites (builtins.attrNames (import ./compiler-suites.nix))
-      [ "minidarwin-21" "scalino-ios" ]) ];
+      [ "minidarwin-21" "scalino-ios" ]) ]
+      ++ map (version:
+        (suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
+          compilers = [ (clang version) ]; linkers = [ (lld version) ];
+        }) versions;
   };
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
@@ -238,7 +244,7 @@ in {
       })
       ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
         apps = handmadeOptimisations;
-        compilers = [ baselineCompiler "zig16-cc" "zig17-cc" ];
+        compilers = [ baselineCompiler ] ++ zigCompilers;
       })
     ];
   };
@@ -271,12 +277,6 @@ in {
     applications = applications.experimental ++ [
       (suites [ "llvm-c" ] [ "minidarwin-21" ])
       (suites [ "llvm-cxx" "llvm-float" ] [ "minidarwin-21" "scalino-ios" ])
-      ((suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
-        compilers = [ "llvm21-clang" ]; linkers = [ "llvm21-upstream" ];
-      })
-      ((suites [ "llvm-float" ] [ "minidarwin-21" ]) // {
-        compilers = [ "llvm23-clang" ]; linkers = [ "llvm23-upstream" ];
-      })
       ((suites [ "llvm-float" ] [ "scalino-ios" ]) // { targets = [ "simulator-arm64" ]; })
     ];
     regressions = cross lldVariants
