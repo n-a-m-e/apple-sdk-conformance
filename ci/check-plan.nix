@@ -733,44 +733,22 @@ in expected != [] && p.excluded == []
   && builtins.all (sdk:
     lib.uniqueStrings (map (c: c.target) (builtins.filter (c: c.sdk == sdk) rows))
       == lib.uniqueStrings sdks.${sdk}.targets) expected;
-# Expanded focused version sweeps use registered identities, not fixed lists.
-assert let
-  registry = baseRegistry;
-  zig = lib.filterAttrs (_: d: d.executable == "zig" && builtins.elem "linux" d.hosts) registry.compilers;
-  versions = builtins.attrNames llvmReleases;
-  compilerIds = scenario: lib.uniqueStrings (map (c: c.compiler)
-    (builtins.filter (c: c.host == "linux") (focusedPlan scenario).cases));
-in builtins.all (name: builtins.elem name (compilerIds "optimisation")
-    && builtins.elem name (compilerIds "zig-embed")) (builtins.attrNames zig)
-  && builtins.all (version: builtins.all (scenario:
-    builtins.elem (clang version) (compilerIds scenario))
-    [ "zig-embed" "zig-compilers" "optimisation" ]) versions;
-# Focused tool controls must cover every declared target for each selected SDK,
-# fixture and compiler, not just the historical device/Intel pair.
-assert let
-  sdks = baseRegistry.sdks;
-  check = scenario: let
-    p = focusedPlan scenario;
-    rows = builtins.filter (c: c.host == "linux") p.cases;
-    groups = builtins.groupBy (c: builtins.toJSON { inherit (c) app sdk compiler linker; }) rows;
-  in p.excluded == [] && groups != {} && builtins.all (cs:
-    lib.uniqueStrings (map (c: c.target) cs)
-      == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
-  ) (builtins.attrValues groups);
-in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
-  && check "optimisation";
 # One exact inventory oracle for SDK-target application sweeps, with
 # independent fixture and tool identity assertions specific to each sweep.
 assert let
   versions = builtins.attrNames llvmReleases;
   zigVersions = builtins.attrNames (import ./sources.nix).zigReleases;
   sdkFamilies = [ mini "scalino-ios" ];
-  # Cartesian dimensions are lists; keep the SDK fixed for each group.
-  expected = sdk: apps: compiler: linkers: lib.mapCartesianProduct builtins.toJSON {
+  expected = sdk: apps: compilers: linkers: lib.mapCartesianProduct builtins.toJSON {
     sdk = [ sdk ]; app = apps; target = baseRegistry.sdks.${sdk}.targets;
-    compiler = [ compiler ]; linker = linkers;
+    compiler = compilers; linker = linkers;
   };
-  llvmRows = sdk: apps: version: expected sdk apps (clang version) [ (lld version) ];
+  llvmRows = sdk: apps: version: expected sdk apps [ (clang version) ] [ (lld version) ];
+  compilerIds = executables: builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && builtins.elem d.executable executables) baseRegistry.compilers);
+  zig = compilerIds [ "zig" ];
+  clangs = map clang versions;
+  profiles = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
   check = scenario: requested: predicate: let
     p = focusedPlan scenario;
     rows = builtins.filter (c: c.host == "linux") p.cases;
@@ -782,9 +760,19 @@ assert let
   suiteInputs = c: c.flags == baseRegistry.apps.${c.app}.flags
     && c.source.inspectVersion == c.compilerDefinition.version;
   resources = builtins.attrNames (lib.filterAttrs (_: a: a.kind == "direct" && a ? resources) baseRegistry.apps);
-in check "zig-native-toolchains" (builtins.concatMap (sdk:
+in check "zig-compilers" (builtins.concatMap (sdk:
+    expected sdk [ "handmade" "zig-c" ] zig [ baselineLinker ]
+    ++ expected sdk [ "zig-c" ] clangs [ baselineLinker ]) sdkFamilies) (_: true)
+  && check "zig-embed" (builtins.concatMap (sdk:
+    expected sdk [ "zig-c-embed" ] (clangs ++ zig) [ baselineLinker ]) sdkFamilies) (_: true)
+  && check "optimisation" (builtins.concatMap (sdk:
+    expected sdk profiles (compilerIds [ "clang" "zig" ]) [ baselineLinker ]) sdkFamilies) (_: true)
+  && check "mold-comparison" (builtins.concatMap (sdk:
+    expected sdk [ "minimal" "handmade" ] [ baselineCompiler ]
+      [ "mold" "mold-upstream" "mold-main-upstream" ]) sdkFamilies) (_: true)
+  && check "zig-native-toolchains" (builtins.concatMap (sdk:
     builtins.concatMap (version: expected sdk [ "minimal-c" "handmade" ]
-      ("zig" + version + "-cc") [ ("zig" + version + "-native") baselineLinker ]) zigVersions
+      [ ("zig" + version + "-cc") ] [ ("zig" + version + "-native") baselineLinker ]) zigVersions
   ) sdkFamilies) (c: c.linker == baselineLinker
     || c.compilerDefinition.release == c.linkerDefinition.release)
   && check "framework-llvm-versions" (builtins.concatMap (sdk:
@@ -797,7 +785,7 @@ in check "zig-native-toolchains" (builtins.concatMap (sdk:
   && check "llvm-lto-versions" (builtins.concatMap
     (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
   && check "bundle-resources" (builtins.concatMap (sdk:
-    expected sdk resources baselineCompiler [ baselineLinker ]
+    expected sdk resources [ baselineCompiler ] [ baselineLinker ]
   ) (sdkFamilies ++ [ "isim" ])) (c: builtins.elem "payload.tar" c.products
     && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources);
 # All original iSim projects receive their declared targets and selected
@@ -893,21 +881,6 @@ in validate { experiment = e; plan = p; }
      else [ "unsupported-compiler-architecture" ])) p.excluded
   && builtins.length p.cases == 3
   && builtins.all (c: c.target == "simulator") p.cases;
-# Every optimisation profile receives the same compiler sweep on both SDKs;
-# SDK, target and linker remain fixed within each comparison.
-assert let
-  p = focusedPlan "optimisation";
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  registry = baseRegistry;
-  groups = builtins.groupBy (c: builtins.toJSON { inherit (c) app sdk target linker; }) rows;
-  expected = builtins.attrNames (lib.filterAttrs (_: d:
-    builtins.elem "linux" d.hosts && builtins.elem d.executable [ "clang" "zig" ]) registry.compilers);
-  profiles = builtins.attrNames (import ../minimal-build-profiles.nix).handmadeOptimisations;
-in p.excluded == [] && groups != {}
-  && lib.uniqueStrings (map (c: c.sdk) rows) == lib.uniqueStrings [ mini "scalino-ios" ]
-  && lib.uniqueStrings (map (c: c.app) rows) == profiles
-  && builtins.all (cs: lib.uniqueStrings (map (c: c.compiler) cs) == expected)
-    (builtins.attrValues groups);
 # Open CMake tools remain selected on macOS, and unsupported native
 # project-toolchain combinations cannot silently become Apple builds.
 assert let
