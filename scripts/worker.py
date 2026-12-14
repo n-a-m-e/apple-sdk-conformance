@@ -13,7 +13,8 @@ import traceback
 
 from ninja_evidence import completed_paths, executable_paths
 from verify import (application, check_run, digest, manifest_names, read_evidence,
-                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target)
+                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target,
+                    validate_xcode)
 
 
 def write_json(path, value):
@@ -147,20 +148,14 @@ def execute(case, work, log, dependencies, shared_object=None):
         native_compiler = installed_tool(case, "compiler")
         native_linker = installed_tool(case, "linker")
         if needs_xcode(case):
-            policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
+            policy = read_json("xcode-policy.json")
             env["DEVELOPER_DIR"] = policy["xcodePath"]
             require(Path(env["DEVELOPER_DIR"]).is_dir(), "missing selected Xcode")
             run("xcodebuild", "-version", output=evidence / "xcode.txt")
-            versions = (evidence / "xcode.txt").read_text().splitlines()
-            require(f'Xcode {policy["xcodeVersion"]}' in versions and
-                    f'Build version {policy["xcodeBuild"]}' in versions, "wrong Xcode version")
-        if native_sdk:
-            for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
-                run("xcrun", "--sdk", sdkname, flag, output=evidence / name)
-            require((evidence / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"], "wrong SDK version")
-            expected_build = policy["sdkBuilds"].get(sdkname)
-            require(expected_build is None or (evidence / "sdk-build.txt").read_text().strip() == expected_build,
-                    "wrong SDK build")
+            if native_sdk:
+                for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
+                    run("xcrun", "--sdk", sdkname, flag, output=evidence / name)
+            validate_xcode(evidence, policy, sdkname if native_sdk else None)
         key = case["source"].get("sourceKey")
         src = Path(".")
         if key is not None:

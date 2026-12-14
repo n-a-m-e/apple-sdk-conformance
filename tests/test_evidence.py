@@ -406,8 +406,12 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing application inputs"):
             application(case, data)
         data["manifest"]["xcode.txt"] = "hash"
+        (self.root / "xcode.txt").write_text("Xcode 26.3\nBuild version 17C529\n")
         with patch("verify.inspect_unsigned"):
             self.assertEqual(application(case, data)["status"], "complete")
+        (self.root / "xcode.txt").write_text("Xcode 26.3\nBuild version wrong\n")
+        with self.assertRaisesRegex(ValueError, "wrong Xcode version"):
+            application(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
         case = {"sdk": "isim", "host": "linux", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
@@ -500,8 +504,20 @@ class EvidenceTests(unittest.TestCase):
         manifest = dict.fromkeys(("tools.sha256", "toolchain.cmake", "xcode.txt",
                                   "sdk-version.txt", "sdk-build.txt"), "hash")
         data = {"root": self.root, "manifest": manifest, "stage": "configure", "exit": 1}
-        case = {"suite": "compiler-suite", "sdk": "native-reference", "host": "macos"}
+        case = {"suite": "compiler-suite", "sdk": "native-reference", "host": "macos",
+                "triple": "arm64-apple-ios26.2"}
+        (self.root / "xcode.txt").write_text("Xcode 26.3\nBuild version 17C529\n")
+        (self.root / "sdk-version.txt").write_text("26.2\n")
+        (self.root / "sdk-build.txt").write_text("23C57\n")
         self.assertEqual(application(case, data)["status"], "build-failed")
+        (self.root / "sdk-build.txt").write_text("wrong\n")
+        with self.assertRaisesRegex(ValueError, "wrong SDK build"):
+            application(case, data)
+        case["triple"] = "x86_64-apple-ios26.2-simulator"
+        self.assertEqual(application(case, data)["status"], "build-failed")
+        (self.root / "sdk-build.txt").write_text("\n")
+        with self.assertRaisesRegex(ValueError, "wrong SDK build"):
+            application(case, data)
         del manifest["sdk-build.txt"]
         with self.assertRaisesRegex(ValueError, "missing application inputs"):
             application(case, data)

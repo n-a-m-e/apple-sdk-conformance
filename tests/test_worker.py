@@ -23,6 +23,10 @@ class WorkerTests(unittest.TestCase):
         self.work = self.root / "scratch"
         for path in ("scratch", "evidence", "payload", "store"):
             Path(path).mkdir()
+        Path("xcode-policy.json").write_text(json.dumps({
+            "xcodePath": str(self.root / "store"), "xcodeVersion": "26.3",
+            "xcodeBuild": "17C529", "iosSDKVersion": "26.2", "sdkBuilds": {"iphoneos": "23C57"},
+        }))
         env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "RC_UUID_SALT": "stale",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
@@ -69,9 +73,6 @@ class WorkerTests(unittest.TestCase):
             if name.startswith("source-"):
                 (package / "source").mkdir(exist_ok=True)
             out = (str(package) + "\n").encode()
-        elif args[:2] == ["nix", "eval"]:
-            out = ('{"xcodePath": "' + str(self.root / "store") + '", "xcodeVersion": "26.3", '
-                   '"xcodeBuild": "17C529", "iosSDKVersion": "26.2", "sdkBuilds": {"iphoneos": "23C57"}}').encode()
         elif args == ["xcodebuild", "-version"]:
             out = b"Xcode 26.3\nBuild version 17C529\n"
         elif args[0] == "xcrun":

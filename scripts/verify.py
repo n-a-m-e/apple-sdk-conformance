@@ -169,6 +169,18 @@ def needs_xcode(case):
     return installed_sdk(case) or any(installed_tool(case, role) for role in ("compiler", "linker"))
 
 
+def validate_xcode(root, policy, sdkname=None):
+    versions = (root / "xcode.txt").read_text().splitlines()
+    require(f'Xcode {policy["xcodeVersion"]}' in versions and
+            f'Build version {policy["xcodeBuild"]}' in versions, "wrong Xcode version")
+    if sdkname is not None:
+        require((root / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"],
+                "wrong SDK version")
+        build = (root / "sdk-build.txt").read_text().strip()
+        expected = policy["sdkBuilds"].get(sdkname)
+        require(bool(build) and (expected is None or build == expected), "wrong SDK build")
+
+
 def sdk_evidence(case):
     return {"sdk-version.txt", "sdk-build.txt"} if installed_sdk(case) else {"sdk.nar"}
 
@@ -304,6 +316,11 @@ def application(case, data):
     if cmake:
         required.add("toolchain.cmake")
     require(required <= m.keys(), "missing application inputs")
+    if needs_xcode(case):
+        sdkname = None
+        if installed_sdk(case):
+            sdkname = "iphonesimulator" if ios_target(case["triple"])[2] else "iphoneos"
+        validate_xcode(root, read_json("xcode-policy.json"), sdkname)
     if cmake:
         if data["stage"] == "configure":
             require(not retained, "products retained before native CMake inventory")
