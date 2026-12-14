@@ -340,14 +340,23 @@ def execute(case, work, log, dependencies, shared_object=None):
             query = api / "query"
             query.mkdir(parents=True)
             (query / "codemodel-v2").touch()
-            run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
+            rc = run("cmake", "-S", src, "-B", work, "-G", "Ninja", "--toolchain", toolchain, "-DTARGET_OS=Darwin",
                 "-DTEST_SUITE_SUBDIRS=" + ";".join(case["directories"]),
                 *[f"-DTEST_SUITE_EXTRA_{k}_FLAGS=" + " ".join(case["flags"])
                   for k in ("C", "CXX", "EXE_LINKER") if case["flags"]],
                 # Upstream xcode_sdk.cmake disables these false-positive static-library probes.
                 "-DHAVE_RE_COMP:BOOL=NO", "-DHAVE_LIB_RT:BOOL=NO",
                 "-DTEST_SUITE_COLLECT_COMPILE_TIME=OFF",
-                "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF")
+                "-DTEST_SUITE_COLLECT_CODE_SIZE=OFF", "-DTEST_SUITE_DISABLE_PIE=OFF", check=False)
+            # Retain native configuration evidence even on a rejected configure.
+            stage = "collect"
+            for relative in ("CMakeCache.txt", "CMakeFiles/CMakeConfigureLog.yaml"):
+                native = work / relative
+                if native.is_file():
+                    shutil.copyfile(native, evidence / native.name)
+            if rc:
+                return "configure", rc
+            require((evidence / "CMakeCache.txt").is_file(), "missing native CMake cache")
             stage = "inventory"
             reply = evidence / "cmake-reply"
             shutil.copytree(api / "reply", reply)

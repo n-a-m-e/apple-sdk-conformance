@@ -327,6 +327,8 @@ def application(case, data):
         if data["stage"] == "configure":
             require(not retained, "products retained before native CMake inventory")
             return outcome
+        require("CMakeCache.txt" in m and (root / "CMakeCache.txt").stat().st_size > 0,
+                "missing native CMake cache")
         expected = {"executables/" + p for p in executable_paths(root / "cmake-reply", case["directories"])}
         completed = {"executables/" + p for p in completed_paths(root / "ninja.log")}
     else:

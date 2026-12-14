@@ -362,7 +362,7 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "ninja.log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
         (self.root / "executables/suite").mkdir(parents=True)
         (self.root / "executables/suite/a").write_bytes(b"completed")
-        for name in ("tools.sha256", "toolchain.cmake", "sdk.nar"):
+        for name in ("tools.sha256", "toolchain.cmake", "sdk.nar", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence\n")
         self.manifest()
         data = {"root": self.root, "manifest": verify_manifest(self.root), "stage": "build", "exit": 1}
@@ -374,6 +374,9 @@ class EvidenceTests(unittest.TestCase):
                 "executables/suite/a": digest(self.root / "executables/suite/a"),
                 "executables/suite/b": None})
             inspect.assert_called_once()
+        with self.assertRaisesRegex(ValueError, "missing native CMake cache"):
+            application(case, data | {"manifest": {k: v for k, v in data["manifest"].items()
+                                                    if k != "CMakeCache.txt"}})
         # Collection failure cannot erase already verified native outputs.
         with patch("verify.inspect_unsigned"):
             result = application(case, data | {"stage": "collect"})

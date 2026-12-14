@@ -140,7 +140,12 @@ class WorkerTests(unittest.TestCase):
             rc = int(self.fail_stage == "link")
         elif args[0] == "cmake" and "-S" in args:
             self.assertTrue((self.work / ".cmake/api/v1/query/codemodel-v2").is_file())
-            cmake_reply(self.work / ".cmake/api/v1/reply")
+            (self.work / "CMakeCache.txt").write_text("native application cache\n")
+            (self.work / "CMakeFiles").mkdir()
+            (self.work / "CMakeFiles/CMakeConfigureLog.yaml").write_text("---\nevents: []\n")
+            rc = int(self.fail_stage == "configure")
+            if not rc:
+                cmake_reply(self.work / ".cmake/api/v1/reply")
         elif args[:2] == ["ninja", "-j"]:
             self.assertEqual(args, ["ninja", "-j", "2", "-v", "-k", "0", "suite/a", "suite/b"])
             self.assertEqual(kwargs["cwd"], self.work)
@@ -481,6 +486,16 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path("evidence/executables/suite/b").exists())
         self.assertIn("suite/a.byproduct", Path("evidence/cmake-reply/target-a.json").read_text())
         self.assertFalse(Path("evidence/executables/suite/a.byproduct").exists())
+
+    def test_compiler_suite_keeps_native_rejected_configuration(self):
+        case = {k: v for k, v in self.case.items() if k != "appDefinition"}
+        case.update(suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
+                    flags=[], directories=["suite"])
+        self.fail_stage = "configure"
+        self.assertEqual(self.measure(case), ("configure", 1))
+        self.assertEqual(Path("evidence/CMakeCache.txt").read_text(), "native application cache\n")
+        self.assertEqual(Path("evidence/CMakeConfigureLog.yaml").read_text(), "---\nevents: []\n")
+        self.assertFalse(any(args[0] == "ninja" for args, _, _ in self.commands))
 
     def test_compiler_suite_rejects_undeclared_driver_interface(self):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
