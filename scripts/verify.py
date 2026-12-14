@@ -631,10 +631,8 @@ def main():
 
     # These are diagnostics, never independent-build measurements.
     relink_results = {}
-    relink_by_direction = {}
     for request in plan.get("relinks", []):
         dest, origin = (definitions[request[key]] for key in ("destination", "origin"))
-        relink_by_direction[dest["id"], origin["id"]] = request["id"]
         row = {"destination": dest["id"], "origin": origin["id"], "replicas": []}
         paths = []
         for replica in (1, 2):
@@ -648,7 +646,7 @@ def main():
             row["replicas"].append(result)
         names = sorted(set(dest["products"]) - {"main.o"})
         row["independentRelinkMatches"] = product_matches(*paths, names, differences)
-        relink_results[request["id"]] = (row, paths)
+        relink_results[dest["id"], origin["id"]] = (row, paths)
 
     relink_comparisons = []
     for pair in plan.get("relinkPairs", []):
@@ -660,8 +658,8 @@ def main():
                 # A source object's replica travels intact to each linker.
                 # Compare all replica combinations, with the origin explicit.
                 lown, rown = products(left, i), products(right, j)
-                lfromr = relink_results[relink_by_direction[left["id"], right["id"]]][1][j - 1]
-                rfroml = relink_results[relink_by_direction[right["id"], left["id"]]][1][i - 1]
+                lfromr = relink_results[left["id"], right["id"]][1][j - 1]
+                rfroml = relink_results[right["id"], left["id"]][1][i - 1]
                 rows.append({"leftReplica": i, "rightReplica": j,
                              "leftObjectAcrossLinkers": product_matches(lown, rfroml, names, differences),
                              "rightObjectAcrossLinkers": product_matches(lfromr, rown, names, differences),
@@ -674,7 +672,9 @@ def main():
     if isolation:
         summary["isolationComparisons"] = isolation
     if relink_results:
-        summary["sharedObjectRelinks"] = {key: row for key, (row, _) in relink_results.items()}
+        summary["sharedObjectRelinks"] = {
+            r["id"]: relink_results[r["destination"], r["origin"]][0] for r in plan["relinks"]
+        }
         summary["sharedObjectComparisons"] = relink_comparisons
     summary["comparisonsComplete"] = True
     result_file.write_text(json.dumps(summary, indent=2) + "\n")
