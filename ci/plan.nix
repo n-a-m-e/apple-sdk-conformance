@@ -264,7 +264,11 @@ let
     (builtins.filter (s: s.runner == runner) selectedShards); };
   linux = matrix runners.linux shards;
   macos = matrix runners.macos shards;
-  relinkShards = builtins.filter (s: builtins.any (r: builtins.elem r.destination s.caseIds) relinks) shards;
+  relinkDestinations = builtins.listToAttrs (map (r: {
+    name = r.destination; value = true;
+  }) relinks);
+  relinkShards = builtins.filter (s: builtins.any
+    (id: builtins.hasAttr id relinkDestinations) s.caseIds) shards;
   relinkLinux = matrix runners.linux relinkShards;
   relinkMacos = matrix runners.macos relinkShards;
 in
