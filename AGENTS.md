@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Focus: differences — Investigate root causes of byte differences using original outputs and upstream diagnostics.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: coverage
-Focus: duplication
+Focus: differences
 ```
