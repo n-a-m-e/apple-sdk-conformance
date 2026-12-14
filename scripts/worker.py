@@ -37,7 +37,7 @@ def execute(case, work, log, dependencies, shared_object=None):
     # otherwise inject undeclared headers, libraries or compiler arguments.
     # Upstream lit and iSim environment controls can likewise override the plan.
     overrides = {
-        "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS",
+        "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS", "CLANG",
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
         "OBJCPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
         "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
@@ -424,7 +424,13 @@ def execute(case, work, log, dependencies, shared_object=None):
                 run("ln", "-sf", *sorted(executable.parent.glob("*")), bin_dir)
             run("ln", "-sf", llvm_config, tblgen, bin_dir)
             if "clang" in selected:
-                run(bin_dir / selected["clang"].name, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
+                # Native lit use_clang() accepts CLANG ahead of its tool directory.
+                # Both native discovery and execution must use the planned driver.
+                clang = bin_dir / selected["clang"].name
+                require(clang.resolve(strict=True) == selected["clang"].resolve(strict=True),
+                        "wrong selected Clang driver")
+                env["CLANG"] = str(clang)
+                run(clang, "-print-resource-dir", output=evidence / "clang-resource-dir.txt")
             prepend_path(bin_dir)
             shutil.copyfile(build / "CMakeCache.txt", evidence / "CMakeCache.txt")
             shutil.copyfile(site_root / "lit.site.cfg.py", evidence / "lit.site.cfg.py")

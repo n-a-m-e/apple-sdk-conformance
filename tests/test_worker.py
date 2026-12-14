@@ -30,6 +30,7 @@ class WorkerTests(unittest.TestCase):
         env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "RC_UUID_SALT": "stale",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
+                                     "CLANG": "/undeclared/clang",
                                      "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift",
                                      "CPATH": "/undeclared/include", "CPLUS_INCLUDE_PATH": "/undeclared/cxx",
                                      "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
@@ -94,9 +95,12 @@ class WorkerTests(unittest.TestCase):
         elif args[0].endswith("/ld64.lld") and args[1:] == ["--version"]:
             out = b"LLD 22.1.0\n"
         elif args[0].endswith("/clang") and args[1:] == ["--version"]:
-            out = b"clang version 22.1.0\n"
+            version = "18.1.8" if "llvm18-clang" in Path(args[0]).parts else "22.1.0"
+            out = f"clang version {version}\n".encode()
         elif args[0].endswith("/clang") and args[1:] == ["-print-resource-dir"]:
-            out = (str(self.root / "store/llvm22-clang/lib/clang/22") + "\n").encode()
+            package = Path(args[0]).resolve().parent.parent
+            version = "18" if package.name == "llvm18-clang" else "22"
+            out = (str(package / "lib/clang" / version) + "\n").encode()
         elif args[:2] == ["nix", "develop"]:
             build = self.work / "build"
             project = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-DLLVM_ENABLE_PROJECTS="))
@@ -636,32 +640,42 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(str(store / "llvm22-upstream"), json.loads(Path("evidence/llvm-tools.json").read_text()))
         self.assertFalse(Path("evidence/linker.sha256").exists())
 
-    def test_clang_uses_same_native_inventory_overlay(self):
+    def test_clang_uses_same_native_inventory_overlay_across_releases(self):
         store = self.root / "store"
         for package, names in (
                 ("lit-llvm-22", ("llvm-mc", "clang", "llvm-tblgen")),
-                ("llvm22-clang", ("clang", "clang++", "llvm-config", "llvm-tblgen"))):
+                ("llvm18-clang", ("clang", "clang++", "llvm-config", "llvm-tblgen"))):
             directory = store / package / "bin"
             directory.mkdir(parents=True)
             for name in names:
                 (directory / name).touch()
-        resources = store / "llvm22-clang/lib/clang/22/include"
+        resources = store / "llvm18-clang/lib/clang/18/include"
         resources.mkdir(parents=True)
         source = store / "source-lit22/source/clang/test/CodeGen"
         source.mkdir(parents=True)
         (source / "a.c").touch()
         case = {k: v for k, v in self.case.items() if k in ("compiler", "compilerDefinition")}
         case.update(host="linux", suite="lit", project="clang", directory="CodeGen", tests=["a.c"],
+                    compiler="llvm18-clang",
+                    compilerDefinition=case["compilerDefinition"] | {"release": "18.1.8"},
                     source={"sourceKey": "lit22", "inspectVersion": "22", "release": "llvmorg-22.1.0"})
-        self.assertEqual(self.measure(case), (None, 0))
+        self.assertEqual(self.measure(case, {"llvm18-clang", "source-lit22", "lit-llvm-22",
+                                             "llvm-site-shell-22"}), (None, 0))
         tools = self.work / "build/bin"
         for name in ("clang", "clang++"):
-            self.assertEqual((tools / name).readlink(), store / "llvm22-clang/bin" / name)
+            self.assertEqual((tools / name).readlink(), store / "llvm18-clang/bin" / name)
         self.assertEqual((tools / "llvm-config").readlink(), store / "lit-llvm-22/bin/llvm-config")
         self.assertEqual((tools / "llvm-tblgen").readlink(), store / "lit-llvm-22/bin/llvm-tblgen")
         self.assertEqual((tools / "llvm-mc").readlink(), store / "lit-llvm-22/bin/llvm-mc")
-        self.assertTrue(Path("evidence/clang-resource-dir.txt").is_file())
-        self.assertIn(str(store / "llvm22-clang"), json.loads(Path("evidence/llvm-tools.json").read_text()))
+        self.assertEqual(Path("evidence/clang-resource-dir.txt").read_text().strip(),
+                         str(resources.parent))
+        self.assertEqual(Path("evidence/clang-version.txt").read_text().strip(), "clang version 18.1.8")
+        self.assertIn(str(store / "llvm18-clang"), json.loads(Path("evidence/llvm-tools.json").read_text()))
+        lit_commands = [(args, env) for args, env, _ in self.commands
+                        if args[0] == "python3" and args[1].endswith("/lit.py")]
+        self.assertEqual(len(lit_commands), 2)
+        for _, env in lit_commands:
+            self.assertEqual(env["CLANG"], str(tools / "clang"))
         configure = next(args for args, _, _ in self.commands if args[:2] == ["nix", "develop"])
         self.assertIn(".#llvm-site-shell-22", configure)
         self.assertIn("-DLLVM_ENABLE_PROJECTS=clang", configure)
