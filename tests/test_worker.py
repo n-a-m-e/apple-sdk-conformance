@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from worker import check_run, execute, relink_artifact_pattern, shared_input, write_manifest
-from verify import digest, verify_manifest
+from verify import digest, verify_manifest, planned_cases
 from test_evidence import cmake_reply
 
 
@@ -378,20 +378,29 @@ class WorkerTests(unittest.TestCase):
                            {"id": "macos-26-3", "caseIds": ["other"]}],
                 "relinks": [{"origin": origin, "destination": "d"} for origin in ("a", "b", "c")]
                 + [{"origin": "other", "destination": "a"}]}
-        self.assertEqual(relink_artifact_pattern(plan, destination, 2, {"attempt": "7"}),
+        plan["cases"] = [{"id": cid} for s in plan["shards"] for cid in s["caseIds"]]
+        _, shards = planned_cases(plan)
+        self.assertEqual(relink_artifact_pattern(plan, shards, destination, 2, {"attempt": "7"}),
                          "shard-7-{macos-26-1,ubuntu-24.04-2}-2")
         plan["relinks"] = plan["relinks"][:2]
-        self.assertEqual(relink_artifact_pattern(plan, destination, 1, {"attempt": "8"}),
+        self.assertEqual(relink_artifact_pattern(plan, shards, destination, 1, {"attempt": "8"}),
                          "shard-8-macos-26-1-1")
         plan["relinks"] = []
         with self.assertRaisesRegex(ValueError, "empty or invalid"):
-            relink_artifact_pattern(plan, destination, 1, {"attempt": "8"})
+            relink_artifact_pattern(plan, shards, destination, 1, {"attempt": "8"})
+
+    def test_shared_shard_index_rejects_duplicate_shard_ids(self):
+        plan = {"cases": [{"id": "a"}, {"id": "b"}],
+                "shards": [{"id": "same", "caseIds": ["a"]},
+                           {"id": "same", "caseIds": ["b"]}]}
+        with self.assertRaisesRegex(ValueError, "duplicate planned shards"):
+            planned_cases(plan)
 
     def test_shared_input_verifies_current_attempt_replica_and_manifest(self):
         origin = dict(self.case, id="origin", app="fixture")
         dest = dict(origin, id="destination")
         cases = {"origin": origin, "destination": dest}
-        plan = {"shards": [{"id": "source-shard", "caseIds": ["origin"]}]}
+        shards = {"origin": "source-shard", "destination": "destination-shard"}
         request = {"origin": "origin", "destination": "destination"}
         identity = {"commit": "abc", "run": "1", "attempt": "2", "plan": "hash"}
         root = Path("results/shard-2-source-shard-1/result-origin-1")
@@ -403,20 +412,20 @@ class WorkerTests(unittest.TestCase):
             (root / name).write_text("original evidence")
         write_manifest(root)
         with patch("verify.inspect_unsigned"):
-            path, metadata = shared_input(plan, cases, request, 1, identity)
+            path, metadata = shared_input(shards, cases, request, 1, identity)
             self.assertEqual(path, root / "main.o")
             self.assertEqual(metadata, {"origin": "origin", "replica": 1, "sha256": digest(path)})
             with self.assertRaisesRegex(ValueError, "missing current-attempt"):
-                shared_input(plan, cases, request, 2, identity)
+                shared_input(shards, cases, request, 2, identity)
             with self.assertRaisesRegex(ValueError, "missing current-attempt"):
-                shared_input(plan, cases, request, 1, identity | {"attempt": "3"})
+                shared_input(shards, cases, request, 1, identity | {"attempt": "3"})
             path.write_text("tampered")
             with self.assertRaisesRegex(ValueError, "manifest or checksum mismatch"):
-                shared_input(plan, cases, request, 1, identity)
+                shared_input(shards, cases, request, 1, identity)
             (root / "measurement.json").write_text(json.dumps(record | {"replica": 2}))
             write_manifest(root)
             with self.assertRaisesRegex(ValueError, "wrong measurement identity"):
-                shared_input(plan, cases, request, 1, identity)
+                shared_input(shards, cases, request, 1, identity)
 
     def test_shared_object_is_linked_without_compilation(self):
         original = self.root / "original.o"

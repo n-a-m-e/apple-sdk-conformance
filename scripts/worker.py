@@ -14,7 +14,7 @@ import traceback
 from ninja_evidence import completed_paths, executable_paths
 from verify import (application, check_run, digest, manifest_names, read_evidence,
                     read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target,
-                    validate_xcode)
+                    validate_xcode, planned_cases, result_root)
 
 
 def write_json(path, value):
@@ -474,15 +474,14 @@ def write_manifest(root):
                        stdout=stream, check=True)
 
 
-def shared_input(plan, cases, request, replica, identity):
+def shared_input(shards, cases, request, replica, identity):
     origin = cases[request["origin"]]
     dest = cases[request["destination"]]
     require(origin["id"] != dest["id"] and origin["app"] == dest["app"]
             and origin["target"] == dest["target"] and origin["source"] == dest["source"]
             and origin["appDefinition"]["kind"] == dest["appDefinition"]["kind"] == "direct",
             "incompatible shared-object cases")
-    shard, = [s["id"] for s in plan["shards"] if origin["id"] in s["caseIds"]]
-    root = Path("results") / f'shard-{identity["attempt"]}-{shard}-{replica}' / f'result-{origin["id"]}-{replica}'
+    root = result_root(shards[origin["id"]], origin["id"], replica, identity)
     data = read_evidence(root, origin, replica, identity)
     require(data is not None, "missing current-attempt origin evidence")
     source_identity(root, data["manifest"], origin["source"], read_json("flake.lock"))
@@ -497,11 +496,10 @@ def relink_requests(plan, shard):
     return [r for r in plan["relinks"] if r["destination"] in destinations]
 
 
-def relink_artifact_pattern(plan, shard, replica, identity):
+def relink_artifact_pattern(plan, by_case, shard, replica, identity):
     # The pinned download-artifact action uses Minimatch with native brace
     # expansion. Match only origin shards in this attempt and replica.
     origins = {r["origin"] for r in relink_requests(plan, shard)}
-    by_case = {cid: s["id"] for s in plan["shards"] for cid in s["caseIds"]}
     shards = sorted({by_case[cid] for cid in origins})
     require(shards and all(re.fullmatch(r"[a-z0-9.-]+", s) for s in shards),
             "empty or invalid relink origin shards")
@@ -522,10 +520,10 @@ def main():
     require(replica in (1, 2), "invalid replica")
     plan = read_json("plan.json")
     shard, = [s for s in plan["shards"] if s["id"] == os.environ["SHARD"] and s["runner"] == os.environ["RUNNER_LABEL"]]
+    cases, shards = planned_cases(plan)
     if sys.argv[1:] == ["--relink-artifact-pattern"]:
-        print(relink_artifact_pattern(plan, shard, replica, identity))
+        print(relink_artifact_pattern(plan, shards, shard, replica, identity))
         return
-    cases = {c["id"]: c for c in plan["cases"]}
     dependencies = set(plan["dependencies"])
     results = Path("shard-evidence")
     results.mkdir()
@@ -553,7 +551,7 @@ def main():
                     stage, rc = execute(case, Path(scratch).resolve(), log, dependencies)
                 else:
                     try:
-                        shared, origin = shared_input(plan, cases, request, replica, identity)
+                        shared, origin = shared_input(shards, cases, request, replica, identity)
                         write_json(evidence / "relink-input.json", origin)
                         stage, rc = execute(case, Path(scratch).resolve(), log, dependencies, shared_object=shared)
                     except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):

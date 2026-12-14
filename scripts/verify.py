@@ -491,19 +491,32 @@ def check_run():
     return identity
 
 
-def main():
-    identity = check_run()
-    lock = read_json(Path("flake.lock"))
-    plan = read_json(Path("plan.json"))
+def planned_cases(plan):
     cases = plan["cases"]
     definitions = {case["id"]: case for case in cases}
     shards = {case: s["id"] for s in plan["shards"] for case in s["caseIds"]}
     require(len(definitions) == len(cases)
             and len(shards) == sum(len(s["caseIds"]) for s in plan["shards"])
             and shards.keys() == definitions.keys(), "duplicate or missing planned cases")
+    require(len({s["id"] for s in plan["shards"]}) == len(plan["shards"]),
+            "duplicate planned shards")
+    return definitions, shards
+
+
+def result_root(shard, case_id, replica, identity, *, relink=False):
+    prefix = "relink" if relink else "shard"
+    return Path("results") / f'{prefix}-{identity["attempt"]}-{shard}-{replica}' / f'result-{case_id}-{replica}'
+
+
+def main():
+    identity = check_run()
+    lock = read_json(Path("flake.lock"))
+    plan = read_json(Path("plan.json"))
+    cases = plan["cases"]
+    definitions, shards = planned_cases(plan)
 
     def evidence_root(case, replica):
-        return Path("results") / f'shard-{identity["attempt"]}-{shards[case["id"]]}-{replica}' / f'result-{case["id"]}-{replica}'
+        return result_root(shards[case["id"]], case["id"], replica, identity)
 
     def measure(case, replica, evidence=None):
         rc = None
@@ -581,7 +594,7 @@ def main():
         row = {"destination": dest["id"], "origin": origin["id"], "replicas": []}
         paths = []
         for replica in (1, 2):
-            root = Path("results") / f'relink-{identity["attempt"]}-{shards[dest["id"]]}-{replica}' / f'result-{request["id"]}-{replica}'
+            root = result_root(shards[dest["id"]], request["id"], replica, identity, relink=True)
             result = measure(dest | {"id": request["id"]}, replica, root)
             try:
                 verified_relink_object(root, result, origin["id"], replica, products(origin, replica))
