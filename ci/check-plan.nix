@@ -59,8 +59,15 @@ let
         (builtins.filter (c: builtins.hasAttr (builtins.toJSON (select c)) requested) cases));
       actual = lib.sort builtins.lessThan (map (c: builtins.toJSON (select c)) (cases ++ entry.plan.excluded));
       byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) cases);
+      sources = import ./sources.nix;
+      fixtureMatches = c: let a = registry.apps.${c.app}; in
+        builtins.removeAttrs c.source [ "inspectVersion" ] == lib.optionalAttrs (a ? sourceKey) {
+          inherit (a) sourceKey; uri = sources.uri a.sourceKey;
+        }
+        && (a.kind != "compiler-suite" || ((c.suite or null) == "compiler-suite"
+          && c.directories == a.directories && c.flags == a.flags));
     in actual == expected && builtins.all (c:
-      builtins.hasAttr c.ref byId
+      fixtureMatches c && builtins.hasAttr c.ref byId
       && select byId.${c.ref} == reference c
       && byId.${c.ref}.ref == c.ref) cases;
   focusedPlans = map (scenario: let e = {
@@ -326,6 +333,16 @@ assert validate { experiment = projectSelection; plan = projectToolchains; };
 assert lib.sort builtins.lessThan (map (c: builtins.concatStringsSep "," c.reasons) projectToolchains.excluded)
   == [ "unsupported-compiler-driver-linker-interface" "unsupported-fixture-linker" "unsupported-fixture-target" ];
 assert validate { experiment = suiteSelection; plan = suitePlan; };
+# Reference coverage requires the same pinned source and native suite
+# selection, not merely the right application and target identifiers.
+assert let
+  reference = builtins.head (builtins.filter (c: c.id == c.ref) suitePlan.cases);
+  wrong = change: suitePlan // { cases = map (c: if c.id == reference.id
+    then c // change else c) suitePlan.cases; };
+  check = change: !(applicationCoverage { experiment = suiteSelection; plan = wrong change; } baseRegistry);
+in check { flags = reference.flags ++ [ "-g" ]; }
+  && check { directories = reference.directories ++ [ "wrong-directory" ]; }
+  && check { source = reference.source // { uri = "github:wrong/source"; }; };
 # The shared coverage check verifies exact requested identities. Check the
 # fixture's eligibility independently, rather than its current matrix size.
 assert let
