@@ -33,7 +33,7 @@ Use ordinary Nix attribute merges under `components = base: { ... };` for focuse
 
 | Comparison | Scenario names |
 | --- | --- |
-| Public SDK and framework coverage | `sdk-comparison`, `framework-headers`, `open-darwin-sdks`, `minidarwin-releases`, `zig-sdks`, `llvm-sdk-fixture` |
+| Public SDK and framework coverage | `sdk-comparison`, `framework-headers`, `framework-llvm-versions`, `open-darwin-sdks`, `minidarwin-releases`, `zig-sdks`, `llvm-sdk-fixture` |
 | Compiler and linker variation | `alternative-compilers`, `alternative-linkers`, `zig-compilers`, `zig-native-toolchains`, `zig-embed`, `optimisation`, `mold-comparison` |
 | Original projects and application suites | `isim-samples`, `isim-fixtures`, `llvm-test-suite`, `llvm-lto-versions`, `bundle-resources` |
 | Upstream native regression tests | `macho-discovery`, `macho-cross-discovery`, `llvm-mc-versions`, `llvm-macho-inspection`, `llvm-codegen-versions`, `clang-regression-versions`, `clang-cross-discovery` |
@@ -41,6 +41,8 @@ Use ordinary Nix attribute merges under `components = base: { ... };` for focuse
 | Explicit historical metadata compatibility | `mold-metadata-compatibility`, `mold-metadata-relink` |
 
 The generic `sdk-comparison` and `framework-headers` selections cover every original Linux-capable SDK on its declared targets, without redundant structurally unsupported requests. Explicit matrices still record structural exclusions. SDK controls include incomplete public header/stub trees and macOS-origin sysroots, not just full iOS SDK candidates. The LLVM synthetic SDK is a negative control. Prepared MiniDarwin variants are explicit controls, not independent SDKs. Refer to the [source provenance audit](design.md#sdk-source-provenance-source-inspection-not-archive-certification).
+
+The focused `framework-llvm-versions` scenario uses the existing Foundation and UIKit fixtures with matched ordinary upstream Clang/LLD releases on the newest original MiniDarwin and Scalino iOS SDKs. It covers their declared targets and compares original objects, executables and unsigned payloads with official Apple references. Unsupported framework headers or linking remain measured outcomes. The routine framework selections stay unchanged.
 
 The focused `zig-native-toolchains` scenario compares each pinned Zig C compiler with its same-release native linker and the ordinary baseline LLD on MiniDarwin and Scalino iOS, for every declared target and the minimal C and Handmade C fixtures. Each candidate receives its official Apple reference and fresh independent replicas. Native linker rejection remains a measured outcome, not a reason to substitute LLD.
 

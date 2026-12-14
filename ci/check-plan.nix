@@ -779,6 +779,24 @@ assert let
 in p.excluded == [] && actual == expected
   && builtins.all (c: c.linker == baselineLinker
     || c.compilerDefinition.release == c.linkerDefinition.release) rows;
+# Foundation and UIKit probes exercise the same unmodified LLVM releases
+# and both original SDKs, including every declared simulator architecture.
+assert let
+  p = focusedPlan "framework-llvm-versions";
+  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+    builtins.concatMap (version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
+      inherit sdk; compiler = clang version; linker = lld version;
+    })) {
+      app = [ "bazel-minimal" "handmade-uikit" ];
+      target = baseRegistry.sdks.${sdk}.targets;
+    }) (builtins.attrNames llvmReleases)
+  ) [ mini "scalino-ios" ]);
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.products == [ "main.o" "executable" "payload.tar" ]
+    && c.appDefinition.linkFlags == baseRegistry.apps.${c.app}.linkFlags) rows;
 # The full application suite and LTO sweep share one exact coverage oracle.
 # The baseline float case overlaps the release sweep and must appear once.
 assert let

@@ -191,6 +191,16 @@ in {
         apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
       }) (sdkNames (_: true));
   };
+  # Keep framework-bearing fixtures and SDKs constant across matching
+  # unmodified LLVM releases; the routine framework probe uses only baseline.
+  framework-llvm-versions = {
+    applications = builtins.concatMap (sdk: map (version:
+      (linux [ sdk ] sdks.${sdk}.targets [ (lld version) ]) // {
+        apps = [ "bazel-minimal" "handmade-uikit" ];
+        compilers = [ (clang version) ];
+      }) versions
+    ) [ mini "scalino-ios" ];
+  };
   alternative-linkers = {
     applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets alternativeLinkers)
       [ mini "scalino-ios" ];
