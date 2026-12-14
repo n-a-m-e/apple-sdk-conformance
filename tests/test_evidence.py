@@ -292,6 +292,23 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(routes.count((f"result-a-{i}", f"result-ab-{j}")), 1)
                 self.assertEqual(routes.count((f"result-ba-{i}", f"result-b-{j}")), 1)
 
+    def test_independent_mismatch_preserves_raw_input_record_comparisons(self):
+        from verify import independent_input_matches
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root in (self.root, other):
+            (root / "source.nar").write_text("same source")
+            (root / "sdk.nar").write_text("same SDK")
+            (root / "tools.sha256").write_text("a" * 64 + "  /native/bin/clang\n")
+        (other / "sdk.nar").write_text("different SDK")
+        (other / "tools.sha256").write_text("a" * 64 + "  /other/bin/clang\n")
+        (self.root / "linker.sha256").write_text("a" * 64 + "  /native/bin/ld\n")
+        a, b = ((root, {"executable": "verified"}) for root in (self.root, other))
+        expected = {"host.txt": None, "source.nar": True, "sdk.nar": False,
+                    "tools.sha256": False, "linker.sha256": None}
+        self.assertEqual(independent_input_matches(a, b), expected)
+        self.assertEqual(independent_input_matches(b, a), expected)
+
     def test_independent_product_equality(self):
         other = self.root.parent / "other"
         other.mkdir()

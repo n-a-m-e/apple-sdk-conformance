@@ -223,6 +223,16 @@ def fixed_public_sdk_matches(case, a, b):
     return None
 
 
+def independent_input_matches(a, b):
+    # Compare original identity records, not inferred reasons for a mismatch.
+    # Paths in native tool checksums are significant in this raw comparison.
+    names = ("host.txt", "source.nar", "sdk.nar", "sdk-version.txt", "sdk-build.txt",
+             "xcode.txt", "tools.sha256", "linker.sha256", "builder.nar", "swift.nar")
+    return {name: equal(a[0] / name, b[0] / name)
+            if all((root / name).is_file() for root, _ in (a, b)) else None
+            for name in names if any((root / name).is_file() for root, _ in (a, b))}
+
+
 def link_environment_matches(case, a, b):
     # Validated linked outputs must also have matching destination SDK/tool
     # identities before a fixed-link-environment inference is warranted.
@@ -661,7 +671,10 @@ def main():
         if "ref" not in case:
             continue
         names = product_names(case)
-        row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names), differences)
+        a, b = products(case, 1), products(case, 2)
+        row["independentMatches"] = product_matches(a, b, sorted(names), differences)
+        if any(match is False for match in row["independentMatches"].values()):
+            row["independentInputMatches"] = independent_input_matches(a, b)
         if case["id"] != case["ref"]:
             ref = definitions[case["ref"]]
             names = sorted(names | product_names(ref))
