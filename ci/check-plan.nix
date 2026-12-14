@@ -61,7 +61,8 @@ let
       reference = c: select c // {
         host = "macos"; sdk = "apple";
         compiler = "apple-clang";
-        linker = registry.linkers.${c.linker}.baseline or "apple-modern";
+        linker = let d = registry.linkers.${c.linker}; in
+          if !(d ? package || d ? sourceKey) then c.linker else d.baseline or "apple-modern";
       };
       expected = lib.uniqueStrings (builtins.attrNames requested ++ map (c: builtins.toJSON (reference c))
         (builtins.filter (c: builtins.hasAttr (builtins.toJSON (select c)) requested) cases));
@@ -719,7 +720,8 @@ assert let
   pairs = allPairs p.cases (a: b: a.app == b.app && a.target == b.target && a.linker != b.linker);
 in p.excluded == [] && actual == expected
   && builtins.all (c: c.host == "macos" && c.sdk == "apple"
-    && c.compiler == "apple-clang" && c.id == c.ref) p.cases
+    && c.compiler == "apple-clang" && c.id == c.ref
+    && !(c.linkerDefinition ? baseline)) p.cases
   && pairKeys p.isolationPairs == pairKeys (map (pair: pair // { changed = [ "linker" ]; }) pairs)
   && p.dependencies == [ "verify-tools" ] && p.linux.include == [] && p.relinks == [];
 # Relinking is not restricted to a Linux origin or destination.

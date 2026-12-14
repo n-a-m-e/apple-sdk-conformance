@@ -18,7 +18,11 @@ let
   selection = c: { inherit (c) app target sdk compiler linker host; };
   caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker c.host ];
   referenceFor = c: selection c // {
-    host = "macos"; sdk = "apple"; compiler = "apple-clang"; linker = linkers.${c.linker}.baseline or "apple-modern";
+    host = "macos"; sdk = "apple"; compiler = "apple-clang";
+    # Installed linkers are their own native controls. Only packaged/source
+    # candidates select a comparison baseline.
+    linker = if installedTool linkers.${c.linker} then c.linker
+      else linkers.${c.linker}.baseline or "apple-modern";
   };
   hasLLVMTools = cc: cc ? llvmToolsVersion;
   installedTool = d: !(d ? package || d ? sourceKey);

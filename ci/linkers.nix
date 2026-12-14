@@ -54,7 +54,7 @@ let
     }) (builtins.attrNames llvmVariants)) versions);
 in {
   apple-modern = appleLinker "-ld_new";
-  apple-classic = appleLinker "-ld_classic" // { baseline = "apple-classic"; };
+  apple-classic = appleLinker "-ld_classic";
   mold = mold // { patches = moldPatches; };
   # Historical exact-match control; emitted tool identity is not provenance.
   mold-apple-metadata-compat = mold // {
