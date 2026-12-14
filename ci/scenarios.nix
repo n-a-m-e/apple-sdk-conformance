@@ -35,10 +35,12 @@ let
     inherit sdks targets linkers; hosts = [ "linux" ]; apps = basic; compilers = [ baselineCompiler ];
   };
   sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ baselineLinker "cctools" ]) names;
-  isimProjects = directory: let catalog = import ./apps.nix; in builtins.filter (name:
-    let a = catalog.${name}; in (a.sourceKey or null) == "isim"
-      && builtins.match ("isim/" + directory + "/.+") (a.directory or "") != null
-  ) (builtins.attrNames catalog);
+  appRegistry = import ./apps.nix;
+  appNames = predicate: builtins.filter (name: predicate appRegistry.${name}) (builtins.attrNames appRegistry);
+  isimProjects = directory: map (app:
+    (linux [ "isim" ] appRegistry.${app}.targets [ baselineLinker ]) // { apps = [ app ]; }
+  ) (appNames (a: a.kind == "xcode-project" && (a.sourceKey or null) == "isim"
+    && builtins.match ("isim/" + directory + "/.+") (a.directory or "") != null));
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
   lldVariants = linkerNames (d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts);
@@ -273,20 +275,15 @@ in {
   bundle-resources = {
     applications = map (sdk:
       (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
-        apps = builtins.filter (name: let a = (import ./apps.nix).${name}; in
-          a.kind == "direct" && a ? resources) (builtins.attrNames (import ./apps.nix));
+        apps = appNames (a: a.kind == "direct" && a ? resources);
       }) [ mini "scalino-ios" "isim" ];
   };
   # No local Xcode project generation or alternate Swift build route.
   isim-samples = {
-    applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {
-      apps = isimProjects "samples";
-    }) ];
+    applications = isimProjects "samples";
   };
   isim-fixtures = {
-    applications = [ ((linux [ "isim" ] sim [ baselineLinker ]) // {
-      apps = isimProjects "tests/fixtures";
-    }) ];
+    applications = isimProjects "tests/fixtures";
   };
   optimisation = {
     applications = map (sdk: (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {

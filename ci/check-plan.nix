@@ -794,16 +794,25 @@ assert let
 in apps != [] && p.excluded == [] && actual == expected
   && builtins.all (c: builtins.elem "payload.tar" c.products
     && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources) rows;
-# All registered original iSim projects have a named focused selection;
-# qualification remains an execution result, not a registration condition.
+# All original iSim projects receive their declared targets and selected
+# toolchain in the correct named group, not merely somewhere in the union.
 assert let
-  apps = baseRegistry.apps;
-  expected = builtins.attrNames (lib.filterAttrs (_: a:
-    a.kind == "xcode-project" && (a.sourceKey or null) == "isim") apps);
-  plans = map focusedPlan [ "isim-samples" "isim-fixtures" ];
-  rows = builtins.filter (c: c.host == "linux") (builtins.concatMap (p: p.cases) plans);
-in expected != [] && builtins.all (p: p.excluded == []) plans
-  && lib.uniqueStrings (map (c: c.app) rows) == expected;
+  apps = lib.filterAttrs (_: a:
+    a.kind == "xcode-project" && (a.sourceKey or null) == "isim") baseRegistry.apps;
+  groups = { isim-samples = "isim/samples/"; isim-fixtures = "isim/tests/fixtures/"; };
+  check = scenario: let
+    p = focusedPlan scenario;
+    expected = lib.sort builtins.lessThan (builtins.concatMap (app:
+      map (target: builtins.toJSON { inherit app target; sdk = "isim";
+        compiler = baselineCompiler; linker = baselineLinker; }) apps.${app}.targets
+    ) (builtins.attrNames (lib.filterAttrs (_: a: lib.hasPrefix groups.${scenario} a.directory) apps)));
+    actual = lib.sort builtins.lessThan (map (c:
+      builtins.toJSON { inherit (c) app target sdk compiler linker; })
+      (builtins.filter (c: c.host == "linux") p.cases));
+  in expected != [] && p.excluded == [] && actual == expected;
+in builtins.all (a: builtins.any (prefix: lib.hasPrefix prefix a.directory)
+  (builtins.attrValues groups)) (builtins.attrValues apps)
+  && builtins.all check (builtins.attrNames groups);
 # Every alternative with the direct Darwin interface receives the same
 # original upstream Makefile controls; no executable-name eligibility list.
 assert let
