@@ -392,8 +392,14 @@ class EvidenceTests(unittest.TestCase):
         def native(argv, **kwargs):
             kwargs["stdout"].write(b"native output\n")
             return subprocess.CompletedProcess(argv, 1 if argv[0] in ("nix", "diff", "cmp") else 0)
-        with patch("verify.subprocess.run", side_effect=native) as run:
+        with patch.dict("os.environ", {"LC_ALL": "de_DE.UTF-8", "TZ": "Australia/Sydney",
+                                       "TAR_OPTIONS": "--gzip"}), \
+                patch("verify.subprocess.run", side_effect=native) as run:
             diagnose_differences(report, differences)
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs["env"]["LC_ALL"], "C")
+            self.assertEqual(call.kwargs["env"]["TZ"], "UTC")
+            self.assertNotIn("TAR_OPTIONS", call.kwargs["env"])
         commands = [c.args[0] for c in run.call_args_list]
         self.assertEqual(sum(c[0] == "nix" for c in commands), 2)
         self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 8)

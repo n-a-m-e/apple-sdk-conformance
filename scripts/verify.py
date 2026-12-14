@@ -104,6 +104,10 @@ def product_matches(a, b, products, differences=None):
 
 def diagnose_differences(report, differences):
     """Retain native diagnostics without changing original comparison results."""
+    # Native text and tar timestamps must not depend on the verifier host.
+    # Inherited tar flags could also change the selected inspection action.
+    env = {k: v for k, v in os.environ.items() if k != "TAR_OPTIONS"}
+    env.update(LC_ALL="C", TZ="UTC")
     for (kind, ah, bh), pair in sorted(differences.items()):
         directory = report / "diagnostics" / f"{kind}-{ah}-{bh}"
         directory.mkdir(parents=True)
@@ -117,7 +121,7 @@ def diagnose_differences(report, differences):
             with (directory / name).open("wb") as stream:
                 try:
                     result = subprocess.run(argv, stdin=subprocess.DEVNULL,
-                                            stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+                                            stdout=stream, stderr=subprocess.STDOUT, timeout=timeout, env=env)
                     record["exit"] = result.returncode
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     record["error"] = str(exc)
