@@ -171,6 +171,15 @@ in {
       }) versions
     ) [ mini "scalino-ios" ];
   };
+  # Framework-bearing payloads exercise native framework lookup, Objective-C
+  # metadata and dynamic linkage beyond the basic C/assembly linker probes.
+  framework-linkers = {
+    applications = map (sdk:
+      (linux [ sdk ] sdks.${sdk}.targets
+        ([ (patched baseline) baselineLinker (patched baseline + "-pristine") ] ++ directAlternatives)) // {
+        apps = [ "bazel-minimal" "handmade-uikit" ];
+      }) [ mini "scalino-ios" ];
+  };
   alternative-linkers = {
     applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets alternativeLinkers)
       [ mini "scalino-ios" ];

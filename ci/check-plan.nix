@@ -843,6 +843,10 @@ in check "sdk-comparison" (builtins.concatMap (sdk:
   && check "framework-llvm-versions" (builtins.concatMap (sdk:
     builtins.concatMap (llvmRows sdk [ "bazel-minimal" "handmade-uikit" ]) versions
   ) sdkFamilies) (c: builtins.elem "payload.tar" c.products)
+  && check "framework-linkers" (builtins.concatMap (sdk:
+    expected sdk [ "bazel-minimal" "handmade-uikit" ] [ baselineCompiler ]
+      ([ ("llvm" + baseline) baselineLinker ("llvm" + baseline + "-pristine") ] ++ directAlternatives)
+  ) sdkFamilies) (c: builtins.elem "payload.tar" c.products)
   && check "llvm-test-suite" (
     builtins.concatMap (sdk: llvmRows sdk suites baseline) sdkFamilies
     ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) suiteInputs
