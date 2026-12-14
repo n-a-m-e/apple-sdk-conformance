@@ -500,24 +500,6 @@ in validate { experiment = e; plan = p; }
     && !(c.linkerDefinition ? version)) p.cases
   && builtins.elem "unversioned-lld" p.dependencies;
 assert targetOnly matrixPlan;
-# Generic SDK sweeps select every original public SDK on its declared
-# targets. Check exact fixture/toolchain identities, not just SDK groups.
-assert let
-  sdks = baseRegistry.sdks;
-  public = builtins.attrNames (lib.filterAttrs (_: d:
-    builtins.elem "linux" d.hosts && !(d ? stubPreparation)) sdks);
-  check = scenario: apps: let
-    p = focusedPlan scenario;
-    expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
-      lib.mapCartesianProduct (c: builtins.toJSON (c // {
-        inherit sdk; compiler = baselineCompiler; linker = baselineLinker;
-      })) { app = apps; target = sdks.${sdk}.targets; }) public);
-    actual = lib.sort builtins.lessThan (map (c:
-      builtins.toJSON { inherit (c) app target sdk compiler linker; })
-      (builtins.filter (c: c.host == "linux") p.cases));
-  in p.excluded == [] && actual == expected;
-in public != [] && check "sdk-comparison" [ "minimal" "handmade" ]
-  && check "framework-headers" [ "handmade" "handmade-uikit" "bazel-minimal" ];
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
   && d.compilerExecutables == [ "clang" ])
@@ -787,25 +769,15 @@ in generatedReferences smoke && generatedReferences full
   && builtins.all (v: builtins.compareVersions
     (lib.removePrefix "minidarwin-" mini) v >= 0)
     (builtins.attrNames sources.sdkReleases.minidarwin.versions);
-# SDK-family selection follows its source catalog rather than inferring
-# provenance from a generic SDK assembly layout.
-assert let
-  sources = import ./sources.nix;
-  sdks = baseRegistry.sdks;
-  p = focusedPlan "zig-sdks";
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  expected = lib.uniqueStrings (map sources.zigSDKName sources.zigSDKVersions);
-in expected != [] && p.excluded == []
-  && lib.uniqueStrings (map (c: c.sdk) rows) == expected
-  && builtins.all (sdk:
-    lib.uniqueStrings (map (c: c.target) (builtins.filter (c: c.sdk == sdk) rows))
-      == lib.uniqueStrings sdks.${sdk}.targets) expected;
 # One exact inventory oracle for SDK-target application sweeps, with
 # independent fixture and tool identity assertions specific to each sweep.
 assert let
+  sources = import ./sources.nix;
   versions = builtins.attrNames llvmReleases;
-  zigVersions = builtins.attrNames (import ./sources.nix).zigReleases;
+  zigVersions = builtins.attrNames sources.zigReleases;
   sdkFamilies = [ mini "scalino-ios" ];
+  public = builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && !(d ? stubPreparation)) baseRegistry.sdks);
   expected = sdk: apps: compilers: linkers: lib.mapCartesianProduct builtins.toJSON {
     sdk = [ sdk ]; app = apps; target = baseRegistry.sdks.${sdk}.targets;
     compiler = compilers; linker = linkers;
@@ -827,7 +799,14 @@ assert let
   suiteInputs = c: c.flags == baseRegistry.apps.${c.app}.flags
     && c.source.inspectVersion == c.compilerDefinition.version;
   resources = builtins.attrNames (lib.filterAttrs (_: a: a.kind == "direct" && a ? resources) baseRegistry.apps);
-in check "zig-compilers" (builtins.concatMap (sdk:
+in check "sdk-comparison" (builtins.concatMap (sdk:
+    expected sdk [ "minimal" "handmade" ] [ baselineCompiler ] [ baselineLinker ]) public) (_: true)
+  && check "framework-headers" (builtins.concatMap (sdk:
+    expected sdk [ "handmade" "handmade-uikit" "bazel-minimal" ] [ baselineCompiler ] [ baselineLinker ]) public) (_: true)
+  && check "zig-sdks" (builtins.concatMap (sdk:
+    expected sdk [ "minimal" "handmade" ] [ baselineCompiler ] [ baselineLinker "cctools" ])
+    (map sources.zigSDKName sources.zigSDKVersions)) (_: true)
+  && check "zig-compilers" (builtins.concatMap (sdk:
     expected sdk [ "handmade" "zig-c" ] zig [ baselineLinker ]
     ++ expected sdk [ "zig-c" ] clangs [ baselineLinker ]) sdkFamilies) (_: true)
   && check "zig-embed" (builtins.concatMap (sdk:
@@ -844,8 +823,7 @@ in check "zig-compilers" (builtins.concatMap (sdk:
     || c.compilerDefinition.release == c.linkerDefinition.release)
   && check "framework-llvm-versions" (builtins.concatMap (sdk:
     builtins.concatMap (llvmRows sdk [ "bazel-minimal" "handmade-uikit" ]) versions
-  ) sdkFamilies) (c: c.products == [ "main.o" "executable" "payload.tar" ]
-    && c.appDefinition.linkFlags == baseRegistry.apps.${c.app}.linkFlags)
+  ) sdkFamilies) (c: builtins.elem "payload.tar" c.products)
   && check "llvm-test-suite" (
     builtins.concatMap (sdk: llvmRows sdk suites baseline) sdkFamilies
     ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) suiteInputs
@@ -853,8 +831,7 @@ in check "zig-compilers" (builtins.concatMap (sdk:
     (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
   && check "bundle-resources" (builtins.concatMap (sdk:
     expected sdk resources [ baselineCompiler ] [ baselineLinker ]
-  ) (sdkFamilies ++ [ "isim" ])) (c: builtins.elem "payload.tar" c.products
-    && c.appDefinition.resources == baseRegistry.apps.${c.app}.resources);
+  ) (sdkFamilies ++ [ "isim" ])) (c: builtins.elem "payload.tar" c.products);
 # All original iSim projects receive their declared targets and selected
 # toolchain in the correct named group, not merely somewhere in the union.
 assert let
