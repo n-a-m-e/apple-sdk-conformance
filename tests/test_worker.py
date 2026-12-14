@@ -41,7 +41,7 @@ class WorkerTests(unittest.TestCase):
             "source": {},
             "sdk": "public", "host": "linux", "target": "device", "triple": "arm64-apple-ios26.2",
             "compiler": "llvm22-clang", "compilerDefinition": {
-                "executable": "clang",
+                "executable": "clang", "driverProbeArgs": ["-###"],
                 "compileSteps": [["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
                                   "{flags}", "{metadataFlags}", "-c", "{source}", "-o", "{object}"]],
             },
@@ -229,9 +229,16 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(compile + ["-###"], [args for args, _, _ in self.commands])
         self.assertFalse(Path("evidence/link-driver.txt").exists())
 
+    def test_driver_probe_is_declared_not_inferred_from_executable_name(self):
+        definition = dict(self.case["compilerDefinition"])
+        del definition["driverProbeArgs"]
+        self.assertEqual(self.measure(dict(self.case, compilerDefinition=definition)), (None, 0))
+        self.assertFalse(Path("evidence/compile-driver-0.txt").exists())
+        self.assertFalse(any("-###" in args for args, _, _ in self.commands))
+
     def test_apple_link_driver_expansion(self):
         case = dict(self.case, host="macos", sdk="apple", compiler="apple-clang", linker="apple-modern",
-                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"],
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"],
                         "linkCommand": ["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
                                         "{linkFlags}", "-Wl,-no_adhoc_codesign", "{object}",
                                         "{libraries}", "-o", "{output}"]})
@@ -305,7 +312,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_native_zig_linker_uses_selected_target_triple(self):
         definition = {
-            "executable": "zig", "linkFlags": [],
+            "executable": "zig", "versionArgs": ["version"], "linkFlags": [],
             "linkCommand": ["{linker}", "build-exe", "-fno-lld", "-target",
                             "{processor}-ios.{deployment}{abiSuffix}", "--sysroot", "{sdk}",
                             "-L", "{sdk}/usr/lib", "{object}", "-lSystem",
@@ -477,7 +484,7 @@ class WorkerTests(unittest.TestCase):
         case = {k: v for k, v in self.case.items() if k != "appDefinition"}
         case.update(sdk="native-reference", host="macos", compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"]},
                     suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
                     flags=[], directories=["suite"])
         self.assertEqual(self.measure(case), ("build", 1))
@@ -526,7 +533,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",

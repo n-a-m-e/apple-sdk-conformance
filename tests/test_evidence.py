@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, verified_relink_object, link_environment_matches, main
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, verified_relink_object, link_environment_matches, ios_target, main
 
 
 def cmake_reply(reply):
@@ -32,6 +32,18 @@ def cmake_reply(reply):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_shared_target_parser(self):
+        for triple, expected in (
+            ("arm64-apple-ios17.0", ("arm64", "17.0", "")),
+            ("x86_64-apple-ios17.4-simulator", ("x86_64", "17.4", "-simulator")),
+            ("arm64-apple-ios18-simulator", ("arm64", "18", "-simulator")),
+        ):
+            with self.subTest(triple=triple):
+                self.assertEqual(ios_target(triple), expected)
+        for triple in ("arm64-apple-macos17.0", "arm64-apple-ios", "arm64-apple-ios17.0-extra"):
+            with self.assertRaisesRegex(ValueError, "invalid iOS target triple"):
+                ios_target(triple)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

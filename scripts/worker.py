@@ -13,7 +13,7 @@ import traceback
 
 from ninja_evidence import completed_paths, executable_paths
 from verify import (application, check_run, digest, manifest_names, read_evidence,
-                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode)
+                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target)
 
 
 def write_json(path, value):
@@ -56,14 +56,17 @@ def execute(case, work, log, dependencies, shared_object=None):
             log.write(f"diagnostic {name}: {exc}\n".encode())
 
     def tool_version(role, executable):
-        flag = {"ld": "-v", "zig": "version"}.get(Path(executable).name, "--version")
-        probe(f"{role}-version.txt", executable, flag)
+        probe(f"{role}-version.txt", executable,
+              *case[role + "Definition"].get("versionArgs", ["--version"]))
 
-    def driver_command(name, cmd):
-        if Path(cmd[0]).name == "clang":
-            # Clang's -### prints its actual frontend/assembler/linker argv
-            # without executing the commands or generating build products.
-            probe(name, *cmd, "-###")
+    def driver_command(name, cmd, template):
+        # Probe only a declared component driver and its native dry-run
+        # arguments. The command's role, not its executable basename, owns
+        # the interface; auxiliary pipeline steps are not probed implicitly.
+        role = {"{compiler}": "compiler", "{linker}": "linker"}.get(template[0])
+        args = case[role + "Definition"].get("driverProbeArgs", []) if role else []
+        if args:
+            probe(name, *cmd, *args)
 
     def installable(name):
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", name), "invalid Nix package selection")
@@ -127,13 +130,11 @@ def execute(case, work, log, dependencies, shared_object=None):
         kind = case.get("suite", app.get("kind"))
         sdk, target = case.get("sdk"), case.get("target", "")
         triple = case.get("triple", "")
-        simulator = triple.endswith("-simulator")
-        sdkname = "iphonesimulator" if simulator else "iphoneos"
         if sdk is not None:
-            arch, deployment = triple.split("-apple-ios", 1)
-            deployment = deployment.removesuffix("-simulator")
-            processor = {"arm64": "aarch64", "x86_64": "x86_64"}[arch]
-            abi_suffix = "-simulator" if simulator else ""
+            arch, deployment, abi_suffix = ios_target(triple)
+            simulator = bool(abi_suffix)
+            sdkname = "iphonesimulator" if simulator else "iphoneos"
+            processor = "aarch64" if arch == "arm64" else arch
         native_sdk = installed_sdk(case)
         native_compiler = installed_tool(case, "compiler")
         native_linker = installed_tool(case, "linker")
@@ -189,8 +190,8 @@ def execute(case, work, log, dependencies, shared_object=None):
             tool_version("compiler", cc)
             if shared_object is None:
                 stage = "compile"
-                for index, cmd in enumerate(commands):
-                    driver_command(f"compile-driver-{index}.txt", cmd)
+                for index, (template, cmd) in enumerate(zip(definition["compileSteps"], commands)):
+                    driver_command(f"compile-driver-{index}.txt", cmd, template)
                     run(*cmd)
                 stage = "collect"
                 (payload / "main.o").replace(evidence / "main.o")
@@ -236,7 +237,7 @@ def execute(case, work, log, dependencies, shared_object=None):
                           linkFlags=definition["linkFlags"], libraries=app.get("linkFlags", []))
             cmd = command(definition["linkCommand"], values, ld.parent)
             stage = "link"
-            driver_command("link-driver.txt", cmd)
+            driver_command("link-driver.txt", cmd, definition["linkCommand"])
             run(*cmd)
             publish(exe.resolve(), bundle.resolve() if bundle else None)
 

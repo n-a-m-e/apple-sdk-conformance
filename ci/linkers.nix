@@ -47,9 +47,9 @@ let
     }) (builtins.attrNames llvmVariants)) versions);
 in {
   apple-modern = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-modern";
-    executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
+    executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_new" ]; };
   apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";
-    executable = "ld"; linkFlags = [ "-Wl,-ld_classic" ]; };
+    executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_classic" ]; };
   mold = mold // { patches = moldPatches; };
   # Historical exact-match control; emitted tool identity is not provenance.
   mold-apple-metadata-compat = mold // {
@@ -81,7 +81,7 @@ in {
   value = {
     hosts = [ "linux" ]; baseline = "apple-modern";
     inherit (sources.zigReleases.${version}) nixpkgs package release;
-    executable = "zig"; linkFlags = [];
+    executable = "zig"; versionArgs = [ "version" ]; linkFlags = [];
     linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "{processor}-ios.{deployment}{abiSuffix}"
       "--sysroot" "{sdk}" "-L" "{sdk}/usr/lib" "{object}" "-lSystem"
       "-fno-adhoc-codesign" "{libraries}" "-femit-bin={output}" ];

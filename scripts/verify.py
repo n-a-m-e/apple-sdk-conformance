@@ -190,8 +190,15 @@ def source_identity(root, manifest, definition, lock):
     node = lock["nodes"][lock["root"]]["inputs"][key]
     require(actual == lock["nodes"][node]["locked"]["narHash"], "wrong locked source NAR")
 
+def ios_target(triple):
+    match = re.fullmatch(r"([A-Za-z0-9_]+)-apple-ios([0-9]+(?:\.[0-9]+)*)(-simulator)?", triple)
+    require(match is not None, "invalid iOS target triple")
+    arch, deployment, suffix = match.groups()
+    return arch, deployment, suffix or ""
+
+
 def inspect_unsigned(executable, triple, mode="arch"):
-    arch = triple.split("-", 1)[0]
+    arch, _, suffix = ios_target(triple)
     archs = subprocess.check_output(["llvm-lipo", "-archs", str(executable)],
                                     text=True, timeout=30).split()
     require(archs == [arch], "wrong Mach-O architecture inventory")
@@ -199,7 +206,7 @@ def inspect_unsigned(executable, triple, mode="arch"):
         ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)], timeout=30)
     prefixes = ["OBJECT" if mode == "object" else "EXEC"]
     if mode != "object":
-        prefixes.append("SIM" if triple.endswith("-simulator") else "DEV")
+        prefixes.append("SIM" if suffix else "DEV")
     subprocess.run(["FileCheck", "tests/evidence/unsigned-macho.check", "--ignore-case",
                     "--implicit-check-not=LC_CODE_SIGNATURE", "--check-prefixes=" + ",".join(prefixes)],
                    input=headers, check=True, timeout=30,

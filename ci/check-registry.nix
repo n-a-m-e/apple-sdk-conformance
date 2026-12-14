@@ -88,7 +88,10 @@ assert builtins.all (d: let a = d.assembly; in
 assert builtins.all (p: builtins.match "[0-9a-f]{40}" p.rev != null) (builtins.attrValues sources.lock.git);
 assert builtins.all (d: (!(d ? package) || builtins.hasAttr d.nixpkgs sources.flakeInputs)
   && (!(builtins.elem "linux" d.hosts) || d ? package || d ? sourceKey)
-  && builtins.isBool (d.packagingPatches or true)) tools;
+  && builtins.isBool (d.packagingPatches or true)
+  && builtins.all (args: builtins.isList args && args != []
+    && builtins.all builtins.isString args)
+    (builtins.attrValues (builtins.intersectAttrs { versionArgs = null; driverProbeArgs = null; } d))) tools;
 assert builtins.all (v: builtins.hasAttr (sources.llvmPackage v "llvm").nixpkgs sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
 assert builtins.all (d: d.compileSteps != [] && builtins.all

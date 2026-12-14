@@ -12,7 +12,9 @@ let
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
   };
   llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
-    native pin.package "clang" // pin // { hosts = [ "linux" "macos" ]; };
+    native pin.package "clang" // pin // {
+      hosts = [ "linux" "macos" ]; driverProbeArgs = [ "-###" ];
+    };
   assemblerTargets = {
     arm64 = { assemblerArch = "aarch64"; };
     x86_64 = { assemblerArch = "x86-64"; };
@@ -44,12 +46,15 @@ in {
     targetVariables = assemblerTargets;
     compileSteps = [[ "{compiler}" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ]];
   };
-  apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; compileSteps = driver []; };
+  apple-clang = {
+    hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang";
+    compileSteps = driver []; driverProbeArgs = [ "-###" ];
+  };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = native sources.zigReleases.${version}.package "zig" // {
     inherit (sources.zigReleases.${version}) nixpkgs release;
-    compileSteps = driver [ "cc" ]; };
+    compileSteps = driver [ "cc" ]; versionArgs = [ "version" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
   value = llvmCompiler version;
