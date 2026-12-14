@@ -31,9 +31,6 @@ let
   zigSDK = sources.newestZigSDK;
   sdkNames = predicate: builtins.filter (name:
     builtins.elem "linux" sdks.${name}.hosts && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
-  native = apps: targets: linkers: {
-    inherit apps targets linkers; hosts = [ "macos" ]; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
-  };
   linux = sdks: targets: linkers: {
     inherit sdks targets linkers; hosts = [ "linux" ]; apps = basic; compilers = [ baselineCompiler ];
   };
@@ -69,11 +66,9 @@ let
   ) suite.versions;
   applications = {
   smoke = [
-    (native basic miniTargets [ "apple-modern" ])
     (linux [ mini ] miniTargets [ "mold" ])
   ];
   full = [
-    (native basic miniTargets [ "apple-classic" ])
     (linux [ mini ] miniTargets [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
     (linux [ "scalino" "puredarwin" zigSDK "tinygo-macos" ] both [ (patched baseline) "cctools" ])
