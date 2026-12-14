@@ -280,7 +280,7 @@ in validate { experiment = selection; plan = p; };
 assert let
   suite = import ./lit-suite.nix;
   linkers = (import ./registry.nix { experiment = null; }).linkers;
-  lld = lib.filterAttrs (_: d: d.executable == "ld64.lld") linkers;
+  lld = lib.filterAttrs (_: d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts) linkers;
   matching = lib.filterAttrs (_: d: builtins.hasAttr d.version suite.matching) lld;
   selected = scenario: lib.uniqueStrings (map (c: c.linker) (focusedPlan scenario).cases);
 in selected "macho-discovery" == builtins.attrNames matching
@@ -340,10 +340,12 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
 assert let
   p = focusedPlan "shared-object-linking";
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
-in p.excluded == [] && builtins.length p.relinkPairs == 2 && builtins.length p.relinks == 4
-  && builtins.length p.relinkLinux.include == 4 && builtins.length p.relinkMacos.include == 4
+in p.excluded == [] && builtins.length p.relinkPairs == 6 && builtins.length p.relinks == 12
+  && builtins.length p.relinkLinux.include == 8 && builtins.length p.relinkMacos.include == 4
+  && builtins.length (builtins.filter (r: byId.${r.left}.host == byId.${r.right}.host) p.relinkPairs) == 2
   && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
-    a.host != b.host && a.app == b.app && a.target == b.target
+    (a.host != b.host || (a.sdk == b.sdk && a.compiler == b.compiler && a.linker != b.linker))
+    && a.app == b.app && a.target == b.target
     && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
   && builtins.all (entry: entry.plan.relinks == [] && entry.plan.relinkLinux.include == []
     && entry.plan.relinkMacos.include == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);

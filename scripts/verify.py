@@ -137,6 +137,31 @@ def diagnose_differences(report, differences):
         }, indent=2) + "\n")
 
 
+def verified_relink_object(root, result, origin, replica, original):
+    original_root, hashes = original
+    expected = hashes.get("main.o")
+    actual = result.get("sha256", {}).get("main.o")
+    if actual is not None:
+        require(expected is not None and actual == expected
+                and read_json(root / "relink-input.json") == {
+                    "origin": origin, "replica": replica, "sha256": expected}
+                and equal(root / "main.o", original_root / "main.o"),
+                "relink object does not match independently verified origin")
+    else:
+        require(result["status"] != "complete", "complete relink has no verified origin object")
+
+
+def link_environment_matches(case, a, b):
+    # Validated linked outputs must also have matching destination SDK/tool
+    # identities before a fixed-link-environment inference is warranted.
+    if not all(hashes.get("executable") is not None for _, hashes in (a, b)):
+        return None
+    native = case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {})
+    names = ["linker.sha256", "tools.sha256"] + (
+        ["xcode.txt", "sdk-version.txt", "sdk-build.txt"] if native else ["sdk.nar"])
+    return all(equal(a[0] / name, b[0] / name) for name in names)
+
+
 def source_identity(root, manifest, definition, lock):
     key = definition.get("sourceKey")
     if key is None:
@@ -486,17 +511,7 @@ def main():
             root = Path("results") / f'relink-{identity["attempt"]}-{shards[dest["id"]]}-{replica}' / f'result-{request["id"]}-{replica}'
             result = measure(dest | {"id": request["id"]}, replica, root)
             try:
-                expected_root, expected_hashes = products(origin, replica)
-                expected = expected_hashes.get("main.o")
-                actual = result.get("sha256", {}).get("main.o")
-                if actual is not None:
-                    require(expected is not None and actual == expected
-                            and read_json(root / "relink-input.json") == {
-                                "origin": origin["id"], "replica": replica, "sha256": expected}
-                            and equal(root / "main.o", expected_root / "main.o"),
-                            "relink object does not match independently verified origin")
-                else:
-                    require(result["status"] != "complete", "complete relink has no verified origin object")
+                verified_relink_object(root, result, origin["id"], replica, products(origin, replica))
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 result = {"status": "invalid", "detail": str(exc)}
             paths.append((root, result.get("sha256", {})))
@@ -520,6 +535,8 @@ def main():
                 rows.append({"leftReplica": i, "rightReplica": j,
                              "leftObjectAcrossLinkers": product_matches(lown, rfroml, names, differences),
                              "rightObjectAcrossLinkers": product_matches(lfromr, rown, names, differences),
+                             "leftLinkEnvironmentMatches": link_environment_matches(left, lown, lfromr),
+                             "rightLinkEnvironmentMatches": link_environment_matches(right, rfroml, rown),
                              "leftLinkerAcrossObjects": product_matches(lown, lfromr, names, differences),
                              "rightLinkerAcrossObjects": product_matches(rfroml, rown, names, differences)})
         relink_comparisons.append(pair | {"comparisons": rows})

@@ -51,7 +51,7 @@ jobs:
         if: inputs.relink
         continue-on-error: true
         with:
-          pattern: shard-${{ github.run_attempt }}-*
+          pattern: shard-${{ github.run_attempt }}-*-${{ env.REPLICA }}
           path: results
       - name: Execute planned cases
         run: |

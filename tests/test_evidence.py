@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, main
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, verified_relink_object, link_environment_matches, main
 
 
 def cmake_reply(reply):
@@ -262,6 +262,41 @@ class EvidenceTests(unittest.TestCase):
         data = json.loads((directory / "commands.json").read_text())
         self.assertTrue(all("error" in command for command in data["commands"]))
         self.assertFalse((directory / "llvm-nm.diff").exists())
+
+    def test_relink_verifier_rejects_wrong_origin_or_modified_object(self):
+        other = self.root.parent / "origin"
+        other.mkdir()
+        for root in (self.root, other):
+            (root / "main.o").write_bytes(b"original")
+        sha = digest(other / "main.o")
+        original = (other, {"main.o": sha})
+        result = {"status": "complete", "sha256": {"main.o": sha}}
+        record = {"origin": "linux", "replica": 1, "sha256": sha}
+        path = self.root / "relink-input.json"
+        path.write_text(json.dumps(record))
+        verified_relink_object(self.root, result, "linux", 1, original)
+        path.write_text(json.dumps(record | {"replica": 2}))
+        with self.assertRaisesRegex(ValueError, "relink object"):
+            verified_relink_object(self.root, result, "linux", 1, original)
+        path.write_text(json.dumps(record))
+        (self.root / "main.o").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "relink object"):
+            verified_relink_object(self.root, result, "linux", 1, original)
+        with self.assertRaisesRegex(ValueError, "complete relink"):
+            verified_relink_object(self.root, {"status": "complete"}, "linux", 1, original)
+
+    def test_fixed_link_environment_requires_matching_actual_inputs(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root in (self.root, other):
+            for name in ("sdk.nar", "linker.sha256", "tools.sha256"):
+                (root / name).write_bytes(b"same input")
+        a, b = ((root, {"executable": "hash"}) for root in (self.root, other))
+        case = {"host": "linux"}
+        self.assertTrue(link_environment_matches(case, a, b))
+        (other / "sdk.nar").write_bytes(b"other SDK")
+        self.assertFalse(link_environment_matches(case, a, b))
+        self.assertIsNone(link_environment_matches(case, a, (other, {})))
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}

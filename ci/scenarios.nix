@@ -30,7 +30,7 @@ let
   };
   linkerRegistry = import ./linkers.nix;
   linkerNames = predicate: builtins.filter (name: predicate linkerRegistry.${name}) (builtins.attrNames linkerRegistry);
-  lldVariants = linkerNames (d: d.executable == "ld64.lld");
+  lldVariants = linkerNames (d: d.executable == "ld64.lld" && builtins.elem "linux" d.hosts);
   suite = import ./lit-suite.nix;
   macho = linker: llvm: tests: { inherit linker llvm tests; project = "lld"; directory = "MachO"; };
   cross = names: map (linker: macho linker suite.commonVersion suite.tests) names;
@@ -122,7 +122,7 @@ in {
   # Deliberate relinks are separate from the fresh compilation cases.
   shared-object-linking = {
     applications = [
-      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" "llvm22-upstream" ]) // { apps = [ "handmade" ]; })
     ];
   };
   # One common cross-implementation control, including negative SDK fixtures.

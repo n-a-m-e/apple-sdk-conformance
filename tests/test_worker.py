@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from worker import check_run, execute, write_manifest
+from worker import check_run, execute, shared_input, write_manifest
 from verify import digest, verify_manifest
 from test_evidence import cmake_reply
 
@@ -351,6 +351,37 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(hashes[0], ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")])
         self.assertEqual(len(hashes), 2)
         self.assertEqual(sum("-c" in args and "-###" not in args for args, _, _ in self.commands), 2)
+
+    def test_shared_input_verifies_current_attempt_replica_and_manifest(self):
+        origin = dict(self.case, id="origin", app="fixture")
+        dest = dict(origin, id="destination")
+        cases = {"origin": origin, "destination": dest}
+        plan = {"shards": [{"id": "source-shard", "caseIds": ["origin"]}]}
+        request = {"origin": "origin", "destination": "destination"}
+        identity = {"commit": "abc", "run": "1", "attempt": "2", "plan": "hash"}
+        root = Path("results/shard-2-source-shard-1/result-origin-1")
+        root.mkdir(parents=True)
+        Path("flake.lock").write_text("{}")
+        record = {"identity": identity, "case": "origin", "replica": 1, "exit": 1, "stage": "link"}
+        (root / "measurement.json").write_text(json.dumps(record))
+        for name in ("tools.sha256", "linker.sha256", "sdk.nar", "worker.log", "host.txt", "main.o"):
+            (root / name).write_text("original evidence")
+        write_manifest(root)
+        with patch("verify.inspect_unsigned"):
+            path, metadata = shared_input(plan, cases, request, 1, identity)
+            self.assertEqual(path, root / "main.o")
+            self.assertEqual(metadata, {"origin": "origin", "replica": 1, "sha256": digest(path)})
+            with self.assertRaisesRegex(ValueError, "missing current-attempt"):
+                shared_input(plan, cases, request, 2, identity)
+            with self.assertRaisesRegex(ValueError, "missing current-attempt"):
+                shared_input(plan, cases, request, 1, identity | {"attempt": "3"})
+            path.write_text("tampered")
+            with self.assertRaisesRegex(ValueError, "manifest or checksum mismatch"):
+                shared_input(plan, cases, request, 1, identity)
+            (root / "measurement.json").write_text(json.dumps(record | {"replica": 2}))
+            write_manifest(root)
+            with self.assertRaisesRegex(ValueError, "wrong measurement identity"):
+                shared_input(plan, cases, request, 1, identity)
 
     def test_shared_object_is_linked_without_compilation(self):
         original = self.root / "original.o"

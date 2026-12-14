@@ -112,9 +112,14 @@ let
       && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
       { inherit changed; left = left.id; right = right.id; }
   ) isolationCases) isolationCases;
-  relinkPairs = map (c: { left = c.id; right = c.ref; })
-    (builtins.filter (c: c.host == "linux" && c.ref != c.id
-      && c.appDefinition.kind == "direct") (controlCases "shared-object-linking"));
+  relinkCases = builtins.filter (c: c.host == "linux" && c.ref != c.id
+    && c.appDefinition.kind == "direct") (controlCases "shared-object-linking");
+  relinkPairs = map (c: { left = c.id; right = c.ref; }) relinkCases
+    ++ builtins.concatMap (left: lib.concatMap (right:
+      lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
+        && left.sdk == right.sdk && left.compiler == right.compiler && left.linker != right.linker)
+        { left = left.id; right = right.id; }
+    ) relinkCases) relinkCases;
   relinks = builtins.concatMap (pair: map (destination: let
     origin = if destination == pair.left then pair.right else pair.left;
   in { id = destination + "--from--" + origin; inherit destination origin; })
