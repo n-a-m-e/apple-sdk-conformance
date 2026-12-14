@@ -227,6 +227,36 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(saved["comparisonsComplete"])
         self.assertEqual(saved["observations"], {"a": {"replicas": [outcome, outcome]}})
 
+    def test_relink_provenance_failure_retains_native_exit(self):
+        cases = [{"id": cid, "ref": cid, "products": ["main.o", "executable"]}
+                 for cid in ("a", "b")]
+        relinks = [{"id": "ab", "destination": "a", "origin": "b"},
+                   {"id": "ba", "destination": "b", "origin": "a"}]
+        plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": ["a", "b"]}],
+                "relinks": relinks, "relinkPairs": [{"left": "a", "right": "b"}]}
+
+        def read(root, case, replica, identity):
+            return {"exit": int(case["id"] in ("ab", "ba"))}
+
+        def outcome(case, data, lock):
+            return {"status": "build-failed" if data["exit"] else "complete",
+                    "exit": data["exit"], "sha256": {"main.o": "hash"}}
+
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", side_effect=read), \
+             patch("verify.verified_outcome", side_effect=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
+             patch("verify.product_matches", return_value={"executable": None}), \
+             patch("verify.verified_relink_object", side_effect=ValueError("wrong origin")):
+            main()
+        saved = json.loads((self.root / "report/results.json").read_text())
+        self.assertTrue(saved["allSelectedMeasured"])
+        self.assertTrue(saved["comparisonsComplete"])
+        for request in relinks:
+            self.assertEqual(saved["sharedObjectRelinks"][request["id"]]["replicas"],
+                             [{"status": "invalid", "detail": "wrong origin", "exit": 1}] * 2)
+
     def test_independent_product_equality(self):
         other = self.root.parent / "other"
         other.mkdir()

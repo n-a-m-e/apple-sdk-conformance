@@ -555,14 +555,16 @@ def main():
     def evidence_root(case, replica):
         return result_root(shards[case["id"]], case["id"], replica, identity)
 
-    def measure(case, replica, evidence=None):
+    def measure(case, replica, root, origin=None):
         rc = None
         try:
-            data = read_evidence(evidence if evidence is not None else evidence_root(case, replica), case, replica, identity)
+            data = read_evidence(root, case, replica, identity)
             if data is None:
                 return {"status": "missing"}
             rc = data["exit"]
             outcome = verified_outcome(case, data, lock)
+            if origin is not None:
+                verified_relink_object(root, outcome, origin["id"], replica, products(origin, replica))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
             outcome = {"status": "invalid", "detail": str(exc)}
             if rc is not None:
@@ -570,7 +572,7 @@ def main():
         return outcome
 
 
-    observations = {cid: {"replicas": [measure(case, r) for r in (1, 2)]}
+    observations = {cid: {"replicas": [measure(case, r, evidence_root(case, r)) for r in (1, 2)]}
                     for cid, case in definitions.items()}
     all_measured = bool(cases) and all(
         o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
@@ -637,11 +639,7 @@ def main():
         paths = []
         for replica in (1, 2):
             root = result_root(shards[dest["id"]], request["id"], replica, identity, relink=True)
-            result = measure(dest | {"id": request["id"]}, replica, root)
-            try:
-                verified_relink_object(root, result, origin["id"], replica, products(origin, replica))
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                result = {"status": "invalid", "detail": str(exc)}
+            result = measure(dest | {"id": request["id"]}, replica, root, origin)
             paths.append((root, result.get("sha256", {})))
             row["replicas"].append(result)
         names = sorted(set(dest["products"]) - {"main.o"})
