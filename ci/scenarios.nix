@@ -129,14 +129,14 @@ in {
     # Matched toolchains across hosts for every pinned release.
     isolation = builtins.concatMap (version:
       map (selection: {
-        apps = [ "handmade" ]; targets = both;
+        apps = [ "handmade" ]; targets = miniTargets;
         compilers = [ (clang version) ]; linkers = [ (lld version) ];
       } // selection) [
-        { hosts = [ "linux" "macos" ]; sdks = [ "minidarwin-21-aligned" ]; }
+        { hosts = [ "linux" "macos" ]; sdks = [ mini ]; }
         { hosts = [ "macos" ]; sdks = [ "apple" ]; }
       ]) versions ++ [
-      ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
-      ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker ]) // {
+      ((linux [ mini ] miniTargets [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = openCompilers;
       })
       ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "handmade" ]; })
@@ -153,10 +153,10 @@ in {
     # changing the original/publicly prepared SDK used by the linker.
     sharedObjects = [ control ];
   };
-  # Deliberate relinks are separate from the fresh compilation cases.
+  # Ordinary relinks use the original SDK, not a historically prepared variant.
   shared-object-linking = {
     sharedObjects = map (version:
-      (linux [ "minidarwin-21-aligned" ] both [ "mold" (lld version) ]) // {
+      (linux [ mini ] miniTargets [ "mold" (lld version) ]) // {
         apps = [ "handmade" ]; compilers = [ (clang version) ];
       }) versions;
   };

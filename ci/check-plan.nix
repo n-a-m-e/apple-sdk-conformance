@@ -500,6 +500,8 @@ assert let
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
   kinds = lib.uniqueStrings (map (pair: builtins.concatStringsSep "+" pair.changed) p.isolationPairs);
 in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
+  && lib.uniqueStrings (map (c: c.sdk) p.cases) == lib.uniqueStrings [ mini "isim" "apple" ]
+  && builtins.all (c: !(c.sdkDefinition ? stubPreparation)) p.cases
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.host == "macos" && c.compilerDefinition ? version) p.cases))
     == builtins.attrNames llvmReleases
@@ -566,7 +568,7 @@ in validate { experiment = e; plan = p; }
   && pairKeys p.isolationPairs == pairKeys expectedIsolation
   && pairKeys p.relinkPairs == pairKeys expectedRelinks;
 assert let
-  check = scenario: moldLinker: versions: let
+  check = scenario: sdk: moldLinker: versions: let
   p = focusedPlan scenario;
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
   candidates = builtins.filter (c: c.host == "linux") p.cases;
@@ -584,14 +586,15 @@ assert let
 in p.excluded == [] && expectedPairs != []
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.linker == moldLinker) candidates)) == versions
-  && builtins.all (c: builtins.elem c.compilerDefinition.version versions
+  && builtins.all (c: c.sdk == sdk && builtins.elem c.compilerDefinition.version versions
     && (c.linker == moldLinker || c.linker == lld c.compilerDefinition.version)) candidates
+  && lib.uniqueStrings (map (c: c.target) candidates) == lib.uniqueStrings baseRegistry.sdks.${sdk}.targets
   && builtins.all (c: c.compiler == "apple-clang" && c.linker == "apple-modern") references
   && pairKeys p.relinkPairs == pairKeys expectedPairs
   && builtins.length p.relinkPairs == builtins.length expectedPairs
   ;
-in check "shared-object-linking" "mold" (builtins.attrNames llvmReleases)
-  && check "mold-metadata-relink" "mold-apple-metadata-compat" [ "22" ];
+in check "shared-object-linking" mini "mold" (builtins.attrNames llvmReleases)
+  && check "mold-metadata-relink" "minidarwin-21-aligned" "mold-apple-metadata-compat" [ "22" ];
 # Hold source, compiler and public SDK constant for local/packaging patch
 # comparisons; each group also includes its actual native Apple reference.
 assert let
