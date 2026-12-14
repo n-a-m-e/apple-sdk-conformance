@@ -545,6 +545,7 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn("-o", build[0])
         self.assertEqual(build[1]["ISIM_MIN_IOS"], "17.0")
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", build[0])
+        self.assertIn("OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign -Xlinker -fixup_chains", build[0])
         self.assertIn("-disableAutomaticPackageResolution", build[0])
         for name in ("builder.nar", "sdk.nar", "swift.nar", "tools.sha256"):
             self.assertTrue((Path("evidence") / name).is_file())

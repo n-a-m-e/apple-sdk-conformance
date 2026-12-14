@@ -270,6 +270,10 @@ def execute(case, work, log, dependencies, shared_object=None):
                 products = derived / "Build/Products" / (configuration + "-" + sdkname)
             else:
                 require(case["host"] == "linux", "selected project builder has no native distribution")
+                # iSim forwards OTHER_LDFLAGS to its native Clang driver.
+                # The selected Darwin linker's flags are direct linker argv.
+                signing[-1] += " " + " ".join(
+                    arg for flag in case["linkerDefinition"]["linkFlags"] for arg in ("-Xlinker", flag))
                 dist = package(app["builderPackage"])
                 prepend_path(ld.parent, cc.parent)
                 env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_MIN_IOS=deployment, ISIM_BUILD_VERBOSE="1")
