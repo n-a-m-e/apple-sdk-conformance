@@ -151,14 +151,31 @@ def verified_relink_object(root, result, origin, replica, original):
         require(result["status"] != "complete", "complete relink has no verified origin object")
 
 
+def installed_sdk(case):
+    return case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {})
+
+
+def installed_tool(case, role):
+    definition = case.get(role + "Definition")
+    return (case["host"] == "macos" and definition is not None
+            and not ("package" in definition or "sourceKey" in definition))
+
+
+def needs_xcode(case):
+    return installed_sdk(case) or any(installed_tool(case, role) for role in ("compiler", "linker"))
+
+
+def sdk_evidence(case):
+    return {"sdk-version.txt", "sdk-build.txt"} if installed_sdk(case) else {"sdk.nar"}
+
+
 def link_environment_matches(case, a, b):
     # Validated linked outputs must also have matching destination SDK/tool
     # identities before a fixed-link-environment inference is warranted.
     if not all(hashes.get("executable") is not None for _, hashes in (a, b)):
         return None
-    native = case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {})
-    names = ["linker.sha256", "tools.sha256"] + (
-        ["xcode.txt", "sdk-version.txt", "sdk-build.txt"] if native else ["sdk.nar"])
+    names = sorted({"linker.sha256", "tools.sha256"} | sdk_evidence(case)
+                   | ({"xcode.txt"} if needs_xcode(case) else set()))
     if not all((root / name).is_file() for root, _ in (a, b) for name in names):
         return None
     return all(equal(a[0] / name, b[0] / name) for name in names)
@@ -254,11 +271,10 @@ def application(case, data):
                 or p.startswith("executables/")}
     if outcome["status"] == "unavailable" and not retained:
         return outcome
-    required = {"tools.sha256"}
-    if case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {}):
-        required.update(("xcode.txt", "sdk-version.txt", "sdk-build.txt"))
-    else:
-        required.add("sdk.nar")
+    required = {"tools.sha256"} | sdk_evidence(case)
+    if needs_xcode(case):
+        required.add("xcode.txt")
+    if not installed_sdk(case):
         required.update(name + ".nar" for name in ("builder", "swift")
                         if name + "Package" in case.get("appDefinition", {}))
     if cmake:

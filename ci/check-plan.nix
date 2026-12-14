@@ -92,7 +92,7 @@ let
         // lib.optionalAttrs (a ? file) {
           file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
         })
-      && c.profile.metadataFlags == lib.optionals (c.host == "linux" || c.compilerDefinition ? package) (a.metadataFlags or [])
+      && c.profile.metadataFlags == lib.optionals (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey) (a.metadataFlags or [])
       && builtins.elem a.kind [ "direct" "xcode-project" ]
       && builtins.elem "executable" c.products
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
@@ -110,7 +110,7 @@ let
       || (builtins.hasAttr c.source.inspectVersion llvmReleases
         && (!(c ? compiler) || c.compilerDefinition.version == c.source.inspectVersion))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite"
-      || (c.source ? inspectVersion) == (c.host == "linux")) p.cases
+      || (c.source ? inspectVersion) == (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey)) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
     && builtins.all (s:
       let rows = replicasByShard.${s.id} or []; in
@@ -428,6 +428,24 @@ in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == version
     && builtins.elem name (compilerIds "zig-embed")) (builtins.attrNames zig)
   && builtins.all (version: builtins.elem ("llvm" + version + "-clang")
     (compilerIds "zig-embed")) versions;
+# Open CMake tools remain selected on macOS, and unsupported native
+# project-toolchain combinations cannot silently become Apple builds.
+assert let
+  e = { name = "open-native-controls"; hypothesis = "Host does not select a compiler";
+    applications = [{
+      apps = [ "llvm-float" ]; targets = [ "device" ]; hosts = [ "macos" ];
+      sdks = [ "apple" "minidarwin-21" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
+    } {
+      apps = [ "isim-pods" ]; targets = [ "simulator" ]; hosts = [ "macos" ];
+      sdks = [ "apple" ]; compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
+    }];
+  };
+  p = resolve "focused" e;
+  open = builtins.filter (c: c.compiler == baselineCompiler) p.cases;
+in validate { experiment = e; plan = p; }
+  && builtins.length open == 2
+  && builtins.all (c: c.source.inspectVersion == baseline) open
+  && map (c: c.reasons) p.excluded == [ [ "unsupported-native-project-toolchain" ] ];
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

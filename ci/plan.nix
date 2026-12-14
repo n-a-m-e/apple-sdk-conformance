@@ -21,6 +21,7 @@ let
     host = "macos"; sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
   hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
+  installedTool = d: !(d ? package || d ? sourceKey);
   makeCase = request:
   let
     inherit (request) app target sdk compiler linker host;
@@ -30,7 +31,11 @@ let
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
       ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
-      ++ lib.optional (isSuite && host == "linux" && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
+      ++ lib.optional (isSuite && !installedTool cc && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
+      # The original project builders are iSim's Linux distribution and
+      # installed Xcode. Do not silently substitute the latter's toolchain.
+      ++ lib.optional (a.kind == "xcode-project" && host == "macos"
+        && (s ? assembly || !installedTool cc || !installedTool l)) "unsupported-native-project-toolchain"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
       ++ lib.optional (!(builtins.elem host s.hosts)) "unsupported-sdk-host"
       ++ lib.optional (!(builtins.elem host l.hosts)) "unsupported-linker-host"
@@ -42,13 +47,13 @@ let
      request // (toolchain { inherit sdk target compiler linker host; }) // {
        inherit id ref;
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
-         // lib.optionalAttrs (isSuite && host == "linux") { inspectVersion = cc.version; };
+         // lib.optionalAttrs (isSuite && !installedTool cc) { inspectVersion = cc.version; };
      } // (if isSuite then {
        suite = "compiler-suite";
        inherit (a) directories flags;
      } else {
        profile = { inherit (profile) sdkVersion;
-         metadataFlags = lib.optionals (host == "linux" || cc ? package) (a.metadataFlags or []); };
+         metadataFlags = lib.optionals (!installedTool cc) (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {

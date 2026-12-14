@@ -13,7 +13,7 @@ import traceback
 
 from ninja_evidence import completed_paths, executable_paths
 from verify import (application, check_run, digest, manifest_names, read_evidence,
-                    read_json, require, source_identity)
+                    read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode)
 
 
 def write_json(path, value):
@@ -87,7 +87,7 @@ def execute(case, work, log, dependencies, shared_object=None):
     def tool(role):
         definition = case[role + "Definition"]
         executable = definition["executable"]
-        if case["host"] == "macos" and not ("package" in definition or "sourceKey" in definition):
+        if installed_tool(case, role):
             return Path(xcrun(executable))
         return package(case[role]) / "bin" / executable
 
@@ -134,9 +134,10 @@ def execute(case, work, log, dependencies, shared_object=None):
             deployment = deployment.removesuffix("-simulator")
             processor = {"arm64": "aarch64", "x86_64": "x86_64"}[arch]
             abi_suffix = "-simulator" if simulator else ""
-        reference = case["host"] == "macos"
-        native_sdk = reference and "assembly" not in case.get("sdkDefinition", {})
-        if native_sdk:
+        native_sdk = installed_sdk(case)
+        native_compiler = installed_tool(case, "compiler")
+        native_linker = installed_tool(case, "linker")
+        if needs_xcode(case):
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
             env["DEVELOPER_DIR"] = policy["xcodePath"]
             require(Path(env["DEVELOPER_DIR"]).is_dir(), "missing selected Xcode")
@@ -144,6 +145,7 @@ def execute(case, work, log, dependencies, shared_object=None):
             versions = (evidence / "xcode.txt").read_text().splitlines()
             require(f'Xcode {policy["xcodeVersion"]}' in versions and
                     f'Build version {policy["xcodeBuild"]}' in versions, "wrong Xcode version")
+        if native_sdk:
             for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
                 run("xcrun", "--sdk", sdkname, flag, output=evidence / name)
             require((evidence / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"], "wrong SDK version")
@@ -257,7 +259,7 @@ def execute(case, work, log, dependencies, shared_object=None):
             stage = "toolchain"
             cc, ld = tool("compiler"), tool("linker")
             tools = [cc, ld]
-            if reference:
+            if native_sdk and native_compiler and native_linker:
                 signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
@@ -266,6 +268,7 @@ def execute(case, work, log, dependencies, shared_object=None):
                        "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
                 products = derived / "Build/Products" / (configuration + "-" + sdkname)
             else:
+                require(case["host"] == "linux", "selected project builder has no native distribution")
                 dist = package(app["builderPackage"])
                 prepend_path(ld.parent, cc.parent)
                 env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_MIN_IOS=deployment, ISIM_BUILD_VERBOSE="1")
@@ -292,17 +295,23 @@ def execute(case, work, log, dependencies, shared_object=None):
         elif kind == "compiler-suite":
             definition = case["linkerDefinition"]
             cc, ld = tool("compiler"), tool("linker")
-            if reference:
+            if native_compiler:
                 cxx, ar, ranlib, strip = map(xcrun, ("clang++", "ar", "ranlib", "strip"))
-                linkflags = " ".join(["-Wl,-no_adhoc_codesign", *definition["linkFlags"]])
-                sysroot = root
             else:
                 llvm = package("lit-llvm-" + case["source"]["inspectVersion"]) / "bin"
                 prepend_path(llvm)
                 cxx = cc.parent / "clang++"
                 ar, ranlib, strip = (llvm / name for name in ("llvm-ar", "llvm-ranlib", "llvm-strip"))
-                linkflags = shlex.join([f"--ld-path={ld}", "-Wl,-no_adhoc_codesign",
-                    *[arg for flag in definition["linkFlags"] for arg in ("-Xlinker", flag)]])
+            # Installed Apple linkers declare driver flags; open linkers
+            # declare direct linker flags. Select the actual linker path
+            # whenever the selected compiler/linker pair is not native.
+            linkflags = shlex.join(
+                ([] if native_compiler and native_linker else [f"--ld-path={ld}"])
+                + ["-Wl,-no_adhoc_codesign"]
+                + (definition["linkFlags"] if native_linker else
+                   [arg for flag in definition["linkFlags"] for arg in ("-Xlinker", flag)]))
+            sysroot = root
+            if not native_sdk:
                 sysroot = work / ("iPhoneSimulator.sdk" if simulator else "iPhoneOS.sdk")
                 sysroot.symlink_to(root, target_is_directory=True)
             require(Path(sysroot).is_dir(), "missing sysroot")

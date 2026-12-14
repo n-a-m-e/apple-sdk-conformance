@@ -188,7 +188,7 @@ in
     (llvmFor (import ../minimal-build-profiles.nix).handmade.baselineLLVM).llvm
     file
   ]);
-} // sourcePackages // toolPackages // sdkPackages // (if linux then llvmTools // sitePackages // distributionPackages // {
+} // sourcePackages // toolPackages // sdkPackages // llvmTools // (if linux then sitePackages // distributionPackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.

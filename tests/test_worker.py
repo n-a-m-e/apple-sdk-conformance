@@ -445,6 +445,28 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(any(args[0] == "xcrun" for args, _, _ in self.commands))
         self.assertFalse(Path("evidence/xcode.txt").exists())
 
+    def test_public_sdk_with_installed_tools_checks_xcode_not_native_sdk(self):
+        case = dict(self.case, host="macos", sdkDefinition={"assembly": {"kind": "archive"}})
+        self.assertEqual(self.measure(case), (None, 0))
+        self.assertTrue(Path("evidence/xcode.txt").is_file())
+        self.assertTrue(Path("evidence/sdk.nar").is_file())
+        self.assertFalse(Path("evidence/sdk-build.txt").exists())
+        self.assertFalse(any(args[0] == "xcrun" and "--show-sdk-path" in args
+                             for args, _, _ in self.commands))
+
+    def test_open_compiler_suite_on_macos_keeps_selected_llvm(self):
+        case = {k: v for k, v in self.case.items() if k != "appDefinition"}
+        case.update(host="macos", sdkDefinition={"assembly": {"kind": "archive"}},
+                    compilerDefinition=dict(self.case["compilerDefinition"], package="llvmPackages_22.clang-unwrapped"),
+                    linkerDefinition=dict(self.case["linkerDefinition"], package="llvmPackages_22.lld"),
+                    suite="compiler-suite", source={"sourceKey": "suite", "inspectVersion": "22"},
+                    flags=[], directories=["suite"])
+        self.assertEqual(self.measure(case), ("build", 1))
+        toolchain = Path("evidence/toolchain.cmake").read_text()
+        self.assertIn(str(self.root / "store/lit-llvm-22/bin/llvm-ar"), toolchain)
+        self.assertIn("--ld-path=" + str(self.root / "store/llvm22-upstream/bin/ld64.lld"), toolchain)
+        self.assertFalse(any(args[0] == "xcrun" for args, _, _ in self.commands))
+
     def test_native_reference_rejects_wrong_pinned_sdk_build(self):
         self.sdk_build = "unexpected"
         case = dict(self.case, sdk="native-reference", host="macos")
@@ -495,7 +517,7 @@ class WorkerTests(unittest.TestCase):
         hashes = next(args for args, _, _ in self.commands if args[0] == "sha256sum")
         self.assertIn(str(self.root / "store/isim-distribution/bin/isim"), hashes)
         self.assertIn(str(self.root / "store/swift-624/bin/swift-frontend"), hashes)
-        self.assertFalse(any(args[-1] == "--version" or args[1:] == ["toolchain", "status"]
+        self.assertFalse(any(args[1:] == ["toolchain", "status"]
                              for args, _, _ in self.commands))
 
     def test_apple_project_uses_native_fresh_package_controls(self):
