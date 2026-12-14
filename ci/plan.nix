@@ -28,7 +28,9 @@ let
     a = apps.${app};
     isSuite = a.kind == "compiler-suite";
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
+    arch = builtins.head (lib.splitString "-" targets.${target});
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
+      ++ lib.optional (!(builtins.elem arch (cc.architectures or [ arch ]))) "unsupported-compiler-architecture"
       ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
       ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
       ++ lib.optional (isSuite && !installedTool cc && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"

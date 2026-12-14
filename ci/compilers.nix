@@ -40,8 +40,8 @@ in {
   cproc-qbe13 = cproc "cproc-qbe13" "qbe";
   cproc-qbego = cproc "cproc-qbego" "qbe-go";
   # Native assembler argument lists; the same original fixture is used on both hosts.
-  nasm = native "nasm" "nasm" // { compileSteps = [[ "{compiler}" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
-  yasm = native "yasm" "yasm" // { compileSteps = [[ "{compiler}" "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
+  nasm = native "nasm" "nasm" // { architectures = [ "x86_64" ]; compileSteps = [[ "{compiler}" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
+  yasm = native "yasm" "yasm" // { architectures = [ "x86_64" ]; compileSteps = [[ "{compiler}" "-p" "gas" "-f" "macho64" "-o" "{object}" "{source}" ]]; };
   rsasm = {
     hosts = [ "linux" ]; sourceKey = "rsasm";
     executable = "rsasm";

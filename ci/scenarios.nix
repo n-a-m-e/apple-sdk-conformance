@@ -173,19 +173,20 @@ in {
   alternative-compilers = {
     applications = builtins.concatMap (sdk:
       let
-        targets = sdks.${sdk}.targets;
-        control = linux [ sdk ] targets [ baselineLinker ];
-        x86Targets = builtins.filter (target: builtins.match "x86_64-.*"
-          (import ../minimal-build-profiles.nix).handmade.targets.${target} != null) targets;
-      in [
-        (control // { apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ]; })
-        (control // { apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ]; })
-        (control // { apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ]; })
-      ] ++ (if x86Targets == [] then [] else [
-        (control // {
-          targets = x86Targets; apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
-        })
-      ])) [ mini "scalino-ios" ];
+        triples = (import ../minimal-build-profiles.nix).handmade.targets;
+        fixtures = { tcc = "handmade"; cproc-qbe = "minimal-c"; rsasm = "minimal";
+          nasm = "minimal"; yasm = "minimal"; };
+      in builtins.concatMap (compiler:
+        let
+          cc = compilerRegistry.${compiler};
+          targets = builtins.filter (target: let
+            arch = builtins.head (builtins.match "([^-]+)-.*" triples.${target});
+          in builtins.elem arch (cc.architectures or [ arch ])) sdks.${sdk}.targets;
+        in if targets == [] then [] else [
+          ((linux [ sdk ] targets [ baselineLinker ]) // {
+            apps = [ fixtures.${cc.executable} ]; compilers = [ compiler ];
+          })
+        ]) (compilerNames (builtins.attrNames fixtures))) [ mini "scalino-ios" ];
   };
   # Isolate SDK versions from compiler versions; no full Cartesian product.
   open-darwin-sdks = {
