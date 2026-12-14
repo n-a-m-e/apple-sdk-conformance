@@ -245,8 +245,11 @@ def link_environment_matches(case, a, b):
         return None
     names = sorted({"linker.sha256", "tools.sha256"} | sdk_evidence(case)
                    | ({"xcode.txt"} if needs_xcode(case) else set()))
-    matches = input_matches(a, b, names).values()
-    return None if None in matches else all(matches)
+    # This is an aggregate gate, not a per-record diagnostic: missing
+    # required evidence makes the contrast unknown before any native cmp.
+    if not all((root / name).is_file() for root, _ in (a, b) for name in names):
+        return None
+    return all(equal(a[0] / name, b[0] / name) for name in names)
 
 
 def source_identity(root, manifest, definition, lock):

@@ -554,8 +554,10 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(link_environment_matches(case, a, (other, {})))
         (other / "linker.sha256").unlink()
         # Unknown takes precedence over a known different SDK for this
-        # aggregate fixed-environment check.
-        self.assertIsNone(link_environment_matches(case, a, b))
+        # aggregate fixed-environment check; no comparisons are needed.
+        with patch("verify.equal", side_effect=AssertionError("unnecessary cmp")) as compare:
+            self.assertIsNone(link_environment_matches(case, a, b))
+            compare.assert_not_called()
         (other / "sdk.nar").write_bytes(b"same input")
         self.assertIsNone(link_environment_matches(case, a, b))
         (other / "linker.sha256").write_bytes(b"same input")
