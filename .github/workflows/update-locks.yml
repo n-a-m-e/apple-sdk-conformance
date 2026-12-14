@@ -16,7 +16,7 @@ jobs:
         run: |
           nix flake lock
           git add -N flake.lock
-          nix eval --json --file ci/check-lock.nix | jq -e .narLockPresent
+          nix eval --json --file ci/check-lock.nix
           nix flake metadata --json --no-update-lock-file >/dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

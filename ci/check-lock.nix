@@ -1,17 +1,16 @@
 # Verify the native NAR lock against the revisions declared in flake.nix.
-# Before deliberate lock generation, report the missing lock without inventing it.
+# A committed lock is mandatory for every resolved experiment.
 let
   sources = import ./sources.nix;
   expected = builtins.attrNames sources.flakeInputs;
-  present = builtins.pathExists ../flake.lock;
-  lock = if present then builtins.fromJSON (builtins.readFile ../flake.lock) else null;
-  root = if present then lock.nodes.${lock.root}.inputs else {};
+  lock = builtins.fromJSON (builtins.readFile ../flake.lock);
+  root = lock.nodes.${lock.root}.inputs;
   valid = name:
     let node = lock.nodes.${root.${name}}.locked;
         pin = sources.lock.git.${name};
     in builtins.all (key: (node.${key} or null) == pin.${key}) (builtins.attrNames pin)
       && builtins.match "sha256-[A-Za-z0-9+/]{43}=" node.narHash != null;
 in
-assert !present || (builtins.attrNames root == expected
-  && builtins.all valid expected);
-{ narLockPresent = present; narLockedInputs = if present then builtins.length expected else 0; }
+assert builtins.attrNames root == expected;
+assert builtins.all valid expected;
+{ narLockedInputs = builtins.length expected; }
