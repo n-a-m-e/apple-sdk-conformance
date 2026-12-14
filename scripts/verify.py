@@ -281,6 +281,13 @@ def inspect_bundle_members(tar, main):
                 f"signed or unreadable embedded Mach-O: {member.name}")
 
 
+def valid_tool_hashes(path):
+    # Native sha256sum records the actual executable's absolute path.
+    lines = path.read_text().splitlines()
+    return bool(lines) and all(re.fullmatch(r"[0-9a-f]{64} [ *]/[^\r\n]+", line)
+                               for line in lines)
+
+
 # A single original-product validator for small fixtures, projects and CMake suites.
 def validate_products(case, data, products):
     root, m = data["root"], data["manifest"]
@@ -296,6 +303,7 @@ def validate_products(case, data, products):
                         "unknown declared application product")
                 if product == "executable" and "main.o" in case.get("products", []):
                     require("linker.sha256" in m, "missing link inputs")
+                    require(valid_tool_hashes(root / "linker.sha256"), "invalid link inputs")
                 inspect_unsigned(root / product, case["triple"], "object" if product == "main.o" else "arch")
             valid[product] = m[product]
         except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, plistlib.InvalidFileException,
@@ -331,6 +339,11 @@ def application(case, data):
     if cmake:
         required.add("toolchain.cmake")
     require(required <= m.keys(), "missing application inputs")
+    require(valid_tool_hashes(root / "tools.sha256"), "invalid application tool checksums")
+    for name in required:
+        if name.endswith(".nar"):
+            require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", (root / name).read_text().strip()),
+                    f"invalid application NAR identity: {name}")
     if needs_xcode(case):
         sdkname = None
         if installed_sdk(case):
@@ -353,8 +366,11 @@ def application(case, data):
     # products independently, without inventing hashes for absent outputs.
     products = expected if not data["exit"] else expected & completed
     valid, errors = validate_products(case, data, sorted(products))
-    if "main.o" in expected and data["stage"] == "link" and "linker.sha256" not in m:
-        errors["link-inputs"] = "missing failed link inputs"
+    if "main.o" in expected and data["stage"] == "link":
+        if "linker.sha256" not in m:
+            errors["link-inputs"] = "missing failed link inputs"
+        elif not valid_tool_hashes(root / "linker.sha256"):
+            errors["link-inputs"] = "invalid failed link inputs"
     if errors:
         outcome["status"] = "invalid"
         outcome["productErrors"] = errors

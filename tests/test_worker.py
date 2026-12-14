@@ -418,8 +418,11 @@ class WorkerTests(unittest.TestCase):
         Path("flake.lock").write_text("{}")
         record = {"identity": identity, "case": "origin", "replica": 1, "exit": 1, "stage": "link"}
         (root / "measurement.json").write_text(json.dumps(record))
-        for name in ("tools.sha256", "linker.sha256", "sdk.nar", "worker.log", "host.txt", "main.o"):
+        for name in ("worker.log", "host.txt", "main.o"):
             (root / name).write_text("original evidence")
+        for name in ("tools.sha256", "linker.sha256"):
+            (root / name).write_text("a" * 64 + "  /native/bin/tool\n")
+        (root / "sdk.nar").write_text("sha256-" + "A" * 43 + "=\n")
         write_manifest(root)
         with patch("verify.inspect_unsigned"):
             path, metadata = shared_input(shards, cases, request, 1, identity)

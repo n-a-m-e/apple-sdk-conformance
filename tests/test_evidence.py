@@ -89,6 +89,12 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises((OSError, ValueError, KeyError, TypeError)):
             self.read()
 
+    def application_input_files(self):
+        for name in ("tools.sha256", "linker.sha256"):
+            (self.root / name).write_text("a" * 64 + "  /native/bin/tool\n")
+        for name in ("sdk.nar", "builder.nar", "swift.nar"):
+            (self.root / name).write_text("sha256-" + "A" * 43 + "=\n")
+
     def test_shared_manifest(self):
         self.assertIn("object", verify_manifest(self.root))
 
@@ -438,7 +444,8 @@ class EvidenceTests(unittest.TestCase):
         (self.root / "ninja.log").write_text("# ninja log v5\n0\t1\t0\tsuite/a\t123\n")
         (self.root / "executables/suite").mkdir(parents=True)
         (self.root / "executables/suite/a").write_bytes(b"completed")
-        for name in ("tools.sha256", "toolchain.cmake", "sdk.nar", "CMakeCache.txt"):
+        self.application_input_files()
+        for name in ("toolchain.cmake", "CMakeCache.txt"):
             (self.root / name).write_text("native evidence\n")
         self.manifest()
         data = {"root": self.root, "manifest": verify_manifest(self.root), "stage": "build", "exit": 1}
@@ -473,6 +480,7 @@ class EvidenceTests(unittest.TestCase):
             application(case, data)
 
     def test_public_sdk_on_macos_requires_public_sdk_evidence(self):
+        self.application_input_files()
         case = {"host": "macos", "sdkDefinition": {"assembly": {"kind": "archive"}},
                 "products": ["main.o"], "triple": "arm64-apple-ios17.0"}
         data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "main.o"), "hash"),
@@ -484,6 +492,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(application(case, data)["status"], "complete")
 
     def test_public_sdk_with_installed_tools_requires_xcode_and_public_sdk_evidence(self):
+        self.application_input_files()
         case = {"host": "macos", "sdkDefinition": {"assembly": {"kind": "archive"}},
                 "compilerDefinition": {"executable": "clang"},
                 "products": ["main.o"], "triple": "arm64-apple-ios17.0"}
@@ -500,6 +509,7 @@ class EvidenceTests(unittest.TestCase):
             application(case, data)
 
     def test_rejected_project_requires_all_native_inputs(self):
+        self.application_input_files()
         case = {"sdk": "isim", "host": "linux", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
                 "products": ["executable", "payload.tar"]}
         data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "builder.nar"), "hash"),
@@ -510,6 +520,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(application(case, data)["status"], "build-failed")
 
     def test_staged_link_requires_linker_identity_but_retains_object(self):
+        self.application_input_files()
         case = {"sdk": "public", "host": "linux", "appDefinition": {}, "products": ["main.o", "executable"],
                 "triple": "arm64-apple-ios17.0"}
         data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "sdk.nar", "main.o"), "hash"),
@@ -520,6 +531,27 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
             data["manifest"]["linker.sha256"] = "hash"
             self.assertEqual(application(case, data)["status"], "build-failed")
+            (self.root / "linker.sha256").write_text("")
+            outcome = application(case, data)
+            self.assertEqual(outcome["status"], "invalid")
+            self.assertEqual(outcome["sha256"], {"main.o": "hash", "executable": None})
+
+    def test_invalid_application_input_identities_cannot_supply_products(self):
+        self.application_input_files()
+        case = {"host": "linux", "products": ["main.o"], "triple": "arm64-apple-ios17.0"}
+        data = {"root": self.root, "manifest": dict.fromkeys(
+            ("tools.sha256", "sdk.nar", "main.o"), "hash"), "stage": None, "exit": 0}
+        for filename, value, error in (
+            ("tools.sha256", "", "invalid application tool checksums"),
+            ("tools.sha256", "a" * 64 + "  relative/tool\n", "invalid application tool checksums"),
+            ("sdk.nar", "not a Nix hash", "invalid application NAR identity"),
+        ):
+            self.application_input_files()
+            (self.root / filename).write_text(value)
+            with self.subTest(filename=filename, value=value), patch("verify.inspect_unsigned") as inspect:
+                with self.assertRaisesRegex(ValueError, error):
+                    application(case, data)
+                inspect.assert_not_called()
 
     def test_common_bundle_name_and_distinct_inventory_contracts(self):
         bundle = self.root / "Demo.app"
@@ -604,6 +636,7 @@ class EvidenceTests(unittest.TestCase):
                     validate_payload(case, self.root)
 
     def test_shared_native_sdk_evidence(self):
+        self.application_input_files()
         manifest = dict.fromkeys(("tools.sha256", "toolchain.cmake", "xcode.txt",
                                   "sdk-version.txt", "sdk-build.txt"), "hash")
         data = {"root": self.root, "manifest": manifest, "stage": "configure", "exit": 1}
@@ -626,6 +659,7 @@ class EvidenceTests(unittest.TestCase):
             application(case, data)
 
     def test_packaging_failure_retains_completed_products_without_claiming_build_rejection(self):
+        self.application_input_files()
         case = {"host": "linux", "products": ["main.o", "executable", "payload.tar"],
                 "triple": "arm64-apple-ios17.0"}
         data = {"root": self.root, "manifest": dict.fromkeys(
