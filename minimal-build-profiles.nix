@@ -7,7 +7,7 @@
     handmade-o3 = "-O3"; handmade-os = "-Os"; handmade-oz = "-Oz";
   };
   handmade = rec {
-    sdkVersion = (import ./xcode-policy.nix).iosSDKVersion;
+    sdkVersion = (builtins.fromJSON (builtins.readFile ./xcode-policy.json)).iosSDKVersion;
     deploymentVersion = "17.0";
     targets = {
       device = "arm64-apple-ios${deploymentVersion}";
