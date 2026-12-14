@@ -120,35 +120,43 @@ let
     ) p.shards;
   registryChecks = import ./check-registry.nix;
   llvmReleases = (import ./sources.nix).llvmReleases;
+  baseline = (import ../minimal-build-profiles.nix).handmade.baselineLLVM;
+  alternatives = builtins.filter (v: v != baseline) (builtins.attrNames llvmReleases);
+  comparisonVersions = [ baseline ] ++ lib.take 2 alternatives;
+  clang = v: "llvm" + v + "-clang";
+  lld = v: "llvm" + v + "-upstream";
+  baselineCompiler = clang baseline;
+  baselineLinker = lld baseline;
+  regressionVersion = (import ./lit-suite.nix).commonVersion;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
-    { app = "handmade"; sdk = "isim"; target = "device"; compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+    { app = "handmade"; sdk = "isim"; target = "device"; compiler = baselineCompiler; linker = baselineLinker; }
   ]; });
   matrixExample = {
     name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
     applications = [{
       apps = [ "handmade" ]; targets = [ "device" "simulator" ];
-      sdks = [ "minidarwin-21" "isim" ]; compilers = [ "llvm21-clang" "llvm22-clang" ];
-      linkers = [ "llvm22-upstream" ];
+      sdks = [ "minidarwin-21" "isim" ]; compilers = map clang comparisonVersions;
+      linkers = [ baselineLinker ];
     }];
     # An overlapping exact case must not be measured twice.
     cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin-21";
-      compiler = "llvm22-clang"; linker = "llvm22-upstream"; }];
+      compiler = baselineCompiler; linker = baselineLinker; }];
   };
   matrixPlan = resolve "focused" matrixExample;
   projectSelection = {
     name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
     applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ];
-      compilers = [ "llvm20-clang" "llvm21-clang" "llvm23-clang" ];
-      linkers = [ "llvm20-upstream" "llvm21-upstream" "llvm23-pristine" ];
+      compilers = map clang comparisonVersions;
+      linkers = map lld comparisonVersions ++ [ ("llvm" + baseline + "-pristine") ];
     }];
     # The pinned iSim project builder only produces x86-64 simulator code.
     cases = [
       { app = "isim-pods"; target = "simulator-arm64"; sdk = "scalino-ios";
-        compiler = "llvm22-clang"; linker = "llvm22-upstream"; }
+        compiler = baselineCompiler; linker = baselineLinker; }
       { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios";
-        compiler = "llvm22-clang"; linker = "mold"; }
+        compiler = baselineCompiler; linker = "mold"; }
     ];
   };
   projectToolchains = resolve "focused" projectSelection;
@@ -156,7 +164,7 @@ let
     name = "suite-toolchains"; hypothesis = "CMake suites share application eligibility and reference selection";
     applications = [{
       apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "isim" "scalino-ios" ];
-      compilers = [ "llvm22-clang" "llvm23-clang" "tinycc" ]; linkers = [ "llvm22-upstream" ];
+      compilers = map clang comparisonVersions ++ [ "tinycc" ]; linkers = [ baselineLinker ];
     } {
       apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "apple" ];
       compilers = [ "apple-clang" ]; linkers = [ "apple-modern" ];
@@ -170,8 +178,8 @@ let
     };
     applications = [{
       apps = [ "minimal" ]; targets = [ "device" ];
-      sdks = [ "minidarwin-21" "scalino-ios" ]; compilers = [ "llvm22-clang" ];
-      linkers = [ "invalid-baseline" "llvm22-upstream" ];
+      sdks = [ "minidarwin-21" "scalino-ios" ]; compilers = [ baselineCompiler ];
+      linkers = [ "invalid-baseline" baselineLinker ];
     }];
   };
   invalidReferencePlan = resolve "focused" invalidReferenceSelection;
@@ -182,24 +190,24 @@ let
   nativeOnly = resolve "focused" nativeSelection;
   discoverySelection = {
     name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
-    regressions = [{ llvm = "22"; project = "clang"; directory = "Sema"; tests = null; }];
+    regressions = [{ llvm = regressionVersion; project = "clang"; directory = "Sema"; tests = null; }];
   };
   nativeDiscovery = resolve "focused" discoverySelection;
   overlappingLit = {
     name = "overlapping-lit"; hypothesis = "A shared suite is measured once with the union of selections";
     regressions = map (tests: {
-      llvm = "22"; project = "llvm"; directory = "MC/MachO"; inherit tests;
+      llvm = regressionVersion; project = "llvm"; directory = "MC/MachO"; inherit tests;
     }) [ [ "a.s" "b.s" ] [ "b.s" "c.s" ] ];
   };
   classicSelection = {
     name = "classic-toolchains"; hypothesis = "The same native tests can select distinct compiler versions";
     regressions = map (compiler: { inherit compiler; linker = "cctools"; })
-      [ "llvm21-clang" "llvm22-clang" "llvm21-clang" ];
+      (map clang (comparisonVersions ++ [ baseline ]));
   };
   classicPlan = resolve "focused" classicSelection;
   mergedLit = resolve "focused" overlappingLit;
   discoveryUnion = overlappingLit // {
-    regressions = overlappingLit.regressions ++ [{ llvm = "22"; project = "llvm"; directory = "MC/MachO"; tests = null; }];
+    regressions = overlappingLit.regressions ++ [{ llvm = regressionVersion; project = "llvm"; directory = "MC/MachO"; tests = null; }];
   };
   discoveredLit = resolve "focused" discoveryUnion;
   # Reuse the exact focused plans already checked above.

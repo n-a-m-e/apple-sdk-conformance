@@ -115,18 +115,11 @@ in {
   # metadata, and the same verified public SDK recipe on either host.
   component-isolation = {
     # Matched toolchains across hosts for every pinned release.
-    isolation = builtins.concatMap (version: [
-      {
-        apps = [ "handmade" ]; targets = both;
-        sdks = [ "minidarwin-21-aligned" ];
-        compilers = [ (clang version) ]; linkers = [ (lld version) ];
-      }
-      {
-        apps = [ "handmade" ]; targets = both;
-        sdks = [ "apple" "minidarwin-21-aligned-macos" ];
-        compilers = [ (clang version) ]; linkers = [ (lld version) ];
-      }
-    ]) versions ++ [
+    isolation = map (version: {
+      apps = [ "handmade" ]; targets = both;
+      sdks = [ "minidarwin-21-aligned" "minidarwin-21-aligned-macos" "apple" ];
+      compilers = [ (clang version) ]; linkers = [ (lld version) ];
+    }) versions ++ [
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = map clang versions;
