@@ -15,7 +15,7 @@
 - simplification (3): Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
 - duplication (2): Eliminate redundant implementations and functionality.
 - expansion: Enable additional SDKs, compilers, linkers and application fixtures.
-- verification (2): Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers and regression fixtures of changed interfaces. Distinguish remote commit verification, source inspection, structural checks and executed measurements; do not infer test success from a pushed commit.
+- verification (2): Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers and regression fixtures of changed interfaces. Distinguish remote commit verification, source inspection, structural checks and executed measurements; name the checks actually run and remaining blockers. Do not infer test success from a pushed commit, measurement completeness from comparison completeness, or successful relinks from complete fresh measurements.
 - necessity (2): Remove functionality unrelated to the objectives.
 - architecture: Challenge fundamental architectural decisions and assumptions.
 - efficiency (2): Reduce resource use, execution time and costs without weakening independent measurements.
