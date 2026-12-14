@@ -112,17 +112,25 @@ def diagnose_differences(report, differences):
         capture("diffoscope.txt", ["nix", "shell", "--no-update-lock-file", ".#diffoscope", "-c",
                                   "diffoscope", "--text", "-", "--max-text-report-size", "1048576",
                                   "--timeout", "90", "--", left, right], timeout=300)
+        # GNU cmp lists one-based byte offsets and octal byte values.
+        # Bound the inspected prefix, not the strict whole-product comparison.
+        capture("byte-offsets.txt", ["cmp", "-l", "-n", "65536", "--", left, right])
         if kind == "macho":
-            for tool, options in (
-                ("llvm-objdump", ["--macho", "--arch=all", "--private-headers",
-                                  "--section-headers", "--disassemble"]),
-                ("llvm-nm", ["-m", "--numeric-sort"]),
+            for name, tool, options in (
+                ("llvm-readobj", "llvm-readobj", ["--file-headers", "--sections", "--symbols",
+                                                "--relocations", "--section-data"]),
+                ("llvm-objdump", "llvm-objdump", ["--macho", "--arch=all", "--private-headers",
+                                                "--section-headers", "--disassemble", "--reloc"]),
+                ("unwind", "llvm-objdump", ["--macho", "--arch=all", "--unwind-info"]),
+                ("bindings", "llvm-objdump", ["--macho", "--arch=all", "--bind", "--lazy-bind",
+                                            "--indirect-symbols"]),
+                ("llvm-nm", "llvm-nm", ["-m", "--numeric-sort"]),
             ):
-                a, b = directory / f"{tool}-left.txt", directory / f"{tool}-right.txt"
+                a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"
                 ac = capture(a.name, [tool, *options, left])
                 bc = capture(b.name, [tool, *options, right])
                 if ac == bc == 0:
-                    capture(f"{tool}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
+                    capture(f"{name}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
         (directory / "commands.json").write_text(json.dumps({
             "inputs": [{"sha256": sha, "path": str(path)} for sha, path in pair],
             "commands": commands,

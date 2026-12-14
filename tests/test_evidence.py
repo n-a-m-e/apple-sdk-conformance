@@ -222,21 +222,28 @@ class EvidenceTests(unittest.TestCase):
 
         def native(argv, **kwargs):
             kwargs["stdout"].write(b"native output\n")
-            return subprocess.CompletedProcess(argv, 1 if argv[0] in ("nix", "diff") else 0)
+            return subprocess.CompletedProcess(argv, 1 if argv[0] in ("nix", "diff", "cmp") else 0)
         with patch("verify.subprocess.run", side_effect=native) as run:
             diagnose_differences(report, differences)
         commands = [c.args[0] for c in run.call_args_list]
         self.assertEqual(sum(c[0] == "nix" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 2)
+        self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 6)
+        self.assertEqual(sum(c[0] == "llvm-readobj" for c in commands), 2)
         self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
-        self.assertEqual(sum(c[0] == "diff" for c in commands), 2)
+        self.assertEqual(sum(c[0] == "diff" for c in commands), 5)
+        self.assertEqual(sum(c[:5] == ["cmp", "-l", "-n", "65536", "--"] for c in commands), 2)
+        self.assertEqual(sum("--relocations" in c and "--section-data" in c for c in commands), 2)
+        self.assertEqual(sum("--unwind-info" in c for c in commands), 2)
+        self.assertEqual(sum("--bind" in c and "--indirect-symbols" in c for c in commands), 2)
         for key, pair in differences.items():
             directory = report / "diagnostics" / "-".join(key)
             data = json.loads((directory / "commands.json").read_text())
             self.assertEqual(data["inputs"], [{"sha256": sha, "path": str(path)} for sha, path in pair])
             self.assertEqual(data["commands"][0]["exit"], 1)
             self.assertTrue((directory / "diffoscope.txt").is_file())
-            self.assertEqual((directory / "llvm-nm.diff").exists(), key[0] == "macho")
+            self.assertTrue((directory / "byte-offsets.txt").is_file())
+            for name in ("llvm-nm", "llvm-readobj", "llvm-objdump", "unwind", "bindings"):
+                self.assertEqual((directory / f"{name}.diff").exists(), key[0] == "macho")
 
     def test_diagnostic_failure_does_not_change_matches(self):
         other = self.root.parent / "other"
@@ -250,7 +257,7 @@ class EvidenceTests(unittest.TestCase):
         with patch("verify.subprocess.run", side_effect=subprocess.TimeoutExpired("tool", 1)) as run:
             diagnose_differences(report, differences)
         self.assertEqual(matches, {"main.o": False})
-        self.assertEqual(run.call_count, 5)
+        self.assertEqual(run.call_count, 12)
         directory = report / "diagnostics" / "-".join(next(iter(differences)))
         data = json.loads((directory / "commands.json").read_text())
         self.assertTrue(all("error" in command for command in data["commands"]))

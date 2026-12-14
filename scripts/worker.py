@@ -32,18 +32,37 @@ def execute(case, work, log, dependencies):
     env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
     stage = "setup"
 
-    def run(*args, cwd=None, output=None, capture=False, check=True):
+    def run(*args, cwd=None, output=None, capture=False, check=True, merge_stderr=False, timeout=None):
         args = [str(arg) for arg in args]
         log.write(("+ " + (f"cd {shlex.quote(str(cwd))} && " if cwd else "") + shlex.join(args) + "\n").encode())
         log.flush()
         with Path(output).open("wb") if output is not None else nullcontext(subprocess.PIPE if capture else log) as stream:
-            result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=log)
+            result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream,
+                                    stderr=subprocess.STDOUT if merge_stderr else log, timeout=timeout)
         if capture:
             log.write(result.stdout)
             log.flush()
         if check:
             result.check_returncode()
         return result.stdout.decode().strip() if capture else result.returncode
+
+    def probe(name, *args):
+        # Native introspection must not change whether an actual build succeeds.
+        try:
+            rc = run(*args, output=evidence / name, check=False, merge_stderr=True, timeout=30)
+            log.write(f"diagnostic {name}: exit {rc}\n".encode())
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log.write(f"diagnostic {name}: {exc}\n".encode())
+
+    def tool_version(role, executable):
+        flag = {"ld": "-v", "zig": "version"}.get(Path(executable).name, "--version")
+        probe(f"{role}-version.txt", executable, flag)
+
+    def driver_command(name, cmd):
+        if Path(cmd[0]).name == "clang":
+            # Clang's -### prints its actual frontend/assembler/linker argv
+            # without executing the commands or generating build products.
+            probe(name, *cmd, "-###")
 
     def installable(name):
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", name), "invalid Nix package selection")
@@ -163,8 +182,10 @@ def execute(case, work, log, dependencies):
             # Record every actual compilation executable once, before measurement.
             # Missing tools are preparation failures, not compiler failures.
             run("sha256sum", *dict.fromkeys(cmd[0] for cmd in commands), output=evidence / "tools.sha256")
+            tool_version("compiler", cc)
             stage = "compile"
-            for cmd in commands:
+            for index, cmd in enumerate(commands):
+                driver_command(f"compile-driver-{index}.txt", cmd)
                 run(*cmd)
             stage = "collect"
             (payload / "main.o").replace(evidence / "main.o")
@@ -172,6 +193,7 @@ def execute(case, work, log, dependencies):
             definition = case["linkerDefinition"]
             ld = tool("linker")
             run("sha256sum", ld, output=evidence / "linker.sha256")
+            tool_version("linker", ld)
             stage = "prepare-bundle"
             leaf = app["leaf"]
             bundle = Path("payload") / (leaf + ".app") if "payload.tar" in case["products"] else None
@@ -204,6 +226,7 @@ def execute(case, work, log, dependencies):
                           linkFlags=definition["linkFlags"], libraries=app.get("linkFlags", []))
             cmd = command(definition["linkCommand"], values, ld.parent)
             stage = "link"
+            driver_command("link-driver.txt", cmd)
             run(*cmd)
             publish(exe.resolve(), bundle.resolve() if bundle else None)
 
@@ -252,6 +275,8 @@ def execute(case, work, log, dependencies):
                 products = derived
             bundle = products / (leaf + ".app")
             run("sha256sum", *tools, output=evidence / "tools.sha256")
+            tool_version("compiler", cc)
+            tool_version("linker", ld)
             stage = "build"
             run(*cmd, cwd=work)
             publish(bundle / leaf, bundle)
@@ -284,6 +309,8 @@ def execute(case, work, log, dependencies):
                             FIND_ROOT_PATH_MODE_INCLUDE="ONLY", FIND_ROOT_PATH_MODE_PACKAGE="ONLY")
             toolchain.write_text("".join(f'set(CMAKE_{k} "{v}")\n' for k, v in settings.items()))
             run("sha256sum", cc, cxx, ld, ar, ranlib, strip, output=evidence / "tools.sha256")
+            tool_version("compiler", cc)
+            tool_version("linker", ld)
             stage = "configure"
             api = work / ".cmake/api/v1"
             query = api / "query"

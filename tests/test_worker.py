@@ -77,6 +77,12 @@ class WorkerTests(unittest.TestCase):
         elif args[:2] == ["nix", "path-info"]:
             out = json.dumps({p: {"narHash": "sha256-" + "A" * 43 + "=", "narSize": 100}
                               for p in args[3:]}).encode()
+        elif "-###" in args:
+            out = b"native expanded driver arguments\n"
+        elif args[1:] == ["-v"] and args[0].endswith("/ld"):
+            out = b"Apple ld version 1230.1.0\n"
+        elif args[1:] == ["version"] and args[0].endswith("/zig"):
+            out = b"0.17.0\n"
         elif args[0].endswith("/llvm-config"):
             out = b"22.1.0\nAArch64 X86\nOFF\nRelease\nx86_64-linux\nON\nshared\n"
         elif args[0].endswith("/ld64.lld") and args[1:] == ["--version"]:
@@ -106,6 +112,8 @@ class WorkerTests(unittest.TestCase):
                 out = b"-- Available Tests --\n  lld :: MachO/a.s\n"
             else:
                 Path("evidence/lit.json").write_text('{"tests": [{"name": "lld :: MachO/a.s", "code": "PASS"}]}')
+        elif args[1:] == ["--version"]:
+            out = b"native tool version\n"
         elif args[0] == "sha256sum":
             out = b"tool checksum\n"
         elif "-c" in args and args[0].endswith("/clang"):
@@ -115,7 +123,7 @@ class WorkerTests(unittest.TestCase):
             output = next(arg.split("=", 1)[1] for arg in args if arg.startswith("-femit-bin="))
             Path(output).write_bytes(b"executable")
             rc = int(self.fail_stage == "link")
-        elif "-platform_version" in args:
+        elif "-platform_version" in args or "-Wl,-ld_new" in args:
             exe = Path(args[args.index("-o") + 1])
             exe.write_bytes(b"executable")
             exe.chmod(0o644)
@@ -200,7 +208,7 @@ class WorkerTests(unittest.TestCase):
             ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")],
             ["sha256sum", str(self.root / "store/llvm22-upstream/bin/ld64.lld")],
         ])
-        compile_args, compile_env, _ = next(c for c in self.commands if "-c" in c[0] and c[0][0].endswith("/clang"))
+        compile_args, compile_env, _ = next(c for c in self.commands if "-c" in c[0] and "-###" not in c[0] and c[0][0].endswith("/clang"))
         self.assertEqual(compile_args[1:], ["-target", self.case["triple"], "-isysroot",
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
         self.assertNotIn("RC_UUID_SALT", compile_env)
@@ -211,6 +219,37 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("-no_adhoc_codesign", link_args)
         self.assertIn("-fixup_chains", link_args)
         self.assertNotIn("RC_UUID_SALT", link_env)
+
+    def test_native_versions_and_driver_expansion(self):
+        self.assertEqual(self.measure(), (None, 0))
+        self.assertIn("clang version", Path("evidence/compiler-version.txt").read_text())
+        self.assertIn("LLD", Path("evidence/linker-version.txt").read_text())
+        self.assertIn("native expanded driver arguments", Path("evidence/compile-driver-0.txt").read_text())
+        compile = next(args for args, _, _ in self.commands if "-c" in args and "-###" not in args)
+        self.assertIn(compile + ["-###"], [args for args, _, _ in self.commands])
+        self.assertFalse(Path("evidence/link-driver.txt").exists())
+
+    def test_apple_link_driver_expansion(self):
+        case = dict(self.case, host="macos", sdk="apple", compiler="apple-clang", linker="apple-modern",
+                    linkerDefinition={"executable": "ld", "linkFlags": ["-Wl,-ld_new"],
+                        "linkCommand": ["{compiler}", "-target", "{triple}", "-isysroot", "{sdk}",
+                                        "{linkFlags}", "-Wl,-no_adhoc_codesign", "{object}",
+                                        "{libraries}", "-o", "{output}"]})
+        self.assertEqual(self.measure(case), (None, 0))
+        self.assertIn("Apple ld version", Path("evidence/linker-version.txt").read_text())
+        self.assertIn("native expanded driver arguments", Path("evidence/link-driver.txt").read_text())
+        link = next(args for args, _, _ in self.commands if "-Wl,-ld_new" in args and "-###" not in args)
+        self.assertIn(link + ["-###"], [args for args, _, _ in self.commands])
+
+    def test_failed_diagnostic_is_not_a_failed_build(self):
+        fake = self.fake_run
+        def fail_probe(args, **kwargs):
+            if "-###" in args or args[1:] == ["--version"]:
+                raise subprocess.TimeoutExpired(args, 30)
+            return fake(args, **kwargs)
+        with patch.object(self, "fake_run", side_effect=fail_probe):
+            self.assertEqual(self.measure(), (None, 0))
+        self.assertIn("diagnostic compile-driver-0.txt:", Path("evidence/worker.log").read_text())
 
     def test_source_paths_cannot_escape_local_or_pinned_root(self):
         with tempfile.TemporaryDirectory() as outside:
@@ -257,7 +296,7 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, compilerDefinition=dict(self.case["compilerDefinition"],
                     targetVariables={"arm64": {"triple": "compiler-only-target"}}))
         self.assertEqual(self.measure(case), (None, 0))
-        compile_args = next(args for args, _, _ in self.commands if "-c" in args)
+        compile_args = next(args for args, _, _ in self.commands if "-c" in args and "-###" not in args)
         self.assertEqual(compile_args[compile_args.index("-target") + 1], "compiler-only-target")
         link_args = next(args for args, _, _ in self.commands if "-platform_version" in args)
         self.assertEqual(link_args[link_args.index("-arch") + 1], "arm64")
@@ -282,7 +321,7 @@ class WorkerTests(unittest.TestCase):
                 case = dict(self.case, target="alternate-label", triple=triple,
                             linker="zig-native", linkerDefinition=definition)
                 self.assertEqual(self.measure(case), (None, 0))
-                args = next(args for args, _, _ in self.commands if args[0].endswith("/zig"))
+                args = next(args for args, _, _ in self.commands if args[0].endswith("/zig") and args[1] == "build-exe")
                 self.assertEqual(args[args.index("-target") + 1], expected)
                 self.assertIn("-fno-lld", args)
 
@@ -296,7 +335,7 @@ class WorkerTests(unittest.TestCase):
                                    "leaf": "fixture"},
                     profile=dict(self.case["profile"], metadataFlags=["-Xclang", "-target-sdk-version=26.2"]))
         self.assertEqual(self.measure(case), (None, 0))
-        compile_args = next(args for args, _, _ in self.commands if "-c" in args and args[0].endswith("/clang"))
+        compile_args = next(args for args, _, _ in self.commands if "-c" in args and "-###" not in args and args[0].endswith("/clang"))
         self.assertEqual(compile_args[compile_args.index("-isysroot") + 2:],
                          ["-fobjc-arc", "-Xclang", "-target-sdk-version=26.2", "-c",
                           str(src / "main.m"), "-o", "payload/main.o"])
@@ -311,7 +350,7 @@ class WorkerTests(unittest.TestCase):
         hashes = [args for args, _, _ in self.commands if args[0] == "sha256sum"]
         self.assertEqual(hashes[0], ["sha256sum", str(self.root / "store/llvm22-clang/bin/clang")])
         self.assertEqual(len(hashes), 2)
-        self.assertEqual(sum("-c" in args for args, _, _ in self.commands), 2)
+        self.assertEqual(sum("-c" in args and "-###" not in args for args, _, _ in self.commands), 2)
 
     def test_failed_compile_does_not_publish(self):
         self.fail_stage = "compile"
