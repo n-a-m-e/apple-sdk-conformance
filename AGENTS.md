@@ -18,7 +18,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Objective: reference — Compile the same applications using official Apple tools on macOS.
 - Focus: duplication — Eliminate redundant implementations and functionality.
 
 # Objectives
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
+Objective: reference
 Focus: duplication
 ```
