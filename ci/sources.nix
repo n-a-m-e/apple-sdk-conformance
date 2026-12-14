@@ -14,7 +14,7 @@ let
   zigSDKVersions = builtins.filter (v: lock.zig.${v} ? headers) (builtins.attrNames lock.zig);
   zigSDKName = v: "zig-darwin-0" + v;
 in {
-  inherit lock uri flakeInputs packageSet newest zigSDKVersions zigSDKName;
+  inherit lock uri flakeInputs newest zigSDKVersions zigSDKName;
   releaseAsset = pkgs: release: asset: pkgs.fetchurl {
     url = "https://github.com/${release.repo}/releases/download/${release.tag}/${asset.name}";
     inherit (asset) sha256;

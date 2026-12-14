@@ -1,5 +1,5 @@
 # One native package set for flake outputs, workers and dependency matrices.
-{ system ? builtins.currentSystem
+{ system
 , inputs
 , registry ? import ./registry.nix {}
 , pkgs ? inputs.nixpkgs.legacyPackages.${system}
