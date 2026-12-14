@@ -876,8 +876,12 @@ assert let
       builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
   in expected != [] && p.excluded == [] && actual == expected
     && builtins.all (c: c.products == [ "executable" "payload.tar" ]) rows;
-in builtins.all (a: builtins.any (prefix: lib.hasPrefix prefix a.directory)
-  (builtins.attrValues groups)) (builtins.attrValues apps)
+in apps.isim-app-clip.directory == "isim/samples/HelloAppClip"
+  && apps.isim-app-clip.container == "HelloAppClip.xcodeproj"
+  && apps.isim-app-clip.scheme == "HelloAppClip"
+  && apps.isim-app-clip.leaf == "HelloAppClip"
+  && builtins.all (a: builtins.any (prefix: lib.hasPrefix prefix a.directory)
+    (builtins.attrValues groups)) (builtins.attrValues apps)
   && builtins.all (scenario: check scenario
     (lib.filterAttrs (_: a: lib.hasPrefix groups.${scenario} a.directory) apps)
     [ "isim" ]) (builtins.attrNames groups)

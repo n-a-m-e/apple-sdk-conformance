@@ -52,6 +52,7 @@ in {
   isim-core-data = isimSample "HelloCoreData";
   isim-core-ml = isimSample "HelloCoreMLModels";
   isim-custom-intents = isimSample "HelloCustomIntents";
+  isim-app-clip = isimSample "HelloAppClip";
   minimal = { inherit (direct) kind; flags = []; leaf = "minimal";
     file = "tests/minimal-{arch}.s"; };
   minimal-c = direct // { flags = []; leaf = "minimal-c"; file = "tests/minimal.c"; metadataFlags = []; };
