@@ -706,17 +706,24 @@ def main():
     for pair in plan.get("relinkPairs", []):
         left, right = (definitions[pair[key]] for key in ("left", "right"))
         names = sorted((product_names(left) | product_names(right)) - {"main.o"})
+        left_relinks = relink_results[left["id"], right["id"]][1]
+        right_relinks = relink_results[right["id"], left["id"]][1]
+        # The same object's fresh and relinked products depend only on its
+        # origin replica. Compare each exact artifact pair once, not once
+        # per unrelated replica of the other object.
+        left_across = [product_matches(products(left, i), right_relinks[i - 1], names, differences)
+                       for i in (1, 2)]
+        right_across = [product_matches(left_relinks[j - 1], products(right, j), names, differences)
+                        for j in (1, 2)]
         rows = []
         for i in (1, 2):
             for j in (1, 2):
-                # A source object's replica travels intact to each linker.
                 # Compare all replica combinations, with the origin explicit.
                 lown, rown = products(left, i), products(right, j)
-                lfromr = relink_results[left["id"], right["id"]][1][j - 1]
-                rfroml = relink_results[right["id"], left["id"]][1][i - 1]
+                lfromr, rfroml = left_relinks[j - 1], right_relinks[i - 1]
                 rows.append({"leftReplica": i, "rightReplica": j,
-                             "leftObjectAcrossLinkers": product_matches(lown, rfroml, names, differences),
-                             "rightObjectAcrossLinkers": product_matches(lfromr, rown, names, differences),
+                             "leftObjectAcrossLinkers": left_across[i - 1],
+                             "rightObjectAcrossLinkers": right_across[j - 1],
                              "leftLinkEnvironmentMatches": link_environment_matches(left, lown, lfromr),
                              "rightLinkEnvironmentMatches": link_environment_matches(right, rfroml, rown),
                              "leftLinkerAcrossObjects": product_matches(lown, lfromr, names, differences),

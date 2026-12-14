@@ -266,7 +266,7 @@ class EvidenceTests(unittest.TestCase):
              patch("verify.read_evidence", side_effect=read), \
              patch("verify.verified_outcome", side_effect=outcome), \
              patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
-             patch("verify.product_matches", return_value={"executable": None}), \
+             patch("verify.product_matches", return_value={"executable": None}) as compare, \
              patch("verify.verified_relink_object", side_effect=ValueError("wrong origin")):
             main()
         saved = json.loads((self.root / "report/results.json").read_text())
@@ -275,6 +275,22 @@ class EvidenceTests(unittest.TestCase):
         for request in relinks:
             self.assertEqual(saved["sharedObjectRelinks"][request["id"]]["replicas"],
                              [{"status": "invalid", "detail": "wrong origin", "exit": 1}] * 2)
+        comparisons = saved["sharedObjectComparisons"][0]["comparisons"]
+        self.assertEqual([(row["leftReplica"], row["rightReplica"]) for row in comparisons],
+                         [(1, 1), (1, 2), (2, 1), (2, 2)])
+        self.assertTrue(all(row["leftObjectAcrossLinkers"] == row["rightObjectAcrossLinkers"]
+                            == {"executable": None} for row in comparisons))
+        # Exactly one comparison per origin replica across linkers, while
+        # preserving every within-linker cross-object comparison.
+        routes = [(call.args[0][0].name, call.args[1][0].name)
+                  for call in compare.call_args_list]
+        self.assertEqual(len(routes), 16)
+        for i in (1, 2):
+            self.assertEqual(routes.count((f"result-a-{i}", f"result-ba-{i}")), 1)
+            self.assertEqual(routes.count((f"result-ab-{i}", f"result-b-{i}")), 1)
+            for j in (1, 2):
+                self.assertEqual(routes.count((f"result-a-{i}", f"result-ab-{j}")), 1)
+                self.assertEqual(routes.count((f"result-ba-{i}", f"result-b-{j}")), 1)
 
     def test_independent_product_equality(self):
         other = self.root.parent / "other"
