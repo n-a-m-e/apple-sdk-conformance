@@ -551,6 +551,7 @@ assert let
   linuxSDKs = p: lib.uniqueStrings (map (c: c.sdk)
     (builtins.filter (c: c.host == "linux" && c ? sdk) p.cases));
 in linuxSDKs smoke == [ mini ]
+  && lib.uniqueStrings (map (c: c.target) smoke.cases) == lib.uniqueStrings sdks.${mini}.targets
   && builtins.elem zigSDK (linuxSDKs full)
   && sdks.${mini}.repo == sources.sdkReleases.minidarwin.repo
   && !(sdks.${mini} ? stubPreparation)
@@ -587,7 +588,7 @@ in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == version
   && builtins.all (version: builtins.all (scenario:
     builtins.elem (clang version) (compilerIds scenario))
     [ "zig-embed" "zig-compilers" "optimisation" ]) versions;
-# Focused Zig controls must cover every declared target for each selected SDK,
+# Focused tool controls must cover every declared target for each selected SDK,
 # fixture and compiler, not just the historical device/Intel pair.
 assert let
   sdks = (import ./registry.nix {}).sdks;
@@ -599,7 +600,7 @@ assert let
     lib.uniqueStrings (map (c: c.target) cs)
       == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
   ) (builtins.attrValues groups);
-in check "zig-compilers" && check "zig-embed";
+in check "zig-compilers" && check "zig-embed" && check "mold-comparison";
 # All registered original iSim projects have a named focused selection;
 # qualification remains an execution result, not a registration condition.
 assert let

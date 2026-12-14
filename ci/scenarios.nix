@@ -27,6 +27,7 @@ let
   openCompilers = map clang versions;
   sdks = import ../sdks.nix;
   mini = sources.newestMiniDarwinSDK;
+  miniTargets = sdks.${mini}.targets;
   zigSDK = sources.newestZigSDK;
   sdkNames = predicate: builtins.filter (name:
     builtins.elem "linux" sdks.${name}.hosts && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
@@ -68,12 +69,12 @@ let
   ) suite.versions;
   applications = {
   smoke = [
-    (native basic both [ "apple-modern" ])
-    (linux [ mini ] both [ "mold" ])
+    (native basic miniTargets [ "apple-modern" ])
+    (linux [ mini ] miniTargets [ "mold" ])
   ];
   full = [
-    (native basic both [ "apple-classic" ])
-    (linux [ mini ] both [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
+    (native basic miniTargets [ "apple-classic" ])
+    (linux [ mini ] miniTargets [ (patched baseline) "cctools" baselineLinker (patched baseline + "-pristine") "mold-upstream" ])
     (linux [ "isim" "ravynos" ] sim [ "mold" (patched baseline) "cctools" ])
     (linux [ "scalino" "puredarwin" zigSDK "tinygo-macos" ] both [ (patched baseline) "cctools" ])
     (linux [ "scalino-ios" ] allTargets [ (patched baseline) baselineLinker "cctools" ])
@@ -81,19 +82,19 @@ let
   ];
   experimental = [
     ((linux [ "isim" ] sim [ baselineLinker ]) // { apps = [ "isim-pods" "isim-pods-debug" ]; })
-    (linux [ mini ] both lldVariants)
+    (linux [ mini ] miniTargets lldVariants)
     ((linux [ "isim" ] sim [ baselineLinker ]) // {
       apps = [ "raw-resource" "localized-fr" "localized-it" "settings-root" "settings-localized" ];
     })
     # Framework/header coverage probes; unsupported SDK contents are measured failures.
-    ((linux [ mini ] both [ baselineLinker ]) // {
+    ((linux [ mini ] miniTargets [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
       apps = [ "bazel-minimal" "handmade-uikit" ];
     })
     # Hold the SDK and linker constant to isolate compiler differences.
-    ((linux [ mini ] both [ baselineLinker ]) // {
+    ((linux [ mini ] miniTargets [ baselineLinker ]) // {
       compilers = openCompilers;
     })
   ];
@@ -101,8 +102,8 @@ let
 in {
   # Compare the original fork, patched fork and merged upstream without porting patches.
   mold-comparison = {
-    applications = [ (linux [ mini "scalino-ios" ] both
-      [ "mold" "mold-upstream" "mold-main-upstream" ]) ];
+    applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets
+      [ "mold" "mold-upstream" "mold-main-upstream" ]) [ mini "scalino-ios" ];
   };
   # Opt-in only: reproduce the proven Mold writer configuration against native ld.
   mold-metadata-compatibility = {
@@ -167,7 +168,7 @@ in {
   };
   alternative-linkers = {
     applications = [
-      (linux [ mini ] both alternativeLinkers)
+      (linux [ mini ] miniTargets alternativeLinkers)
     ];
     # The original Makefiles accept any direct Darwin linker and Clang.
     # Unsupported relocatable linking is a measured native test failure.
@@ -176,16 +177,16 @@ in {
   };
   alternative-compilers = {
     applications = [
-      ((linux [ mini ] both [ baselineLinker ]) // {
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = compilerNames [ "tcc" ];
       })
-      ((linux [ mini ] both [ baselineLinker ]) // {
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = [ "minimal-c" ]; compilers = compilerNames [ "cproc-qbe" ];
       })
       ((linux [ mini ] sim [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "nasm" "yasm" ];
       })
-      ((linux [ mini ] both [ baselineLinker ]) // {
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = [ "minimal" ]; compilers = compilerNames [ "rsasm" ];
       })
     ];
@@ -246,7 +247,7 @@ in {
   };
   optimisation = {
     applications = [
-      ((linux [ mini ] both [ baselineLinker ]) // {
+      ((linux [ mini ] miniTargets [ baselineLinker ]) // {
         apps = handmadeOptimisations; compilers = openCompilers;
       })
       ((linux [ "scalino-ios" ] allTargets [ baselineLinker ]) // {
