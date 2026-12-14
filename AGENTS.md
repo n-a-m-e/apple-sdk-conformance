@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
-- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps. Derive generic selections from declared capabilities, keep broad sweeps focused, and check exact requested, excluded and resolved case inventories rather than counts alone. Do not count references, prepared SDK variants or relinks as additional independent public SDK coverage, or exclude an uncertain build merely to improve apparent success.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: evidence
-Focus: refinement
+Objective: reproducibility
+Focus: coverage
 ```
