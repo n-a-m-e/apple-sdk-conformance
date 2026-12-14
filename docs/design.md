@@ -53,7 +53,7 @@ LLVM, Clang and LLD use original upstream CMake site generation and lit. The sel
 
 Retain native CMake cache/site, llvm-config output, Nix package inventory, selected tool version/resource evidence, discovery, lit JSON and worker log. Shared validation checks the original package identities and configuration; the worker also checks actual selected paths. Native discovery and execution must cover the complete selected inventory in each replica. Explicit file selections merge; full directory discovery takes precedence. Native test failures remain measured outcomes; infrastructure failures, omitted tests and malformed or inconsistent evidence do not establish coverage. No expectation rewriting or automatic retry.
 
-Classic ld64 regressions invoke Apple's original recursive Make helper for the declared SDK-independent test selection, with inherited Make flags, override variables and extra makefiles removed at the test boundary. The native direct Darwin linker interface and selected Clang determine eligibility, not the cctools filename. The actual ability to produce relocatable output remains measured.
+Classic ld64 regressions invoke Apple's original recursive Make helper for the declared SDK-independent test selection. The shared worker environment removes inherited Make flags, override variables and extra makefiles for every build route, including nested project build scripts. The native direct Darwin linker interface and selected Clang determine eligibility, not the cctools filename. The actual ability to produce relocatable output remains measured.
 
 ## Evidence and verification
 

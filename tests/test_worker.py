@@ -38,6 +38,8 @@ class WorkerTests(unittest.TestCase):
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
                                      "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
+                                     "MAKEFLAGS": "-n", "MFLAGS": "-n", "GNUMAKEFLAGS": "-i",
+                                     "MAKEOVERRIDES": "CC=unselected", "MAKEFILES": "/undeclared/Makefile",
                                      "XCODE_XCCONFIG_FILE": "/undeclared/settings.xcconfig",
                                      "TOOLCHAINS": "undeclared.toolchain", "DEVELOPER_DIR": "/undeclared/xcode"})
         env.start()
@@ -257,6 +259,7 @@ class WorkerTests(unittest.TestCase):
             self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
                               "CCC_OVERRIDE_OPTIONS", "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+                              "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES", "MAKEFILES",
                               "XCODE_XCCONFIG_FILE", "TOOLCHAINS",
                               "DEVELOPER_DIR"} & env.keys())
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
@@ -801,9 +804,7 @@ class WorkerTests(unittest.TestCase):
                     tests=["weak_import-r"],
                     source={"sourceKey": "ld64", "inspectVersion": "22"})
         case.update(linker="cctools", linkerDefinition={"executable": "aarch64-apple-darwin14-ld"})
-        with patch.dict(os.environ, {"MAKEFLAGS": "-n", "MFLAGS": "-n", "GNUMAKEFLAGS": "-i",
-                                     "MAKEOVERRIDES": "CC=unselected", "MAKEFILES": "/undeclared/Makefile",
-                                     "LD_UNIT_TEST_CONCURRENCY": "99"}):
+        with patch.dict(os.environ, {"LD_UNIT_TEST_CONCURRENCY": "99"}):
             self.assertEqual(self.measure(case, {"source-ld64", "llvm22-clang", "cctools", "lit-llvm-22"}), (None, 0))
         for name in ("bin", "include"):
             self.assertEqual((self.work / "unit-tests" / name).readlink(), upstream / name)
