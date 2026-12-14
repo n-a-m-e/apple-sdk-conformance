@@ -241,11 +241,24 @@ def input_matches(a, b, names):
             for name in names}
 
 
-def independent_input_matches(a, b):
-    # Paths in native tool checksums are significant in this raw comparison.
-    names = ("host.txt", "source.nar", "sdk.nar", "sdk-version.txt", "sdk-build.txt",
-             "xcode.txt", "tools.sha256", "linker.sha256", "builder.nar", "swift.nar")
-    return input_matches(a, b, (name for name in names
+def application_input_names(case):
+    required = {"tools.sha256"} | sdk_evidence(case)
+    if needs_xcode(case):
+        required.add("xcode.txt")
+    if not installed_sdk(case):
+        required.update(name + ".nar" for name in ("builder", "swift")
+                        if name + "Package" in case.get("appDefinition", {}))
+    if case.get("suite") == "compiler-suite":
+        required.add("toolchain.cmake")
+    return required
+
+
+def independent_input_matches(case, a, b):
+    # Compare the same declared input records used to validate applications,
+    # plus host, source and the separately collected direct linker identity.
+    # Paths in native checksums and CMake settings remain significant.
+    names = application_input_names(case) | {"host.txt", "source.nar", "linker.sha256"}
+    return input_matches(a, b, (name for name in sorted(names)
                                 if any((root / name).is_file() for root, _ in (a, b))))
 
 
@@ -349,14 +362,7 @@ def application(case, data):
                 or p.startswith("executables/")}
     if outcome["status"] == "unavailable" and not retained:
         return outcome
-    required = {"tools.sha256"} | sdk_evidence(case)
-    if needs_xcode(case):
-        required.add("xcode.txt")
-    if not installed_sdk(case):
-        required.update(name + ".nar" for name in ("builder", "swift")
-                        if name + "Package" in case.get("appDefinition", {}))
-    if cmake:
-        required.add("toolchain.cmake")
+    required = application_input_names(case)
     require(required <= m.keys(), "missing application inputs")
     require(valid_tool_hashes(root / "tools.sha256"), "invalid application tool checksums")
     # Stable validation precedence when several input identities are invalid.
@@ -723,7 +729,7 @@ def main():
         divergent = measured and (any(first.get(k) != second.get(k) for k in ("status", "stage", "exit"))
                                    or a[1].keys() != b[1].keys())
         if divergent or any(match is False for match in row["independentMatches"].values()):
-            row["independentInputMatches"] = independent_input_matches(a, b)
+            row["independentInputMatches"] = independent_input_matches(case, a, b)
         if case["id"] != case["ref"]:
             ref = definitions[case["ref"]]
             names = sorted(names | product_names(ref))

@@ -270,8 +270,8 @@ class EvidenceTests(unittest.TestCase):
     def test_comparison_inventory_uses_declared_and_native_products(self):
         cases = [{"id": "direct", "ref": "apple", "products": ["main.o", "executable"]},
                  {"id": "apple", "ref": "apple", "products": ["main.o", "executable"]},
-                 {"id": "suite", "ref": "native-suite"},
-                 {"id": "native-suite", "ref": "native-suite"}]
+                 {"id": "suite", "ref": "native-suite", "host": "linux", "suite": "compiler-suite"},
+                 {"id": "native-suite", "ref": "native-suite", "host": "macos", "suite": "compiler-suite"}]
         plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": [c["id"] for c in cases]}]}
 
         def read(root, case, replica, identity, *, relink=False):
@@ -441,8 +441,16 @@ class EvidenceTests(unittest.TestCase):
         a, b = ((root, {"executable": "verified"}) for root in (self.root, other))
         expected = {"host.txt": None, "source.nar": True, "sdk.nar": False,
                     "tools.sha256": False, "linker.sha256": None}
-        self.assertEqual(independent_input_matches(a, b), expected)
-        self.assertEqual(independent_input_matches(b, a), expected)
+        case = {"host": "linux"}
+        self.assertEqual(independent_input_matches(case, a, b), expected)
+        self.assertEqual(independent_input_matches(case, b, a), expected)
+        # CMake's actual toolchain is a required input, not an optional
+        # filename maintained separately by the comparison route.
+        (self.root / "toolchain.cmake").write_text("set(CMAKE_OSX_SYSROOT /one)")
+        (other / "toolchain.cmake").write_text("set(CMAKE_OSX_SYSROOT /two)")
+        self.assertEqual(independent_input_matches(case | {"suite": "compiler-suite"}, a, b),
+                         expected | {"toolchain.cmake": False})
+        self.assertEqual(independent_input_matches(case, a, b), expected)
 
     def test_independent_product_equality(self):
         other = self.root.parent / "other"
