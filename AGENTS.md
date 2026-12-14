@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: efficiency — Reduce resource use, execution time and costs without weakening independent measurements.
+- Objective: compilation — Compile applications on Linux without proprietary Apple SDKs.
+- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps; use declared component capabilities, keep broad sweeps focused and derive generic selections from existing catalogs.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: coverage
-Focus: efficiency
+Objective: compilation
+Focus: coverage
 ```
