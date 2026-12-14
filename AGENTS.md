@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
-- Focus: expansion — Enable additional SDKs, compilers, linkers and application fixtures.
+- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: evidence
-Focus: expansion
+Objective: coverage
+Focus: refinement
 ```
