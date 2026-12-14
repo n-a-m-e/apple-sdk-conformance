@@ -347,7 +347,8 @@ def application(case, data):
         required.add("toolchain.cmake")
     require(required <= m.keys(), "missing application inputs")
     require(valid_tool_hashes(root / "tools.sha256"), "invalid application tool checksums")
-    for name in required:
+    # Stable validation precedence when several input identities are invalid.
+    for name in sorted(required):
         if name.endswith(".nar"):
             require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", (root / name).read_text().strip()),
                     f"invalid application NAR identity: {name}")

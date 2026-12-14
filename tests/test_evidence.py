@@ -705,6 +705,19 @@ class EvidenceTests(unittest.TestCase):
                     application(case, data)
                 inspect.assert_not_called()
 
+    def test_invalid_nar_identity_precedence_is_stable(self):
+        self.application_input_files()
+        case = {"host": "linux", "products": ["executable", "payload.tar"],
+                "triple": "arm64-apple-ios17.0", "appDefinition": {
+                    "builderPackage": "builder", "swiftPackage": "swift"}}
+        for name in ("builder.nar", "sdk.nar", "swift.nar"):
+            (self.root / name).write_text("invalid NAR")
+        self.manifest()
+        data = {"root": self.root, "manifest": verify_manifest(self.root),
+                "stage": "build", "exit": 1}
+        with self.assertRaisesRegex(ValueError, "invalid application NAR identity: builder.nar"):
+            application(case, data)
+
     def test_common_bundle_name_and_distinct_inventory_contracts(self):
         bundle = self.root / "Demo.app"
         bundle.mkdir()
