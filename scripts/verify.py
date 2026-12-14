@@ -659,9 +659,11 @@ def main():
 
 
     def product_names(case):
-        return set(case.get("products", [])) | {
-            p for o in observations[case["id"]]["replicas"] for p in o.get("sha256", {})
-        }
+        # Direct and project inventories are authoritative in the plan.
+        # Only native CMake suites discover their products at execution time.
+        if "products" in case:
+            return set(case["products"])
+        return {p for o in observations[case["id"]]["replicas"] for p in o.get("sha256", {})}
 
 
     # One comparison route for individual applications and CMake-discovered products.
@@ -711,7 +713,7 @@ def main():
             result = measure(dest | {"id": request["id"]}, replica, root, origin)
             paths.append((root, result.get("sha256", {})))
             row["replicas"].append(result)
-        names = sorted(set(dest["products"]) - {"main.o"})
+        names = sorted(product_names(dest) - {"main.o"})
         row["independentRelinkMatches"] = product_matches(*paths, names, differences)
         relink_results[dest["id"], origin["id"]] = (row, paths)
 

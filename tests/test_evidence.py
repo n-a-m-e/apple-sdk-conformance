@@ -228,6 +228,40 @@ class EvidenceTests(unittest.TestCase):
                         main()
                     read.assert_not_called()
 
+    def test_comparison_inventory_uses_declared_and_native_products(self):
+        cases = [{"id": "direct", "ref": "apple", "products": ["main.o", "executable"]},
+                 {"id": "apple", "ref": "apple", "products": ["main.o", "executable"]},
+                 {"id": "suite", "ref": "native-suite"},
+                 {"id": "native-suite", "ref": "native-suite"}]
+        plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": [c["id"] for c in cases]}]}
+
+        def read(root, case, replica, identity):
+            return {"exit": 0, "replica": replica}
+
+        def outcome(case, data, lock):
+            # No direct product survived. CMake inventories differ between
+            # replicas and between the candidate and native reference.
+            names = {"suite": ["executables/a", "executables/b"],
+                     "native-suite": ["executables/a", "executables/c"]}
+            products = names.get(case["id"], [])
+            return {"status": "complete",
+                    "sha256": dict.fromkeys(products[data["replica"] - 1:data["replica"]])}
+
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", side_effect=read), \
+             patch("verify.verified_outcome", side_effect=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)):
+            main()
+        rows = json.loads((self.root / "report/results.json").read_text())["observations"]
+        self.assertEqual(rows["direct"]["independentMatches"], dict.fromkeys(["main.o", "executable"]))
+        self.assertEqual(rows["suite"]["independentMatches"], dict.fromkeys(["executables/a", "executables/b"]))
+        for case, names in (("direct", ["main.o", "executable"]),
+                            ("suite", ["executables/a", "executables/b", "executables/c"])):
+            self.assertEqual(rows[case]["referenceMatches"], [
+                {"candidateReplica": i, "appleReplica": j, "matches": dict.fromkeys(names)}
+                for i in (1, 2) for j in (1, 2)])
+
     def test_measurement_report_survives_native_comparison_failure(self):
         case = {"id": "a", "ref": "a", "products": ["executable"]}
         plan = {"cases": [case], "shards": [{"id": "shard", "caseIds": ["a"]}]}
