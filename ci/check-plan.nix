@@ -76,6 +76,10 @@ let
           }) [ 1 2 ]) (builtins.filter (s: shardHost s == host) selected);
           keys = rows: lib.sort builtins.lessThan (map builtins.toJSON rows);
         in keys matrix.include == keys expected;
+      relinkDirections = builtins.concatMap (pair: [
+        { destination = pair.left; origin = pair.right; }
+        { destination = pair.right; origin = pair.left; }
+      ]) p.relinkPairs;
       relinkDestinations = map (r: r.destination) p.relinks;
       relinkShards = builtins.filter (s: builtins.any
         (id: builtins.elem id relinkDestinations) s.caseIds) p.shards;
@@ -127,7 +131,18 @@ let
     && matrixCoverage "linux" p.shards p.linux
     && matrixCoverage "macos" p.shards p.macos
     && matrixCoverage "linux" relinkShards p.relinkLinux
-    && matrixCoverage "macos" relinkShards p.relinkMacos;
+    && matrixCoverage "macos" relinkShards p.relinkMacos
+    # Each distinct unordered compatible pair has exactly two directed jobs.
+    && builtins.length p.relinkPairs == builtins.length
+      (lib.uniqueStrings (map builtins.toJSON p.relinkPairs))
+    && lib.sort builtins.lessThan (map (r: builtins.toJSON (builtins.removeAttrs r [ "id" ])) p.relinks)
+      == lib.sort builtins.lessThan (map builtins.toJSON relinkDirections)
+    && builtins.length p.relinks == builtins.length (lib.uniqueStrings (map (r: r.id) p.relinks))
+    && builtins.all (pair: pair.left < pair.right) p.relinkPairs
+    && builtins.all (r: let a = casesById.${r.destination}; b = casesById.${r.origin}; in
+      a.app == b.app && a.target == b.target && a.source == b.source
+      && (a.appDefinition.kind or null) == "direct"
+      && (b.appDefinition.kind or null) == "direct") p.relinks;
   registryChecks = import ./check-registry.nix;
   llvmReleases = (import ./sources.nix).llvmReleases;
   baseline = (import ./sources.nix).newestLLVM;
@@ -471,10 +486,6 @@ assert let
         && d.linker == lld c.compilerDefinition.version) candidates))
       (builtins.filter (c: c.linker == moldLinker) candidates);
   pairKeys = pairs: lib.uniqueStrings (map builtins.toJSON pairs);
-  expectedDirections = builtins.concatMap (pair: [
-    { destination = pair.left; origin = pair.right; }
-    { destination = pair.right; origin = pair.left; }
-  ]) expectedPairs;
 in p.excluded == [] && expectedPairs != []
   && lib.uniqueStrings (map (c: c.compilerDefinition.version)
     (builtins.filter (c: c.linker == moldLinker) candidates)) == versions
@@ -483,11 +494,6 @@ in p.excluded == [] && expectedPairs != []
   && builtins.all (c: c.compiler == "apple-clang" && c.linker == "apple-modern") references
   && pairKeys p.relinkPairs == pairKeys expectedPairs
   && builtins.length p.relinkPairs == builtins.length expectedPairs
-  && pairKeys (map (r: builtins.removeAttrs r [ "id" ]) p.relinks) == pairKeys expectedDirections
-  && builtins.length p.relinks == builtins.length expectedDirections
-  && builtins.all (r: let a = byId.${r.destination}; b = byId.${r.origin}; in
-    a.app == b.app && a.target == b.target
-    && a.source == b.source && a.appDefinition.kind == "direct" && b.appDefinition.kind == "direct") p.relinks
   ;
 in check "shared-object-linking" "mold" (builtins.attrNames llvmReleases)
   && check "mold-metadata-relink" "mold-apple-metadata-compat" [ "22" ];
