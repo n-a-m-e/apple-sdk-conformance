@@ -4,9 +4,19 @@ The [repository policy](../POLICY.md) applies to every experiment. This guide de
 
 ## Select an experiment
 
-Routine scopes `smoke`, `full` and `experimental` select cumulative, explicitly bounded scenarios in [ci/scenarios.nix](../ci/scenarios.nix). On an approved `experiment/<topic>` branch, use [experiment.example.nix](../experiment.example.nix) as `experiment.nix` and select `focused`. Choose named scenarios, application groups, exact cases or native regression requests. No CI activation, dispatch or lock regeneration without explicit approval.
+Routine scopes `smoke`, `full` and `experimental` select cumulative, explicitly bounded scenarios in [ci/scenarios.nix](../ci/scenarios.nix). On an approved `experiment/<topic>` branch, declare only the intended experiment in `experiment.nix` and select `focused`. For a named scenario, a minimal definition is:
 
-The actual scenario and component catalogs are authoritative. Do not copy their version lists, target inventories or case counts into this guide. Generic controls use the newest eligible pins in [ci/sources.nix](../ci/sources.nix); historical reproduction and ablation experiments retain their explicit inputs. Broad sweeps stay focused.
+```nix
+{
+  name = "framework-release-comparison";
+  hypothesis = "Compare framework payloads across matched LLVM releases";
+  scenarios = [ "framework-llvm-versions" ];
+}
+```
+
+Choose named scenarios, application groups, exact cases or native regression requests as needed. [experiment.example.nix](../experiment.example.nix) is a complete native-layout ablation, not an empty template: copying it unchanged and adding a scenario also selects all of its ablation cases and isolation comparisons. No CI activation, dispatch or lock regeneration without explicit approval.
+
+The actual scenario and component catalogs are authoritative. Do not copy their version lists, target inventories or case counts into this guide. Single-release generic controls use the newest eligible pins in [ci/sources.nix](../ci/sources.nix); cross-release sweeps derive their release inventories from the catalog. Historical reproduction controls retain their original explicit inputs, whereas the native-layout ablation now intentionally sweeps the pinned LLVM catalog. Broad sweeps stay focused.
 
 ### Explicit focused matrices
 
