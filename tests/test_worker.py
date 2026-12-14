@@ -83,9 +83,9 @@ class WorkerTests(unittest.TestCase):
             if name.startswith("source-"):
                 (package / "source").mkdir(exist_ok=True)
             out = (str(package) + "\n").encode()
-        elif args == ["xcodebuild", "-version"]:
+        elif args == ["/usr/bin/xcodebuild", "-version"]:
             out = b"Xcode 26.3\nBuild version 17C529\n"
-        elif args[0] == "xcrun":
+        elif args[0] == "/usr/bin/xcrun":
             out = ({"--show-sdk-version": "26.2", "--show-sdk-build-version": self.sdk_build,
                     "--show-sdk-path": str(self.root / "store")}.get(args[-1], "/native/bin/" + args[-1]) + "\n").encode()
         elif args[:3] == ["nix", "hash", "path"]:
@@ -173,7 +173,7 @@ class WorkerTests(unittest.TestCase):
             pass
         elif args[:3] == ["timeout", "360", "perl"]:
             out = b"native Makefile report\n"
-        elif args[0] == "xcodebuild" and args[-1] == "build":
+        elif args[0] == "/usr/bin/xcodebuild" and args[-1] == "build":
             rc = 1
         elif args[0].endswith("/bin/isim") and args[1] == "build":
             rc = 1
@@ -575,7 +575,7 @@ class WorkerTests(unittest.TestCase):
                     linkerDefinition=dict(self.case["linkerDefinition"], package="llvmPackages_22.lld"))
         self.assertEqual(self.measure(case), (None, 0))
         self.assertTrue(Path("evidence/sdk.nar").is_file())
-        self.assertFalse(any(args[0] == "xcrun" for args, _, _ in self.commands))
+        self.assertFalse(any(args[0] == "/usr/bin/xcrun" for args, _, _ in self.commands))
         self.assertFalse(Path("evidence/xcode.txt").exists())
 
     def test_public_sdk_with_installed_tools_checks_xcode_not_native_sdk(self):
@@ -584,7 +584,7 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(Path("evidence/xcode.txt").is_file())
         self.assertTrue(Path("evidence/sdk.nar").is_file())
         self.assertFalse(Path("evidence/sdk-build.txt").exists())
-        self.assertFalse(any(args[0] == "xcrun" and "--show-sdk-path" in args
+        self.assertFalse(any(args[0] == "/usr/bin/xcrun" and "--show-sdk-path" in args
                              for args, _, _ in self.commands))
 
     def test_open_compiler_suite_on_macos_keeps_selected_llvm(self):
@@ -598,7 +598,7 @@ class WorkerTests(unittest.TestCase):
         toolchain = Path("evidence/toolchain.cmake").read_text()
         self.assertIn(str(self.root / "store/lit-llvm-22/bin/llvm-ar"), toolchain)
         self.assertIn("--ld-path=" + str(self.root / "store/llvm22-upstream/bin/ld64.lld"), toolchain)
-        self.assertFalse(any(args[0] == "xcrun" for args, _, _ in self.commands))
+        self.assertFalse(any(args[0] == "/usr/bin/xcrun" for args, _, _ in self.commands))
 
     def test_native_reference_rejects_wrong_pinned_sdk_build(self):
         self.sdk_build = "unexpected"
@@ -709,7 +709,12 @@ class WorkerTests(unittest.TestCase):
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
                         "builderPackage": "isim-distribution", "swiftPackage": "swift-624"})
         self.assertEqual(self.measure(case), ("build", 1))
-        args, env, _ = next(c for c in self.commands if c[0][0] == "xcodebuild" and c[0][-1] == "build")
+        args, env, _ = next(c for c in self.commands if c[0][0] == "/usr/bin/xcodebuild" and c[0][-1] == "build")
+        self.assertIn(["/usr/bin/xcodebuild", "-version"], [argv for argv, _, _ in self.commands])
+        self.assertIn(["/usr/bin/xcrun", "--sdk", "iphonesimulator", "--find", "clang"],
+                      [argv for argv, _, _ in self.commands])
+        self.assertIn(["/usr/bin/xcrun", "--sdk", "iphonesimulator", "--find", "ld"],
+                      [argv for argv, _, _ in self.commands])
         self.assertIn("-disablePackageRepositoryCache", args)
         self.assertIn("-disableAutomaticPackageResolution", args)
         self.assertEqual(args[args.index("-clonedSourcePackagesDirPath") + 1], str(self.work / "packages"))
@@ -738,7 +743,7 @@ class WorkerTests(unittest.TestCase):
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
                         "builderPackage": "isim-distribution"})
         self.assertEqual(self.measure(case), ("build", 1))
-        args, _, _ = next(c for c in self.commands if c[0][0] == "xcodebuild" and c[0][-1] == "build")
+        args, _, _ = next(c for c in self.commands if c[0][0] == "/usr/bin/xcodebuild" and c[0][-1] == "build")
         self.assertEqual(args[args.index("-sdk") + 1], "iphoneos")
         self.assertEqual(args[args.index("-destination") + 1], "generic/platform=iOS")
         self.assertIn("ARCHS=arm64", args)

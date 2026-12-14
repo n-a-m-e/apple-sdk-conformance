@@ -122,7 +122,9 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         return path
 
     def xcrun(tool):
-        return run("xcrun", "--sdk", sdkname, "--find", tool, capture=True)
+        # Use the Apple system dispatcher, not an executable from the Nix
+        # worker's PATH. DEVELOPER_DIR selects the installed Xcode.
+        return run("/usr/bin/xcrun", "--sdk", sdkname, "--find", tool, capture=True)
 
     def tool(role):
         definition = case[role + "Definition"]
@@ -179,10 +181,10 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             policy = read_json("xcode-policy.json")
             env["DEVELOPER_DIR"] = policy["xcodePath"]
             require(Path(env["DEVELOPER_DIR"]).is_dir(), "missing selected Xcode")
-            run("xcodebuild", "-version", output=evidence / "xcode.txt")
+            run("/usr/bin/xcodebuild", "-version", output=evidence / "xcode.txt")
             if native_sdk:
                 for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
-                    run("xcrun", "--sdk", sdkname, flag, output=evidence / name)
+                    run("/usr/bin/xcrun", "--sdk", sdkname, flag, output=evidence / name)
             validate_xcode(evidence, policy, sdkname if native_sdk else None)
         key = case["source"].get("sourceKey")
         src = Path(".")
@@ -193,7 +195,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         source_root = src.resolve()
         if sdk is not None:
             if native_sdk:
-                root = run("xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
+                root = run("/usr/bin/xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
             else:
                 root = package(f"sdk-{sdk}-{target}")
                 run("nix", "hash", "path", root, output=evidence / "sdk.nar")
@@ -297,7 +299,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
                 destination = "generic/platform=iOS" + (" Simulator" if simulator else "")
-                cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", destination,
+                cmd = ["/usr/bin/xcodebuild", *flags, "-sdk", sdkname, "-destination", destination,
                        "-clonedSourcePackagesDirPath", packages,
                        "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
                 products = derived / "Build/Products" / (configuration + "-" + sdkname)

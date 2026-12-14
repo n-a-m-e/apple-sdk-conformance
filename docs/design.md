@@ -29,7 +29,7 @@ The explicitly authorised Mold metadata compatibility variant is historical, opt
 
 ## Measurement routes
 
-One worker resolves installed or packaged tools, native SDKs or public assembly, pinned fixture sources, and fresh scratch space. Native Xcode identity is checked whenever installed Apple components are used, with SDK version/build checks for installed SDKs. The worker sanitizes inherited tool overrides, including NASM environment arguments, Clang's default-configuration opt-out and Xcode configuration-file and toolchain selectors; installed Apple tools use only the declared developer directory. Case-local Zig and project package caches are disposable. Native commands, paths, input identities and exit status are retained.
+One worker resolves installed or packaged tools, native SDKs or public assembly, pinned fixture sources, and fresh scratch space. Native Xcode identity is checked whenever installed Apple components are used, with SDK version/build checks for installed SDKs. The worker sanitizes inherited tool overrides, including NASM environment arguments, Clang's default-configuration opt-out and Xcode configuration-file and toolchain selectors; installed Apple tool and SDK selection uses the system `/usr/bin/xcrun` and `/usr/bin/xcodebuild` dispatchers with the declared developer directory, not executables resolved through the worker's Nix-modified PATH. Case-local Zig and project package caches are disposable. Native commands, paths, input identities and exit status are retained.
 
 ### Direct applications
 
