@@ -87,7 +87,15 @@ let
     ++ lib.optionals focused (experiment.cases or [])));
   # Keep structural exclusions, but never exclude a suspected build failure.
   # A candidate is executable only when its matching reference is also valid.
-  references = map makeCase (uniqueRequests (map referenceFor
+  # Running on macOS is not sufficient to be an official Apple reference.
+  # Open-toolchain controls are candidates, never reference endpoints.
+  makeReference = request:
+    let c = makeCase request; in
+    if c ? reasons then c
+    else if !(installedTool c.linkerDefinition) || c.id != c.ref then
+      request // { inherit (c) id; reasons = [ "non-native-linker" ]; }
+    else c;
+  references = map makeReference (uniqueRequests (map referenceFor
     (builtins.filter (c: !(c ? reasons)) requestedRows)));
   referencesById = byId references;
   paired = map (c: if c ? reasons then c else
@@ -255,7 +263,10 @@ assert builtins.length references == builtins.length (builtins.attrNames referen
 assert builtins.all (c: applicationsById.${c.id} == c) applicationRows;
 assert !focused || (requestedRows != [] || cases != []);
 assert builtins.length cases == builtins.length (builtins.attrNames casesById);
-assert builtins.all (c: !(c ? ref) || (builtins.hasAttr c.ref casesById && casesById.${c.ref}.host == "macos")) cases;
+assert builtins.all (c: !(c ? ref) || (let ref = casesById.${c.ref}; in
+  builtins.hasAttr c.ref casesById && ref.host == "macos"
+  && !(ref.sdkDefinition ? assembly) && installedTool ref.compilerDefinition
+  && installedTool ref.linkerDefinition && ref.id == ref.ref)) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
 { inherit scope selected cases excluded shards dependencies isolationPairs relinkPairs relinks relinkLinux relinkMacos;

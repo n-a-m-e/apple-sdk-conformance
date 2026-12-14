@@ -179,11 +179,13 @@ let
     name = "invalid-reference"; hypothesis = "Candidates sharing an incompatible Apple baseline remain excluded";
     components = base: {
       linkers.invalid-baseline = base.linkers.mold // { baseline = "mold"; };
+      linkers.open-baseline = base.linkers.mold // { baseline = baselineLinker; };
+      linkers.self-baseline = base.linkers.${baselineLinker} // { baseline = "self-baseline"; };
     };
     applications = [{
       apps = [ "minimal" ]; targets = [ "device" ]; hosts = [ "linux" ];
       sdks = [ mini "scalino-ios" ]; compilers = [ baselineCompiler ];
-      linkers = [ "invalid-baseline" baselineLinker ];
+      linkers = [ "invalid-baseline" "open-baseline" "self-baseline" baselineLinker ];
     }];
   };
   invalidReferencePlan = resolve "focused" invalidReferenceSelection;
@@ -270,10 +272,12 @@ in builtins.all supported suitePlan.cases
 assert validate { experiment = matrixExample; plan = matrixPlan; };
 assert validate { experiment = nativeSelection; plan = nativeOnly; };
 assert validate { experiment = invalidReferenceSelection; plan = invalidReferencePlan; };
-assert builtins.length invalidReferencePlan.excluded == 2;
-assert builtins.all (c: c.linker == "invalid-baseline"
-  && c.reasons == [ "reference-unsupported-linker-host" ]) invalidReferencePlan.excluded;
+assert builtins.length invalidReferencePlan.excluded == 6;
+assert builtins.all (c:
+  c.reasons == (if c.linker == "invalid-baseline" then [ "reference-unsupported-linker-host" ]
+    else [ "reference-non-native-linker" ])) invalidReferencePlan.excluded;
 assert builtins.length (builtins.filter (c: c.host == "macos") invalidReferencePlan.cases) == 1;
+assert builtins.all (c: c.linker == baselineLinker || c.linker == "apple-modern") invalidReferencePlan.cases;
 # Generic regressionCoverage checks exact identities, union and discovery precedence.
 assert validate { experiment = discoverySelection; plan = nativeDiscovery; };
 assert validate { experiment = classicSelection; plan = classicPlan; };
