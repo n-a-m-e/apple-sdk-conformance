@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
+- Focus: coverage — Identify untested or unnecessarily excluded combinations and experiment gaps. Derive generic selections from declared capabilities, keep broad sweeps focused, and check exact requested, excluded and resolved case inventories rather than counts alone. Do not count references, prepared SDK variants or relinks as additional independent public SDK coverage, or exclude an uncertain build merely to improve apparent success.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: parity
-Focus: exceptions
+Focus: coverage
 ```
