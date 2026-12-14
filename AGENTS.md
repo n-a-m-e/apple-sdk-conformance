@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: verification — Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers and regression fixtures of changed interfaces. Distinguish remote commit verification, source inspection, structural checks and executed measurements; do not infer test success from a pushed commit.
+- Focus: refinement — Improve collective direction using evidence of recurring mistakes and conflicting guidance; replace obsolete instructions rather than appending contradictory history, and preserve unique upstream findings with their revision and evidence limits.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: parity
-Focus: verification
+Focus: refinement
 ```
