@@ -21,6 +21,15 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n")
 
 
+def clang_link_flags(definition):
+    # Project builders and CMake both invoke the native Clang driver.
+    interface = definition.get("clangLinkInterface")
+    require(interface in ("darwin", "driver"), "unsupported compiler driver linker interface")
+    flags = definition["linkFlags"]
+    return ["-Wl,-no_adhoc_codesign"] + (flags if interface == "driver" else
+            [arg for flag in flags for arg in ("-Xlinker", flag)])
+
+
 def execute(case, work, log, dependencies, shared_object=None):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
@@ -259,12 +268,11 @@ def execute(case, work, log, dependencies, shared_object=None):
                      "-derivedDataPath", derived, "-disableAutomaticPackageResolution",
                      f"IPHONEOS_DEPLOYMENT_TARGET={deployment}"]
             signing = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
-                       "OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign"]
+                       "OTHER_LDFLAGS=$(inherited) " + shlex.join(clang_link_flags(case["linkerDefinition"]))]
             stage = "toolchain"
             cc, ld = tool("compiler"), tool("linker")
             tools = [cc, ld]
             if native_sdk and native_compiler and native_linker:
-                signing[-1] += " " + " ".join(case["linkerDefinition"]["linkFlags"])
                 if "swiftPackage" in app:
                     tools.append(xcrun("swiftc"))
                 cmd = ["xcodebuild", *flags, "-sdk", sdkname, "-destination", "generic/platform=iOS Simulator",
@@ -273,10 +281,6 @@ def execute(case, work, log, dependencies, shared_object=None):
                 products = derived / "Build/Products" / (configuration + "-" + sdkname)
             else:
                 require(case["host"] == "linux", "selected project builder has no native distribution")
-                # iSim forwards OTHER_LDFLAGS to its native Clang driver.
-                # The selected Darwin linker's flags are direct linker argv.
-                signing[-1] += " " + " ".join(
-                    arg for flag in case["linkerDefinition"]["linkFlags"] for arg in ("-Xlinker", flag))
                 dist = package(app["builderPackage"])
                 prepend_path(ld.parent, cc.parent)
                 env.update(CLANG=str(cc), ISIM_SDK=str(root), ISIM_MIN_IOS=deployment, ISIM_BUILD_VERBOSE="1")
@@ -310,16 +314,9 @@ def execute(case, work, log, dependencies, shared_object=None):
                 prepend_path(llvm)
                 cxx = cc.parent / "clang++"
                 ar, ranlib, strip = (llvm / name for name in ("llvm-ar", "llvm-ranlib", "llvm-strip"))
-            # The selected linker declares its Clang driver interface,
-            # independently of host or package origin. Standalone commands
-            # cannot be substituted for a compatible compiler-driver link.
-            interface = definition.get("clangLinkInterface")
-            require(interface in ("darwin", "driver"), "unsupported compiler driver linker interface")
             linkflags = shlex.join(
                 ([] if native_compiler and native_linker else [f"--ld-path={ld}"])
-                + ["-Wl,-no_adhoc_codesign"]
-                + (definition["linkFlags"] if interface == "driver" else
-                   [arg for flag in definition["linkFlags"] for arg in ("-Xlinker", flag)]))
+                + clang_link_flags(definition))
             sysroot = root
             if not native_sdk:
                 sysroot = work / ("iPhoneSimulator.sdk" if simulator else "iPhoneOS.sdk")

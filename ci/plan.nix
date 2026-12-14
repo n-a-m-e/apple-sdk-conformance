@@ -32,7 +32,8 @@ let
       ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
       ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
       ++ lib.optional (isSuite && !installedTool cc && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
-      ++ lib.optional (isSuite && !(builtins.elem (l.clangLinkInterface or null) [ "darwin" "driver" ]))
+      ++ lib.optional ((isSuite || a.kind == "xcode-project")
+        && !(builtins.elem (l.clangLinkInterface or null) [ "darwin" "driver" ]))
         "unsupported-compiler-driver-linker-interface"
       # The original project builders are iSim's Linux distribution and
       # installed Xcode. Do not silently substitute the latter's toolchain.

@@ -150,6 +150,9 @@ let
   matrixPlan = resolve "focused" matrixExample;
   projectSelection = {
     name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
+    components = base: {
+      linkers.no-project-driver-interface = builtins.removeAttrs base.linkers.${baselineLinker} [ "clangLinkInterface" ];
+    };
     applications = [{
       apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" zigSDK ]; hosts = [ "linux" ];
       compilers = map clang comparisonVersions;
@@ -161,6 +164,8 @@ let
         compiler = baselineCompiler; linker = baselineLinker; }
       { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios"; host = "linux";
         compiler = baselineCompiler; linker = "mold"; }
+      { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios"; host = "linux";
+        compiler = baselineCompiler; linker = "no-project-driver-interface"; }
     ];
   };
   projectToolchains = resolve "focused" projectSelection;
@@ -257,7 +262,7 @@ in builtins.all (sdk:
 assert sample.excluded == [];
 assert validate { experiment = projectSelection; plan = projectToolchains; };
 assert lib.sort builtins.lessThan (map (c: builtins.concatStringsSep "," c.reasons) projectToolchains.excluded)
-  == [ "unsupported-fixture-linker" "unsupported-fixture-target" ];
+  == [ "unsupported-compiler-driver-linker-interface" "unsupported-fixture-linker" "unsupported-fixture-target" ];
 assert validate { experiment = suiteSelection; plan = suitePlan; };
 # The shared coverage check verifies exact requested identities. Check the
 # fixture's eligibility independently, rather than its current matrix size.

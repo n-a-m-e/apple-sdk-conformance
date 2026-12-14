@@ -572,7 +572,8 @@ class WorkerTests(unittest.TestCase):
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference", host="macos", target="simulator", triple="x86_64-apple-ios17.0-simulator",
                     compiler="apple-clang", linker="apple-modern",
                     compilerDefinition=self.case["compilerDefinition"],
-                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "linkFlags": ["-Wl,-ld_new"]},
+                    linkerDefinition={"executable": "ld", "versionArgs": ["-v"], "clangLinkInterface": "driver",
+                                      "linkFlags": ["-Wl,-ld_new"]},
                     source={"sourceKey": "isim"}, appDefinition={
                         "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
                         "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
@@ -585,6 +586,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(args[args.index("-derivedDataPath") + 1], str(self.work / "derived"))
         self.assertIn("IPHONEOS_DEPLOYMENT_TARGET=17.0", args)
         self.assertIn("ARCHS=x86_64", args)
+        self.assertIn("OTHER_LDFLAGS=$(inherited) -Wl,-no_adhoc_codesign -Wl,-ld_new", args)
         self.assertEqual(Path("evidence/sdk-build.txt").read_text().strip(), self.sdk_build)
         self.assertFalse(any(k.startswith("ISIM_") for k in env))
 
