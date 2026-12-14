@@ -359,9 +359,18 @@ in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
 assert let
   p = focusedPlan "shared-object-linking";
   byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
-  expectedPairs = builtins.concatMap (left: map (right: { left = left.id; right = right.id; })
-    (builtins.filter (right: left.id < right.id && left.app == right.app
-      && left.target == right.target && left.source == right.source) p.cases)) p.cases;
+  candidates = builtins.filter (c: c.host == "linux") p.cases;
+  references = builtins.filter (c: c.host == "macos") p.cases;
+  # Each version's ordinary Mold and matched LLD share the Apple reference.
+  # Historical emulation is an additional group with the original LLD and
+  # reference, not a reason to pair unrelated releases or ordinary Mold.
+  ordered = a: b: if a.id < b.id then { left = a.id; right = b.id; }
+    else { left = b.id; right = a.id; };
+  expectedPairs = (map (c: ordered c byId.${c.ref}) candidates)
+    ++ builtins.concatMap (c: map (d: ordered c d)
+      (builtins.filter (d: d.target == c.target && d.compiler == c.compiler
+        && d.linker == lld c.compilerDefinition.version) candidates))
+      (builtins.filter (c: builtins.elem c.linker [ "mold" "mold-apple-metadata-compat" ]) candidates);
   pairKeys = pairs: lib.uniqueStrings (map builtins.toJSON pairs);
   expectedDirections = builtins.concatMap (pair: [
     { destination = pair.left; origin = pair.right; }
@@ -375,8 +384,13 @@ assert let
       == lib.sort builtins.lessThan (builtins.concatMap (shard: map (replica:
           shard.id + ":" + toString replica) [ 1 2 ]) selected);
 in p.excluded == [] && expectedPairs != []
-  && builtins.all (c: c.compilerDefinition.release == llvmReleases."22")
-    (builtins.filter (c: c.host == "linux") p.cases)
+  && lib.uniqueStrings (map (c: c.compilerDefinition.version)
+    (builtins.filter (c: c.linker == "mold") candidates)) == builtins.attrNames llvmReleases
+  && lib.uniqueStrings (map (c: c.compilerDefinition.version)
+    (builtins.filter (c: c.linker == "mold-apple-metadata-compat") candidates)) == [ "22" ]
+  && builtins.all (c: c.linker == "mold" || c.linker == "mold-apple-metadata-compat"
+    || c.linker == lld c.compilerDefinition.version) candidates
+  && builtins.all (c: c.compiler == "apple-clang" && c.linker == "apple-modern") references
   && pairKeys p.relinkPairs == pairKeys expectedPairs
   && builtins.length p.relinkPairs == builtins.length expectedPairs
   && pairKeys (map (r: builtins.removeAttrs r [ "id" ]) p.relinks) == pairKeys expectedDirections

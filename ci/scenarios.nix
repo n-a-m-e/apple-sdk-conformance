@@ -10,8 +10,8 @@ let
   sources = import ./sources.nix;
   versions = builtins.attrNames sources.llvmReleases;
   baseline = sources.newestLLVM;
-  # Only the historical Mold reproduction and shared-object control retain
-  # the original release. Routine and generic controls use the catalog.
+  # Only explicit historical Mold controls retain the original release.
+  # Routine and generic controls use the catalog.
   historicalLLVM = "22";
   clang = version: "llvm" + version + "-clang";
   lld = version: "llvm" + version + "-upstream";
@@ -126,7 +126,12 @@ in {
   };
   # Deliberate relinks are separate from the fresh compilation cases.
   shared-object-linking = {
-    sharedObjects = [
+    sharedObjects = map (version:
+      (linux [ "minidarwin-21-aligned" ] both [ "mold" (lld version) ]) // {
+        apps = [ "handmade" ]; compilers = [ (clang version) ];
+      }) versions ++ [
+      # Preserve the opt-in historical writer-identity diagnostic, without
+      # making it a prerequisite of ordinary shared-object comparisons.
       ((linux [ "minidarwin-21-aligned" ] both [ "mold-apple-metadata-compat" (lld historicalLLVM) ]) // {
         apps = [ "handmade" ]; compilers = [ (clang historicalLLVM) ];
       })
