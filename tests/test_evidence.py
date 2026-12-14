@@ -589,6 +589,19 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong packaged LLVM version"):
             check("22.1.8")
 
+    def test_native_llvm_configuration_uses_the_same_validation(self):
+        from verify import llvm_configuration
+        config = self.root / "llvm-config.txt"
+        valid = ["18.1.8", "AArch64 X86", "OFF", "Release", "x86_64-linux-gnu", "YES", "shared"]
+        config.write_text("\n".join(valid) + "\n")
+        self.assertEqual(llvm_configuration(self.root, "llvmorg-18.1.8"), valid)
+        for index, value in ((2, "unknown"), (6, "unknown")):
+            broken = valid.copy()
+            broken[index] = value
+            config.write_text("\n".join(broken) + "\n")
+            with self.assertRaisesRegex(ValueError, "wrong packaged LLVM configuration"):
+                llvm_configuration(self.root, "llvmorg-18.1.8")
+
     def test_native_filecheck_ignores_inherited_options(self):
         from verify import inspect_unsigned
         with patch.dict("os.environ", {"FILECHECK_OPTS": "--allow-empty"}), \

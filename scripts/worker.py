@@ -14,7 +14,7 @@ import traceback
 from ninja_evidence import completed_paths, executable_paths
 from verify import (application, check_run, digest, manifest_names, read_evidence,
                     read_json, require, source_identity, installed_sdk, installed_tool, needs_xcode, ios_target,
-                    validate_xcode, planned_cases, result_root)
+                    validate_xcode, planned_cases, result_root, llvm_configuration, llvm_package_inventory)
 
 
 def write_json(path, value):
@@ -391,14 +391,12 @@ def execute(case, work, log, dependencies, shared_object=None):
             llvm_config = dev / "bin/llvm-config"
             run(llvm_config, "--version", "--targets-built", "--assertion-mode", "--build-mode",
                 "--host-target", "--has-rtti", "--shared-mode", output=evidence / "llvm-config.txt")
-            version, targets, assertions, mode, host, rtti, linkage = (evidence / "llvm-config.txt").read_text().splitlines()
-            require(version == case["source"]["release"].removeprefix("llvmorg-")
-                    and assertions in ("ON", "OFF") and linkage in ("shared", "static"),
-                    "wrong packaged LLVM configuration")
+            _, targets, assertions, mode, host, rtti, linkage = llvm_configuration(
+                evidence, case["source"]["release"])
             packages = {llvm, dev}
             packages.update(executable.parent.parent for executable in selected.values())
             run("nix", "path-info", "--json", *sorted(packages), output=evidence / "llvm-tools.json")
-            require(set(read_json(evidence / "llvm-tools.json")) == set(map(str, packages)),
+            require(set(llvm_package_inventory(evidence)) == set(map(str, packages)),
                     "wrong native LLVM package inventory")
             for label, executable in selected.items():
                 run(executable, "--version", output=evidence / f"{label}-version.txt")

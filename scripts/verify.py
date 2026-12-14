@@ -409,6 +409,25 @@ def classic_regression(case, data):
     return {"status": "complete", "exit": data["exit"]}
 
 
+def llvm_configuration(root, release):
+    config = (root / "llvm-config.txt").read_text().splitlines()
+    require(len(config) == 7 and config[0] == release.removeprefix("llvmorg-"),
+            "wrong packaged LLVM version")
+    require(config[2] in ("ON", "OFF") and config[6] in ("shared", "static"),
+            "wrong packaged LLVM configuration")
+    return config
+
+
+def llvm_package_inventory(root):
+    packages = read_json(root / "llvm-tools.json")
+    require(isinstance(packages, dict) and len(packages) >= 2
+            and all(Path(path).is_absolute() and isinstance(info, dict)
+                    and re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", info.get("narHash", ""))
+                    and type(info.get("narSize")) is int and info["narSize"] > 0
+                    for path, info in packages.items()), "invalid native LLVM package inventory")
+    return packages
+
+
 def regression(case, data):
     root, m = data["root"], data["manifest"]
     stage = data["stage"]
@@ -431,15 +450,8 @@ def regression(case, data):
         return classic_regression(case, data)
     # Native Nix path-info records the NAR identity of every selected package,
     # including Clang or LLD; no separate linker-only checksum is necessary.
-    packages = read_json(root / "llvm-tools.json")
-    require(isinstance(packages, dict) and len(packages) >= 2
-            and all(Path(path).is_absolute() and isinstance(info, dict)
-                    and re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", info.get("narHash", ""))
-                    and type(info.get("narSize")) is int and info["narSize"] > 0
-                    for path, info in packages.items()), "invalid native LLVM package inventory")
-    config = (root / "llvm-config.txt").read_text().splitlines()
-    release = case["source"]["release"].removeprefix("llvmorg-")
-    require(len(config) == 7 and config[0] == release, "wrong packaged LLVM version")
+    llvm_package_inventory(root)
+    llvm_configuration(root, case["source"]["release"])
     if "compiler" in case:
         require(re.search(r"\bclang version " + re.escape(case["compilerDefinition"]["release"]) + r"(?![0-9.])",
                           (root / "clang-version.txt").read_text()), "wrong Clang version")
