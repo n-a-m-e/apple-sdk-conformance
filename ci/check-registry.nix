@@ -22,6 +22,10 @@ assert rejects (base: { linkers.apple-clang = base.linkers.mold; });
 assert rejects (base: { compilers.installed-control = base.compilers.apple-clang; });
 assert rejects (base: { compilers.invalid-companions =
   base.compilers."llvm${sources.newestLLVM}-clang" // { llvmToolsVersion = "unregistered"; }; });
+assert rejects (base: { compilers.invalid-architecture =
+  base.compilers.nasm // { architectures = [ "unknown" ]; }; });
+assert rejects (base: { compilers.empty-architectures =
+  base.compilers.nasm // { architectures = []; }; });
 assert rejects (base: { sdks.installed-control = base.sdks.apple; });
 assert builtins.deepSeq narLock true;
 assert let
@@ -117,10 +121,7 @@ assert builtins.all (v: builtins.hasAttr (sources.llvmPackage v "llvm").nixpkgs 
 assert builtins.all (v: builtins.hasAttr v sources.llvmReleases)
   (builtins.attrValues sources.lock.buildLLVM);
 assert builtins.all (d: d.compileSteps != [] && builtins.all
-  (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps
-  && (!(d ? architectures) || (d.architectures != []
-    && builtins.all (arch: builtins.elem arch [ "arm64" "x86_64" ]) d.architectures)))
-  (builtins.attrValues registry.compilers);
+  (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand
   && (!(d ? clangLinkInterface) || builtins.elem d.clangLinkInterface [ "darwin" "driver" ]))
   (builtins.attrValues registry.linkers);

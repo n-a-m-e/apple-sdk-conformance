@@ -692,15 +692,16 @@ assert let
     name = "assembler-architectures";
     hypothesis = "Do not schedule x86 assemblers for ARM fixtures";
     applications = [{
-      apps = [ "minimal" ]; sdks = [ "scalino-ios" ]; targets = [ "device" "simulator" "simulator-arm64" ];
+      apps = [ "minimal" ]; sdks = [ "scalino-ios" ]; targets = [ "device" "simulator" "simulator-arm64" "unknown" ];
       hosts = [ "linux" ]; compilers = [ "nasm" "yasm" ]; linkers = [ baselineLinker ];
     }];
   };
   p = resolve "focused" e;
 in validate { experiment = e; plan = p; }
-  && builtins.length p.excluded == 4
-  && builtins.all (c: c.reasons == [ "unsupported-compiler-architecture" ]
-    && c.target != "simulator") p.excluded
+  && builtins.length p.excluded == 6
+  && builtins.all (c: c.target != "simulator" && c.reasons ==
+    (if c.target == "unknown" then [ "unsupported-fixture-target" "unsupported-target" ]
+     else [ "unsupported-compiler-architecture" ])) p.excluded
   && builtins.length p.cases == 3
   && builtins.all (c: c.target == "simulator") p.cases;
 # Every optimisation profile receives the same compiler sweep on both SDKs;

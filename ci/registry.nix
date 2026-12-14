@@ -13,6 +13,8 @@ let
     assert builtins.match "patches/[A-Za-z0-9._/-]+[.]patch" path != null;
     assert builtins.match "(.*[/])?[.][.](/.*)?" path == null;
     { inherit path; sha256 = builtins.hashFile "sha256" (../. + "/${path}"); };
+  targetArchitectures = map (triple: builtins.head (builtins.match "([^-]+)-.*" triple))
+    (builtins.attrValues (import ../minimal-build-profiles.nix).handmade.targets);
   normalize = definition:
     let
       patches = map localPatch (definition.patches or []);
@@ -22,6 +24,9 @@ let
     assert !(definition ? llvmToolsVersion)
       || (builtins.isString definition.llvmToolsVersion
         && builtins.hasAttr definition.llvmToolsVersion sources.llvmReleases);
+    assert !(definition ? architectures) || (builtins.isList definition.architectures
+      && definition.architectures != []
+      && builtins.all (arch: builtins.elem arch targetArchitectures) definition.architectures);
     definition // { inherit patches upstreamPatches; };
   # Focused fixtures use the same worker routes and locked source inputs
   # as catalog fixtures; there is no experiment-specific builder.
