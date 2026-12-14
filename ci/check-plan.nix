@@ -90,7 +90,7 @@ let
         // lib.optionalAttrs (a ? file) {
           file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" c.triple)) ] a.file;
         })
-      && c.profile.metadataFlags == lib.optionals (c.host == "linux") (a.metadataFlags or [])
+      && c.profile.metadataFlags == lib.optionals (c.host == "linux" || c.compilerDefinition ? package) (a.metadataFlags or [])
       && builtins.elem a.kind [ "direct" "xcode-project" ]
       && builtins.elem "executable" c.products
       && (builtins.elem "main.o" c.products) == (a.kind == "direct")
@@ -329,6 +329,14 @@ in diagnostic.patches == linkers.mold.patches ++ [ (builtins.elemAt diagnostic.p
   && lib.uniqueStrings (map (c: c.linker) candidates) == [ "mold" "mold-apple-metadata-compat" ]
   && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern") candidates
   && builtins.all (c: c.linker != "mold-apple-metadata-compat") (focusedPlan "alternative-linkers").cases;
+assert let
+  p = focusedPlan "component-isolation";
+  byId = builtins.listToAttrs (map (c: { name = c.id; value = c; }) p.cases);
+  kinds = lib.uniqueStrings (map (pair: builtins.concatStringsSep "+" pair.changed) p.isolationPairs);
+in p.excluded == [] && kinds == [ "compiler" "host" "host+sdk" "linker" "sdk" ]
+  && builtins.all (pair: byId.${pair.left}.app == byId.${pair.right}.app
+    && byId.${pair.left}.target == byId.${pair.right}.target) p.isolationPairs
+  && builtins.all (entry: entry.plan.isolationPairs == []) (builtins.filter (entry: entry.plan.scope != "focused") plans);
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];

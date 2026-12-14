@@ -17,6 +17,7 @@ let
     };
   };
   linux = system == "x86_64-linux";
+  host = if linux then "linux" else "macos";
   sources = import ./sources.nix;
   # A native Nix linkFarm exposes the pinned source as a dependency closure
   # without copying it. Hestia can distribute that closure using its matrix.
@@ -161,12 +162,12 @@ let
       if patches == [] && keepPackaging then base else base.overrideAttrs (old: {
         patches = (if keepPackaging then old.patches or [] else []) ++ patches;
       }))
-    (filterAttrs (_: d: builtins.elem "linux" d.hosts)
+    (filterAttrs (_: d: builtins.elem host d.hosts && (d ? package || d ? sourceKey))
       (registry.compilers // registry.linkers));
   sdkPackages = concatMapAttrs (sdk: def: genAttrs' def.targets (target:
     nameValuePair ("sdk-" + sdk + "-" + target) (import ./sdk.nix {
       inherit sdk target pkgs inputs distributionPackages def;
-    }))) (filterAttrs (_: d: d.host == "linux") registry.sdks);
+    }))) (filterAttrs (_: d: d.host == host && d ? assembly) registry.sdks);
   suite = import ./lit-suite.nix;
   llvmFor = version: (sources.packageSet pkgs inputs (sources.llvmNixpkgs version))."llvmPackages_${version}";
   llvmTools = genAttrs' (builtins.attrNames sources.llvmReleases) (version:
@@ -183,7 +184,7 @@ in
 {
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [ python3 diffutils llvmPackages_21.llvm file ]);
-} // sourcePackages // (if linux then llvmTools // toolPackages // sdkPackages // sitePackages // distributionPackages // {
+} // sourcePackages // toolPackages // sdkPackages // (if linux then llvmTools // sitePackages // distributionPackages // {
   inherit (pkgs) nix-eval-jobs actionlint zizmor diffoscope;
   # Pinned Nixpkgs already builds Swift 6.2.4 as its stage-2 bootstrap.
   # Treat it as a candidate, not as the Swift.org release binary.

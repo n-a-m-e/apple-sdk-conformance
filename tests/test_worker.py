@@ -394,6 +394,15 @@ class WorkerTests(unittest.TestCase):
         for kind in ("C", "CXX", "EXE_LINKER"):
             self.assertIn(f"-DTEST_SUITE_EXTRA_{kind}_FLAGS=-O2 -flto=thin", configure)
 
+    def test_public_sdk_and_open_tools_on_macos_use_pinned_packages(self):
+        case = dict(self.case, host="macos", sdkDefinition={"assembly": {"kind": "archive"}},
+                    compilerDefinition=dict(self.case["compilerDefinition"], package="llvmPackages_22.clang-unwrapped"),
+                    linkerDefinition=dict(self.case["linkerDefinition"], package="llvmPackages_22.lld"))
+        self.assertEqual(self.measure(case), (None, 0))
+        self.assertTrue(Path("evidence/sdk.nar").is_file())
+        self.assertFalse(any(args[0] == "xcrun" for args, _, _ in self.commands))
+        self.assertFalse(Path("evidence/xcode.txt").exists())
+
     def test_native_reference_rejects_wrong_pinned_sdk_build(self):
         self.sdk_build = "unexpected"
         case = dict(self.case, sdk="native-reference", host="macos")

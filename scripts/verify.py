@@ -228,7 +228,7 @@ def application(case, data):
     if outcome["status"] == "unavailable" and not retained:
         return outcome
     required = {"tools.sha256"}
-    if case["host"] == "macos":
+    if case["host"] == "macos" and "assembly" not in case.get("sdkDefinition", {}):
         required.update(("xcode.txt", "sdk-version.txt", "sdk-build.txt"))
     else:
         required.add("sdk.nar")
@@ -446,7 +446,7 @@ def main():
             continue
         names = product_names(case)
         row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names), differences)
-        if case["host"] == "linux":
+        if case["id"] != case["ref"]:
             ref = definitions[case["ref"]]
             names = sorted(names | product_names(ref))
             row["referenceMatches"] = [
@@ -455,11 +455,32 @@ def main():
                 for i in (1, 2) for j in (1, 2)
             ]
 
+    isolation = []
+    for pair in plan.get("isolationPairs", []):
+        left, right = (definitions[pair[key]] for key in ("left", "right"))
+        names = sorted(product_names(left) | product_names(right))
+        rows = []
+        for i in (1, 2):
+            for j in (1, 2):
+                a, b = products(left, i), products(right, j)
+                # A fixed public SDK means identical verified sysroot contents,
+                # not simply the same recipe or catalog name.
+                sdk_equal = None
+                if "sdk" not in pair["changed"] and "assembly" in left["sdkDefinition"]:
+                    paths = [root / "sdk.nar" for root, _ in (a, b)]
+                    if all(p.is_file() for p in paths) and all(h.get("main.o") for _, h in (a, b)):
+                        sdk_equal = equal(*paths)
+                rows.append({"leftReplica": i, "rightReplica": j, "fixedSdkMatches": sdk_equal,
+                             "matches": product_matches(a, b, names, differences)})
+        isolation.append(pair | {"replicas": rows})
+
     all_measured = bool(cases) and all(
         o["status"] in ("complete", "build-failed") for row in observations.values() for o in row["replicas"])
     report = Path("report")
     report.mkdir(exist_ok=True)
     summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
+    if isolation:
+        summary["isolationComparisons"] = isolation
     (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
     diagnose_differences(report, differences)
     if not all_measured:

@@ -300,6 +300,17 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong retained executable inventory"):
             application(case, data)
 
+    def test_public_sdk_on_macos_requires_public_sdk_evidence(self):
+        case = {"host": "macos", "sdkDefinition": {"assembly": {"kind": "archive"}},
+                "products": ["main.o"], "triple": "arm64-apple-ios17.0"}
+        data = {"root": self.root, "manifest": dict.fromkeys(("tools.sha256", "main.o"), "hash"),
+                "stage": None, "exit": 0}
+        with self.assertRaisesRegex(ValueError, "missing application inputs"):
+            application(case, data)
+        data["manifest"]["sdk.nar"] = "hash"
+        with patch("verify.inspect_unsigned"):
+            self.assertEqual(application(case, data)["status"], "complete")
+
     def test_rejected_project_requires_all_native_inputs(self):
         case = {"sdk": "isim", "host": "linux", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},
                 "products": ["executable", "payload.tar"]}

@@ -11,6 +11,11 @@ let
     hosts = [ "linux" ]; baseline = "apple-clang";
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [];
   };
+  llvmCompiler = version: native ("llvmPackages_" + version + ".clang-unwrapped") "clang" // {
+    nixpkgs = sources.llvmNixpkgs version;
+    inherit version;
+    release = sources.llvmReleases.${version};
+  };
   assemblerTargets = {
     arm64 = { assemblerArch = "aarch64"; };
     x86_64 = { assemblerArch = "x86-64"; };
@@ -43,6 +48,8 @@ in {
     compileSteps = [[ "{compiler}" "-a" "{assemblerArch}" "-f" "macho" "-o" "{object}" "{source}" ]];
   };
   apple-clang = { hosts = [ "macos" ]; baseline = "apple-clang"; executable = "clang"; compileSteps = driver []; };
+  # Same locked open compiler definition on the other host, only for controls.
+  llvm22-clang-macos = llvmCompiler "22" // { hosts = [ "macos" ]; };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
   value = native sources.zigReleases.${version}.package "zig" // {
@@ -50,9 +57,5 @@ in {
     compileSteps = driver [ "cc" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
-  value = native ("llvmPackages_" + version + ".clang-unwrapped") "clang" // {
-    nixpkgs = sources.llvmNixpkgs version;
-    inherit version;
-    release = sources.llvmReleases.${version};
-  };
+  value = llvmCompiler version;
 }) versions)

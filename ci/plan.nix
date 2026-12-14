@@ -48,7 +48,7 @@ let
        inherit (a) directories flags;
      } else {
        profile = { inherit (profile) sdkVersion;
-         metadataFlags = lib.optionals (s.host == "linux") (a.metadataFlags or []); };
+         metadataFlags = lib.optionals (s.host == "linux" || cc ? package) (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {
@@ -91,6 +91,27 @@ let
   applicationRows = eligible ++ builtins.filter (c: !(c ? reasons)) references;
   applicationsById = byId applicationRows;
   applicationCases = builtins.attrValues applicationsById;
+  # Only explicitly selected control fixtures participate in these comparisons.
+  controlCases = scenario:
+    let requests = if builtins.elem scenario selected then
+      builtins.concatMap expand scenarios.${scenario}.applications else [];
+        keys = lib.uniqueStrings (map caseId (requests ++ map referenceFor requests));
+    in map (id: applicationsById.${id}) (builtins.filter (id: builtins.hasAttr id applicationsById) keys);
+  controlDimensions = c: {
+    inherit (c) host;
+    sdk = builtins.removeAttrs c.sdkDefinition [ "host" ];
+    compiler = builtins.removeAttrs c.compilerDefinition [ "hosts" ];
+    linker = builtins.removeAttrs c.linkerDefinition [ "hosts" ];
+  };
+  isolationCases = controlCases "component-isolation";
+  isolationPairs = builtins.concatMap (left: lib.concatMap (right:
+    let a = controlDimensions left; b = controlDimensions right;
+        changed = builtins.filter (key: a.${key} != b.${key}) (builtins.attrNames a);
+    in lib.optional (left.id < right.id && left.app == right.app && left.target == right.target
+      && left.profile == right.profile
+      && (builtins.length changed == 1 || changed == [ "host" "sdk" ]))
+      { inherit changed; left = left.id; right = right.id; }
+  ) isolationCases) isolationCases;
   suite = import ./lit-suite.nix;
   # lit owns test formats and discovery; only constrain paths to the source tree.
   safeTestPath = path: builtins.match "([A-Za-z0-9_+-][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*" path != null;
@@ -204,7 +225,7 @@ assert builtins.length cases == builtins.length (builtins.attrNames casesById);
 assert builtins.all (c: !(c ? ref) || (builtins.hasAttr c.ref casesById && casesById.${c.ref}.host == "macos")) cases;
 assert builtins.all (m: builtins.length m.include <= 256) [ linux macos ];
 assert builtins.sort builtins.lessThan (builtins.concatMap (s: s.caseIds) shards) == builtins.sort builtins.lessThan (ids cases);
-{ inherit scope selected cases excluded shards dependencies;
+{ inherit scope selected cases excluded shards dependencies isolationPairs;
   experiment = if focused then { inherit (experiment) name hypothesis; } else null;
   inherit linux macos;
 }

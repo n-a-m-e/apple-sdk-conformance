@@ -48,6 +48,7 @@ let
       value = upstream version // llvmVariants.${suffix};
     }) (builtins.attrNames llvmVariants)) versions);
 in {
+  llvm22-upstream-macos = upstream "22" // { hosts = [ "macos" ]; };
   apple-modern = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-modern";
     executable = "ld"; linkFlags = [ "-Wl,-ld_new" ]; };
   apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";

@@ -103,6 +103,22 @@ in {
         [ "mold-apple-metadata-compat" ]) // { apps = [ "handmade" ]; })
     ];
   };
+  # Fixed-component controls use the same fixture, explicit open compiler
+  # metadata, and the same verified public SDK recipe on either host.
+  component-isolation = {
+    applications = [
+      ((linux [ "minidarwin-21-aligned" ] both [ "llvm22-upstream" "mold" ]) // { apps = [ "handmade" ]; })
+      ((linux [ "minidarwin-21-aligned" ] both [ "llvm22-upstream" ]) // {
+        apps = [ "handmade" ]; compilers = [ "llvm21-clang" ];
+      })
+      ((linux [ "isim" ] sim [ "llvm22-upstream" ]) // { apps = [ "handmade" ]; })
+      {
+        apps = [ "handmade" ]; targets = both;
+        sdks = [ "apple" "minidarwin-21-aligned-macos" ];
+        compilers = [ "llvm22-clang-macos" ]; linkers = [ "llvm22-upstream-macos" ];
+      }
+    ];
+  };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
     applications = [

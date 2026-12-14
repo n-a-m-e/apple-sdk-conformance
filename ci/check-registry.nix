@@ -23,7 +23,8 @@ assert builtins.all (d:
     targets = builtins.sort builtins.lessThan d.targets;
     maps = builtins.attrValues (builtins.intersectAttrs { assets = null; } d)
       ++ builtins.attrValues (builtins.intersectAttrs { triples = null; builds = null; } a);
-  in (d.host == "linux") == (d ? assembly)
+  in (d.host != "linux" || d ? assembly)
+  && (!(d ? assembly) || d.host == "linux" || d.assembly.kind == "archive")
   && builtins.all (m: builtins.attrNames m == targets) maps
   && ((a.kind or null) != "make" || (a.tools != []
     && builtins.all (b: b.buildFlags != [] && b.layout != {}) (builtins.attrValues a.builds))))
@@ -33,7 +34,7 @@ assert builtins.all (d:
 assert builtins.all (d: let p = d.stubPreparation; in
   !(d ? stubPreparation) || (builtins.hasAttr p.base registry.sdks
     && !(registry.sdks.${p.base} ? stubPreparation)
-    && builtins.removeAttrs d [ "stubPreparation" ] == registry.sdks.${p.base}
+    && builtins.removeAttrs d [ "stubPreparation" "host" ] == builtins.removeAttrs registry.sdks.${p.base} [ "host" ]
     && builtins.elem (builtins.attrNames p) [ [ "base" ] [ "base" "versions" ] ]
     && (!(p ? versions) || (builtins.length p.versions == 2
       && builtins.all (v: builtins.match "[0-9]+[.][0-9]+[.][0-9]+" v != null) p.versions)))

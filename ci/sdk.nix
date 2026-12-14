@@ -69,7 +69,7 @@ let
       }) upstream.outPath
     else assemble a treeSource;
   patches = import ./patches.nix { inherit pkgs; definition = def; };
-in assert def.host == "linux" && builtins.elem target def.targets;
+in assert def ? assembly && builtins.elem target def.targets;
 if patches == [] && !(def ? stubPreparation) then original else pkgs.applyPatches ({
   name = sdk + "-patched";
   src = original;

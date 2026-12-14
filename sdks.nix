@@ -23,6 +23,12 @@ let
         targets = builtins.attrNames mini.versions.${version}.assets;
       };
   }) (builtins.attrNames mini.versions));
+  miniAligned = miniReleases.minidarwin-21 // {
+    stubPreparation = {
+      base = "minidarwin-21";
+      versions = [ "1356.0.0" "1.0.0" ];
+    };
+  };
   open = sources.sdkReleases.osxcross-open;
   openReleases = builtins.listToAttrs (builtins.concatMap (version:
     map (variant: {
@@ -189,12 +195,8 @@ in {
     minidarwin-21-retargeted = miniReleases.minidarwin-21 // {
       stubPreparation.base = "minidarwin-21";
     };
-    minidarwin-21-aligned = miniReleases.minidarwin-21 // {
-      stubPreparation = {
-        base = "minidarwin-21";
-        versions = [ "1356.0.0" "1.0.0" ];
-      };
-    };
+    minidarwin-21-aligned = miniAligned;
+    minidarwin-21-aligned-macos = miniAligned // { host = "macos"; };
   }
   // builtins.listToAttrs (map (version: {
     name = "llvm" + version + "-simulator-fixture";

@@ -86,7 +86,7 @@ def execute(case, work, log, dependencies):
     def tool(role):
         definition = case[role + "Definition"]
         executable = definition["executable"]
-        if case["host"] == "macos":
+        if case["host"] == "macos" and not ("package" in definition or "sourceKey" in definition):
             return Path(xcrun(executable))
         return package(case[role]) / "bin" / executable
 
@@ -134,7 +134,8 @@ def execute(case, work, log, dependencies):
             processor = {"arm64": "aarch64", "x86_64": "x86_64"}[arch]
             abi_suffix = "-simulator" if simulator else ""
         reference = case["host"] == "macos"
-        if reference:
+        native_sdk = reference and "assembly" not in case.get("sdkDefinition", {})
+        if native_sdk:
             policy = json.loads(run("nix", "eval", "--json", "--file", "xcode-policy.nix", capture=True))
             env["DEVELOPER_DIR"] = policy["xcodePath"]
             require(Path(env["DEVELOPER_DIR"]).is_dir(), "missing selected Xcode")
@@ -156,7 +157,7 @@ def execute(case, work, log, dependencies):
             run("nix", "hash", "path", src, output=evidence / "source.nar")
         source_root = src.resolve()
         if sdk is not None:
-            if reference:
+            if native_sdk:
                 root = run("xcrun", "--sdk", sdkname, "--show-sdk-path", capture=True)
             else:
                 root = package(f"sdk-{sdk}-{target}")
