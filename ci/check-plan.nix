@@ -265,7 +265,14 @@ assert builtins.all validate plans;
 assert builtins.all (field:
   let ids = rows: lib.uniqueStrings (map (c: c.id) rows);
   in ids combined.plan.${field} == ids (builtins.concatMap (e: e.plan.${field}) focusedPlans)
-) [ "cases" "excluded" ];
+) [ "cases" "excluded" "relinks" ];
+# Shared-object groups retain their boundaries across scenarios. Their union
+# must not add cross-group pairs or schedule a pair twice.
+assert let
+  expected = lib.uniqueStrings (map builtins.toJSON
+    (builtins.concatMap (e: e.plan.relinkPairs) focusedPlans));
+  actual = lib.sort builtins.lessThan (map builtins.toJSON combined.plan.relinkPairs);
+in actual == expected;
 assert builtins.deepSeq registryChecks true;
 # Hestia deduplicates native derivation paths, not package attribute names.
 # Identical source/patch inputs must not be split into target-named derivations.
