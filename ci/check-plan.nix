@@ -439,6 +439,29 @@ assert let
 in validate { experiment = e; plan = p; }
   && p.cases == named.cases && p.isolationPairs == named.isolationPairs
   && p.relinks == named.relinks;
+# An excluded group must not borrow references from unrelated ordinary
+# application requests, even when their reference IDs already exist.
+assert let
+  invalid = {
+    apps = [ "handmade" ]; targets = [ "simulator" ]; sdks = [ "apple" ]; hosts = [ "linux" ];
+    compilers = [ baselineCompiler ]; linkers = [ baselineLinker "cctools" ];
+  };
+  e = {
+    name = "excluded-controls"; hypothesis = "Only eligible requests contribute control references";
+    applications = [{
+      apps = [ "handmade" ]; targets = [ "simulator" ]; sdks = [ "apple" ]; hosts = [ "macos" ];
+      compilers = [ "apple-clang" ]; linkers = [ "apple-modern" "apple-classic" ];
+    }];
+    isolation = [ invalid ];
+    sharedObjects = [ invalid ];
+  };
+  p = resolve "focused" e;
+in validate { experiment = e; plan = p; }
+  && builtins.length p.cases == 2
+  && builtins.length p.excluded == 2
+  && builtins.all (c: c.reasons == [ "unsupported-sdk-host" ]) p.excluded
+  && p.isolationPairs == [] && p.relinkPairs == [] && p.relinks == []
+  && p.relinkLinux.include == [] && p.relinkMacos.include == [];
 # Relinking is not restricted to a Linux origin or destination.
 assert let
   e = { name = "native-relinks"; hypothesis = "The same selection works for two native linkers";

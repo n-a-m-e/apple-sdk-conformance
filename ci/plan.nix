@@ -100,11 +100,14 @@ let
   applicationRows = eligible ++ builtins.filter (c: !(c ? reasons)) references;
   applicationsById = byId applicationRows;
   applicationCases = builtins.attrValues applicationsById;
-  # Only explicitly selected control fixtures participate in these comparisons.
+  # Controls use eligible requests and their actual resolved references.
+  # An excluded request cannot pull unrelated references into a group.
+  eligibleById = byId eligible;
   controlCases = groups:
-    let requests = builtins.concatMap expand groups;
-        keys = lib.uniqueStrings (map caseId (requests ++ map referenceFor requests));
-    in map (id: applicationsById.${id}) (builtins.filter (id: builtins.hasAttr id applicationsById) keys);
+    let requests = map caseId (builtins.concatMap expand groups);
+        rows = map (id: eligibleById.${id}) (builtins.filter (id: builtins.hasAttr id eligibleById) requests);
+        keys = lib.uniqueStrings (builtins.concatMap (c: [ c.id c.ref ]) rows);
+    in map (id: applicationsById.${id}) keys;
   controlDimensions = c: builtins.removeAttrs (selection c) [ "app" "target" ];
   isolationCases = controlCases (select "isolation");
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:
