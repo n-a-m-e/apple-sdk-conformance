@@ -24,16 +24,16 @@ let
   openCompilers = map clang versions;
   sdks = import ../sdks.nix;
   sdkNames = predicate: builtins.filter (name:
-    sdks.${name}.host == "linux" && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
+    builtins.elem "linux" sdks.${name}.hosts && !(sdks.${name} ? stubPreparation) && predicate sdks.${name}) (builtins.attrNames sdks);
   native = apps: targets: linkers: {
-    inherit apps targets linkers; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
+    inherit apps targets linkers; hosts = [ "macos" ]; sdks = [ "apple" ]; compilers = [ "apple-clang" ];
   };
   linux = sdks: targets: linkers: {
-    inherit sdks targets linkers; apps = basic; compilers = [ baselineCompiler ];
+    inherit sdks targets linkers; hosts = [ "linux" ]; apps = basic; compilers = [ baselineCompiler ];
   };
   sdkReleases = names: map (sdk: linux [ sdk ] sdks.${sdk}.targets [ baselineLinker "cctools" ]) names;
   suites = apps: sdks: {
-    inherit apps sdks; targets = [ "device" ];
+    inherit apps sdks; hosts = [ "linux" ]; targets = [ "device" ];
     compilers = [ baselineCompiler ]; linkers = [ baselineLinker ];
   };
   linkerRegistry = import ./linkers.nix;
@@ -115,11 +115,14 @@ in {
   # metadata, and the same verified public SDK recipe on either host.
   component-isolation = {
     # Matched toolchains across hosts for every pinned release.
-    isolation = map (version: {
-      apps = [ "handmade" ]; targets = both;
-      sdks = [ "minidarwin-21-aligned" "minidarwin-21-aligned-macos" "apple" ];
-      compilers = [ (clang version) ]; linkers = [ (lld version) ];
-    }) versions ++ [
+    isolation = builtins.concatMap (version:
+      map (selection: {
+        apps = [ "handmade" ]; targets = both;
+        compilers = [ (clang version) ]; linkers = [ (lld version) ];
+      } // selection) [
+        { hosts = [ "linux" "macos" ]; sdks = [ "minidarwin-21-aligned" ]; }
+        { hosts = [ "macos" ]; sdks = [ "apple" ]; }
+      ]) versions ++ [
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker "mold" ]) // { apps = [ "handmade" ]; })
       ((linux [ "minidarwin-21-aligned" ] both [ baselineLinker ]) // {
         apps = [ "handmade" ]; compilers = map clang versions;
@@ -216,7 +219,7 @@ in {
   # Original synthetic LLVM stub: a negative control, not SDK qualification.
   llvm-sdk-fixture = {
     applications = map (version: {
-      apps = basic; targets = sdks.${"llvm" + version + "-simulator-fixture"}.targets;
+      apps = basic; hosts = [ "linux" ]; targets = sdks.${"llvm" + version + "-simulator-fixture"}.targets;
       sdks = [ ("llvm" + version + "-simulator-fixture") ];
       compilers = [ (clang version) ]; linkers = [ (lld version) (patched version) ];
     }) suite.versions;

@@ -45,7 +45,7 @@ let
     }) (builtins.attrNames open.variants.${version})
   ) (builtins.attrNames open.variants));
   control = assembly: {
-    host = "linux"; 
+    hosts = if assembly.kind == "archive" then [ "linux" "macos" ] else [ "linux" ];
     targets = [ "device" "simulator" ];
     inherit assembly;
   };
@@ -143,7 +143,7 @@ let
       "usr/include/IOKit/IOCFUnserialize.h" = "IOCFUnserialize.h";
       "usr/include/IOKit/IODataQueueClient.h" = "IODataQueueClient.h";
     };
-    apple = { host = "macos"; targets = builtins.attrNames (import ./minimal-build-profiles.nix).handmade.targets; };
+    apple = { hosts = [ "macos" ]; targets = builtins.attrNames (import ./minimal-build-profiles.nix).handmade.targets; };
     isim = control { kind = "tree"; distribution = "isim-distribution"; root = "sdk"; }
       // { targets = [ "simulator" ]; };
     ravynos = control { kind = "archive"; root = "ravynOS.platform/Developer/SDKs/ravynOS.sdk"; }
@@ -203,10 +203,4 @@ let
       root = "lld/test/MachO/Inputs/iPhoneSimulator.sdk"; }
       // { targets = [ "simulator" "simulator-arm64" ]; };
   }) (import ./ci/lit-suite.nix).versions);
-  portable = builtins.filter (name: let d = registry.${name}; in
-    d.host == "linux" && (d.assembly.kind or null) == "archive"
-  ) (builtins.attrNames registry);
-in registry // builtins.listToAttrs (map (name: {
-  name = name + "-macos";
-  value = registry.${name} // { host = "macos"; };
-}) portable)
+in registry

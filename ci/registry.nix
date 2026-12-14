@@ -22,9 +22,10 @@ let
   extendable = builtins.removeAttrs base [ "apps" ];
   hosts = [ "linux" "macos" ];
   publicComponent = family: d:
-    if family == "sdks" then d ? assembly && builtins.elem d.host hosts
-      && (d.host == "linux" || d.assembly.kind == "archive")
-    else (d ? package || d ? sourceKey) && d.hosts != []
+    (if family == "sdks" then d ? assembly
+      && (!(builtins.elem "macos" d.hosts) || d.assembly.kind == "archive")
+    else d ? package || d ? sourceKey)
+      && d.hosts != []
       && builtins.all (host: builtins.elem host hosts) d.hosts
       && builtins.length d.hosts == builtins.length (builtins.attrNames
         (builtins.listToAttrs (map (host: { name = host; value = true; }) d.hosts)));

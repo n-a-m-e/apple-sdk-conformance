@@ -7,48 +7,48 @@ let
   inherit (profile) targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
   runners = { linux = "ubuntu-24.04"; macos = "macos-26"; };
-  toolchain = { sdk, target, compiler, linker }: {
-    inherit sdk target compiler linker;
+  toolchain = { sdk, target, compiler, linker, host }: {
+    inherit sdk target compiler linker host;
     triple = targets.${target};
-    host = sdks.${sdk}.host;
     sdkDefinition = sdks.${sdk};
     compilerDefinition = compilers.${compiler};
     linkerDefinition = linkers.${linker};
   };
   # All application fixtures share one named identity and toolchain dimensions.
-  selection = c: { inherit (c) app target sdk compiler linker; };
-  caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker ];
+  selection = c: { inherit (c) app target sdk compiler linker host; };
+  caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker c.host ];
   referenceFor = c: selection c // {
-    sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
+    host = "macos"; sdk = "apple"; compiler = compilers.${c.compiler}.baseline; linker = linkers.${c.linker}.baseline;
   };
   hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
   makeCase = request:
   let
-    inherit (request) app target sdk compiler linker;
+    inherit (request) app target sdk compiler linker host;
     a = apps.${app};
     isSuite = a.kind == "compiler-suite";
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
       ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
-      ++ lib.optional (isSuite && s.host == "linux" && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
+      ++ lib.optional (isSuite && host == "linux" && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
       ++ lib.optional (!(builtins.elem target s.targets)) "unsupported-target"
-      ++ lib.optional (!(builtins.elem s.host l.hosts)) "unsupported-linker-host"
-      ++ lib.optional (!(builtins.elem s.host cc.hosts)) "unsupported-compiler-host";
+      ++ lib.optional (!(builtins.elem host s.hosts)) "unsupported-sdk-host"
+      ++ lib.optional (!(builtins.elem host l.hosts)) "unsupported-linker-host"
+      ++ lib.optional (!(builtins.elem host cc.hosts)) "unsupported-compiler-host";
     id = caseId request;
     ref = caseId (referenceFor request);
-  in assert builtins.attrNames request == [ "app" "compiler" "linker" "sdk" "target" ];
+  in assert builtins.attrNames request == [ "app" "compiler" "host" "linker" "sdk" "target" ];
      if reasons != [] then request // { inherit id reasons; } else
-     request // (toolchain { inherit sdk target compiler linker; }) // {
+     request // (toolchain { inherit sdk target compiler linker host; }) // {
        inherit id ref;
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
-         // lib.optionalAttrs (isSuite && s.host == "linux") { inspectVersion = cc.version; };
+         // lib.optionalAttrs (isSuite && host == "linux") { inspectVersion = cc.version; };
      } // (if isSuite then {
        suite = "compiler-suite";
        inherit (a) directories flags;
      } else {
        profile = { inherit (profile) sdkVersion;
-         metadataFlags = lib.optionals (s.host == "linux" || cc ? package) (a.metadataFlags or []); };
+         metadataFlags = lib.optionals (host == "linux" || cc ? package) (a.metadataFlags or []); };
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {
@@ -61,9 +61,9 @@ let
   scenarios = import ./scenarios.nix;
   expand = s:
     let dimensions = {
-      app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers; compiler = s.compilers;
+      app = s.apps; target = s.targets; sdk = s.sdks; linker = s.linkers; compiler = s.compilers; host = s.hosts;
     }; in
-    assert builtins.attrNames s == [ "apps" "compilers" "linkers" "sdks" "targets" ];
+    assert builtins.attrNames s == [ "apps" "compilers" "hosts" "linkers" "sdks" "targets" ];
     assert builtins.all (xs: builtins.isList xs && xs != [] && unique xs
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
@@ -100,8 +100,7 @@ let
     in map (id: applicationsById.${id}) (builtins.filter (id: builtins.hasAttr id applicationsById) keys);
   controlDimensions = c: {
     inherit (c) host;
-    sdk = builtins.removeAttrs c.sdkDefinition [ "host" ];
-    inherit (c) compiler linker;
+    inherit (c) sdk compiler linker;
   };
   isolationCases = controlCases (select "isolation");
   isolationPairs = builtins.concatMap (left: lib.concatMap (right:

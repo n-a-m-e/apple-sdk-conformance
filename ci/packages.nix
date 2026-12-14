@@ -167,7 +167,7 @@ let
   sdkPackages = concatMapAttrs (sdk: def: genAttrs' def.targets (target:
     nameValuePair ("sdk-" + sdk + "-" + target) (import ./sdk.nix {
       inherit sdk target pkgs inputs distributionPackages def;
-    }))) (filterAttrs (_: d: d.host == host && d ? assembly) registry.sdks);
+    }))) (filterAttrs (_: d: builtins.elem host d.hosts && d ? assembly) registry.sdks);
   suite = import ./lit-suite.nix;
   llvmFor = version: (sources.packageSet pkgs inputs (sources.llvmNixpkgs version))."llvmPackages_${version}";
   llvmTools = genAttrs' (builtins.attrNames sources.llvmReleases) (version:

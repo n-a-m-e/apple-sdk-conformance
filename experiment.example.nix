@@ -27,7 +27,7 @@ in {
   hypothesis = "Can native header padding and section alignment replace the two local layout patches independently and together?";
   applications = map (target: {
     apps = [ "minimal" "handmade" ];
-    targets = [ target ];
+    targets = [ target ]; hosts = [ "linux" ];
     sdks = [ "scalino-ios" ];
     compilers = [ compiler ];
     linkers = [ linker ] ++ builtins.attrNames (variants target targets.${target});

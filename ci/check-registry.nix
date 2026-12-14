@@ -23,12 +23,9 @@ in builtins.all (v:
   registry.compilers."llvm${v}-clang".hosts == [ "linux" "macos" ]
   && registry.linkers."llvm${v}-upstream".hosts == [ "linux" "macos" ]
 ) versions;
-# A public archive host variant must be the original input definition
-# with only its execution host changed.
-assert builtins.all (name: let d = registry.sdks.${name}; in
-  d.host != "linux" || (d.assembly.kind or null) != "archive"
-  || registry.sdks.${name + "-macos"} == (d // { host = "macos"; })
-) (builtins.attrNames (import ../sdks.nix));
+# SDK capability belongs to the definition, not a second host alias.
+assert builtins.all (d: (d.assembly.kind or null) != "archive"
+  || d.hosts == [ "linux" "macos" ]) (builtins.attrValues registry.sdks);
 assert builtins.all (a: !(a ? sourceKey) || builtins.hasAttr a.sourceKey sources.flakeInputs)
   (builtins.attrValues registry.apps ++ builtins.attrValues registry.linkers
     ++ map (d: d.assembly or {}) (builtins.attrValues registry.sdks));
@@ -38,8 +35,10 @@ assert builtins.all (d:
     targets = builtins.sort builtins.lessThan d.targets;
     maps = builtins.attrValues (builtins.intersectAttrs { assets = null; } d)
       ++ builtins.attrValues (builtins.intersectAttrs { triples = null; builds = null; } a);
-  in (d.host != "linux" || d ? assembly)
-  && (!(d ? assembly) || d.host == "linux" || d.assembly.kind == "archive")
+  in d.hosts != []
+  && builtins.all (host: builtins.elem host [ "linux" "macos" ]) d.hosts
+  && (!(builtins.elem "linux" d.hosts) || d ? assembly)
+  && (!(d ? assembly) || !(builtins.elem "macos" d.hosts) || d.assembly.kind == "archive")
   && builtins.all (m: builtins.attrNames m == targets) maps
   && ((a.kind or null) != "make" || (a.tools != []
     && builtins.all (b: b.buildFlags != [] && b.layout != {}) (builtins.attrValues a.builds))))
@@ -49,7 +48,7 @@ assert builtins.all (d:
 assert builtins.all (d: let p = d.stubPreparation; in
   !(d ? stubPreparation) || (builtins.hasAttr p.base registry.sdks
     && !(registry.sdks.${p.base} ? stubPreparation)
-    && builtins.removeAttrs d [ "stubPreparation" "host" ] == builtins.removeAttrs registry.sdks.${p.base} [ "host" ]
+    && builtins.removeAttrs d [ "stubPreparation" ] == registry.sdks.${p.base}
     && builtins.elem (builtins.attrNames p) [ [ "base" ] [ "base" "versions" ] ]
     && (!(p ? versions) || (builtins.length p.versions == 2
       && builtins.all (v: builtins.match "[0-9]+[.][0-9]+[.][0-9]+" v != null) p.versions)))

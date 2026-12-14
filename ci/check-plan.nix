@@ -30,17 +30,17 @@ let
   # Check exact application selections, not hand-maintained scenario counts.
   applicationCoverage = entry: registry:
     let
-      select = c: { inherit (c) app target sdk compiler linker; };
+      select = c: { inherit (c) app target sdk compiler linker host; };
       groups = builtins.concatMap (key:
         builtins.concatMap (name: scenarios.${name}.${key} or []) entry.plan.selected
         ++ (if entry.experiment == null then [] else entry.experiment.${key} or []))
         [ "applications" "isolation" "sharedObjects" ];
       requested = builtins.groupBy builtins.toJSON (builtins.concatMap (g: lib.mapCartesianProduct (c: c) {
-        app = g.apps; target = g.targets; sdk = g.sdks; compiler = g.compilers; linker = g.linkers;
+        app = g.apps; target = g.targets; sdk = g.sdks; compiler = g.compilers; linker = g.linkers; host = g.hosts;
       }) groups ++ (if entry.experiment == null then [] else entry.experiment.cases or []));
       cases = builtins.filter (c: c ? ref) entry.plan.cases;
       reference = c: select c // {
-        sdk = "apple";
+        host = "macos"; sdk = "apple";
         compiler = registry.compilers.${c.compiler}.baseline;
         linker = registry.linkers.${c.linker}.baseline;
       };
@@ -99,7 +99,7 @@ let
       && (builtins.elem "payload.tar" c.products) == (a.kind == "xcode-project" || a ? plist))
       (builtins.filter (c: c ? appDefinition) p.cases)
     && builtins.all (c: builtins.elem c.host [ "linux" "macos" ]
-      && (!(c ? sdk) || (c.host == registry.sdks.${c.sdk}.host
+      && (!(c ? sdk) || (builtins.elem c.host registry.sdks.${c.sdk}.hosts
         && c.triple == targets.${c.target}))
       && (c ? sdk || c.host == "linux")) p.cases
     && builtins.all (c: (!(c ? compiler) || (c.compilerDefinition == registry.compilers.${c.compiler}
@@ -130,32 +130,32 @@ let
   regressionVersion = (import ./lit-suite.nix).commonVersion;
   sample = resolve "focused" example;
   excludedSample = resolve "focused" (example // { cases = (example.cases or []) ++ [
-    { app = "handmade"; sdk = "isim"; target = "device"; compiler = baselineCompiler; linker = baselineLinker; }
+    { app = "handmade"; sdk = "isim"; host = "linux"; target = "device"; compiler = baselineCompiler; linker = baselineLinker; }
   ]; });
   matrixExample = {
     name = "matrix-example"; hypothesis = "Select explicit dimensions without enumerating cases";
     applications = [{
-      apps = [ "handmade" ]; targets = [ "device" "simulator" ];
+      apps = [ "handmade" ]; targets = [ "device" "simulator" ]; hosts = [ "linux" ];
       sdks = [ "minidarwin-21" "isim" ]; compilers = map clang comparisonVersions;
       linkers = [ baselineLinker ];
     }];
     # An overlapping exact case must not be measured twice.
-    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin-21";
+    cases = [{ app = "handmade"; target = "device"; sdk = "minidarwin-21"; host = "linux";
       compiler = baselineCompiler; linker = baselineLinker; }];
   };
   matrixPlan = resolve "focused" matrixExample;
   projectSelection = {
     name = "project-toolchains"; hypothesis = "Independent SDK, compiler and linker selection without version exclusions";
     applications = [{
-      apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ];
+      apps = [ "isim-pods" ]; targets = [ "simulator" ]; sdks = [ "isim" "scalino-ios" "zig-darwin-017" ]; hosts = [ "linux" ];
       compilers = map clang comparisonVersions;
       linkers = map lld comparisonVersions ++ [ ("llvm" + baseline + "-pristine") ];
     }];
     # The pinned iSim project builder only produces x86-64 simulator code.
     cases = [
-      { app = "isim-pods"; target = "simulator-arm64"; sdk = "scalino-ios";
+      { app = "isim-pods"; target = "simulator-arm64"; sdk = "scalino-ios"; host = "linux";
         compiler = baselineCompiler; linker = baselineLinker; }
-      { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios";
+      { app = "isim-pods"; target = "simulator"; sdk = "scalino-ios"; host = "linux";
         compiler = baselineCompiler; linker = "mold"; }
     ];
   };
@@ -163,10 +163,10 @@ let
   suiteSelection = {
     name = "suite-toolchains"; hypothesis = "CMake suites share application eligibility and reference selection";
     applications = [{
-      apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "isim" "scalino-ios" ];
+      apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "isim" "scalino-ios" ]; hosts = [ "linux" ];
       compilers = map clang comparisonVersions ++ [ "tinycc" ]; linkers = [ baselineLinker ];
     } {
-      apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "apple" ];
+      apps = [ "llvm-float" ]; targets = [ "device" ]; sdks = [ "apple" ]; hosts = [ "macos" ];
       compilers = [ "apple-clang" ]; linkers = [ "apple-modern" ];
     }];
   };
@@ -185,7 +185,7 @@ let
   invalidReferencePlan = resolve "focused" invalidReferenceSelection;
   nativeSelection = {
     name = "native-only"; hypothesis = "Apple references do not prepare Linux dependencies";
-    cases = [{ app = "minimal"; target = "device"; sdk = "apple"; compiler = "apple-clang"; linker = "apple-modern"; }];
+    cases = [{ app = "minimal"; target = "device"; sdk = "apple"; host = "macos"; compiler = "apple-clang"; linker = "apple-modern"; }];
   };
   nativeOnly = resolve "focused" nativeSelection;
   discoverySelection = {
@@ -239,7 +239,7 @@ assert let
   };
   sdks = (import ./registry.nix { experiment = null; }).sdks;
   shared = lib.filterAttrs (_: d:
-    d.host == "linux" && !(d ? assets) && !(d.assembly ? triples) && !(d.assembly ? builds)) sdks;
+    builtins.elem "linux" d.hosts && !(d ? assets) && !(d.assembly ? triples) && !(d.assembly ? builds)) sdks;
 in builtins.all (sdk:
   let paths = map (target: packages.${"sdk-" + sdk + "-" + target}.drvPath)
     shared.${sdk}.targets;
@@ -337,7 +337,7 @@ in diagnostic.patches == linkers.mold.patches ++ [ (builtins.elemAt diagnostic.p
   && builtins.all (c: c.sdk == "minidarwin-21" || c.linker == "mold-apple-metadata-compat") candidates
   && builtins.all (c: !(c.sdkDefinition ? stubPreparation)) (builtins.filter (c: c ? sdk) (focusedPlan "sdk-comparison").cases)
   && lib.uniqueStrings (map (c: c.linker) candidates) == [ "mold" "mold-apple-metadata-compat" ]
-  && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern") candidates
+  && builtins.all (c: c.app == "handmade" && c.ref == "handmade-${c.target}-apple-apple-clang-apple-modern-macos") candidates
   && builtins.all (c: c.linker != "mold-apple-metadata-compat") (focusedPlan "alternative-linkers").cases;
 assert let
   p = focusedPlan "component-isolation";
@@ -398,7 +398,7 @@ in validate { experiment = e; plan = p; }
 assert let
   e = { name = "native-relinks"; hypothesis = "The same selection works for two native linkers";
     sharedObjects = [{
-      apps = [ "handmade" ]; targets = [ "simulator" ]; sdks = [ "apple" ];
+      apps = [ "handmade" ]; targets = [ "simulator" ]; sdks = [ "apple" ]; hosts = [ "macos" ];
       compilers = [ "apple-clang" ]; linkers = [ "apple-modern" "apple-classic" ];
     }];
   };
