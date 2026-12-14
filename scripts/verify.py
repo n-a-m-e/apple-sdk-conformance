@@ -58,7 +58,7 @@ def verify_manifest(root):
     return hashes
 
 
-def read_evidence(root, case, replica, identity):
+def read_evidence(root, case, replica, identity, *, relink=False):
     if not root.exists() and not root.is_symlink():
         return None
     manifest = verify_manifest(root)
@@ -75,6 +75,9 @@ def read_evidence(root, case, replica, identity):
     require(type(rc) is int and 0 <= rc <= 255, "invalid worker exit")
     require((rc == 0 and stage is None) or (rc != 0 and isinstance(stage, str) and stage.strip()),
             "inconsistent failure stage")
+    require(relink or ("relink-input.json" not in manifest and stage != "relink-input"),
+            "relink evidence in fresh measurement")
+    require(not relink or stage != "compile", "compilation stage in relink measurement")
     return {"root": root, "manifest": manifest, "exit": rc, "stage": stage}
 
 
@@ -178,8 +181,9 @@ def verified_relink_object(root, result, origin, replica, original):
     expected = hashes.get("main.o")
     actual = result.get("sha256", {}).get("main.o")
     if actual is not None:
+        record = read_json(root / "relink-input.json")
         require(expected is not None and actual == expected
-                and read_json(root / "relink-input.json") == {
+                and type(record["replica"]) is int and record == {
                     "origin": origin, "replica": replica, "sha256": expected}
                 and equal(root / "main.o", original_root / "main.o"),
                 "relink object does not match independently verified origin")
@@ -658,7 +662,7 @@ def main():
     def measure(case, replica, root, origin=None):
         rc = None
         try:
-            data = read_evidence(root, case, replica, identity)
+            data = read_evidence(root, case, replica, identity, relink=origin is not None)
             if data is None:
                 return {"status": "missing"}
             rc = data["exit"]

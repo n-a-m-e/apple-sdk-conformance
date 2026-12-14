@@ -166,6 +166,24 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong measured host"):
             self.read()
 
+    def test_fresh_evidence_cannot_include_relink_provenance(self):
+        marker = self.root / "relink-input.json"
+        marker.write_text(json.dumps({"origin": "other", "replica": 1, "sha256": "hash"}))
+        self.manifest()
+        with self.assertRaisesRegex(ValueError, "relink evidence in fresh measurement"):
+            self.read()
+        self.assertEqual(read_evidence(self.root, self.case, 1, self.identity, relink=True)["exit"], 0)
+        marker.unlink()
+        self.write_record(exit=1, stage="relink-input")
+        self.manifest()
+        with self.assertRaisesRegex(ValueError, "relink evidence in fresh measurement"):
+            self.read()
+        self.assertEqual(read_evidence(self.root, self.case, 1, self.identity, relink=True)["exit"], 1)
+        self.write_record(exit=1, stage="compile")
+        self.manifest()
+        with self.assertRaisesRegex(ValueError, "compilation stage in relink measurement"):
+            read_evidence(self.root, self.case, 1, self.identity, relink=True)
+
     def test_wrong_case_even_with_valid_hashes(self):
         self.write_record(case="other")
         self.manifest()
@@ -242,7 +260,7 @@ class EvidenceTests(unittest.TestCase):
                  {"id": "native-suite", "ref": "native-suite"}]
         plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": [c["id"] for c in cases]}]}
 
-        def read(root, case, replica, identity):
+        def read(root, case, replica, identity, *, relink=False):
             return {"exit": 0, "replica": replica}
 
         def outcome(case, data, lock):
@@ -323,7 +341,7 @@ class EvidenceTests(unittest.TestCase):
         plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": ["a", "b"]}],
                 "relinks": relinks, "relinkPairs": [{"left": "a", "right": "b"}]}
 
-        def read(root, case, replica, identity):
+        def read(root, case, replica, identity, *, relink=False):
             return {"exit": int(case["id"] in ("ab", "ba"))}
 
         def outcome(case, data, lock):
@@ -568,9 +586,11 @@ class EvidenceTests(unittest.TestCase):
         path = self.root / "relink-input.json"
         path.write_text(json.dumps(record))
         verified_relink_object(self.root, result, "linux", 1, original)
-        path.write_text(json.dumps(record | {"replica": 2}))
-        with self.assertRaisesRegex(ValueError, "relink object"):
-            verified_relink_object(self.root, result, "linux", 1, original)
+        for replica in (2, True, 1.0):
+            with self.subTest(replica=replica):
+                path.write_text(json.dumps(record | {"replica": replica}))
+                with self.assertRaisesRegex(ValueError, "relink object"):
+                    verified_relink_object(self.root, result, "linux", 1, original)
         path.write_text(json.dumps(record))
         (self.root / "main.o").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "relink object"):
