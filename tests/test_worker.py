@@ -177,7 +177,7 @@ class WorkerTests(unittest.TestCase):
         stream.flush()
         return subprocess.CompletedProcess(args, rc)
 
-    def measure(self, case=None, dependencies=None):
+    def measure(self, case=None, dependencies=None, resolved_dependencies=None):
         if dependencies is None:
             dependencies = {
                 "sdk-public-device", "sdk-public-alternate-label", "sdk-isim-simulator",
@@ -187,7 +187,8 @@ class WorkerTests(unittest.TestCase):
             }
         with patch("worker.subprocess.run", side_effect=self.fake_run):
             with Path("evidence/worker.log").open("wb") as log:
-                return execute(case or self.case, self.work, log, dependencies)
+                return execute(case or self.case, self.work, log, dependencies,
+                               {} if resolved_dependencies is None else resolved_dependencies)
 
     def test_current_run_identity_rejects_changed_plan_and_attempt(self):
         plan = Path("plan.json")
@@ -211,6 +212,27 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(any(args[:2] == ["nix", "build"] for args, _, _ in self.commands))
         self.assertIn("unplanned Linux dependency: sdk-public-device",
                       Path("evidence/worker.log").read_text())
+
+    def test_worker_reuses_only_rooted_dependency_paths_between_fresh_cases(self):
+        resolved = {}
+        self.assertEqual(self.measure(resolved_dependencies=resolved), (None, 0))
+        self.assertEqual(len(resolved), 3)
+        Path("evidence").rename("first-evidence")
+        Path("payload").rename("first-payload")
+        Path("evidence").mkdir()
+        Path("payload").mkdir()
+        self.work = self.root / "second-scratch"
+        self.work.mkdir()
+        self.commands.clear()
+        self.assertEqual(self.measure(resolved_dependencies=resolved), (None, 0))
+        self.assertFalse(any(args[:2] == ["nix", "build"] for args, _, _ in self.commands))
+        self.assertEqual(sum(args[:3] == ["nix", "hash", "path"] for args, _, _ in self.commands), 1)
+        self.assertEqual(sum(args[0] == "sha256sum" for args, _, _ in self.commands), 2)
+        self.assertTrue(any("-c" in args and "-###" not in args for args, _, _ in self.commands))
+        self.assertEqual(Path("evidence/main.o").read_bytes(), Path("first-evidence/main.o").read_bytes())
+        self.assertEqual(Path("evidence/executable").read_bytes(), Path("first-evidence/executable").read_bytes())
+        self.assertEqual(self.measure(dependencies=set(), resolved_dependencies=resolved), ("setup", 1))
+        self.assertIn("unplanned Linux dependency", Path("evidence/worker.log").read_text())
 
     def test_native_arguments_and_environment(self):
         self.assertEqual(self.measure(), (None, 0))
@@ -454,7 +476,7 @@ class WorkerTests(unittest.TestCase):
         with patch("worker.subprocess.run", side_effect=self.fake_run):
             with Path("evidence/worker.log").open("wb") as log:
                 self.assertEqual(execute(self.case, self.work, log,
-                    {"sdk-public-device", "llvm22-clang", "llvm22-upstream"}, shared_object=original), (None, 0))
+                    {"sdk-public-device", "llvm22-clang", "llvm22-upstream"}, {}, shared_object=original), (None, 0))
         self.assertEqual(Path("evidence/main.o").read_bytes(), original.read_bytes())
         self.assertFalse(any("-c" in args or "-###" in args for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/executable").is_file())

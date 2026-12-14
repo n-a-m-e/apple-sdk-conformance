@@ -30,7 +30,7 @@ def clang_link_flags(definition):
             [arg for flag in flags for arg in ("-Xlinker", flag)])
 
 
-def execute(case, work, log, dependencies, shared_object=None):
+def execute(case, work, log, dependencies, resolved_dependencies, shared_object=None):
     """One fresh case. Arguments, cwd and environment are explicit."""
     evidence, payload = Path("evidence").resolve(), Path("payload").resolve()
     # Native driver search paths and CMake's initial flag variables can
@@ -95,11 +95,20 @@ def execute(case, work, log, dependencies, shared_object=None):
     def package(name, output="out"):
         selector = installable(name)
         require(re.fullmatch(r"[A-Za-z0-9_+-]+", output), "invalid Nix output selection")
+        key = (name, output)
+        if key in resolved_dependencies:
+            path = resolved_dependencies[key]
+            require(path.is_absolute() and path.is_dir(), "missing Nix output")
+            log.write(f"Resolved dependency {selector}^{output}: {path}\n".encode())
+            return path
         roots = Path(os.environ["RUNNER_TEMP"]) / "nix-dependency-roots"
         roots.mkdir(exist_ok=True)
         path = Path(run("nix", "build", "--no-update-lock-file", "--out-link",
                         roots / f"{name}-{output}", "--print-out-paths", f"{selector}^{output}", capture=True))
         require(path.is_absolute() and path.is_dir(), "missing Nix output")
+        # Remember only native Nix's already-rooted output path in this
+        # worker process. Every case still hashes its own actual inputs.
+        resolved_dependencies[key] = path
         return path
 
     def xcrun(tool):
@@ -536,6 +545,7 @@ def main():
         print(relink_artifact_pattern(plan, shards, shard, replica, identity))
         return
     dependencies = set(plan["dependencies"])
+    resolved_dependencies = {}
     results = Path("shard-evidence")
     results.mkdir()
     host = subprocess.check_output(["uname", "-srm"], text=True)
@@ -559,12 +569,13 @@ def main():
         with tempfile.TemporaryDirectory(prefix="conformance.", dir=os.environ["RUNNER_TEMP"]) as scratch:
             with (evidence / "worker.log").open("wb") as log:
                 if request is None:
-                    stage, rc = execute(case, Path(scratch).resolve(), log, dependencies)
+                    stage, rc = execute(case, Path(scratch).resolve(), log, dependencies, resolved_dependencies)
                 else:
                     try:
                         shared, origin = shared_input(shards, cases, request, replica, identity)
                         write_json(evidence / "relink-input.json", origin)
-                        stage, rc = execute(case, Path(scratch).resolve(), log, dependencies, shared_object=shared)
+                        stage, rc = execute(case, Path(scratch).resolve(), log, dependencies, resolved_dependencies,
+                                            shared_object=shared)
                     except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
                         log.write(traceback.format_exc().encode())
                         stage, rc = "relink-input", 1
