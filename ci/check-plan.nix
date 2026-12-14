@@ -849,7 +849,9 @@ in check "sdk-comparison" (builtins.concatMap (sdk:
   ) sdkFamilies) (c: builtins.elem "payload.tar" c.products)
   && check "llvm-test-suite" (
     builtins.concatMap (sdk: llvmRows sdk suites baseline) sdkFamilies
-    ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) suiteInputs
+    ++ builtins.concatMap (llvmRows mini [ "llvm-float" ]) versions) (c: suiteInputs c
+      && (c.app != "llvm-alac" || c.directories == [ "MultiSource/Applications/ALAC" ]))
+  && builtins.elem "llvm-alac" suites
   && check "llvm-lto-versions" (builtins.concatMap
     (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
   && check "bundle-resources" (builtins.concatMap (sdk:

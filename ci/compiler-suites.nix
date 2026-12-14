@@ -40,6 +40,8 @@ let
     llvm-more-applications-cxx = { directories = moreCxx; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
+    # Original codec encoder and decoder, discovered by CMake below ALAC.
+    llvm-alac = { directories = [ "MultiSource/Applications/ALAC" ]; };
     llvm-ctmark = { directories = [ "CTMark" ]; };
     llvm-threads = { directories = [ "SingleSource/UnitTests/Threads" ]; };
     llvm-optimizer = { directories = [
