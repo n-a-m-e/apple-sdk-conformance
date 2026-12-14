@@ -460,8 +460,6 @@ assert let
   in p.excluded == [] && actual == expected;
 in public != [] && check "sdk-comparison" [ "minimal" "handmade" ]
   && check "framework-headers" [ "handmade" "handmade-uikit" "bazel-minimal" ];
-assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)
-  == builtins.attrNames (import ./compiler-suites.nix);
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
 assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
   && d.compilerExecutables == [ "clang" ])
@@ -737,13 +735,9 @@ assert let
   registry = baseRegistry;
   zig = lib.filterAttrs (_: d: d.executable == "zig" && builtins.elem "linux" d.hosts) registry.compilers;
   versions = builtins.attrNames llvmReleases;
-  cases = (focusedPlan "llvm-test-suite").cases;
-  floating = builtins.filter (c: c.host == "linux" && c.app == "llvm-float"
-    && c.sdk == mini && c.compilerDefinition.version == c.linkerDefinition.version) cases;
   compilerIds = scenario: lib.uniqueStrings (map (c: c.compiler)
     (builtins.filter (c: c.host == "linux") (focusedPlan scenario).cases));
-in lib.uniqueStrings (map (c: c.compilerDefinition.version) floating) == versions
-  && builtins.all (name: builtins.elem name (compilerIds "optimisation")
+in builtins.all (name: builtins.elem name (compilerIds "optimisation")
     && builtins.elem name (compilerIds "zig-embed")) (builtins.attrNames zig)
   && builtins.all (version: builtins.all (scenario:
     builtins.elem (clang version) (compilerIds scenario))
@@ -761,23 +755,28 @@ assert let
       == lib.uniqueStrings sdks.${(builtins.head cs).sdk}.targets
   ) (builtins.attrValues groups);
 in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
-  && check "llvm-test-suite" && check "optimisation";
-# Every LTO mode uses the same matched release pairs and SDK targets.
-# Compare full identities rather than just the number of resolved cases.
+  && check "optimisation";
+# The full application suite and LTO sweep share one exact coverage oracle.
+# The baseline float case overlaps the release sweep and must appear once.
 assert let
-  p = focusedPlan "llvm-lto-versions";
-  rows = builtins.filter (c: c.host == "linux") p.cases;
-  apps = [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ];
-  expected = lib.sort builtins.lessThan (builtins.concatMap (version:
-    lib.mapCartesianProduct (c: builtins.toJSON (c // {
-      compiler = clang version; linker = lld version; sdk = mini;
-    })) { app = apps; target = baseRegistry.sdks.${mini}.targets; }
-  ) (builtins.attrNames llvmReleases));
-  actual = lib.sort builtins.lessThan (map (c:
-    builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
-in p.excluded == [] && actual == expected
-  && builtins.all (c: c.flags == baseRegistry.apps.${c.app}.flags
-    && c.source.inspectVersion == c.compilerDefinition.version) rows;
+  versions = builtins.attrNames llvmReleases;
+  expectedRows = sdk: apps: version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
+    inherit sdk; compiler = clang version; linker = lld version;
+  })) { app = apps; target = baseRegistry.sdks.${sdk}.targets; };
+  check = scenario: expected: let
+    p = focusedPlan scenario;
+    rows = builtins.filter (c: c.host == "linux") p.cases;
+    actual = lib.sort builtins.lessThan (map (c:
+      builtins.toJSON { inherit (c) app target compiler linker sdk; }) rows);
+  in p.excluded == [] && actual == lib.uniqueStrings expected
+    && builtins.all (c: c.flags == baseRegistry.apps.${c.app}.flags
+      && c.source.inspectVersion == c.compilerDefinition.version) rows;
+  suites = builtins.attrNames (import ./compiler-suites.nix);
+in check "llvm-test-suite" (
+    builtins.concatMap (sdk: expectedRows sdk suites baseline) [ mini "scalino-ios" ]
+    ++ builtins.concatMap (expectedRows mini [ "llvm-float" ]) versions)
+  && check "llvm-lto-versions" (builtins.concatMap
+    (expectedRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions);
 # Every declared direct resource fixture is selected on each target of the
 # three SDK families, with no resource layout or target silently omitted.
 assert let
