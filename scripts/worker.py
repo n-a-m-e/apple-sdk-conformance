@@ -385,7 +385,7 @@ def execute(case, work, log, dependencies, shared_object=None):
                             for name in case["tests"]), "missing or unsafe upstream test path")
             site_root = (build if project == "llvm" else build / "tools" / project) / "test"
             # Test tools follow the test-source release, independently of the
-            # selected linker release in cross-version experiments.
+            # selected compiler or linker release in cross-version experiments.
             selected = {label: tool(role) for role, label in
                         (("compiler", "clang"), ("linker", "linker")) if role in case}
             llvm_config = dev / "bin/llvm-config"

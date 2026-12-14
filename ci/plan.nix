@@ -180,29 +180,33 @@ let
   litRequests = map (r:
     let
       inherit (r) llvm project directory tests;
-      compiler = "llvm" + llvm + "-clang";
+      clang = project == "clang";
       lld = project == "lld";
     in
-    assert builtins.attrNames r == ([ "directory" ] ++ lib.optional lld "linker" ++ [ "llvm" "project" "tests" ]);
+    assert builtins.attrNames r == (lib.optional clang "compiler" ++ [ "directory" ]
+      ++ lib.optional lld "linker" ++ [ "llvm" "project" "tests" ]);
     assert builtins.elem llvm suite.versions && builtins.elem project [ "llvm" "clang" "lld" ];
     # Upstream lit resolves the installed ld64.lld driver alias. The test
     # source is pinned independently; the candidate need not share its version scheme.
     assert !lld || (let ld = linkers.${r.linker}; in
       ld.executable == "ld64.lld" && builtins.elem "linux" ld.hosts);
+    assert !clang || (let cc = compilers.${r.compiler}; in
+      cc.executable == "clang" && cc ? release && builtins.elem "linux" cc.hosts);
     assert safeTestPath directory;
     assert tests == null || validTests tests;
     {
       id = "lit-" + project + "-" + llvm + "-" + builtins.replaceStrings [ "/" ] [ "-" ] directory
-        + lib.optionalString lld ("-" + r.linker);
+        + lib.optionalString lld ("-" + r.linker)
+        + lib.optionalString clang ("-" + r.compiler);
       suite = "lit"; host = "linux";
       inherit project directory tests;
       source = suite.matching.${llvm};
     } // lib.optionalAttrs lld {
       inherit (r) linker;
       linkerDefinition = linkers.${r.linker};
-    } // lib.optionalAttrs (project == "clang") {
-      inherit compiler;
-      compilerDefinition = compilers.${compiler};
+    } // lib.optionalAttrs clang {
+      inherit (r) compiler;
+      compilerDefinition = compilers.${r.compiler};
     }
   ) regressionGroups.right;
   # One measurement per upstream directory and toolchain. Native discovery

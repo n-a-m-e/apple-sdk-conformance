@@ -19,6 +19,7 @@ let
       key = c: builtins.toJSON (if c.suite == "lit" then {
         llvm = c.source.inspectVersion; inherit (c) project directory;
       } // lib.optionalAttrs (c ? linker) { inherit (c) linker; }
+        // lib.optionalAttrs (c ? compiler) { inherit (c) compiler; }
       else { inherit (c) compiler linker; });
     in lib.sort builtins.lessThan (map key cases) == builtins.attrNames requested
       && builtins.all (c:
@@ -110,7 +111,8 @@ let
       && builtins.elem c.host c.linkerDefinition.hosts))) p.cases
     && builtins.all (c: !(c.source ? inspectVersion)
       || (builtins.hasAttr c.source.inspectVersion llvmReleases
-        && (!(c ? compiler) || c.compilerDefinition.llvmToolsVersion == c.source.inspectVersion))) p.cases
+        && (!(c ? compiler) || (c.suite or "") == "lit"
+          || c.compilerDefinition.llvmToolsVersion == c.source.inspectVersion))) p.cases
     && builtins.all (c: (c.suite or "") != "compiler-suite"
       || (c.source ? inspectVersion) == (c.compilerDefinition ? package || c.compilerDefinition ? sourceKey)) p.cases
     && builtins.length replicas == 2 * builtins.length p.shards
@@ -201,7 +203,8 @@ let
   nativeOnly = resolve "focused" nativeSelection;
   discoverySelection = {
     name = "native-discovery"; hypothesis = "lit discovers tests outside the former directory allowlist";
-    regressions = [{ llvm = regressionVersion; project = "clang"; directory = "Sema"; tests = null; }];
+    regressions = [{ llvm = regressionVersion; compiler = clang regressionVersion;
+      project = "clang"; directory = "Sema"; tests = null; }];
   };
   nativeDiscovery = resolve "focused" discoverySelection;
   overlappingLit = {
@@ -306,7 +309,7 @@ assert let
     hypothesis = "Native compiler regression site selection is release-independent";
     regressions = builtins.concatMap (llvm: [
       { inherit llvm; project = "llvm"; directory = "MC/MachO"; tests = null; }
-      { inherit llvm; project = "clang"; directory = "CodeGenObjC"; tests = null; }
+      { inherit llvm; compiler = clang llvm; project = "clang"; directory = "CodeGenObjC"; tests = null; }
     ]) suite.versions;
   };
   p = resolve "focused" selection;
@@ -823,11 +826,23 @@ assert let
           builtins.toJSON { llvm = v; inherit project; directory = d; }) directories) versions);
         actual = lib.sort builtins.lessThan (map (c:
           builtins.toJSON { llvm = c.source.inspectVersion; inherit (c) project directory; }) rows);
-    in actual == expected && builtins.all (c: c.tests == null) rows;
+    in actual == expected && builtins.all (c: c.tests == null
+      && (project != "clang" || c.compiler == clang c.source.inspectVersion)) rows;
 in check "llvm-mc-versions" "llvm" [ "MC/MachO" ]
   && check "llvm-macho-inspection" "llvm" [ "tools/llvm-objdump/MachO" "tools/llvm-readobj/MachO" "tools/llvm-lipo" ]
   && check "llvm-codegen-versions" "llvm" [ "CodeGen/AArch64" "CodeGen/X86" ]
   && check "clang-regression-versions" "clang" [ "CodeGen" "CodeGenObjC" "Driver" ];
+# Independent compiler versions share one native test-source revision.
+assert let
+  suite = import ./lit-suite.nix;
+  rows = (focusedPlan "clang-cross-discovery").cases;
+  expected = lib.sort builtins.lessThan (builtins.concatMap (version:
+    map (directory: builtins.toJSON { compiler = clang version; inherit directory; })
+      [ "CodeGen" "CodeGenObjC" "Driver" ]) (builtins.attrNames llvmReleases));
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) compiler directory; }) rows);
+in actual == expected && builtins.all (c: c.project == "clang" && c.tests == null
+  && c.source == suite.matching.${suite.commonVersion}) rows;
 assert excludedSample.cases == sample.cases;
 assert builtins.length excludedSample.excluded == 1;
 assert (builtins.head excludedSample.excluded).reasons == [ "unsupported-target" ];
