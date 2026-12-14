@@ -42,7 +42,7 @@ let
       reference = c: select c // {
         host = "macos"; sdk = "apple";
         compiler = "apple-clang";
-        linker = registry.linkers.${c.linker}.baseline;
+        linker = registry.linkers.${c.linker}.baseline or "apple-modern";
       };
       expected = lib.uniqueStrings (builtins.attrNames requested ++ map (c: builtins.toJSON (reference c))
         (builtins.filter (c: builtins.hasAttr (builtins.toJSON (select c)) requested) cases));
@@ -300,7 +300,9 @@ assert let
   p = focusedPlan "framework-headers";
   sdks = import ../sdks.nix;
   groups = builtins.groupBy (c: c.sdk) (builtins.filter (c: c.host == "linux") p.cases);
-in p.excluded == [] && builtins.all (sdk:
+  expected = builtins.filter (sdk: let d = sdks.${sdk}; in
+    builtins.elem "linux" d.hosts && !(d ? stubPreparation)) (builtins.attrNames sdks);
+in p.excluded == [] && builtins.attrNames groups == expected && builtins.all (sdk:
   lib.uniqueStrings (map (c: c.target) groups.${sdk}) == builtins.sort builtins.lessThan sdks.${sdk}.targets
 ) (builtins.attrNames groups);
 assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)

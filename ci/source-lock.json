@@ -5,6 +5,11 @@
       "narHash": "sha256-x0Fp09Rq+z7a2ijjfIoDGWehC4R7vXq0e2uw46PwFs4="
     }
   },
+  "buildLLVM": {
+    "bitten": "22",
+    "tinygo": "22",
+    "cctools": "21"
+  },
   "llvm": {
     "17": {
       "version": "17.0.6",

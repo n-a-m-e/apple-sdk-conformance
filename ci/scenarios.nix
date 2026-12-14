@@ -127,16 +127,13 @@ in {
       (linux (sdkNames (_: true)) allTargets [ baselineLinker ])
     ];
   };
+  # Test the actual framework/header coverage of every public SDK,
+  # including incomplete controls. Select only its declared target set.
   framework-headers = {
     applications = map (sdk:
       (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
         apps = [ "handmade" "handmade-uikit" "bazel-minimal" ];
-      }) [
-        "apple-oss-blocks" "apple-oss-commoncrypto" "apple-oss-cctools-headers"
-        "apple-oss-dyld-headers" "apple-oss-corefoundation" "swift-corefoundation"
-        "apple-oss-iokituser" "graphics-gd-ios" "graphics-gd-macos"
-        "xenolith-open-overlay" "anyfs-frameworks" "omarchy-headers" "apple-oss-objc4"
-      ];
+      }) (sdkNames (_: true));
   };
   alternative-linkers = {
     applications = [

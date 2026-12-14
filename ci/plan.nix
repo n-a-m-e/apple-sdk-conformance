@@ -18,7 +18,7 @@ let
   selection = c: { inherit (c) app target sdk compiler linker host; };
   caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker c.host ];
   referenceFor = c: selection c // {
-    host = "macos"; sdk = "apple"; compiler = "apple-clang"; linker = linkers.${c.linker}.baseline;
+    host = "macos"; sdk = "apple"; compiler = "apple-clang"; linker = linkers.${c.linker}.baseline or "apple-modern";
   };
   hasLLVMTools = cc: cc ? version && builtins.hasAttr cc.version sources.llvmReleases;
   installedTool = d: !(d ? package || d ? sourceKey);

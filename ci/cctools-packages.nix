@@ -3,7 +3,8 @@
 { pkgs, inputs, sourceKey, version }:
 let
   source = name: inputs.${name}.outPath;
-  clang = pkgs.llvmPackages_21.clang;
+  sources = import ./sources.nix;
+  clang = sources.packageFrom pkgs inputs (sources.llvmPackage sources.lock.buildLLVM.cctools "clang");
   common = {
     nativeBuildInputs = with pkgs; [
       clang python3 pkg-config

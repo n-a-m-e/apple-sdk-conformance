@@ -94,6 +94,8 @@ assert builtins.all (d: (!(d ? package) || builtins.hasAttr d.nixpkgs sources.fl
     (builtins.attrValues (builtins.intersectAttrs { versionArgs = null; driverProbeArgs = null; } d))) tools;
 assert builtins.all (v: builtins.hasAttr (sources.llvmPackage v "llvm").nixpkgs sources.flakeInputs)
   (builtins.attrNames sources.llvmReleases);
+assert builtins.all (v: builtins.hasAttr v sources.llvmReleases)
+  (builtins.attrValues sources.lock.buildLLVM);
 assert builtins.all (d: d.compileSteps != [] && builtins.all
   (argv: argv != [] && builtins.all builtins.isString argv) d.compileSteps) (builtins.attrValues registry.compilers);
 assert builtins.all (d: d.linkCommand != [] && builtins.all builtins.isString d.linkCommand) (builtins.attrValues registry.linkers);

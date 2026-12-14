@@ -185,7 +185,11 @@ in
   worker-tools = environment "conformance-worker-tools" (commonTools ++ [ pkgs.cmake pkgs.ninja pkgs.gnumake pkgs.perl ]);
   verify-tools = environment "conformance-verify-tools" (with pkgs; [
     python3 diffutils
-    (llvmFor (import ../minimal-build-profiles.nix).handmade.baselineLLVM "llvm")
+    # Inspect all candidates with the newest release in the immutable catalog,
+    # not with the compiler selected for a particular application experiment.
+    (llvmFor (builtins.head (builtins.sort
+      (a: b: builtins.compareVersions a b > 0)
+      (builtins.attrNames sources.llvmReleases))) "llvm")
     file
   ]);
 } // sourcePackages // toolPackages // sdkPackages // llvmTools // (if linux then sitePackages // distributionPackages // {

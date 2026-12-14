@@ -24,7 +24,7 @@ let
   moldPatches = map (n: "patches/mold-" + n + ".patch")
     [ "content-uuid" "arm64-small-layout" "modern-simulator-layout" "modern-stub-alignment" "modern-single-unwind" ];
   upstream = v: sources.llvmPackage v "lld" // {
-    linkCommand = direct; hosts = [ "linux" "macos" ]; baseline = "apple-modern";
+    linkCommand = direct; hosts = [ "linux" "macos" ];
     executable = "ld64.lld"; linkFlags = [ "-fixup_chains" ];
   };
   llvmVariants = {
@@ -34,7 +34,7 @@ let
   };
   independent = sourceKey: executable: {
     linkCommand = direct; inherit sourceKey executable;
-    hosts = [ "linux" ]; baseline = "apple-modern"; linkFlags = [];
+    hosts = [ "linux" ]; linkFlags = [];
   };
   mold = independent "mold" "mold" // { linkFlags = [ "-fixup_chains" ]; };
   classic = sourceKey: independent sourceKey "aarch64-apple-darwin14-ld" // {
@@ -46,7 +46,7 @@ let
       value = upstream version // llvmVariants.${suffix};
     }) (builtins.attrNames llvmVariants)) versions);
 in {
-  apple-modern = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-modern";
+  apple-modern = { linkCommand = apple; hosts = [ "macos" ];
     executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_new" ]; };
   apple-classic = { linkCommand = apple; hosts = [ "macos" ]; baseline = "apple-classic";
     executable = "ld"; versionArgs = [ "-v" ]; linkFlags = [ "-Wl,-ld_classic" ]; };
@@ -79,7 +79,7 @@ in {
 } // llvmLinkers // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-native";
   value = {
-    hosts = [ "linux" ]; baseline = "apple-modern";
+    hosts = [ "linux" ];
     inherit (sources.zigReleases.${version}) nixpkgs package release;
     executable = "zig"; versionArgs = [ "version" ]; linkFlags = [];
     linkCommand = [ "{linker}" "build-exe" "-fno-lld" "-target" "{processor}-ios.{deployment}{abiSuffix}"
