@@ -238,6 +238,19 @@ in {
         (control // { apps = [ "zig-c" ]; compilers = openCompilers; })
       ]) [ mini "scalino-ios" ];
   };
+  # Compare Zig's native linker with the ordinary LLD route at the same
+  # compiler release, keeping the original source and SDK fixed.
+  zig-native-toolchains = {
+    applications = builtins.concatMap (sdk:
+      builtins.concatMap (compiler: let
+        cc = compilerRegistry.${compiler};
+        nativeLinkers = linkerNames (d: d.executable == "zig" && builtins.elem "linux" d.hosts
+          && d.release == cc.release);
+      in [ ((linux [ sdk ] sdks.${sdk}.targets (nativeLinkers ++ [ baselineLinker ])) // {
+        apps = [ "minimal-c" "handmade" ]; compilers = [ compiler ];
+      }) ]) zigCompilers
+    ) [ mini "scalino-ios" ];
+  };
   zig-embed = {
     applications = map (sdk: (linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ]) // {
       apps = [ "zig-c-embed" ]; compilers = openCompilers ++ zigCompilers;

@@ -759,6 +759,26 @@ assert let
   ) (builtins.attrValues groups);
 in check "zig-compilers" && check "zig-embed" && check "mold-comparison"
   && check "optimisation";
+# Each pinned Zig compiler gets its same-release native linker and a fixed
+# ordinary LLD control, without confusing Zig SDK versions with tool releases.
+assert let
+  p = focusedPlan "zig-native-toolchains";
+  registry = baseRegistry;
+  versions = builtins.attrNames (import ./sources.nix).zigReleases;
+  expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+    builtins.concatMap (version: lib.mapCartesianProduct (c: builtins.toJSON (c // {
+      inherit sdk; compiler = "zig" + version + "-cc";
+    })) {
+      app = [ "minimal-c" "handmade" ]; target = registry.sdks.${sdk}.targets;
+      linker = [ ("zig" + version + "-native") baselineLinker ];
+    }) versions
+  ) [ mini "scalino-ios" ]);
+  rows = builtins.filter (c: c.host == "linux") p.cases;
+  actual = lib.sort builtins.lessThan (map (c:
+    builtins.toJSON { inherit (c) app target sdk compiler linker; }) rows);
+in p.excluded == [] && actual == expected
+  && builtins.all (c: c.linker == baselineLinker
+    || c.compilerDefinition.release == c.linkerDefinition.release) rows;
 # The full application suite and LTO sweep share one exact coverage oracle.
 # The baseline float case overlaps the release sweep and must appear once.
 assert let
