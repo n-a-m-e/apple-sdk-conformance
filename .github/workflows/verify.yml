@@ -24,11 +24,11 @@ jobs:
         with:
           version: v3.1.0
           read-only: 'true'
-      - name: Independently verify using pinned LLVM inspection and FileCheck
+      - name: Independently verify and diagnose differing products
         run: nix shell --no-update-lock-file ".#verify-tools" -c python3 scripts/verify.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: conformance-report-${{ github.run_attempt }}
-          path: report/results.json
+          path: report/
           if-no-files-found: error

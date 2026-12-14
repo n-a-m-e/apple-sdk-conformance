@@ -70,13 +70,63 @@ def equal(a, b):
     return rc == 0
 
 
-def product_matches(a, b, products):
-    """Compare original paths using the existing validated product inventory."""
+def product_matches(a, b, products, differences=None):
+    """Compare validated products; collect only actual byte mismatches."""
     a_root, a_hashes = a
     b_root, b_hashes = b
-    return {p: equal(a_root / p, b_root / p)
-            if a_hashes.get(p) is not None and b_hashes.get(p) is not None else None
-            for p in products}
+    matches = {}
+    for p in products:
+        ah, bh = a_hashes.get(p), b_hashes.get(p)
+        matches[p] = equal(a_root / p, b_root / p) if ah is not None and bh is not None else None
+        if matches[p] is False and differences is not None:
+            # Equal byte pairs across replicas or configurations need one report.
+            kind = "archive" if p == "payload.tar" else "macho"
+            pair = tuple(sorted(((ah, a_root / p), (bh, b_root / p))))
+            differences.setdefault((kind, pair[0][0], pair[1][0]), pair)
+    return matches
+
+
+def diagnose_differences(report, differences):
+    """Retain native diagnostics without changing original comparison results."""
+    for (kind, ah, bh), pair in sorted(differences.items()):
+        directory = report / "diagnostics" / f"{kind}-{ah}-{bh}"
+        directory.mkdir(parents=True)
+        left, right = (path for _, path in pair)
+        commands = []
+
+        def capture(name, argv, timeout=60):
+            argv = list(map(str, argv))
+            record = {"report": name, "argv": argv}
+            commands.append(record)
+            with (directory / name).open("wb") as stream:
+                try:
+                    result = subprocess.run(argv, stdin=subprocess.DEVNULL,
+                                            stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+                    record["exit"] = result.returncode
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    record["error"] = str(exc)
+            return record.get("exit")
+
+        # Resolve diffoscope lazily, from the same reviewed Nixpkgs lock.
+        # Native exit 1 denotes differences; a timeout/error is diagnostic-only.
+        capture("diffoscope.txt", ["nix", "shell", "--no-update-lock-file", ".#diffoscope", "-c",
+                                  "diffoscope", "--text", "-", "--max-text-report-size", "1048576",
+                                  "--timeout", "90", "--", left, right], timeout=300)
+        if kind == "macho":
+            for tool, options in (
+                ("llvm-objdump", ["--macho", "--arch=all", "--private-headers",
+                                  "--section-headers", "--disassemble"]),
+                ("llvm-nm", ["-m", "--numeric-sort"]),
+            ):
+                a, b = directory / f"{tool}-left.txt", directory / f"{tool}-right.txt"
+                ac = capture(a.name, [tool, *options, left])
+                bc = capture(b.name, [tool, *options, right])
+                if ac == bc == 0:
+                    capture(f"{tool}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
+        (directory / "commands.json").write_text(json.dumps({
+            "inputs": [{"sha256": sha, "path": str(path)} for sha, path in pair],
+            "commands": commands,
+        }, indent=2) + "\n")
 
 
 def source_identity(root, manifest, definition, lock):
@@ -381,18 +431,19 @@ def main():
 
 
     # One comparison route for individual applications and CMake-discovered products.
+    differences = {}
     for case in cases:
         row = observations[case["id"]]
         if "ref" not in case:
             continue
         names = product_names(case)
-        row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names))
+        row["independentMatches"] = product_matches(products(case, 1), products(case, 2), sorted(names), differences)
         if case["host"] == "linux":
             ref = definitions[case["ref"]]
             names = sorted(names | product_names(ref))
             row["referenceMatches"] = [
                 {"candidateReplica": i, "appleReplica": j,
-                 "matches": product_matches(products(case, i), products(ref, j), names)}
+                 "matches": product_matches(products(case, i), products(ref, j), names, differences)}
                 for i in (1, 2) for j in (1, 2)
             ]
 
@@ -402,6 +453,7 @@ def main():
     report.mkdir(exist_ok=True)
     summary = {"identity": identity, "observations": observations, "allSelectedMeasured": all_measured}
     (report / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
+    diagnose_differences(report, differences)
     if not all_measured:
         raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")
 

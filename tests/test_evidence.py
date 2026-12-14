@@ -1,13 +1,14 @@
 """Independent fixture tests for the real evidence reader."""
 import json
 import plistlib
+import subprocess
 import tarfile
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, source_identity, validate_payload, main
+from verify import application, regression, digest, read_evidence, verify_manifest, product_matches, diagnose_differences, source_identity, validate_payload, main
 
 
 def cmake_reply(reply):
@@ -195,6 +196,65 @@ class EvidenceTests(unittest.TestCase):
         # An existing file is not eligible unless its evidence was validated.
         self.assertEqual(product_matches(a, (other, b[1] | {"executable": None}), ("object", "executable")),
                          {"object": False, "executable": None})
+
+    def test_diagnostics_only_for_unique_confirmed_mismatches(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        for root, contents in ((self.root, b"first"), (other, b"second")):
+            (root / "main.o").write_bytes(contents)
+            (root / "executable").write_bytes(b"same")
+            (root / "payload.tar").write_bytes(contents)
+        names = ("main.o", "executable", "payload.tar")
+        a, b = ((root, {p: digest(root / p) for p in names}) for root in (self.root, other))
+        differences = {}
+        report = self.root.parent / "report"
+        with patch("verify.subprocess.run") as run:
+            self.assertEqual(product_matches(a, (other, {}), names, differences),
+                             dict.fromkeys(names))
+            diagnose_differences(report, differences)
+            run.assert_not_called()
+        self.assertEqual(product_matches(a, a, names, differences), dict.fromkeys(names, True))
+        self.assertFalse(differences)
+        expected = {"main.o": False, "executable": True, "payload.tar": False}
+        self.assertEqual(product_matches(a, b, names, differences), expected)
+        self.assertEqual(product_matches(b, a, names, differences), expected)
+        self.assertEqual(len(differences), 2)
+
+        def native(argv, **kwargs):
+            kwargs["stdout"].write(b"native output\n")
+            return subprocess.CompletedProcess(argv, 1 if argv[0] in ("nix", "diff") else 0)
+        with patch("verify.subprocess.run", side_effect=native) as run:
+            diagnose_differences(report, differences)
+        commands = [c.args[0] for c in run.call_args_list]
+        self.assertEqual(sum(c[0] == "nix" for c in commands), 2)
+        self.assertEqual(sum(c[0] == "llvm-objdump" for c in commands), 2)
+        self.assertEqual(sum(c[0] == "llvm-nm" for c in commands), 2)
+        self.assertEqual(sum(c[0] == "diff" for c in commands), 2)
+        for key, pair in differences.items():
+            directory = report / "diagnostics" / "-".join(key)
+            data = json.loads((directory / "commands.json").read_text())
+            self.assertEqual(data["inputs"], [{"sha256": sha, "path": str(path)} for sha, path in pair])
+            self.assertEqual(data["commands"][0]["exit"], 1)
+            self.assertTrue((directory / "diffoscope.txt").is_file())
+            self.assertEqual((directory / "llvm-nm.diff").exists(), key[0] == "macho")
+
+    def test_diagnostic_failure_does_not_change_matches(self):
+        other = self.root.parent / "other"
+        other.mkdir()
+        (self.root / "main.o").write_bytes(b"first")
+        (other / "main.o").write_bytes(b"second")
+        a, b = ((root, {"main.o": digest(root / "main.o")}) for root in (self.root, other))
+        differences = {}
+        matches = product_matches(a, b, ("main.o",), differences)
+        report = self.root.parent / "report"
+        with patch("verify.subprocess.run", side_effect=subprocess.TimeoutExpired("tool", 1)) as run:
+            diagnose_differences(report, differences)
+        self.assertEqual(matches, {"main.o": False})
+        self.assertEqual(run.call_count, 5)
+        directory = report / "diagnostics" / "-".join(next(iter(differences)))
+        data = json.loads((directory / "commands.json").read_text())
+        self.assertTrue(all("error" in command for command in data["commands"]))
+        self.assertFalse((directory / "llvm-nm.diff").exists())
 
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
