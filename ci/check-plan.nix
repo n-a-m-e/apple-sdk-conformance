@@ -441,16 +441,25 @@ in validate { experiment = e; plan = p; }
     && c.linkerDefinition.release == llvmReleases.${baseline}
     && !(c.linkerDefinition ? version)) p.cases
   && builtins.elem "unversioned-lld" p.dependencies;
-assert builtins.all targetOnly [ matrixPlan (focusedPlan "sdk-comparison") ];
+assert targetOnly matrixPlan;
+# Generic SDK sweeps select every original public SDK on its declared
+# targets. Check exact fixture/toolchain identities, not just SDK groups.
 assert let
-  p = focusedPlan "framework-headers";
-  sdks = import ../sdks.nix;
-  groups = builtins.groupBy (c: c.sdk) (builtins.filter (c: c.host == "linux") p.cases);
-  expected = builtins.filter (sdk: let d = sdks.${sdk}; in
-    builtins.elem "linux" d.hosts && !(d ? stubPreparation)) (builtins.attrNames sdks);
-in p.excluded == [] && builtins.attrNames groups == expected && builtins.all (sdk:
-  lib.uniqueStrings (map (c: c.target) groups.${sdk}) == builtins.sort builtins.lessThan sdks.${sdk}.targets
-) (builtins.attrNames groups);
+  sdks = baseRegistry.sdks;
+  public = builtins.attrNames (lib.filterAttrs (_: d:
+    builtins.elem "linux" d.hosts && !(d ? stubPreparation)) sdks);
+  check = scenario: apps: let
+    p = focusedPlan scenario;
+    expected = lib.sort builtins.lessThan (builtins.concatMap (sdk:
+      lib.mapCartesianProduct (c: builtins.toJSON (c // {
+        inherit sdk; compiler = baselineCompiler; linker = baselineLinker;
+      })) { app = apps; target = sdks.${sdk}.targets; }) public);
+    actual = lib.sort builtins.lessThan (map (c:
+      builtins.toJSON { inherit (c) app target sdk compiler linker; })
+      (builtins.filter (c: c.host == "linux") p.cases));
+  in p.excluded == [] && actual == expected;
+in public != [] && check "sdk-comparison" [ "minimal" "handmade" ]
+  && check "framework-headers" [ "handmade" "handmade-uikit" "bazel-minimal" ];
 assert lib.uniqueStrings (map (c: c.app) (focusedPlan "llvm-test-suite").cases)
   == builtins.attrNames (import ./compiler-suites.nix);
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.

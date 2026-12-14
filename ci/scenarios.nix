@@ -177,9 +177,8 @@ in {
   };
   # One common cross-implementation control, including negative SDK fixtures.
   sdk-comparison = {
-    applications = [
-      (linux (sdkNames (_: true)) allTargets [ baselineLinker ])
-    ];
+    applications = map (sdk: linux [ sdk ] sdks.${sdk}.targets [ baselineLinker ])
+      (sdkNames (_: true));
   };
   # Test the actual framework/header coverage of every public SDK,
   # including incomplete controls. Select only its declared target set.
