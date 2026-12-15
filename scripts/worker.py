@@ -45,6 +45,8 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         "CFLAGS", "CXXFLAGS", "CPPFLAGS", "OBJCFLAGS",
         "OBJCXXFLAGS", "ASMFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH",
         "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+        # Keep CMake host architecture detection native on Apple Silicon.
+        "CMAKE_APPLE_SILICON_PROCESSOR",
         # These native environment defaults can change policy evaluation
         # or replace installed files with symlinks in fresh build trees.
         "CMAKE_POLICY_VERSION_MINIMUM", "CMAKE_INSTALL_MODE",
