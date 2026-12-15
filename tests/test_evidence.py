@@ -737,6 +737,27 @@ class EvidenceTests(unittest.TestCase):
             self.assertIsNone(link_environment_matches(case, a, b))
             compare.assert_not_called()
 
+    def test_ninja_completion_requires_native_header_and_complete_records(self):
+        from ninja_evidence import completed_paths
+
+        log = self.root / "ninja.log"
+        self.assertEqual(completed_paths(log), set())
+        log.write_text("")
+        self.assertEqual(completed_paths(log), set())
+        for version in (5, 6, 7):
+            with self.subTest(version=version):
+                log.write_text(f"# ninja log v{version}\n0\t1\t0\tsuite/a\t123\n"
+                               "1\t2\t0\tsuite/b\t456")
+                self.assertEqual(completed_paths(log), {"suite/a"})
+        for header in ("not a Ninja log", "# ninja log v99"):
+            log.write_text(header + "\n0\t1\t0\tsuite/a\t123\n")
+            with self.assertRaisesRegex(ValueError, "unsupported Ninja log header"):
+                completed_paths(log)
+        for row in ("garbage\t1\t0\tsuite/a\t123", "0\t1\t0\tsuite/a\tnot-a-hash"):
+            log.write_text("# ninja log v7\n" + row + "\n")
+            with self.assertRaisesRegex(ValueError, "malformed Ninja completion record"):
+                completed_paths(log)
+
     def test_native_cmake_inventory_excludes_byproducts_and_unselected_targets(self):
         case = {"suite": "compiler-suite", "sdk": "public", "host": "linux", "directories": ["suite"], "triple": "arm64-apple-ios26.2"}
         cmake_reply(self.root / "cmake-reply")

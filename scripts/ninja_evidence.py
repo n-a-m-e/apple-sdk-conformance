@@ -45,5 +45,18 @@ def executable_paths(reply, directories):
 def completed_paths(log):
     if not log.is_file():
         return set()
-    return {fields[3] for line in log.read_text().splitlines()[1:]
-            if len(fields := line.split("\t")) == 5}
+    # Ninja 1.11–1.13 write versions 5–7 with the same five fields.
+    # Only newline-terminated entries can establish completed edges.
+    lines = log.read_text().split("\n")
+    if lines == [""]:
+        return set()
+    if lines[0] not in {"# ninja log v5", "# ninja log v6", "# ninja log v7"} or len(lines) < 2:
+        raise ValueError("unsupported Ninja log header")
+    completed = set()
+    for line in lines[1:-1]:
+        fields = line.split("\t")
+        if (len(fields) != 5 or not all(re.fullmatch(r"-?[0-9]+", field) for field in fields[:3])
+                or not fields[3] or not re.fullmatch(r"[0-9a-f]{1,16}", fields[4])):
+            raise ValueError("malformed Ninja completion record")
+        completed.add(fields[3])
+    return completed
