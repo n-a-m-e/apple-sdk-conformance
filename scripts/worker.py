@@ -13,7 +13,8 @@ import traceback
 from ninja_evidence import completed_paths, executable_paths
 from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
                     read_json, write_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
-                    validate_xcode, planned_cases, result_root, llvm_configuration, llvm_package_inventory)
+                    validate_xcode, planned_cases, result_root, artifact_name, measurement_name,
+                    llvm_configuration, llvm_package_inventory)
 
 
 def clang_link_flags(definition):
@@ -545,7 +546,7 @@ def relink_artifact_pattern(plan, by_case, shard, replica, identity):
     attempt = identity["attempt"]
     require(re.fullmatch(r"[0-9]+", attempt) and replica in (1, 2), "invalid artifact identity")
     pattern = shards[0] if len(shards) == 1 else "{" + ",".join(shards) + "}"
-    return f"shard-{attempt}-{pattern}-{replica}"
+    return artifact_name(pattern, replica, identity)
 
 
 def main():
@@ -604,7 +605,7 @@ def main():
             "identity": identity, "case": cid, "replica": replica, "exit": rc, "stage": stage,
         })
         write_manifest(evidence)
-        evidence.rename(results / f"result-{cid}-{replica}")
+        evidence.rename(results / measurement_name(cid, replica))
         shutil.rmtree("payload")
         print(f"{cid}: exit {rc}, stage {stage or 'complete'}", flush=True)
 

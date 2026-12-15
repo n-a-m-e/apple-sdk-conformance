@@ -684,6 +684,19 @@ class EvidenceTests(unittest.TestCase):
         (other / "linker.sha256").write_bytes(b"same input")
         self.assertTrue(link_environment_matches(case, a, b))
 
+    def test_current_attempt_measurement_paths(self):
+        from verify import artifact_name, measurement_name, result_root
+
+        identity = {"attempt": "12"}
+        self.assertEqual(artifact_name("linux-3", 2, identity), "shard-12-linux-3-2")
+        self.assertEqual(artifact_name("{linux-3,macos-1}", 2, identity),
+                         "shard-12-{linux-3,macos-1}-2")
+        self.assertEqual(measurement_name("case-a", 2), "result-case-a-2")
+        self.assertEqual(result_root("linux-3", "case-a", 2, identity),
+                         Path("results/shard-12-linux-3-2/result-case-a-2"))
+        self.assertEqual(result_root("linux-3", "case-a", 2, identity, relink=True),
+                         Path("results/relink-12-linux-3-2/result-case-a-2"))
+
     def test_fixed_link_environment_uses_native_application_inputs(self):
         other = self.root.parent / "other"
         other.mkdir()

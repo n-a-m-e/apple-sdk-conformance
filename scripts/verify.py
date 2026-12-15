@@ -647,9 +647,17 @@ def planned_cases(plan):
     return definitions, shards
 
 
-def result_root(shard, case_id, replica, identity, *, relink=False):
+def artifact_name(shard, replica, identity, *, relink=False):
     prefix = "relink" if relink else "shard"
-    return Path("results") / f'{prefix}-{identity["attempt"]}-{shard}-{replica}' / f'result-{case_id}-{replica}'
+    return f'{prefix}-{identity["attempt"]}-{shard}-{replica}'
+
+
+def measurement_name(case_id, replica):
+    return f"result-{case_id}-{replica}"
+
+
+def result_root(shard, case_id, replica, identity, *, relink=False):
+    return Path("results") / artifact_name(shard, replica, identity, relink=relink) / measurement_name(case_id, replica)
 
 
 def verified_outcome(case, data, lock):
