@@ -7,13 +7,6 @@ let
   inherit (profile) targets;
   levels = { smoke = 0; full = 1; experimental = 2; };
   runners = { linux = "ubuntu-24.04"; macos = "macos-26"; };
-  toolchain = { sdk, target, compiler, linker, host }: {
-    inherit sdk target compiler linker host;
-    triple = targets.${target};
-    sdkDefinition = sdks.${sdk};
-    compilerDefinition = compilers.${compiler};
-    linkerDefinition = linkers.${linker};
-  };
   # All application fixtures share one named identity and toolchain dimensions.
   selection = c: { inherit (c) app target sdk compiler linker host; };
   caseId = c: builtins.concatStringsSep "-" [ c.app c.target c.sdk c.compiler c.linker c.host ];
@@ -32,7 +25,8 @@ let
     a = apps.${app};
     isSuite = a.kind == "compiler-suite";
     s = sdks.${sdk}; l = linkers.${linker}; cc = compilers.${compiler};
-    arch = builtins.head (lib.splitString "-" targets.${target});
+    triple = targets.${target};
+    arch = builtins.head (lib.splitString "-" triple);
     reasons = lib.optional (!(builtins.elem target (a.targets or (builtins.attrNames targets)))) "unsupported-fixture-target"
       ++ lib.optional (cc ? architectures && builtins.hasAttr target targets
         && !(builtins.elem arch cc.architectures)) "unsupported-compiler-architecture"
@@ -54,8 +48,11 @@ let
     ref = caseId (referenceFor request);
   in assert builtins.attrNames request == [ "app" "compiler" "host" "linker" "sdk" "target" ];
      if reasons != [] then request // { inherit id reasons; } else
-     request // (toolchain { inherit sdk target compiler linker host; }) // {
-       inherit id ref;
+     request // {
+       inherit id ref triple;
+       sdkDefinition = s;
+       compilerDefinition = cc;
+       linkerDefinition = l;
        source = lib.optionalAttrs (a ? sourceKey) { inherit (a) sourceKey; uri = sources.uri a.sourceKey; }
          // lib.optionalAttrs (isSuite && !installedTool cc) { inspectVersion = cc.llvmToolsVersion; };
      } // (if isSuite then {
@@ -65,7 +62,7 @@ let
        appDefinition = builtins.removeAttrs a [
          "sourceKey" "metadataFlags" "targets" "compilerExecutables" "linkerExecutables"
        ] // lib.optionalAttrs (a ? file) {
-         file = builtins.replaceStrings [ "{arch}" ] [ (builtins.head (lib.splitString "-" targets.${target})) ] a.file;
+         file = builtins.replaceStrings [ "{arch}" ] [ arch ] a.file;
        };
        products = lib.optional (a.kind == "direct") "main.o" ++ [ "executable" ]
          ++ lib.optional (a.kind == "xcode-project" || a ? plist) "payload.tar";
@@ -92,9 +89,8 @@ let
   uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
   # Share native Cartesian expansion between fresh-build requests and
   # comparisons. Preserve individual group boundaries for shared objects.
-  applicationGroups = builtins.listToAttrs (map (key: {
-    name = key; value = map expand (select key);
-  }) [ "applications" "isolation" "sharedObjects" ]);
+  applicationGroups = lib.genAttrs [ "applications" "isolation" "sharedObjects" ]
+    (key: map expand (select key));
   applicationRequests = lib.concatLists (lib.concatLists (builtins.attrValues applicationGroups));
   requestedRows = map makeCase (uniqueRequests (applicationRequests
     ++ lib.optionals focused (experiment.cases or [])));
