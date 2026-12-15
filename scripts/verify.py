@@ -797,8 +797,20 @@ def main():
                 # not simply the same recipe or catalog name.
                 sdk_equal = (fixed_public_sdk_matches(left, a, b)
                              if "sdk" not in pair["changed"] else None)
-                rows.append({"leftReplica": i, "rightReplica": j, "fixedSdkMatches": sdk_equal,
-                             "matches": compare_products(a, b, names, differences)})
+                matches = compare_products(a, b, names, differences)
+                row = {"leftReplica": i, "rightReplica": j, "fixedSdkMatches": sdk_equal,
+                       "matches": matches}
+                if any(match is False for match in matches.values()):
+                    # A catalog contrast does not establish actual input equality.
+                    # Compare shared record types, not inferred fixed components.
+                    inputs = application_input_names(left) & application_input_names(right)
+                    inputs.add("host.txt")
+                    if all("sourceKey" in case["source"] for case in (left, right)):
+                        inputs.add("source.nar")
+                    if all(case.get("appDefinition", {}).get("kind") == "direct" for case in (left, right)):
+                        inputs.add("linker.sha256")
+                    row["inputMatches"] = input_matches(a, b, sorted(inputs))
+                rows.append(row)
         isolation.append(pair | {"replicas": rows})
 
     # These are diagnostics, never independent-build measurements.

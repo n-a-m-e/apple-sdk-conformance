@@ -388,6 +388,33 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(len(report["observations"]["candidate"]["referenceMatches"]), 4)
         self.assertEqual(len(report["isolationComparisons"][0]["replicas"]), 4)
 
+    def test_isolation_difference_compares_shared_original_input_records(self):
+        base = {"ref": "apple", "products": ["executable"], "source": {"sourceKey": "fixture"},
+                "appDefinition": {"kind": "direct"}}
+        cases = [base | {"id": "candidate", "host": "linux", "sdkDefinition": {"assembly": {}}},
+                 base | {"id": "apple", "host": "macos", "sdkDefinition": {}}]
+        plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": ["candidate", "apple"]}],
+                "isolationPairs": [{"left": "apple", "right": "candidate", "changed": ["host", "sdk"]}]}
+        outcome = {"status": "complete", "sha256": {"executable": "hash"}}
+        records = {"host.txt": False, "linker.sha256": None, "source.nar": True, "tools.sha256": False}
+        with patch("verify.check_run", return_value=self.identity), \
+             patch("verify.read_json", side_effect=[{}, plan]), \
+             patch("verify.read_evidence", return_value={"exit": 0}), \
+             patch("verify.verified_outcome", return_value=outcome), \
+             patch("verify.Path", side_effect=lambda p: self.root / p if p == "report" else Path(p)), \
+             patch("verify.product_matches", side_effect=lambda a, b, *args, **kwargs:
+                   {"executable": a[0].name.split("-")[1] == b[0].name.split("-")[1]}), \
+             patch("verify.input_matches", return_value=records) as compare:
+            main()
+        self.assertEqual(compare.call_count, 4)
+        self.assertTrue(all(call.args[2] == sorted(records) for call in compare.call_args_list))
+        rows = json.loads((self.root / "report/results.json").read_text())["isolationComparisons"][0]["replicas"]
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            self.assertEqual(row["inputMatches"], records)
+            self.assertEqual(row["matches"], {"executable": False})
+            self.assertIsNone(row["fixedSdkMatches"])
+
     def test_measurement_report_survives_native_comparison_failure(self):
         case = {"id": "a", "ref": "a", "products": ["executable"]}
         plan = {"cases": [case], "shards": [{"id": "shard", "caseIds": ["a"]}]}
