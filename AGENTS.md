@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
-- Focus: determinism — Remove nondeterminism without rewriting measured outputs.
+- Focus: research — Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity. Distinguish upstream source, distribution packaging patches and local behavioural patches; retain genuine contrasts until evidence supports retirement across the affected versions and interfaces, not only a matching small executable.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: coverage
-Focus: determinism
+Focus: research
 ```
