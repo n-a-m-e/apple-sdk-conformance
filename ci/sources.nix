@@ -37,7 +37,7 @@ in {
   newestLLVM = newest (v: lock.llvm.${v}.version) (builtins.attrNames lock.llvm);
   newestMiniDarwinSDK = "minidarwin-" + newest (v: v) (builtins.attrNames lock.sdk.minidarwin.versions);
   newestZigSDK = zigSDKName (newest (v: lock.zig.${v}.release) zigSDKVersions);
-  zigReleases = builtins.mapAttrs (version: release: { nixpkgs = "nixpkgs"; } // release // {
+  zigReleases = builtins.mapAttrs (version: release: release // {
     package = "zig_0_" + version;
   }) lock.zig;
   sdkReleases = lock.sdk;

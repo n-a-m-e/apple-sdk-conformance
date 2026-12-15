@@ -65,18 +65,22 @@
     },
     "14": {
       "release": "0.14.1",
+      "nixpkgs": "nixpkgs",
       "headers": "any-macos-any"
     },
     "15": {
       "release": "0.15.2",
+      "nixpkgs": "nixpkgs",
       "headers": "any-macos-any"
     },
     "16": {
       "release": "0.16.0",
+      "nixpkgs": "nixpkgs",
       "headers": "any-darwin-any"
     },
     "17": {
       "release": "0.17.1",
+      "nixpkgs": "nixpkgs",
       "headers": "any-darwin-any"
     }
   },
