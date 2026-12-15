@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reference — Compile the same applications using official Apple tools on macOS.
-- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
+- Objective: compilation — Compile applications on Linux without proprietary Apple SDKs.
+- Focus: necessity — Remove functionality unrelated to the objectives.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reference
-Focus: exceptions
+Objective: compilation
+Focus: necessity
 ```
