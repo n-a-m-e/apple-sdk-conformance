@@ -40,6 +40,8 @@ let
     llvm-more-applications-cxx = { directories = moreCxx; };
     # Native C++14 code generator, with its original input files.
     llvm-kimwitu = { directories = [ "MultiSource/Applications/kimwitu++" ]; };
+    # Original multi-file Java class-file decompiler, compiled as C.
+    llvm-hbd = { directories = [ "MultiSource/Applications/hbd" ]; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
     # Original codec encoder and decoder, discovered by CMake below ALAC.
