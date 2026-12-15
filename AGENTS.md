@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance. Distinguish checks of retained identity records from independent validation of the original inputs; do not claim a manifest or matching worker-recorded hash certifies an entire toolchain or SDK's component provenance.
+- Objective: reference — Compile the same applications using official Apple tools on macOS.
+- Focus: exceptions — Eliminate unnecessary special cases and hardcoded assumptions.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: reproducibility
-Focus: integrity
+Objective: reference
+Focus: exceptions
 ```
