@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: minimalism — Minimise maintained code using pinned upstream projects, native Nix and existing testing tools.
-- Focus: differences — Investigate byte differences using original outputs and upstream diagnostics. Distinguish fresh replica equality, official Apple reference equality and shared-object diagnostics. Require complete fresh outcomes on both sides and all independent/reference comparisons for complete application parity; retain validated partial-product matches without promoting them. Attribute causes only when the controlled inputs and actual identity evidence support the contrast.
+- Focus: upstream — Correct unintended deviations from genuine upstream compiler, linker and SDK behaviour.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: minimalism
-Focus: differences
+Focus: upstream
 ```
