@@ -28,6 +28,7 @@ class WorkerTests(unittest.TestCase):
             "xcodeBuild": "17C529", "iosSDKVersion": "26.2", "sdkBuilds": {"iphoneos": "23C57"},
         }))
         env = patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "RC_UUID_SALT": "stale",
+                                     "RC_DEBUG_OPTIONS": "1", "RC_DEBUG_PREFIX_MAP": "/old=/other",
                                      "LIT_OPTS": "--ignore-fail", "LIT_FILTER": "not-selected",
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
                                      "CLANG": "/undeclared/clang",
@@ -270,10 +271,11 @@ class WorkerTests(unittest.TestCase):
         compile_args, compile_env, _ = next(c for c in self.commands if "-c" in c[0] and "-###" not in c[0] and c[0][0].endswith("/clang"))
         self.assertEqual(compile_args[1:], ["-target", self.case["triple"], "-isysroot",
                          str(self.root / "store/sdk-public-device"), "-c", "tests/minimal-arm64.s", "-o", "payload/main.o"])
-        self.assertNotIn("RC_UUID_SALT", compile_env)
+        self.assertFalse({"RC_UUID_SALT", "RC_DEBUG_OPTIONS", "RC_DEBUG_PREFIX_MAP"} & compile_env.keys())
         self.assertFalse(any(k.startswith("LIT_") or k == "FILECHECK_OPTS" for k in compile_env))
         for _, env, _ in self.commands:
-            self.assertFalse({"CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
+            self.assertFalse({"RC_DEBUG_OPTIONS", "RC_DEBUG_PREFIX_MAP",
+                              "CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "SDKROOT",
                               "CCC_OVERRIDE_OPTIONS", "CLANG_NO_DEFAULT_CONFIG", "NASMENV",
                               "CFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE",
                               "CMAKE_PREFIX_PATH", "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",

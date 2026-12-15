@@ -33,7 +33,8 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
     # otherwise inject undeclared headers, libraries or compiler arguments.
     # Upstream lit and iSim environment controls can likewise override the plan.
     overrides = {
-        "RC_UUID_SALT", "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS", "CLANG",
+        "RC_UUID_SALT", "RC_DEBUG_OPTIONS", "RC_DEBUG_PREFIX_MAP",
+        "LD_FORCE_LEGACY_VERSION_LOAD_CMDS", "FILECHECK_OPTS", "CLANG",
         "TAR_OPTIONS",
         # xcodebuild and xcrun can otherwise select an undeclared settings
         # file or toolchain, even with explicit project arguments.
