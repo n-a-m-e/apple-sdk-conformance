@@ -13,7 +13,7 @@ import traceback
 from ninja_evidence import completed_paths, executable_paths
 from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
                     read_json, write_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
-                    validate_xcode, planned_cases, result_root, artifact_name, measurement_name,
+                    apple_sdk_name, validate_xcode, planned_cases, result_root, artifact_name, measurement_name,
                     llvm_configuration, llvm_package_inventory)
 
 
@@ -177,7 +177,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         if sdk is not None:
             arch, deployment, abi_suffix = ios_target(triple)
             simulator = bool(abi_suffix)
-            sdkname = "iphonesimulator" if simulator else "iphoneos"
+            sdkname = apple_sdk_name(triple)
             processor = "aarch64" if arch == "arm64" else arch
         native_sdk = installed_sdk(case)
         native_compiler = installed_tool(case, "compiler")
@@ -190,7 +190,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             if native_sdk:
                 for flag, name in [("--show-sdk-version", "sdk-version.txt"), ("--show-sdk-build-version", "sdk-build.txt")]:
                     run("/usr/bin/xcrun", "--sdk", sdkname, flag, output=evidence / name)
-            validate_xcode(evidence, policy, sdkname if native_sdk else None)
+            validate_xcode(evidence, policy, case)
         key = case["source"].get("sourceKey")
         src = Path(".")
         if key is not None:

@@ -69,6 +69,30 @@ class EvidenceTests(unittest.TestCase):
         (other / "sdk.nar").unlink()
         self.assertIsNone(fixed_public_sdk_matches(public, a, b))
 
+    def test_native_sdk_policy_follows_the_selected_case(self):
+        from verify import apple_sdk_name, validate_xcode
+
+        policy = {"xcodeVersion": "26.3", "xcodeBuild": "17C529",
+                  "iosSDKVersion": "26.2",
+                  "sdkBuilds": {"iphoneos": "device-build", "iphonesimulator": "sim-build"}}
+        (self.root / "xcode.txt").write_text("Xcode 26.3\nBuild version 17C529\n")
+        (self.root / "sdk-version.txt").write_text("26.2\n")
+        for triple, sdkname, build in (
+            ("arm64-apple-ios17.0", "iphoneos", "device-build"),
+            ("arm64-apple-ios17.0-simulator", "iphonesimulator", "sim-build"),
+            ("x86_64-apple-ios17.0-simulator", "iphonesimulator", "sim-build"),
+        ):
+            with self.subTest(triple=triple):
+                self.assertEqual(apple_sdk_name(triple), sdkname)
+                case = {"host": "macos", "triple": triple}
+                (self.root / "sdk-build.txt").write_text(build)
+                validate_xcode(self.root, policy, case)
+                (self.root / "sdk-build.txt").write_text("wrong-build")
+                with self.assertRaisesRegex(ValueError, "wrong SDK build"):
+                    validate_xcode(self.root, policy, case)
+                # The installed tools can also target an independent public SDK.
+                validate_xcode(self.root, policy, case | {"sdkDefinition": {"assembly": {}}})
+
     def test_shared_target_parser(self):
         for triple, expected in (
             ("arm64-apple-ios17.0", ("arm64", "17.0", "")),

@@ -211,11 +211,12 @@ def needs_xcode(case):
     return installed_sdk(case) or any(installed_tool(case, role) for role in ("compiler", "linker"))
 
 
-def validate_xcode(root, policy, sdkname=None):
+def validate_xcode(root, policy, case):
     versions = (root / "xcode.txt").read_text().splitlines()
     require(f'Xcode {policy["xcodeVersion"]}' in versions and
             f'Build version {policy["xcodeBuild"]}' in versions, "wrong Xcode version")
-    if sdkname is not None:
+    if installed_sdk(case):
+        sdkname = apple_sdk_name(case["triple"])
         require((root / "sdk-version.txt").read_text().strip() == policy["iosSDKVersion"],
                 "wrong SDK version")
         build = (root / "sdk-build.txt").read_text().strip()
@@ -294,6 +295,10 @@ def ios_target(triple):
     require(match is not None, "invalid iOS target triple")
     arch, deployment, suffix = match.groups()
     return arch, deployment, suffix or ""
+
+
+def apple_sdk_name(triple):
+    return "iphonesimulator" if ios_target(triple)[2] else "iphoneos"
 
 
 def inspect_unsigned(executable, triple, mode="arch"):
@@ -375,10 +380,7 @@ def application(case, data):
             require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", (root / name).read_text().strip()),
                     f"invalid application NAR identity: {name}")
     if needs_xcode(case):
-        sdkname = None
-        if installed_sdk(case):
-            sdkname = "iphonesimulator" if ios_target(case["triple"])[2] else "iphoneos"
-        validate_xcode(root, read_json("xcode-policy.json"), sdkname)
+        validate_xcode(root, read_json("xcode-policy.json"), case)
     if cmake:
         if data["stage"] == "configure":
             require(not retained, "products retained before native CMake inventory")
