@@ -224,6 +224,18 @@ def validate_xcode(root, policy, case):
         require(bool(build) and (expected is None or build == expected), "wrong SDK build")
 
 
+def native_project_product_directory(settings, leaf):
+    # The native settings record identifies a selected product, not an
+    # independently verified path on the original build host.
+    matches = [row["buildSettings"] for row in read_json(settings)
+               if row["buildSettings"].get("FULL_PRODUCT_NAME") == leaf + ".app"]
+    require(len(matches) == 1, "ambiguous or missing native application settings")
+    products = Path(matches[0]["TARGET_BUILD_DIR"])
+    require(products.is_absolute() and ".." not in products.parts,
+            "invalid native application product directory")
+    return products
+
+
 def sdk_evidence(case):
     return {"sdk-version.txt", "sdk-build.txt"} if installed_sdk(case) else {"sdk.nar"}
 
@@ -381,6 +393,10 @@ def application(case, data):
                     f"invalid application NAR identity: {name}")
     if needs_xcode(case):
         validate_xcode(root, read_json("xcode-policy.json"), case)
+    app = case.get("appDefinition", {})
+    if installed_sdk(case) and app.get("kind") == "xcode-project" and retained:
+        require("xcode-build-settings.json" in m, "missing native application settings")
+        native_project_product_directory(root / "xcode-build-settings.json", app["leaf"])
     if cmake:
         if data["stage"] == "configure":
             require(not retained, "products retained before native CMake inventory")

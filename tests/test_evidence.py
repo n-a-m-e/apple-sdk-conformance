@@ -828,6 +828,38 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong Xcode version"):
             application(case, data)
 
+    def test_native_project_products_require_unambiguous_original_settings(self):
+        self.application_input_files()
+        case = {"host": "macos", "triple": "arm64-apple-ios17.0",
+                "appDefinition": {"kind": "xcode-project", "leaf": "Demo"},
+                "products": ["executable", "payload.tar"]}
+        (self.root / "xcode.txt").write_text("Xcode 26.3\nBuild version 17C529\n")
+        (self.root / "sdk-version.txt").write_text("26.2\n")
+        (self.root / "sdk-build.txt").write_text("23C57\n")
+        manifest = dict.fromkeys(("tools.sha256", "xcode.txt", "sdk-version.txt", "sdk-build.txt"), "hash")
+        failed = {"root": self.root, "manifest": manifest, "stage": "build", "exit": 1}
+        self.assertEqual(application(case, failed)["status"], "build-failed")
+        data = failed | {"stage": "package", "manifest": manifest | {"executable": "hash"}}
+        with self.assertRaisesRegex(ValueError, "missing native application settings"):
+            application(case, data)
+        data["manifest"]["xcode-build-settings.json"] = "hash"
+        settings = self.root / "xcode-build-settings.json"
+        row = {"buildSettings": {"FULL_PRODUCT_NAME": "Demo.app",
+                                 "TARGET_BUILD_DIR": "/native/derived/Build/Products"}}
+        for rows in ([], [row, row]):
+            settings.write_text(json.dumps(rows))
+            with self.assertRaisesRegex(ValueError, "ambiguous or missing native application settings"):
+                application(case, data)
+        settings.write_text(json.dumps([{"buildSettings": row["buildSettings"] |
+                                         {"TARGET_BUILD_DIR": "relative/path"}}]))
+        with self.assertRaisesRegex(ValueError, "invalid native application product directory"):
+            application(case, data)
+        settings.write_text(json.dumps([row]))
+        with patch("verify.inspect_unsigned"):
+            outcome = application(case, data)
+        self.assertEqual(outcome["status"], "unavailable")
+        self.assertEqual(outcome["sha256"], {"executable": "hash", "payload.tar": None})
+
     def test_rejected_project_requires_all_native_inputs(self):
         self.application_input_files()
         case = {"sdk": "isim", "host": "linux", "appDefinition": {"kind": "xcode-project", "builderPackage": "isim-distribution", "swiftPackage": "swift-624"},

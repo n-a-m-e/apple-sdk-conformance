@@ -14,7 +14,7 @@ from ninja_evidence import completed_paths, executable_paths
 from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
                     read_json, write_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
                     apple_sdk_name, validate_xcode, planned_cases, result_root, artifact_name, measurement_name,
-                    llvm_configuration, llvm_package_inventory)
+                    llvm_configuration, llvm_package_inventory, native_project_product_directory)
 
 
 def clang_link_flags(definition):
@@ -339,12 +339,9 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
                 # inside this case's fresh derived-data directory.
                 settings = evidence / "xcode-build-settings.json"
                 run(*cmd[:-1], "-showBuildSettings", "-json", cwd=work, output=settings)
-                matches = [row["buildSettings"] for row in read_json(settings)
-                           if row["buildSettings"].get("FULL_PRODUCT_NAME") == leaf + ".app"]
-                require(len(matches) == 1, "ambiguous or missing native application settings")
-                products = Path(matches[0]["TARGET_BUILD_DIR"])
-                require(products.is_absolute() and products.resolve() == products
-                        and products.is_relative_to(derived), "native application outside fresh derived data")
+                products = native_project_product_directory(settings, leaf)
+                require(products.resolve() == products and products.is_relative_to(derived),
+                        "native application outside fresh derived data")
             bundle = products / (leaf + ".app")
             require(bundle.is_dir() and bundle.resolve() == bundle
                     and (bundle / leaf).is_file() and (bundle / leaf).resolve() == bundle / leaf,
