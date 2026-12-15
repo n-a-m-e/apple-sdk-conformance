@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: evidence — Record which combinations succeed, fail or differ, with sufficient evidence to reproduce experiments.
-- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance. Distinguish checks of retained identity records from independent validation of the original inputs; do not claim a manifest or matching worker-recorded hash certifies an entire toolchain or SDK's component provenance.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: verification — Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers and regression fixtures of changed interfaces. Distinguish remote commit verification, source inspection, structural checks and executed measurements; name the checks actually run and remaining blockers. Do not infer test success from a pushed commit, measurement completeness from comparison completeness, or successful relinks from complete fresh measurements.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: evidence
-Focus: integrity
+Objective: reproducibility
+Focus: verification
 ```
