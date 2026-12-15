@@ -756,8 +756,11 @@ def main():
         # A divergent native outcome or product inventory can establish a
         # reproduction problem even when no common product survives for cmp.
         measured = all(o["status"] in ("complete", "build-failed") for o in (first, second))
+        # The result map also contains null entries for expected products
+        # that did not survive. Equal keys do not imply equal completion.
         divergent = measured and (any(first.get(k) != second.get(k) for k in ("status", "stage", "exit"))
-                                   or a[1].keys() != b[1].keys())
+                                   or a[1].keys() != b[1].keys()
+                                   or any((a[1][p] is None) != (b[1][p] is None) for p in a[1]))
         if divergent or any(match is False for match in row["independentMatches"].values()):
             row["independentInputMatches"] = independent_input_matches(case, a, b)
         if case["id"] != case["ref"]:

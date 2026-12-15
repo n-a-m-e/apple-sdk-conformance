@@ -326,13 +326,14 @@ class EvidenceTests(unittest.TestCase):
                 for i in (1, 2) for j in (1, 2)])
 
     def test_independent_outcome_differences_compare_inputs_without_common_products(self):
-        cases = [{"id": cid, "ref": cid} for cid in ("outcome", "inventory", "same", "missing")]
+        cases = [{"id": cid, "ref": cid} for cid in ("outcome", "inventory", "partial", "same", "missing")]
         plan = {"cases": cases, "shards": [{"id": "shard", "caseIds": [c["id"] for c in cases]}]}
         complete = {"status": "complete", "stage": None, "exit": 0, "sha256": {"executables/a": "a"}}
         failed = {"status": "build-failed", "stage": "build", "exit": 1, "sha256": {"executables/a": None}}
         replicas = {
             "outcome": [complete, failed],
             "inventory": [complete, complete | {"sha256": {"executables/b": "b"}}],
+            "partial": [failed, failed | {"sha256": {"executables/a": "a"}}],
             "same": [failed, failed],
             "missing": [complete, {"status": "missing"}],
         }
@@ -351,9 +352,9 @@ class EvidenceTests(unittest.TestCase):
              patch("verify.independent_input_matches", return_value={"sdk.nar": False}) as inputs:
             with self.assertRaises(SystemExit):
                 main()
-        self.assertEqual(inputs.call_count, 2)
+        self.assertEqual(inputs.call_count, 3)
         rows = json.loads((self.root / "report/results.json").read_text())["observations"]
-        for cid in ("outcome", "inventory"):
+        for cid in ("outcome", "inventory", "partial"):
             self.assertEqual(rows[cid]["independentInputMatches"], {"sdk.nar": False})
             self.assertTrue(all(match is None for match in rows[cid]["independentMatches"].values()))
         for cid in ("same", "missing"):
