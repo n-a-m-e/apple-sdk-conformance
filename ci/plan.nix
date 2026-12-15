@@ -5,7 +5,7 @@ let
   focused = scope == "focused";
   profile = (import ../minimal-build-profiles.nix).handmade;
   inherit (profile) targets;
-  levels = { smoke = 0; full = 1; experimental = 2; };
+  levels = [ "smoke" "full" "experimental" ];
   runners = { linux = "ubuntu-24.04"; macos = "macos-26"; };
   # All application fixtures share one named identity and toolchain dimensions.
   selection = c: { inherit (c) app target sdk compiler linker host; };
@@ -17,7 +17,6 @@ let
     linker = if installedTool linkers.${c.linker} then c.linker
       else linkers.${c.linker}.baseline or "apple-modern";
   };
-  hasLLVMTools = cc: cc ? llvmToolsVersion;
   installedTool = d: !(d ? package || d ? sourceKey);
   makeCase = request:
   let
@@ -32,7 +31,7 @@ let
         && !(builtins.elem arch cc.architectures)) "unsupported-compiler-architecture"
       ++ lib.optional (a ? compilerExecutables && !(builtins.elem cc.executable a.compilerExecutables)) "unsupported-fixture-compiler"
       ++ lib.optional (a ? linkerExecutables && !(builtins.elem l.executable a.linkerExecutables)) "unsupported-fixture-linker"
-      ++ lib.optional (isSuite && !installedTool cc && !(hasLLVMTools cc)) "missing-compiler-llvm-tools"
+      ++ lib.optional (isSuite && !installedTool cc && !(cc ? llvmToolsVersion)) "missing-compiler-llvm-tools"
       ++ lib.optional ((isSuite || a.kind == "xcode-project")
         && !(builtins.elem (l.clangLinkInterface or null) [ "darwin" "driver" ]))
         "unsupported-compiler-driver-linker-interface"
@@ -83,7 +82,7 @@ let
       && builtins.all builtins.isString xs) (builtins.attrValues dimensions);
     lib.mapCartesianProduct (c: c) dimensions;
   selected = if focused then experiment.scenarios or []
-    else builtins.filter (level: levels.${level} <= levels.${scope}) (lib.sort (a: b: levels.${a} < levels.${b}) (builtins.attrNames levels));
+    else lib.take (1 + lib.lists.findFirstIndex (level: level == scope) null levels) levels;
   select = key: builtins.concatMap (level: scenarios.${level}.${key} or []) selected
     ++ lib.optionals focused (experiment.${key} or []);
   uniqueRequests = rows: map builtins.head (builtins.attrValues (builtins.groupBy builtins.toJSON rows));
@@ -173,7 +172,7 @@ let
     # Actual support for relocatable linking is measured by the tests.
     assert (linkers.${linker}.clangLinkInterface or null) == "darwin"
       && builtins.elem "linux" linkers.${linker}.hosts;
-    assert cc.executable == "clang" && hasLLVMTools cc && builtins.elem "linux" cc.hosts;
+    assert cc.executable == "clang" && cc ? llvmToolsVersion && builtins.elem "linux" cc.hosts;
     { id = "ld64-" + linker + "-" + compiler; inherit linker compiler;
       host = "linux"; suite = "classic-ld64";
       tests = classic.tests; target = classic.target;
@@ -268,15 +267,13 @@ let
     (builtins.filter (s: s.runner == runner) selectedShards); };
   linux = matrix runners.linux shards;
   macos = matrix runners.macos shards;
-  relinkDestinations = builtins.listToAttrs (map (r: {
-    name = r.destination; value = true;
-  }) relinks);
+  relinkDestinations = lib.genAttrs (builtins.catAttrs "destination" relinks) (_: true);
   relinkShards = builtins.filter (s: builtins.any
     (id: builtins.hasAttr id relinkDestinations) s.caseIds) shards;
   relinkLinux = matrix runners.linux relinkShards;
   relinkMacos = matrix runners.macos relinkShards;
 in
-assert builtins.hasAttr scope levels || (focused && experiment != null);
+assert builtins.elem scope levels || (focused && experiment != null);
 assert builtins.all (level: builtins.hasAttr level scenarios
   && builtins.all (key: builtins.elem key [ "applications" "regressions" "isolation" "sharedObjects" ])
     (builtins.attrNames scenarios.${level})) selected;
