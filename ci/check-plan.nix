@@ -512,6 +512,21 @@ assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directo
     builtins.pathExists "${inputs.${d.sourceKey}.outPath}/${directory}/CMakeLists.txt")
     d.directories)
   (builtins.attrValues (import ./compiler-suites.nix));
+# Check original direct inputs and project containers in the pinned trees.
+# Xcode may generate schemes itself; a checked-in scheme is not required.
+assert builtins.all (d: let
+  exists = path: builtins.pathExists "${inputs.${d.sourceKey}.outPath}/${path}";
+in if d.kind == "direct" then
+  builtins.all exists ([ d.file ]
+    ++ lib.optional (d ? plist) d.plist
+    ++ lib.optional (d ? plistTool) d.plistTool
+    ++ lib.optional (d ? embedDir) d.embedDir
+    ++ map (resource: resource.source) (d.resources or []))
+else if d.kind == "xcode-project" then
+  let container = d.directory + "/" + d.container; in
+  if lib.hasSuffix ".xcworkspace" d.container then exists (container + "/contents.xcworkspacedata")
+  else lib.hasSuffix ".xcodeproj" d.container && exists (container + "/project.pbxproj")
+else true) (builtins.attrValues (lib.filterAttrs (_: d: d ? sourceKey) baseRegistry.apps));
 assert let
   linkers = baseRegistry.linkers;
   versions = builtins.attrNames (import ./sources.nix).llvmReleases;
