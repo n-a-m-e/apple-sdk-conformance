@@ -10,13 +10,13 @@ let
     hosts = [ "linux" ];
     nixpkgs = "nixpkgs"; inherit package executable; compileSteps = driver [] [ "{metadataFlags}" ];
   };
-  llvmCompiler = version: let pin = sources.llvmPackage version "clang-unwrapped"; in
-    native pin.package "clang" // pin // {
-      hosts = [ "linux" "macos" ]; driverProbeArgs = [ "-###" ];
-      # Auxiliary archive/inspection tools are a dependency, not an
-      # inference from the compiler's own version number.
-      llvmToolsVersion = version;
-    };
+  llvmCompiler = version: sources.llvmPackage version "clang-unwrapped" // {
+    hosts = [ "linux" "macos" ]; executable = "clang";
+    compileSteps = driver [] [ "{metadataFlags}" ]; driverProbeArgs = [ "-###" ];
+    # Auxiliary archive/inspection tools are a dependency, not an
+    # inference from the compiler's own version number.
+    llvmToolsVersion = version;
+  };
   assemblerTargets = {
     arm64 = { assemblerArch = "aarch64"; };
     x86_64 = { assemblerArch = "x86-64"; };
@@ -55,8 +55,9 @@ in {
   };
 } // builtins.listToAttrs (map (version: {
   name = "zig" + version + "-cc";
-  value = native sources.zigReleases.${version}.package "zig" // {
-    inherit (sources.zigReleases.${version}) nixpkgs release;
+  value = {
+    inherit (sources.zigReleases.${version}) nixpkgs package release;
+    hosts = [ "linux" ]; executable = "zig";
     compileSteps = driver [ "cc" ] [ "{metadataFlags}" ]; versionArgs = [ "version" ]; };
 }) (builtins.attrNames sources.zigReleases)) // builtins.listToAttrs (map (version: {
   name = "llvm" + version + "-clang";
