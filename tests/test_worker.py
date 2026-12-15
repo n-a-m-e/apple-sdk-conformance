@@ -39,6 +39,8 @@ class WorkerTests(unittest.TestCase):
                                      "CMAKE_TOOLCHAIN_FILE": "/undeclared/toolchain.cmake",
                                      "CMAKE_PREFIX_PATH": "/undeclared/prefix", "TAR_OPTIONS": "--gzip",
                                      "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CONFIGURATION_TYPES": "Debug",
+                                     "CMAKE_POLICY_VERSION_MINIMUM": "4.0",
+                                     "CMAKE_INSTALL_MODE": "ABS_SYMLINK",
                                      "CMAKE_INCLUDE_PATH": "/undeclared/include",
                                      "CMAKE_LIBRARY_PATH": "/undeclared/lib",
                                      "CMAKE_FRAMEWORK_PATH": "/undeclared/frameworks",
@@ -554,7 +556,8 @@ class WorkerTests(unittest.TestCase):
         for _, env, _ in self.commands:
             self.assertFalse({"CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
                               "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
-                              "CMAKE_CROSSCOMPILING_EMULATOR"} & env.keys())
+                              "CMAKE_CROSSCOMPILING_EMULATOR", "CMAKE_POLICY_VERSION_MINIMUM",
+                              "CMAKE_INSTALL_MODE"} & env.keys())
             self.assertFalse(any(k.startswith("CMAKE_") and k.endswith((
                 "_IMPLICIT_LINK_DIRECTORIES_EXCLUDE", "_IMPLICIT_LINK_LIBRARIES_EXCLUDE")) for k in env))
         self.assertEqual(Path("evidence/executables/suite/a").read_bytes(), b"a")

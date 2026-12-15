@@ -45,6 +45,9 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
         "CFLAGS", "CXXFLAGS", "CPPFLAGS", "OBJCFLAGS",
         "OBJCXXFLAGS", "ASMFLAGS", "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH",
         "CMAKE_BUILD_TYPE", "CMAKE_CONFIGURATION_TYPES",
+        # These native environment defaults can change policy evaluation
+        # or replace installed files with symlinks in fresh build trees.
+        "CMAKE_POLICY_VERSION_MINIMUM", "CMAKE_INSTALL_MODE",
         # Native CMake find commands otherwise search inherited locations.
         "CMAKE_INCLUDE_PATH", "CMAKE_LIBRARY_PATH", "CMAKE_FRAMEWORK_PATH",
         "CMAKE_PROGRAM_PATH", "CMAKE_APPBUNDLE_PATH", "CMAKE_INSTALL_PREFIX",
