@@ -439,7 +439,7 @@ assert let
     inherit experiment;
     plan = p // { cases = map (c: if c.id == first.id then transform c else c) p.cases; };
   } baseRegistry);
-in check discoverySelection nativeDiscovery (c: c // { source = c.source // { commit = "wrong"; }; })
+in check discoverySelection nativeDiscovery (c: c // { source = c.source // { sourceKey = "wrong"; }; })
   && check discoverySelection nativeDiscovery (c: c // { source = c.source // { uri = "github:wrong/source"; }; })
   && check classicSelection classicPlan (c: c // { tests = builtins.tail c.tests; })
   && check classicSelection classicPlan (c: c // { target = "arm64-apple-macos11.0"; })

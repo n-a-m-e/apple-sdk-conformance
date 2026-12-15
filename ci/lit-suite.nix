@@ -8,7 +8,6 @@ let
   pin = version: let name = "lit" + version; in {
     inspectVersion = version;
     sourceKey = name;
-    commit = lock.git.${name}.rev;
     uri = sources.uri name;
     release = "llvmorg-" + lock.llvm.${version}.version;
   };
