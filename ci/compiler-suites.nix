@@ -46,6 +46,8 @@ let
     llvm-siod = { directories = [ "MultiSource/Applications/siod" ]; };
     # Original parser generator with its checked-in grammar implementation.
     llvm-dparser = { directories = [ "MultiSource/Applications/d" ]; };
+    # Original H.264 reference encoder and decoder, with native subdirectory targets.
+    llvm-jm = { directories = [ "MultiSource/Applications/JM" ]; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
     # Original codec encoder and decoder, discovered by CMake below ALAC.
