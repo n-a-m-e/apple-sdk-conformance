@@ -19,7 +19,7 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 # Current assignment
 
 - Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
-- Focus: research — Adopt upstream implementations and remove unnecessary patches, forks and tooling. Source-level equivalence or upstream regression success alone does not establish Apple byte parity. Distinguish upstream source, distribution packaging patches and local behavioural patches; retain genuine contrasts until evidence supports retirement across the affected versions and interfaces, not only a matching small executable.
+- Focus: integrity — Eliminate threats to experimental validity, independence and genuine provenance. Distinguish checks of retained identity records from independent validation of the original inputs; do not claim a manifest or matching worker-recorded hash certifies an entire toolchain or SDK's component provenance.
 
 # Objectives
 
@@ -39,5 +39,5 @@ Commit trailers:
 
 ```text
 Objective: reproducibility
-Focus: research
+Focus: integrity
 ```
