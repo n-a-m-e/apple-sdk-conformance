@@ -508,10 +508,19 @@ class WorkerTests(unittest.TestCase):
     def test_shared_object_is_linked_without_compilation(self):
         original = self.root / "original.o"
         original.write_bytes(b"independent origin object")
-        with patch("worker.subprocess.run", side_effect=self.fake_run):
+        native_run = subprocess.run
+
+        def native(args, **kwargs):
+            if args[0] == "cmp":
+                return native_run(args, **kwargs)
+            return self.fake_run(args, **kwargs)
+
+        with patch("worker.subprocess.run", side_effect=native) as run:
             with Path("evidence/worker.log").open("wb") as log:
                 self.assertEqual(execute(self.case, self.work, log,
                     {"sdk-public-device", "llvm22-clang", "llvm22-upstream"}, {}, shared_object=original), (None, 0))
+        self.assertIn(["cmp", "-s", str(self.root / "evidence/main.o"), str(original)],
+                      [call.args[0] for call in run.call_args_list])
         self.assertEqual(Path("evidence/main.o").read_bytes(), original.read_bytes())
         self.assertFalse(any("-c" in args or "-###" in args for args, _, _ in self.commands))
         self.assertTrue(Path("evidence/executable").is_file())

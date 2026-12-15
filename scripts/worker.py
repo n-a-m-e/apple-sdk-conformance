@@ -11,7 +11,7 @@ import tempfile
 import traceback
 
 from ninja_evidence import completed_paths, executable_paths
-from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
+from verify import (verified_outcome, check_run, equal, write_manifest, read_evidence,
                     read_json, write_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
                     apple_sdk_name, validate_xcode, planned_cases, result_root, artifact_name, measurement_name,
                     llvm_configuration, llvm_package_inventory, native_project_product_directory)
@@ -239,7 +239,7 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
             else:
                 stage = "relink-input"
                 shutil.copyfile(shared_object, evidence / "main.o")
-                require(digest(evidence / "main.o") == digest(shared_object), "shared object changed")
+                require(equal(evidence / "main.o", shared_object), "shared object changed")
                 log.write(b"Relinking a separately verified current-attempt object; no compilation\n")
             stage = "linker"
             definition = case["linkerDefinition"]
