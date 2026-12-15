@@ -307,7 +307,6 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
                 cmd = ["/usr/bin/xcodebuild", *flags, "-sdk", sdkname, "-destination", destination,
                        "-clonedSourcePackagesDirPath", packages,
                        "-disablePackageRepositoryCache", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", *signing, "build"]
-                products = derived / "Build/Products" / (configuration + "-" + sdkname)
             else:
                 require(case["host"] == "linux", "selected project builder has no native distribution")
                 dist = package(app["builderPackage"])
@@ -325,13 +324,25 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
                     tools.append(swift / "bin/swift-frontend")
                 cmd = [dist / "bin/isim", "build", *flags, "-package-cache", packages, *signing]
                 products = derived
-            bundle = products / (leaf + ".app")
             run("sha256sum", *tools, output=evidence / "tools.sha256")
             tool_version("compiler", cc)
             tool_version("linker", ld)
             stage = "build"
             run(*cmd, cwd=work)
             stage = "collect"
+            if native_sdk and native_compiler and native_linker:
+                # Use Xcode's effective settings, not its default layout.
+                # Preserve the original query and require one declared app
+                # inside this case's fresh derived-data directory.
+                settings = evidence / "xcode-build-settings.json"
+                run(*cmd[:-1], "-showBuildSettings", "-json", cwd=work, output=settings)
+                matches = [row["buildSettings"] for row in read_json(settings)
+                           if row["buildSettings"].get("FULL_PRODUCT_NAME") == leaf + ".app"]
+                require(len(matches) == 1, "ambiguous or missing native application settings")
+                products = Path(matches[0]["TARGET_BUILD_DIR"])
+                require(products.is_absolute() and products.resolve() == products
+                        and products.is_relative_to(derived), "native application outside fresh derived data")
+            bundle = products / (leaf + ".app")
             require(bundle.is_dir() and bundle.resolve() == bundle
                     and (bundle / leaf).is_file() and (bundle / leaf).resolve() == bundle / leaf,
                     "project product is missing or aliases another path")

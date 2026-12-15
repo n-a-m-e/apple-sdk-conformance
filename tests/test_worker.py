@@ -753,6 +753,42 @@ class WorkerTests(unittest.TestCase):
             self.assertNotIn("TOOLCHAINS", child_env)
             self.assertEqual(child_env["DEVELOPER_DIR"], str(self.root / "store"))
 
+    def test_apple_project_collects_native_reported_product_directory(self):
+        (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
+        case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference",
+                    host="macos", target="device", triple="arm64-apple-ios26.2",
+                    compiler="apple-clang", linker="apple-modern",
+                    linkerDefinition={"executable": "ld", "clangLinkInterface": "driver",
+                                      "linkFlags": ["-Wl,-ld_new"]},
+                    source={"sourceKey": "isim"}, appDefinition={
+                        "kind": "xcode-project", "directory": "fixture", "leaf": "Demo",
+                        "container": "Demo.xcodeproj", "scheme": "Demo", "configuration": "Release",
+                        "builderPackage": "isim-distribution"})
+        products = self.work / "derived/custom/products"
+        bundle = products / "Demo.app"
+        original = self.fake_run
+
+        def native_build(args, **kwargs):
+            if args[0] == "/usr/bin/xcodebuild" and args[-1] == "build":
+                bundle.mkdir(parents=True)
+                (bundle / "Demo").write_bytes(b"native executable")
+                return subprocess.CompletedProcess(args, 0)
+            if args[0] == "/usr/bin/xcodebuild" and "-showBuildSettings" in args:
+                self.assertIn("-json", args)
+                kwargs["stdout"].write(json.dumps([
+                    {"buildSettings": {"FULL_PRODUCT_NAME": "Demo.app",
+                                       "TARGET_BUILD_DIR": str(products)}},
+                    {"buildSettings": {"FULL_PRODUCT_NAME": "Other.framework",
+                                       "TARGET_BUILD_DIR": str(products)}}
+                ]).encode())
+                return subprocess.CompletedProcess(args, 0)
+            return original(args, **kwargs)
+
+        with patch.object(self, "fake_run", side_effect=native_build):
+            self.assertEqual(self.measure(case), (None, 0))
+        self.assertEqual(Path("evidence/executable").read_bytes(), b"native executable")
+        self.assertTrue(Path("evidence/xcode-build-settings.json").is_file())
+
     def test_apple_project_device_selection_uses_matching_native_destination(self):
         (self.root / "store/source-isim/source/fixture").mkdir(parents=True)
         case = dict(self.case, products=["executable", "payload.tar"], sdk="native-reference",
