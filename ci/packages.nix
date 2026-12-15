@@ -7,7 +7,7 @@
 let
   inherit (pkgs.lib) concatMapAttrs filterAttrs genAttrs' nameValuePair;
   # Native Nix environments replace repeated workflow package lists.
-  commonTools = with pkgs; [ bash coreutils gnutar jq python3 findutils gnugrep gnused diffutils ];
+  commonTools = with pkgs; [ bash coreutils gnutar python3 findutils gnugrep gnused diffutils ];
   environment = name: paths: pkgs.buildEnv {
     inherit name paths;
     pathsToLink = [ "/bin" ];
