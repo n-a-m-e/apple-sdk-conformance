@@ -42,6 +42,8 @@ let
     llvm-kimwitu = { directories = [ "MultiSource/Applications/kimwitu++" ]; };
     # Original multi-file Java class-file decompiler, compiled as C.
     llvm-hbd = { directories = [ "MultiSource/Applications/hbd" ]; };
+    # Original Scheme interpreter with its native Unix feature flags.
+    llvm-siod = { directories = [ "MultiSource/Applications/siod" ]; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
     # Original codec encoder and decoder, discovered by CMake below ALAC.
