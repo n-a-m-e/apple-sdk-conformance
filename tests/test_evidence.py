@@ -476,6 +476,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(independent_input_matches(case | {"suite": "compiler-suite"}, a, b),
                          expected | {"toolchain.cmake": False})
         self.assertEqual(independent_input_matches(case, a, b), expected)
+        # Existing native observations are compared as raw bytes, without
+        # becoming required inputs or inferring causes from probe text.
+        for root in (self.root, other):
+            (root / "compiler-version.txt").write_text("same version")
+            (root / "link-driver.txt").write_text("same linker invocation")
+        (self.root / "compile-driver-0.txt").write_text("one driver invocation")
+        (other / "linker-version.txt").write_text("one recorded linker version")
+        (self.root / "compile-driver-99.txt").write_text("undeclared step")
+        direct = case | {"compilerDefinition": {"compileSteps": [["{compiler}"]]}}
+        probes = expected | {"compiler-version.txt": True, "linker-version.txt": None}
+        self.assertEqual(independent_input_matches(direct, a, b),
+                         probes | {"link-driver.txt": True, "compile-driver-0.txt": None})
+        (self.root / "CMakeCache.txt").write_text("one cache")
+        (other / "CMakeCache.txt").write_text("other cache")
+        self.assertEqual(independent_input_matches(case | {"suite": "compiler-suite"}, a, b),
+                         probes | {"toolchain.cmake": False, "CMakeCache.txt": False})
+        (self.root / "xcode-build-settings.json").write_text("one native settings record")
+        self.assertEqual(independent_input_matches(case | {"appDefinition": {"kind": "xcode-project"}}, a, b),
+                         probes | {"xcode-build-settings.json": None})
 
     def test_independent_product_equality(self):
         other = self.root.parent / "other"

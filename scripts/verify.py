@@ -278,7 +278,19 @@ def independent_input_matches(case, a, b):
     # Compare the same declared input records used to validate applications,
     # plus host, source and the separately collected direct linker identity.
     # Paths in native checksums and CMake settings remain significant.
-    names = application_input_names(case) | {"host.txt", "source.nar", "linker.sha256"}
+    names = application_input_names(case) | {
+        "host.txt", "source.nar", "linker.sha256", "compiler-version.txt", "linker-version.txt",
+    }
+    # Reuse retained native observations, not a new driver invocation.
+    # These optional diagnostics are not required input identity gates.
+    if case.get("suite") == "compiler-suite":
+        names.add("CMakeCache.txt")
+    elif case.get("appDefinition", {}).get("kind") == "xcode-project":
+        names.add("xcode-build-settings.json")
+    else:
+        names.add("link-driver.txt")
+        names.update(f"compile-driver-{i}.txt"
+                     for i, _ in enumerate(case.get("compilerDefinition", {}).get("compileSteps", [])))
     return input_matches(a, b, (name for name in sorted(names)
                                 if any((root / name).is_file() for root, _ in (a, b))))
 
