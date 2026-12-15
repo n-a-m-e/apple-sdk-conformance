@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: compilation — Compile applications on Linux without proprietary Apple SDKs.
-- Focus: simplification — Reduce implementation complexity and unnecessary abstractions; prefer removing a responsibility or using an existing native interface over introducing a helper layer.
+- Objective: reproducibility — Determine whether independently compiled outputs are reproducible.
+- Focus: verification — Independently verify functionality, comparisons and results within authorised execution limits; inspect all consumers and regression fixtures of changed interfaces. Distinguish remote commit verification, source inspection, structural checks and executed measurements; name the checks actually run and remaining blockers. Do not infer test success from a pushed commit, measurement completeness from comparison completeness, or successful relinks from complete fresh measurements.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: compilation
-Focus: simplification
+Objective: reproducibility
+Focus: verification
 ```
