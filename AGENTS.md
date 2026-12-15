@@ -18,8 +18,8 @@ Check recent changes and the latest revision before committing. Use conflict-saf
 
 # Current assignment
 
-- Objective: parity — Determine whether Linux-produced binaries and application payloads are byte-for-byte identical to Apple's outputs.
-- Focus: duplication — Eliminate redundant implementations and functionality.
+- Objective: coverage — Evaluate as many public SDKs, compilers, linkers and application fixtures as practical.
+- Focus: differences — Investigate byte differences using original outputs and upstream diagnostics. Distinguish fresh replica equality, official Apple reference equality and shared-object diagnostics. Require complete fresh outcomes on both sides and all independent/reference comparisons for complete application parity; retain validated partial-product matches without promoting them. Attribute causes only when the controlled inputs and actual identity evidence support the contrast.
 
 # Objectives
 
@@ -38,6 +38,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: parity
-Focus: duplication
+Objective: coverage
+Focus: differences
 ```
