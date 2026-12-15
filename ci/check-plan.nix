@@ -502,8 +502,15 @@ in validate { experiment = e; plan = p; }
   && builtins.elem "unversioned-lld" p.dependencies;
 assert targetOnly matrixPlan;
 # A suite fixture declares its upstream inputs and driver capability, not a selected toolchain.
+# Validate directory selections against the original locked source, not just
+# against another copy of the catalog. This does not execute native discovery.
 assert builtins.all (d: builtins.attrNames d == [ "compilerExecutables" "directories" "flags" "kind" "sourceKey" ]
-  && d.compilerExecutables == [ "clang" ])
+  && d.compilerExecutables == [ "clang" ]
+  && d.directories != []
+  && builtins.length d.directories == builtins.length (lib.uniqueStrings d.directories)
+  && builtins.all (directory:
+    builtins.pathExists "${inputs.${d.sourceKey}.outPath}/${directory}/CMakeLists.txt")
+    d.directories)
   (builtins.attrValues (import ./compiler-suites.nix));
 assert let
   linkers = baseRegistry.linkers;
