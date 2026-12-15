@@ -16,6 +16,10 @@ def read_json(path):
     return json.loads(Path(path).read_text())
 
 
+def write_json(path, value):
+    Path(path).write_text(json.dumps(value, indent=2) + "\n")
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -170,10 +174,10 @@ def diagnose_differences(report, differences):
             bc = capture(b.name, [tool, *options, right])
             if ac == bc == 0:
                 capture(f"{name}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
-        (directory / "commands.json").write_text(json.dumps({
+        write_json(directory / "commands.json", {
             "inputs": [{"sha256": sha, "path": str(path)} for sha, path in pair],
             "commands": commands,
-        }, indent=2) + "\n")
+        })
 
 
 def verified_relink_object(root, result, origin, replica, original):
@@ -695,7 +699,7 @@ def main():
     # or another comparison operation subsequently fails. The same report is
     # replaced only after all comparison rows have been collected.
     result_file = report / "results.json"
-    result_file.write_text(json.dumps(summary, indent=2) + "\n")
+    write_json(result_file, summary)
 
     def products(case, replica):
         return (evidence_root(case, replica),
@@ -806,7 +810,7 @@ def main():
         }
         summary["sharedObjectComparisons"] = relink_comparisons
     summary["comparisonsComplete"] = True
-    result_file.write_text(json.dumps(summary, indent=2) + "\n")
+    write_json(result_file, summary)
     diagnose_differences(report, differences)
     if not all_measured:
         raise SystemExit("Missing, unavailable or invalid fresh evidence; inspect the report.")

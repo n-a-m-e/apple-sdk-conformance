@@ -1,6 +1,5 @@
 """Execute resolved cases using native tools; never cache measured outputs."""
 from contextlib import nullcontext
-import json
 import os
 from pathlib import Path
 import re
@@ -13,12 +12,8 @@ import traceback
 
 from ninja_evidence import completed_paths, executable_paths
 from verify import (verified_outcome, check_run, digest, write_manifest, read_evidence,
-                    read_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
+                    read_json, write_json, require, installed_sdk, installed_tool, needs_xcode, ios_target,
                     validate_xcode, planned_cases, result_root, llvm_configuration, llvm_package_inventory)
-
-
-def write_json(path, value):
-    Path(path).write_text(json.dumps(value, indent=2) + "\n")
 
 
 def clang_link_flags(definition):
