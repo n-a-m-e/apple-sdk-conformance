@@ -875,8 +875,9 @@ in check "sdk-comparison" (builtins.concatMap (sdk:
       && (c.app != "llvm-alac" || c.directories == [ "MultiSource/Applications/ALAC" ])
       && (c.app != "llvm-kimwitu" || c.directories == [ "MultiSource/Applications/kimwitu++" ])
       && (c.app != "llvm-hbd" || c.directories == [ "MultiSource/Applications/hbd" ])
-      && (c.app != "llvm-siod" || c.directories == [ "MultiSource/Applications/siod" ]))
-  && builtins.all (app: builtins.elem app suites) [ "llvm-alac" "llvm-kimwitu" "llvm-hbd" "llvm-siod" ]
+      && (c.app != "llvm-siod" || c.directories == [ "MultiSource/Applications/siod" ])
+      && (c.app != "llvm-dparser" || c.directories == [ "MultiSource/Applications/d" ]))
+  && builtins.all (app: builtins.elem app suites) [ "llvm-alac" "llvm-kimwitu" "llvm-hbd" "llvm-siod" "llvm-dparser" ]
   && check "llvm-lto-versions" (builtins.concatMap
     (llvmRows mini [ "llvm-lto-off" "llvm-lto-thin" "llvm-lto-full" ]) versions) suiteInputs
   && check "bundle-resources" (builtins.concatMap (sdk:

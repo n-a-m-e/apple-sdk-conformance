@@ -44,6 +44,8 @@ let
     llvm-hbd = { directories = [ "MultiSource/Applications/hbd" ]; };
     # Original Scheme interpreter with its native Unix feature flags.
     llvm-siod = { directories = [ "MultiSource/Applications/siod" ]; };
+    # Original parser generator with its checked-in grammar implementation.
+    llvm-dparser = { directories = [ "MultiSource/Applications/d" ]; };
     llvm-benchmarks-c = { directories = benchmarksC; };
     llvm-benchmarks-cxx = { directories = benchmarksCxx; };
     # Original codec encoder and decoder, discovered by CMake below ALAC.
