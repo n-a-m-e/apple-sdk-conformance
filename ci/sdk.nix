@@ -52,7 +52,15 @@ let
           in builtins.mapAttrs (_: root: import ./sdk-assembly.nix {
             inherit pkgs;
             name = "padmint-" + key;
-            assembly = { kind = "archive"; inherit root; };
+            # Use the original installer's member selection and checks,
+            # while Nix owns fetching, digest verification and the output.
+            assembly = assert builtins.elem asset.archive [ "tar.gz" "tar.xz" ]; {
+              kind = "archive"; inherit root;
+              nativeBuildInputs = [ pkgs.python3 ];
+              unpackCmd = ''
+                PYTHONPATH=${upstream.outPath} python3 -c 'import json, sys; from pathlib import Path; from padmint.tools import _extract_tar, _check_members; members = json.loads(sys.argv[2]); _extract_tar(sys.argv[1], Path("."), members); _check_members(Path("."), members)' "$curSrc" ${pkgs.lib.escapeShellArg (builtins.toJSON (asset.members or null))} || exit 1
+              '';
+            };
             source = pkgs.fetchurl { inherit (asset) url sha256; };
           }) (asset.env or (tool.env or {}))) sdkTools);
       in pkgs.runCommand name (sdkInputs // {
