@@ -67,9 +67,10 @@ def execute(case, work, log, dependencies, resolved_dependencies, shared_object=
            and not (k.startswith("CMAKE_") and k.endswith((
                "_COMPILER_LAUNCHER", "_LINKER_LAUNCHER",
                "_IMPLICIT_LINK_DIRECTORIES_EXCLUDE", "_IMPLICIT_LINK_LIBRARIES_EXCLUDE")))}
-    # Zig's native cache overrides must point into the fresh case directory,
-    # regardless of whether Zig is invoked directly or by an upstream builder.
-    env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"))
+    # Native default compilation caches must stay within the fresh case.
+    # Explicit upstream project module-cache settings still take precedence.
+    env.update(ZIG_GLOBAL_CACHE_DIR=str(work / "global"), ZIG_LOCAL_CACHE_DIR=str(work / "local"),
+               CLANG_MODULE_CACHE_PATH=str(work / "clang-module-cache"))
     stage = "setup"
 
     def run(*args, cwd=None, output=None, capture=False, check=True, merge_stderr=False, timeout=None):

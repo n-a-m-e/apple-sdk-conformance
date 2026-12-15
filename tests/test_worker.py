@@ -33,6 +33,7 @@ class WorkerTests(unittest.TestCase):
                                      "LIT_XFAIL": "*", "LIT_NUM_SHARDS": "2", "FILECHECK_OPTS": "--allow-empty",
                                      "CLANG": "/undeclared/clang",
                                      "ISIM_PACKAGE_CACHE": "/stale/packages", "ISIM_SWIFT_TOOLCHAIN": "/stale/swift",
+                                     "CLANG_MODULE_CACHE_PATH": "/stale/modules",
                                      "CPATH": "/undeclared/include", "CPLUS_INCLUDE_PATH": "/undeclared/cxx",
                                      "LIBRARY_PATH": "/undeclared/lib", "SDKROOT": "/undeclared/sdk",
                                      "CCC_OVERRIDE_OPTIONS": "+-g", "CLANG_NO_DEFAULT_CONFIG": "1",
@@ -291,6 +292,7 @@ class WorkerTests(unittest.TestCase):
                               "DEVELOPER_DIR"} & env.keys())
         self.assertEqual(compile_env["ZIG_GLOBAL_CACHE_DIR"], str(self.work / "global"))
         self.assertEqual(compile_env["ZIG_LOCAL_CACHE_DIR"], str(self.work / "local"))
+        self.assertEqual(compile_env["CLANG_MODULE_CACHE_PATH"], str(self.work / "clang-module-cache"))
         link_args, link_env, _ = next(c for c in self.commands if "-platform_version" in c[0])
         self.assertIn("-no_adhoc_codesign", link_args)
         self.assertIn("-fixup_chains", link_args)
@@ -676,6 +678,7 @@ class WorkerTests(unittest.TestCase):
         build = next((args, env) for args, env, _ in self.commands if args[0].endswith("/bin/isim") and args[1] == "build")
         self.assertEqual(build[1]["ISIM_SDK"], str(self.root / "store/sdk-isim-simulator"))
         self.assertNotIn("ISIM_PACKAGE_CACHE", build[1])
+        self.assertEqual(build[1]["CLANG_MODULE_CACHE_PATH"], str(self.work / "clang-module-cache"))
         self.assertEqual(build[1]["ISIM_SWIFT_TOOLCHAIN"], str(self.root / "store/swift-624"))
         self.assertEqual(build[0][build[0].index("-package-cache") + 1], str(self.work / "packages"))
         self.assertEqual(build[0][build[0].index("-derivedDataPath") + 1], str(self.work / "derived"))
