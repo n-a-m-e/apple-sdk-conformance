@@ -1110,6 +1110,9 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "signed or unreadable embedded Mach-O"):
                 inspect_bundle_members(tar, "Demo.app/Demo")
             self.assertEqual(native.call_count, 2)
+            self.assertEqual(native.call_args.args[0],
+                             ["llvm-objdump", "--macho", "--arch=all", "--private-headers", "-"])
+            self.assertEqual(native.call_args.kwargs["input"], binary)
 
     def test_payload_member_types_and_link_targets(self):
         bundle = self.root / "Demo.app"
@@ -1269,9 +1272,12 @@ class EvidenceTests(unittest.TestCase):
     def test_native_filecheck_ignores_inherited_options(self):
         from verify import inspect_unsigned
         with patch.dict("os.environ", {"FILECHECK_OPTS": "--allow-empty"}), \
-                patch("verify.subprocess.check_output", side_effect=["arm64\n", b"headers"]), \
+                patch("verify.subprocess.check_output", side_effect=["arm64\n", b"headers"]) as native, \
                 patch("verify.subprocess.run") as run:
             inspect_unsigned(self.root / "executable", "arm64-apple-ios17.0")
+        self.assertEqual(native.call_args.args[0],
+                         ["llvm-objdump", "--macho", "--arch=all", "--private-headers",
+                          str(self.root / "executable")])
         self.assertNotIn("FILECHECK_OPTS", run.call_args.kwargs["env"])
         self.assertIn("--implicit-check-not=LC_CODE_SIGNATURE", run.call_args.args[0])
 

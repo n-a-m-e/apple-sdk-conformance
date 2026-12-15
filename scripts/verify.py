@@ -12,6 +12,9 @@ import tarfile
 
 from ninja_evidence import completed_paths, executable_paths
 
+MACHO_OBJDUMP = ("llvm-objdump", "--macho", "--arch=all")
+MACHO_HEADERS = (*MACHO_OBJDUMP, "--private-headers")
+
 def read_json(path):
     return json.loads(Path(path).read_text())
 
@@ -149,29 +152,27 @@ def diagnose_differences(report, differences):
         # GNU tar lists original member order, mode, owner, size, timestamp
         # and link targets without extracting or normalizing either archive.
         if kind == "archive":
-            inspections = (("tar-members", "tar", ["--list", "--verbose", "--numeric-owner",
-                           "--full-time", "--quoting-style=escape", "--file"]),)
+            inspections = (("tar-members", ("tar", "--list", "--verbose", "--numeric-owner",
+                           "--full-time", "--quoting-style=escape", "--file")),)
         else:
             inspections = (
                 # readobj supplies detailed sections; objdump's private headers
                 # already include the Mach-O header and load commands.
-                ("llvm-readobj", "llvm-readobj", ["--sections", "--symbols",
-                                                "--relocations", "--section-data"]),
-                ("llvm-objdump", "llvm-objdump", ["--macho", "--arch=all", "--private-headers",
-                                                "--disassemble", "--reloc"]),
-                ("unwind", "llvm-objdump", ["--macho", "--arch=all", "--unwind-info"]),
-                ("bindings", "llvm-objdump", ["--macho", "--arch=all", "--bind", "--lazy-bind",
-                                            "--weak-bind", "--rebase", "--indirect-symbols"]),
-                ("dyld-fixups", "llvm-objdump", ["--macho", "--arch=all", "--chained-fixups",
-                                               "--dyld-info", "--exports-trie"]),
-                ("llvm-nm", "llvm-nm", ["-m", "--numeric-sort"]),
-                ("dwarf", "llvm-dwarfdump", ["--debug-info", "--debug-line",
-                                            "--debug-str", "--debug-line-str"]),
+                ("llvm-readobj", ("llvm-readobj", "--sections", "--symbols",
+                                  "--relocations", "--section-data")),
+                ("llvm-objdump", (*MACHO_HEADERS, "--disassemble", "--reloc")),
+                ("unwind", (*MACHO_OBJDUMP, "--unwind-info")),
+                ("bindings", (*MACHO_OBJDUMP, "--bind", "--lazy-bind",
+                              "--weak-bind", "--rebase", "--indirect-symbols")),
+                ("dyld-fixups", (*MACHO_OBJDUMP, "--chained-fixups", "--dyld-info", "--exports-trie")),
+                ("llvm-nm", ("llvm-nm", "-m", "--numeric-sort")),
+                ("dwarf", ("llvm-dwarfdump", "--debug-info", "--debug-line",
+                           "--debug-str", "--debug-line-str")),
             )
-        for name, tool, options in inspections:
+        for name, argv in inspections:
             a, b = directory / f"{name}-left.txt", directory / f"{name}-right.txt"
-            ac = capture(a.name, [tool, *options, left])
-            bc = capture(b.name, [tool, *options, right])
+            ac = capture(a.name, [*argv, left])
+            bc = capture(b.name, [*argv, right])
             if ac == bc == 0:
                 capture(f"{name}.diff", ["diff", "-u", "--label", "left", "--label", "right", a, b])
         write_json(directory / "commands.json", {
@@ -331,7 +332,7 @@ def inspect_unsigned(executable, triple, mode="arch"):
                                     text=True, timeout=30).split()
     require(archs == [arch], "wrong Mach-O architecture inventory")
     headers = subprocess.check_output(
-        ["llvm-objdump", "--macho", "--arch=all", "--private-headers", str(executable)], timeout=30)
+        [*MACHO_HEADERS, str(executable)], timeout=30)
     prefixes = ["OBJECT" if mode == "object" else "EXEC"]
     if mode != "object":
         prefixes.append("SIM" if suffix else "DEV")
@@ -364,7 +365,7 @@ def inspect_bundle_members(tar, main):
                 env=magic_env).startswith(b"compiled Java class data"):
             continue
         headers = subprocess.check_output(
-            ["llvm-objdump", "--macho", "--arch=all", "--private-headers", "-"],
+            [*MACHO_HEADERS, "-"],
             input=binary, timeout=30)
         require(headers.strip() and b"LC_CODE_SIGNATURE" not in headers,
                 f"signed or unreadable embedded Mach-O: {member.name}")
